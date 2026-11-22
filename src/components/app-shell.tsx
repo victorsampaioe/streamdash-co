@@ -87,14 +87,16 @@ function GatedOutlet() {
   const alwaysOpen=ALWAYS_OPEN_PATHS.some(p=>pathname===p||pathname.startsWith(p+"/"));
   if(alwaysOpen)return <Outlet/>;
   if(isLoading||rolesLoading)return <div className="py-12 text-center text-sm text-muted-foreground">Verificando sua assinatura...</div>;
+  // Admin role comes from the server-verified role table; admin controls
+  // must not disappear because an unrelated subscription read failed.
+  if(roles.includes("admin"))return <Outlet/>;
   // Fail-closed: private tools must not render if account entitlement fails to load.
   if(isError)return <div className="mx-auto mt-8 max-w-lg rounded-xl border border-amber-500/25 bg-card p-6 text-center">
     <h2 className="text-lg font-bold">Não foi possível verificar sua assinatura</h2>
     <p className="mt-2 text-sm text-muted-foreground">Atualize a página ou tente novamente. Nenhuma operação foi realizada.</p>
     <Link to="/app/subscription" className="mt-4 inline-block text-sm font-semibold text-primary">Ver minha assinatura</Link>
   </div>;
-  const isAdmin=roles.includes("admin");
-  if(isAdmin || data?.isActive===true)return <Outlet/>;
+  if(data?.isActive===true)return <Outlet/>;
   // Show marketing-category previews; never mount live server lists, private
   // credentials, generation forms or reseller operations for unpaid accounts.
   return <UnpaidPreview/>;
