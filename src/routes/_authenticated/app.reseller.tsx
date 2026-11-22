@@ -115,6 +115,7 @@ function ResellerDashboard() {
   const [buyDialogOpen, setBuyDialogOpen] = useState(false);
   const [resellerDialogOpen, setResellerDialogOpen] = useState(false);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState("rede");
   const [activePurchasePlan, setActivePurchasePlan] = useState<PlanId | null>(null);
   const [pix, setPix] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -220,33 +221,39 @@ function ResellerDashboard() {
         </Alert>
       )}
 
-      <div data-section="Gestão da Rede" className="sm-section-hero flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Painel do Revendedor</h1>
-          <p className="text-muted-foreground text-sm">Gerencie seus créditos, rede e clientes.</p>
+      <section data-section="Gestão da Rede" className="sm-section-hero relative overflow-hidden rounded-3xl border border-sky-500/25 bg-gradient-to-br from-[#102b51] via-[#091a33] to-card p-5 sm:p-7">
+        <div className="pointer-events-none absolute -right-14 -top-16 h-52 w-52 rounded-full bg-sky-500/10 blur-3xl" aria-hidden="true"/>
+        <div className="relative space-y-4">
+          <div>
+            <span className="inline-flex rounded-full border border-sky-400/25 bg-sky-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-sky-300">Sua área de revenda</span>
+            <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">Meu Painel de Revenda</h1>
+            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">Gerencie créditos, clientes, sub-revendas e seus planos em um só lugar.</p>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            <Button onClick={openBuyCredits} className="min-w-0 rounded-xl bg-blue-600 px-3 text-xs text-white hover:bg-blue-500 sm:text-sm"><ShoppingBag className="mr-1.5 h-4 w-4 shrink-0" />Comprar créditos</Button>
+            <Button variant="outline" onClick={() => setClientDialogOpen(true)} className="min-w-0 rounded-xl px-3 text-xs sm:text-sm"><UserPlus className="mr-1.5 h-4 w-4 shrink-0" />Novo cliente</Button>
+            <Button variant="outline" onClick={() => setResellerDialogOpen(true)} className="min-w-0 rounded-xl px-3 text-xs sm:text-sm"><Users className="mr-1.5 h-4 w-4 shrink-0" />Sub-revenda</Button>
+            <Button variant="outline" onClick={() => setActiveTab("planos")} className="min-w-0 rounded-xl px-3 text-xs sm:text-sm"><Settings className="mr-1.5 h-4 w-4 shrink-0" />Meus planos</Button>
+          </div>
+          <p className="text-xs text-slate-300">{isAdmin ? "Administrador: saldo de créditos ilimitado." : stats?.credits === 0 ? "Saldo zerado: recarregue para liberar novas operações." : "Sua revenda está pronta para gerenciar clientes conforme seu saldo e permissões."}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button onClick={openBuyCredits} className="bg-primary hover:bg-primary/90">
-            <ShoppingBag className="h-4 w-4 mr-2" /> Comprar Créditos
-          </Button>
-        </div>
-      </div>
+      </section>
 
       <ResellerCreditRules />
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card className={cn(
           "bg-gradient-to-br border-primary/20",
           stats?.credits === 0 ? "from-destructive/10 to-transparent border-destructive/30" : "from-primary/10 to-transparent border-primary/20"
         )}>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium flex items-center justify-between">
-              Créditos Disponíveis {isAdmin && " (∞)"}
+              Créditos disponíveis
               <Wallet className={cn("h-4 w-4", stats?.credits === 0 ? "text-destructive" : "text-primary")} />
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className={cn("text-3xl font-bold flex items-center gap-2", stats?.credits === 0 ? "text-destructive" : "")}>
-              {isAdmin ? "∞" : (stats?.credits === 0 ? "🔴" : "🟢")} {isAdmin ? "" : (stats?.credits ?? 0)}
+              {isAdmin ? "Ilimitado" : (stats?.credits ?? 0)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
               {isAdmin ? "Créditos ilimitados (Administrador)" : (stats?.credits === 0 ? "Saldo zerado — adicione créditos para revender" : "1 crédito = 1 mês de acesso p/ cliente")}
@@ -294,7 +301,7 @@ function ResellerDashboard() {
         </Card>
       </div>
 
-      <Tabs defaultValue="rede" className="sm-reseller-control-tabs w-full min-w-0">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="sm-reseller-control-tabs w-full min-w-0">
         <div className="overflow-x-auto pb-2 scrollbar-hide">
           <TabsList className="flex w-max min-w-full sm:grid sm:w-full sm:grid-cols-6 sm:max-w-2xl">
             <TabsTrigger value="rede" className="px-4">Rede</TabsTrigger>
