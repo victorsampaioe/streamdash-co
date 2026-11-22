@@ -1,6 +1,17 @@
 // Appended to streammonitor-dns-history Worker. The origin identity endpoint
 // verifies the JWT before a second, server-side admin role check.
 // All returned data is derived from Cloudflare D1; source provenance is private.
+// Only safe HTTPS origins reach the browser, even for administrators.
+// Full original provenance remains in private D1. No tokens in URL queries.
+function safeRadarDocumentUrl(value){
+ try{
+  if(typeof value!=="string"||!value)return null;
+  const url=new URL(value);
+  if(url.protocol!=="https:"||url.username||url.password)return null;
+  url.search="";url.hash="";
+  return url.href;
+ }catch{return null;}
+}
 async function radarAdminData(request,env,origin){
  const authorization=request.headers.get("authorization")||"";
  const key=request.headers.get("x-sm-public-key")||"";
@@ -110,19 +121,19 @@ async function radarAdminData(request,env,origin){
    servers:records,
    diagnostics:{
     sources:(sources.results||[]).map(x=>({
-     id:x.id,label:x.source_label,homepage:x.homepage,feedUrl:x.feed_url,
+     id:x.id,label:x.source_label,homepage:safeRadarDocumentUrl(x.homepage),feedUrl:safeRadarDocumentUrl(x.feed_url),
      feedFormat:x.feed_format,usageRights:x.usage_rights,
      approved:x.approved===1,enabled:x.enabled===1,
      lastFetchedAt:Number(x.last_fetch_ms)>0?new Date(x.last_fetch_ms).toISOString():null
     })),
     evidence:(evidence.results||[]).map(x=>({
-     id:x.id,sourceId:x.source_id,recordKey:x.source_record_key,host:x.host,
+     id:x.id,sourceId:x.source_id,host:x.host,
      evidenceKind:x.evidence_kind,network:x.network_id,
      verdict:x.evidence_verdict,verification:x.verification,
      observedAt:new Date(x.observed_ms).toISOString(),
      effectiveAt:x.effective_ms?new Date(x.effective_ms).toISOString():null,
      expiresAt:x.expires_ms?new Date(x.expires_ms).toISOString():null,
-     documentUrl:x.source_url,sha256:x.sha256
+     documentUrl:safeRadarDocumentUrl(x.source_url),sha256:x.sha256
     })),
     recentRuns:(runs.results||[]).map(x=>({
      id:x.run_id,type:x.kind,startedAt:new Date(x.started_ms).toISOString(),
