@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/status-dot";
 import { UptimeSparkline } from "@/components/uptime-sparkline";
 import { SearchInput } from "@/components/app-shell";
-import { ArrowRight, Plus, ServerIcon, HeartPulse, Tv, AlertCircle, CreditCard, RadioTower, Activity, Wifi, WifiOff, ChevronRight, Gauge, Globe2, Clock3 } from "lucide-react";
+import { ArrowRight, Plus, ServerIcon, HeartPulse, Tv, AlertCircle, CreditCard, Activity, Wifi, WifiOff, ChevronRight, Gauge, Globe2, Clock3 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useSubscription } from "@/hooks/use-subscription";
 import { getAnnualPromo } from "@/lib/annual-promo.functions";
@@ -183,7 +183,7 @@ function Dashboard() {
           </div>
           <div className="flex shrink-0 flex-col gap-2 sm:flex-row lg:flex-col">
             <Link to="/app/servers/new" className="flex-1"><Button size="lg" className="h-12 w-full rounded-xl bg-blue-500 px-5 font-semibold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-400"><Plus className="mr-2 h-4 w-4" />Adicionar servidor</Button></Link>
-            <Link to="/app/central" className="flex-1"><Button size="lg" variant="outline" className="h-12 w-full rounded-xl border-blue-300/30 bg-blue-300/10 px-5 text-white hover:bg-blue-500/20 hover:text-white"><RadioTower className="mr-2 h-4 w-4" />Abrir Sentinel Edge <ChevronRight className="ml-2 h-4 w-4" /></Button></Link>
+
           </div>
         </div>
       </section>
@@ -211,14 +211,33 @@ function Dashboard() {
       <div className="grid gap-4">
         <Card className="relative overflow-hidden rounded-2xl border-border/70 p-5 sm:p-6">
           <div className="mb-4 flex items-center justify-between gap-3">
-            <div><div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Saúde da infraestrutura</div><p className="mt-1 text-xs text-muted-foreground">Indicadores consolidados da operação</p></div>
+            <div>
+              <h2 className="text-sm font-bold text-foreground">Saúde geral dos servidores</h2>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Veja como estão seus servidores. Quanto maior a porcentagem, melhor a situação geral.</p>
+            </div>
             <HeartPulse className="h-5 w-5 text-blue-400" />
           </div>
           <div className="flex items-baseline gap-3">
             <span className={"text-5xl font-extrabold tracking-tighter tabular-nums " + (healthReliable && health != null ? healthTone(health) : "text-amber-400")}>{healthReliable ? `${health}%` : "—"}</span>
             <span className="text-sm text-muted-foreground">{healthReliable && health != null ? healthLabel(health) : "Dados insuficientes para calcular saúde geral"}</span>
           </div>
-          <div className="mt-5">{healthReliable && health != null ? <HealthBar value={health} /> : <p className="text-xs text-amber-400">Há muitos servidores sem verificação HTTP recente. Não é possível afirmar que a saúde geral está boa.</p>}</div>
+          <div className="mt-5">
+            {healthReliable && health != null ? (
+              <>
+                <HealthBar value={health} />
+                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                  Se essa nota cair, algum servidor pode estar offline, lento ou instável. Confira os cartões acima para ver onde está o problema.
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  É uma nota da saúde geral, não a porcentagem de servidores online.
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-amber-400">
+                Ainda faltam verificações recentes de alguns servidores. Quando tivermos dados suficientes, a nota aparecerá aqui.
+              </p>
+            )}
+          </div>
           {iptvHealth != null && (
             <div className="mt-5 flex items-center justify-between rounded-xl border border-border/60 bg-muted/25 px-3 py-3 text-xs">
               <span className="inline-flex items-center gap-2 text-muted-foreground"><Tv className="h-4 w-4 text-blue-400" />IPTV Health Score</span>
