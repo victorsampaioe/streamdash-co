@@ -21,9 +21,14 @@ export async function pullAuthorizedFeed(env){
    "SELECT value FROM radar_control WHERE key='feed_ingestion_enabled'"
  ).first();
  if(control?.value!=="true")return {skipped:"ingestion_disabled"};
+ // Explicitly bind this adapter to the configured restricted feed.
+ // A native probe source must never be selected as a private feed by mistake.
+ const selected=String(env.RADAR_FEED_SOURCE_ID||"");
+ if(!/^[a-z0-9][a-z0-9_-]{2,79}$/.test(selected))
+   return {skipped:"source_id_not_configured"};
  const approved=await db.prepare(
-   "SELECT id,usage_rights FROM radar_sources WHERE approved=1 AND enabled=1 ORDER BY created_ms DESC LIMIT 1"
- ).first();
+   "SELECT id,usage_rights FROM radar_sources WHERE id=? AND approved=1 AND enabled=1 AND feed_format='text-lines' LIMIT 1"
+ ).bind(selected).first();
  if(!approved)return {skipped:"no_approved_source"};
  // A source requiring attribution in reseller-facing screens cannot be used
  // under this product policy. Rights must be reviewed by the administrator.
