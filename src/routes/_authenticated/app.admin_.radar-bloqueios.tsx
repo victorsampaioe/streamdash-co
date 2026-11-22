@@ -4,8 +4,10 @@ import { ShieldAlert, Info, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { isAdminMaster } from "@/lib/permissions";
 import { RadarBloqueiosDashboard, type RadarView } from "@/components/radar/radar-bloqueios-dashboard";
+import { RadarSourceDiagnostics, type RadarAdminDiagnostics } from "@/components/admin/radar-source-diagnostics";
 
 type AdminRadarPreview = RadarView & {
+  diagnostics?: RadarAdminDiagnostics;
   overview: {
     mode: "admin_preview";
     scheduled: boolean;
@@ -30,7 +32,7 @@ export const Route = createFileRoute("/_authenticated/app/admin_/radar-bloqueios
   component: AdminRadarPreviewPage,
   head: () => ({
     meta: [
-      {title:"Admin · Radar de Bloqueios | Stream Monitor"},
+      {title:"Inteligência DNS — Fontes e Diagnósticos | Admin Stream Monitor"},
       {name:"robots",content:"noindex,nofollow,noarchive"},
     ],
   }),
@@ -76,7 +78,7 @@ function AdminRadarPreviewPage(){
       <span className="inline-flex items-center gap-2 text-sm font-semibold text-blue-300">
         <ShieldAlert size={18}/> Prévia exclusiva do administrador
       </span>
-      <span className="text-xs text-slate-400">Radar interno · sem avisos aos revendedores</span>
+      <span className="text-xs text-slate-400">Inteligência DNS — Fontes e Diagnósticos · acesso restrito</span>
     </div>
 
     <RadarBloqueiosDashboard
@@ -92,6 +94,8 @@ function AdminRadarPreviewPage(){
         <RefreshCw size={14}/>Tentar novamente
       </button>
     </div>}
+
+    {result.data && <RadarSourceDiagnostics data={result.data.diagnostics} />}
 
     {overview && <section className="rounded-xl border border-blue-500/20 bg-slate-900/50 p-5 text-sm">
       <h2 className="mb-3 flex items-center gap-2 font-bold"><Info size={17} className="text-blue-400"/> Funcionamento do Radar (somente administrador)</h2>
