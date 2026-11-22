@@ -14,7 +14,7 @@ A implementação foi integrada **ao Radar DNS existente**, sem criar um serviç
 
 **Resultados permitidos:** DNS funcionando normalmente, Instabilidade detectada, Possível bloqueio regional (somente com evidências de redes brasileiras independentes), Bloqueio identificado (evidência técnica confirmada ou documento verificado), Em análise. Previsões de bloqueio não são convertidas em confirmação.
 
-**Fontes potenciais, ainda NÃO configuradas:** ANCINE, OONI, Globalping, RIPE Atlas, Cloudflare, Diário Oficial da União, Lumen Database, Google Transparency Report e Censored Planet. Esses nove registros são apenas inventário **inativo**, além de um cadastro restrito antigo também inativo. Não há permissão implícita, credenciais ou integração funcional apenas por constarem no inventário.
+**Fontes cadastradas (atualização):** a fonte **Cloudflare Workers — verificações DNS próprias** está ativa exclusivamente para as medições DNS produzidas pelos Workers do Stream Monitor e armazenadas no D1. **Não** consulta nem licencia dados do Cloudflare Radar. ANCINE, OONI, Globalping, RIPE Atlas, Diário Oficial da União, Lumen Database, Google Transparency Report e Censored Planet continuam no inventário inativo com motivos específicos de autorização/integração. A fonte restrita privada também permanece inativa. Um registro no inventário não garante integração ou direito de uso.
 
 **Licenças e atribuição:** Antes de aprovar cada fonte, conferir direitos de uso, requisitos de atribuição em interfaces finais e proibições comerciais. Uma fonte que exija exibição de crédito na interface do revendedor não deve ser integrada sob a política atual. Valores aceitos pelo adaptador após revisão e documentação: `internal_analytics_no_enduser_attribution` ou `admin_attribution_satisfies_license`; este último somente se os termos efetivamente permitirem atribuição apenas na área administrativa. Nunca cadastrar dados privados sem autorização.
 
@@ -26,7 +26,7 @@ A arquitetura Cloudflare está em **piloto interno e protegido**. A interface de
 
 - Worker: \`streammonitor-radar-bloqueios\` (somente Cron, acesso HTTP público desabilitado).
 - Bancos: reaproveita o D1 DNS existente (\`radar_states\`, \`radar_evidence\`, \`radar_transitions\`, \`radar_outbox\`, \`radar_sources\`, \`radar_runs\`, \`radar_control\`) e o D1 de metadados de migração.
-- Fontes consultadas: nenhuma no piloto — o provedor escolhido requer autorização. A fonte 01 está cadastrada como NÃO aprovada e DESABILITADA. Endpoint real e origem permanecem na trilha de auditoria privada, nunca na UI, API pública ou Telegram.
+- Fonte interna ativa: `candidate-cloudflare`, alimentada por amostras DNS já coletadas pelos Workers próprios e checada a cada ciclo de classificação. **Não** utiliza a API Cloudflare Radar. Nenhuma fonte externa restrita foi ativada. A fonte 01 privada continua NÃO aprovada e DESABILITADA. Proveniência e documentos ficam somente na trilha administrativa.
 - Conector privado: \`private-source-adapter.mjs\`, já vinculado ao Worker com bloqueio explícito. A base externa é consultada somente após aprovações independentes na configuração e no D1. Utiliza versionamento e compara domínios apenas localmente; nenhuma DNS de cliente é enviada ao provedor.
 - UI Radar Inteligente DNS: o painel administrativo utiliza \`src/components/radar/radar-bloqueios-dashboard.tsx\` com JWT e função de admin; o revendedor acessa somente o diagnóstico permitido na aba DNS do servidor, quando liberado. Nenhuma das telas consulta fontes externas diretamente.
 - A API de revendedores e o envio de notificações estão **DESABILITADOS**. A autenticação JWT, a autorização administrativa e a dupla verificação de propriedade na API foram implantadas, mas a sincronização de posse ainda precisa ser validada antes de qualquer liberação. Cloudflare Access não é usado para este Worker; a autorização ocorre no backend.
@@ -64,3 +64,12 @@ A arquitetura Cloudflare está em **piloto interno e protegido**. A interface de
 6. Conectar a UI e notificações somente após testes. Monitorar custos e abortar a liberação em caso de falha.
 
 Os nomes, links e documentos das fontes **não são informações para clientes**, mas os dados reais de proveniência devem ser mantidos em auditoria protegida para validação e conformidade.
+
+
+## Ativação parcial de fontes — 22/11/2026
+
+- **Ativa e com coleta verificada:** Cloudflare Workers — DNS próprio, com amostras recentes já presentes em `dns_samples`. O cron de classificação mantém `radar_sources.last_fetch_ms` atualizado quando existem amostras reais com menos de 20 minutos. Isso verifica disponibilidade DNS, **não bloqueio jurídico ou regional confirmado**.
+- **Não ativar automaticamente:** dados do OONI (licença não comercial), RIPE Atlas (permissão comercial prévia), Cloudflare Radar (dados CC BY-NC), Globalping (termos públicos divergentes sobre uso comercial), bases com credenciais/licenciamento não verificados e fontes oficiais sem feed específico de bloqueios. Não existe autorização comercial implícita.
+- A integração de feed externo exige `RADAR_FEED_SOURCE_ID`, direitos permitidos, `feed_format='text-lines'`, aprovação da fonte, autorização configurada e `feed_ingestion_enabled=true`. O adaptador não seleciona mais uma fonte ativa qualquer.
+- **Separação preservada:** `reseller_access_enabled=false`, `telegram_dispatch_enabled=false`, `feed_ingestion_enabled=false`; a sincronização de proprietário ainda é pendente.
+- A tela administrativa exibe uma justificativa para cada fonte inativa e separa verificações próprias de bases externas. Não mudar o status para "Aprovada e ativa" sem uma coleta funcional, direitos e verificação.
