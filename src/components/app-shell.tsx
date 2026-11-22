@@ -7,7 +7,7 @@ import { WelcomeOnboarding } from "@/components/subscription/welcome-onboarding"
 
 
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -41,10 +41,24 @@ const ALWAYS_OPEN_PATHS = [
   "/app/ativacao-aplicativos",
 ];
 
+// Do not mount the desktop navigation tree (and its queries) on phones.
+const desktopQuery = "(min-width: 1024px)";
+function subscribeDesktop(onChange: () => void) {
+  if (typeof window === "undefined" || !window.matchMedia) return () => {};
+  const query = window.matchMedia(desktopQuery);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+function desktopSnapshot() {
+  return typeof window !== "undefined" && !!window.matchMedia &&
+    window.matchMedia(desktopQuery).matches;
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
+  const desktop = useSyncExternalStore(subscribeDesktop, desktopSnapshot, () => false);
   return (
     <div className="sm-app-shell min-h-dvh flex min-w-0 bg-background text-foreground">
-      <Sidebar />
+      {desktop && <Sidebar />}
       <div className="sm-app-body flex-1 flex flex-col min-w-0">
         <Topbar />
         <SubscriptionBanner />
