@@ -16,7 +16,7 @@ export async function isServiceActive(userId: string): Promise<boolean> {
  * Regras (mesmas de isServiceActive):
  *  - Admin: sempre ativo.
  *  - Revendedor: depende SOMENTE de créditos > 0 (carteira ou perfil).
- *  - Cliente: depende SOMENTE de assinatura válida (active/trial não expirada).
+ *  - Cliente: assinatura paga ativa; teste promocional de indicação de 48h permanece válido.
  *
  * Usado por todos os jobs automáticos para nunca buscar/checar DNS,
  * Xtream, conteúdos ou alertas de contas com teste expirado.
@@ -28,9 +28,9 @@ export async function getActiveOwnerIds(ownerIds: string[]): Promise<Set<string>
 
   const [{ data: roles }, { data: profiles }, { data: wallets }, { data: subs }] = await Promise.all([
     supabaseAdmin.from("user_roles").select("user_id").eq("role", "admin").in("user_id", ids),
-    supabaseAdmin.from("profiles").select("id, is_reseller, credits").in("id", ids),
+    supabaseAdmin.from("profiles").select("id, is_reseller, credits, referred_by").in("id", ids),
     supabaseAdmin.from("reseller_wallet").select("reseller_id, credits").in("reseller_id", ids),
-    supabaseAdmin.from("subscriptions").select("user_id, status, expires_at").in("user_id", ids),
+    supabaseAdmin.from("subscriptions").select("user_id, plan, status, started_at, expires_at").in("user_id", ids),
   ]);
 
   const adminSet = new Set((roles ?? []).map((r: any) => r.user_id));
@@ -51,11 +51,16 @@ export async function getActiveOwnerIds(ownerIds: string[]): Promise<Set<string>
     }
 
     const sub: any = subMap.get(id);
-    const subActive =
-      !!sub &&
-      (sub.status === "active" || sub.status === "trial") &&
-      new Date(sub.expires_at).getTime() > now;
-    if (subActive) active.add(id);
+    const expiry = Date.parse(String(sub?.expires_at || ""));
+    const started = Date.parse(String(sub?.started_at || ""));
+    const paid = sub?.status === "active" &&
+      ["monthly","yearly","basic","reseller"].includes(sub?.plan);
+    // Existing 48h referral promotions remain valid as separately promised.
+    // The automatic one-hour registration trial grants NO operational access,
+    // even if the old database trigger has not yet been replaced.
+    const referredTrial = sub?.plan === "trial" && sub?.status === "trial" &&
+      !!profile?.referred_by && Number.isFinite(started) && expiry - started >= 36*3600_000;
+    if(Number.isFinite(expiry) && expiry > now && (paid || referredTrial))active.add(id);
   }
 
   return active;
