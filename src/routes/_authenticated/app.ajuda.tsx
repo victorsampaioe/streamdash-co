@@ -339,7 +339,7 @@ function HelpCenterPage() {
   const total = CATEGORIES.reduce((n, c) => n + c.items.length, 0);
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-5 sm:space-y-6">
       <Card data-section="Conhecimento" className="sm-section-hero relative overflow-hidden p-6 sm:p-8 border-border/60">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_hsl(var(--primary)/0.18),transparent_60%)] pointer-events-none" />
         <div className="relative space-y-4">
@@ -361,26 +361,48 @@ function HelpCenterPage() {
         </div>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
-        <div className="lg:sticky lg:top-20 h-fit">
-          <div className="flex lg:flex-col gap-1 overflow-x-auto pb-2 lg:pb-0">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,240px)_minmax(0,1fr)] lg:gap-6">
+        {/* Mobile: one compact selector instead of seventeen squashed buttons. */}
+        <div className="min-w-0 lg:hidden">
+          <label htmlFor="help-category" className="mb-2 block text-sm font-semibold">
+            Escolha o assunto
+          </label>
+          <select
+            id="help-category"
+            value={active}
+            onChange={(event) => { setQuery(""); setActive(event.target.value); }}
+            className="h-12 w-full max-w-full rounded-xl border border-primary/30 bg-card px-3 text-sm font-medium text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            {CATEGORIES.map((c) => (
+              <option key={c.id} value={c.id}>{c.label} ({c.items.length})</option>
+            ))}
+          </select>
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+            {q ? "Resultados da busca em todos os assuntos." : "Selecione uma categoria para aprender sobre cada ferramenta."}
+          </p>
+        </div>
+
+        <nav aria-label="Assuntos da Central de Ajuda" className="hidden min-w-0 lg:sticky lg:top-20 lg:block lg:self-start">
+          <div className="flex flex-col gap-1">
             {CATEGORIES.map((c) => (
               <button
+                type="button"
                 key={c.id}
+                aria-current={!q && active === c.id ? "page" : undefined}
                 onClick={() => { setQuery(""); setActive(c.id); }}
                 className={cn(
-                  "flex items-center gap-2 rounded-xl border border-transparent px-3 py-2.5 text-xs font-semibold whitespace-nowrap transition-colors text-left sm:text-sm",
+                  "flex w-full min-w-0 items-center gap-2 rounded-xl border border-transparent px-3 py-2.5 text-left text-sm font-semibold leading-snug transition-colors",
                   !q && active === c.id ? "border-primary/30 bg-primary/10 text-primary" : "hover:border-border/60 hover:bg-muted/60 text-muted-foreground",
                 )}
               >
                 <c.icon className="h-4 w-4 shrink-0" />
-                {c.label}
+                <span className="min-w-0 break-words">{c.label}</span>
               </button>
             ))}
           </div>
-        </div>
+        </nav>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {visible.length === 0 && (
             <Card className="p-10 text-center border-dashed">
               <p className="text-sm text-muted-foreground">Nenhum tópico encontrado para "{query}".</p>
