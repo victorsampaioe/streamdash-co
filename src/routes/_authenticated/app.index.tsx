@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchServerList, SERVER_LIST_QUERY_KEY, SERVER_LIST_REFRESH_MS, SERVER_LIST_STALE_MS } from "@/lib/server-list-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,31 +37,36 @@ function Dashboard() {
   });
 
   const { data: servers = [], refetch } = useQuery({
-    queryKey: ["servers"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("servers")
-        .select(
-          "id, name, description, category, current_status, last_latency_ms, last_checked_at, ssl_days_remaining, health_score, dns_health_score, dns_status, dns_enabled, last_dns_check_at, is_public, public_slug, created_at, monitoring_paused",
-        )
-        .is("auto_excluded_at", null)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data;
-    },
-    staleTime: 5_000,
-    refetchInterval: 15_000,
-    refetchOnWindowFocus: true,
+    queryKey: SERVER_LIST_QUERY_KEY,
+    queryFn: fetchServerList,
+    staleTime: SERVER_LIST_STALE_MS,
+    refetchInterval: SERVER_LIST_REFRESH_MS,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
   });
 
-  // realtime
+  // PostgreSQL emits a high volume of health/check events. Refetching on
+  // every probe caused dozens of redundant queries and visible UI jitter.
+  // The normal 30s refresh handles status changes; only inventory membership
+  // changes get an immediate, coalesced refresh.
   useEffect(() => {
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const scheduleRefresh = () => {
+      if (pending !== undefined) return;
+      pending = setTimeout(() => {
+        pending = undefined;
+        if (document.visibilityState === "visible") void refetch();
+      }, 1_500);
+    };
     const ch = supabase
       .channel("dash-servers")
-      .on("postgres_changes", { event: "*", schema: "public", table: "servers" }, () => refetch())
-      .on("postgres_changes", { event: "*", schema: "public", table: "checks" }, () => refetch())
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "servers" }, scheduleRefresh)
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "servers" }, scheduleRefresh)
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
+    return () => {
+      if (pending !== undefined) clearTimeout(pending);
+      void supabase.removeChannel(ch);
+    };
   }, [refetch]);
 
   const filtered = useMemo(() => {
