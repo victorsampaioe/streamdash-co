@@ -412,80 +412,101 @@ export function VitrineFootballStudio() {
     toast.success("Banner completo salvo em PNG.");
   }
 
-  return <main className="mx-auto max-w-7xl space-y-6 px-4 py-8">
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <div className="flex items-center gap-2 text-xs font-bold tracking-[.18em] text-blue-400"><Trophy size={17}/> STREAM MONITOR</div>
-        <h1 className="mt-2 text-3xl font-black tracking-tight">{posterMode==="finished"
-          ?"Fim de jogo · Placar final":day===tomorrow()?"Eventos de amanhã · Artes automáticas":"Eventos de hoje · Artes automáticas"}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{posterMode==="finished"
-          ?"Selecione uma partida encerrada com placar confirmado pela FTWB. A arte inclui os dois times, resultado, sua logo e WhatsApp."
-          :todayLayout==="grid"
-            ?"Modelo Grade de Jogos: até 10 partidas por arte em duas colunas fixas, escudos, horários, transmissões, logo e WhatsApp. PNG em 2160 × 2700."
-            :"Modelo Clássico: até 4 confrontos por arte, com identidade Stream Monitor. PNG em 2160 × 2700."}</p>
-        {posterMode==="today"&&<p className="mt-2 text-xs leading-5 text-blue-300">Canais já confirmados são salvos automaticamente por jogo e data. Ao voltar à página, eles são recuperados sem uma nova pesquisa. Para consultar canais ainda pendentes, use “Atualizar eventos”.</p>}
-        {!crestsReady&&sourceMatches.length>0&&<p className="mt-1 text-xs text-blue-300" role="status">Validando escudos reais dos dois times antes de montar as artes…</p>}
+  return <main className="mx-auto max-w-7xl min-w-0 space-y-5 px-3 py-5 sm:space-y-6 sm:px-5 sm:py-8">
+    <section className="relative overflow-hidden rounded-3xl border border-sky-500/25 bg-gradient-to-br from-[#10305a] via-[#08182f] to-card p-4 shadow-[0_18px_60px_-45px_rgba(37,99,235,.65)] sm:p-7">
+      <div className="pointer-events-none absolute -right-10 -top-12 h-48 w-48 rounded-full bg-sky-400/10 blur-3xl" aria-hidden="true"/>
+      <div className="relative space-y-4">
+        <span className="inline-flex items-center gap-2 rounded-full border border-sky-400/25 bg-sky-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-sky-300">
+          <Trophy className="h-4 w-4"/> Artes para revendedores
+        </span>
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">Vitrine <span className="text-sky-400">Futebol</span></h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Escolha os jogos, personalize sua arte e compartilhe com seus clientes.</p>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-slate-300">{posterMode==="finished"?"Resultados finais confirmados":day===tomorrow()?"Jogos de amanhã":"Jogos de hoje"}</p>
+          <Button type="button" variant="outline" disabled={games.isFetching}
+            className="h-10 rounded-xl border-sky-400/30 bg-sky-400/10 text-sky-100 hover:bg-sky-400/20"
+            onClick={()=>{ manualTransmissionRefresh.current=true; void games.refetch(); }}>
+            <RefreshCw size={16} className={games.isFetching?"mr-2 animate-spin":"mr-2"}/>
+            {games.isFetching?"Atualizando...":posterMode==="finished"?"Atualizar resultados":"Atualizar eventos"}
+          </Button>
+        </div>
+        <details className="group rounded-xl border border-sky-400/15 bg-slate-950/20 px-3 py-2 text-xs text-slate-300">
+          <summary className="cursor-pointer font-semibold text-sky-200">Detalhes da ferramenta</summary>
+          <p className="mt-2 leading-relaxed">
+            {posterMode==="finished"
+              ?"A arte usa um placar final confirmado e identifica os dois times."
+              :todayLayout==="grid"
+                ?"Modelo Grade: até 10 jogos em duas colunas. A arte PNG tem 2160 × 2700 pixels."
+                :"Modelo Clássico: até 4 jogos por arte. O PNG tem 2160 × 2700 pixels."}
+            {" "}Canais confirmados podem ser recuperados por jogo e data. Toque em Atualizar eventos para procurar transmissões pendentes.
+          </p>
+        </details>
+        {!crestsReady&&sourceMatches.length>0&&<p className="text-xs text-sky-200" role="status">Preparando escudos reais para as artes…</p>}
         {crestsReady&&selectedBadges.matchesWithMissingImages>0&&
-          <p className="mt-1 text-xs text-amber-400" role="status">
-            {selectedBadges.visible.length} partida(s) encontrada(s). Em {selectedBadges.matchesWithMissingImages} partida(s), algum escudo oficial não pôde ser carregado; os jogos continuam disponíveis com a sigla do time no lugar da imagem ausente. Nenhum escudo é inventado.
+          <p role="status" className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-300">
+            Alguns escudos não carregaram. Os jogos permanecem disponíveis com a sigla do time no lugar da imagem.
           </p>}
       </div>
-      <Button type="button" variant="outline" disabled={games.isFetching}
-        onClick={()=>{
-          manualTransmissionRefresh.current=true;
-          void games.refetch();
-        }}>
-        <RefreshCw size={16} className={games.isFetching?"mr-2 animate-spin":"mr-2"}/>
-        {posterMode==="finished"?"Atualizar resultados":"Atualizar eventos"}
-      </Button>
-    </div>
-    <div className="flex flex-wrap gap-2" role="tablist" aria-label="Tipo de arte de futebol">
+    </section>
+    <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Tipo de arte de futebol">
       <Button type="button" role="tab" aria-selected={posterMode==="today"&&day===today()}
+        className="h-auto min-h-12 min-w-0 whitespace-normal rounded-xl px-2 py-2 text-center text-xs leading-tight sm:text-sm"
         variant={posterMode==="today"&&day===today()?"default":"outline"}
         onClick={()=>{setPosterMode("today");setDay(today());setSelectedFinalId("");}}>
         ⚽ Jogos de hoje
       </Button>
-      {posterMode==="today"&&<Button type="button" role="tab" aria-selected={day===tomorrow()}
-        variant={day===tomorrow()?"default":"outline"}
-        onClick={()=>{setDay(tomorrow());setSelectedFinalId("");}}>
+      <Button type="button" role="tab" aria-selected={posterMode==="today"&&day===tomorrow()}
+        className="h-auto min-h-12 min-w-0 whitespace-normal rounded-xl px-2 py-2 text-center text-xs leading-tight sm:text-sm"
+        variant={posterMode==="today"&&day===tomorrow()?"default":"outline"}
+        onClick={()=>{setPosterMode("today");setDay(tomorrow());setSelectedFinalId("");}}>
         📅 Jogos de amanhã
-      </Button>}
+      </Button>
       <Button type="button" role="tab" aria-selected={posterMode==="finished"}
+        className="h-auto min-h-12 min-w-0 whitespace-normal rounded-xl px-2 py-2 text-center text-xs leading-tight sm:text-sm"
         variant={posterMode==="finished"?"default":"outline"}
         onClick={()=>{setPosterMode("finished");setDay(today());setSelectedFinalId("");}}>
         🏆 Fim de jogo
       </Button>
     </div>
-    {posterMode==="today"&&<Card className="space-y-3 p-4" aria-label="Modelo do banner de jogos do dia">
-      <strong className="text-sm">Escolha o modelo dos jogos do dia</strong>
-      <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="Modelos disponíveis">
-        <button type="button" aria-pressed={todayLayout==="classic"}
-          onClick={()=>setTodayLayout("classic")}
-          className={"rounded-xl border p-3 text-left transition-colors "+
-            (todayLayout==="classic"?"border-blue-400 bg-blue-500/15":"border-border hover:border-blue-400/50")}>
-          <span className="block text-sm font-bold">Modelo 1 · Clássico</span>
-          <span className="mt-1 block text-xs text-muted-foreground">Até 4 jogos por arte, no estilo original aprovado.</span>
-        </button>
-        <button type="button" aria-pressed={todayLayout==="grid"}
-          onClick={()=>setTodayLayout("grid")}
-          className={"rounded-xl border p-3 text-left transition-colors "+
-            (todayLayout==="grid"?"border-blue-400 bg-blue-500/15":"border-border hover:border-blue-400/50")}>
-          <span className="block text-sm font-bold">Modelo 2 · Grade de Jogos</span>
-          <span className="mt-1 block text-xs text-muted-foreground">Até 10 jogos em duas colunas, sem alterar o tamanho dos cartões.</span>
-        </button>
-      </div>
-      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-blue-500/20 bg-blue-500/5 p-3 text-sm">
-        <input type="checkbox" checked={onlyWithBroadcast} onChange={event=>setOnlyWithBroadcast(event.target.checked)}
-          className="mt-1 h-4 w-4 accent-blue-500" aria-label="Mostrar somente jogos com transmissão informada"/>
-        <span><strong className="block">Mostrar somente jogos com canal identificado</strong>
-          <span className="block text-xs text-muted-foreground">Oculta da arte as partidas sem transmissão informada. Desative para ver todos os jogos, mesmo sem canal confirmado.</span>
-        </span>
-      </label>
-      <p className="text-xs text-muted-foreground">
-        Os dois modelos usam os jogos reais, a cor escolhida abaixo e a marca da sua revenda.
-        Ao mudar de modelo ou cor, a prévia e o PNG são gerados novamente.
-      </p>
-    </Card>}
+    {posterMode==="today"&&
+      <Card className="space-y-4 rounded-2xl border-sky-500/20 bg-card/80 p-4 sm:p-5" aria-label="Modelo do banner de jogos do dia">
+        <div>
+          <h2 className="text-base font-bold">Escolha o modelo da arte</h2>
+          <p className="mt-1 text-xs text-muted-foreground">Toque em um modelo para ver a prévia. A escolha não altera os jogos.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3" role="group" aria-label="Modelos disponíveis">
+          <button type="button" aria-pressed={todayLayout==="classic"}
+            onClick={()=>setTodayLayout("classic")}
+            className={"min-w-0 rounded-2xl border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 "+
+              (todayLayout==="classic"?"border-sky-400 bg-sky-500/15":"border-border bg-background/50 hover:border-sky-400/50")}>
+            <span aria-hidden="true" className="mb-3 flex aspect-[4/3] flex-col gap-1 rounded-xl border border-sky-400/20 bg-gradient-to-br from-blue-900/70 to-slate-950 p-2">
+              {[0,1,2,3].map(i=><span key={i} className="flex h-1/4 items-center justify-around rounded bg-white/10 px-1"><span className="h-1.5 w-1.5 rounded-full bg-sky-400"/><span className="h-1 w-7 rounded bg-white/30"/><span className="h-1.5 w-1.5 rounded-full bg-sky-400"/></span>)}
+            </span>
+            <span className="block text-sm font-bold">Modelo 1 · Clássico</span>
+            <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Até 4 jogos por arte.</span>
+          </button>
+          <button type="button" aria-pressed={todayLayout==="grid"}
+            onClick={()=>setTodayLayout("grid")}
+            className={"min-w-0 rounded-2xl border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 "+
+              (todayLayout==="grid"?"border-sky-400 bg-sky-500/15":"border-border bg-background/50 hover:border-sky-400/50")}>
+            <span aria-hidden="true" className="mb-3 grid aspect-[4/3] grid-cols-2 gap-1 rounded-xl border border-sky-400/20 bg-gradient-to-br from-blue-900/70 to-slate-950 p-2">
+              {Array.from({length:10},(_,i)=><span key={i} className="flex items-center justify-center rounded bg-white/10"><span className="h-1 w-6 rounded bg-sky-400/70"/></span>)}
+            </span>
+            <span className="block text-sm font-bold">Modelo 2 · Grade</span>
+            <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Até 10 jogos em 2 colunas.</span>
+          </button>
+        </div>
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-sm">
+          <input type="checkbox" checked={onlyWithBroadcast} onChange={event=>setOnlyWithBroadcast(event.target.checked)}
+            className="mt-0.5 h-5 w-5 shrink-0 accent-blue-500" aria-label="Mostrar somente jogos com transmissão informada"/>
+          <span><strong className="block text-sm">Só jogos com transmissão identificada</strong>
+            <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Ative para ocultar partidas sem canais informados.</span>
+          </span>
+        </label>
+        <p className="text-xs leading-relaxed text-muted-foreground">Os dois modelos utilizam os jogos reais, a cor escolhida e a marca da revenda. A prévia e o PNG serão atualizados após a mudança.</p>
+      </Card>}
     {posterMode==="finished"&&<Card className="space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-base">Escolha uma partida finalizada</strong>
@@ -522,8 +543,8 @@ export function VitrineFootballStudio() {
         A arte usará este placar sem alterações.
       </p>}
     </Card>}
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/70 bg-card/60 px-4 py-3" aria-label="Personalizar cor da arte">
-      <span className="text-sm font-semibold">Cor do banner</span>
+    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-sky-500/20 bg-card/80 px-4 py-4 sm:px-5" aria-label="Personalizar cor da arte">
+      <span className="w-full text-sm font-bold sm:w-auto">Personalizar cor da arte</span>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cores disponíveis">
         {FOOTBALL_POSTER_PALETTES.map(option=><button
           key={option.id} type="button" title={option.label} aria-label={option.label}
