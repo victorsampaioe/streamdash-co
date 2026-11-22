@@ -120,11 +120,28 @@ async function scan(env){
     processed++;
   }
   for(let i=0;i<statements.length;i+=40)await db.batch(statements.slice(i,i+40));
-  await db.batch([
+  // Track the real latest first-party DNS sample from Cloudflare Workers.
+  // This is our own operational data, NOT third-party Cloudflare Radar data.
+  let newestOwnProbe=0;
+  for(const group of data.dns.values()){
+    for(const sample of group){
+      const at=Number(sample.checked_at_ms)||0;
+      if(at>newestOwnProbe && at<=now)newestOwnProbe=at;
+    }
+  }
+  const maintenance=[
    db.prepare("INSERT INTO radar_control(key,value,updated_ms) VALUES('radar_last_evaluation_ms',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_ms=excluded.updated_ms").bind(String(now),now),
    db.prepare("UPDATE radar_runs SET finished_ms=?,targets_seen=?,states_changed=?,error_code=? WHERE run_id=?")
      .bind(Date.now(),processed,changes,unowned?"ownership_snapshot_incomplete":null,runId)
-  ]);
+  ];
+  if(newestOwnProbe>now-20*60000){
+    maintenance.push(db.prepare(
+      "UPDATE radar_sources SET last_fetch_ms=?,modified_ms=? "+
+      "WHERE id='candidate-cloudflare' AND approved=1 AND enabled=1 "+
+      "AND feed_format='internal_cloudflare_worker_dns_samples'"
+    ).bind(newestOwnProbe,now));
+  }
+  await db.batch(maintenance);
  }catch{
   await db.prepare("UPDATE radar_runs SET finished_ms=?,error_code='scan_failed' WHERE run_id=?")
     .bind(Date.now(),runId).run().catch(()=>{});
