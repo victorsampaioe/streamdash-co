@@ -576,3 +576,25 @@ aside a[aria-current="page"],aside a[data-active="true"],[data-sidebar="menu-but
 @media(prefers-reduced-motion:reduce) {
   .sm-section-hero *, .sm-section-hero::before, .sm-section-hero::after { animation: none !important; transition: none !important; }
 }
+
+
+/* Performance: sticky blurred surfaces continuously repaint while scrolling
+   on low-end mobile GPUs. Keep their opaque look without live backdrop blur. */
+@media (max-width: 767px), (pointer: coarse) {
+  .sm-command-topbar,
+  .sm-public-header {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .sm-public-header {
+    background: var(--background);
+  }
+}
+
+/* Avoid transform/filter layer churn when the device asks for reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .sm-landing .group-hover\\:scale-110,
+  .sm-landing .group-hover\\:scale-\\[1\\.015\\] {
+    transform: none !important;
+  }
+}
