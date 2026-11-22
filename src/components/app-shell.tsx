@@ -18,6 +18,18 @@ import { useSubscription } from "@/hooks/use-subscription";
 import { cn } from "@/lib/utils";
 import { isAdminMaster } from "@/lib/permissions";
 
+async function fetchNavigationAdminAccess() {
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return false;
+  if (isAdminMaster(user.email)) return true;
+  const { data, error } = await supabase.rpc("has_role", {
+    _user_id: user.id,
+    _role: "admin",
+  });
+  if (error) throw error;
+  return data === true;
+}
+
 // Routes that keep working even after the subscription expires,
 // so the user can always renew and see their status.
 const ALWAYS_OPEN_PATHS = [
@@ -122,20 +134,10 @@ function useNavItems() {
   // A rota protegida /app/admin continua validando o papel antes de liberar o acesso.
   const { data: navIsAdmin = false } = useQuery({
     queryKey: ["navigation-admin-access"],
-    queryFn: async () => {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError || !user) return false;
-      if (isAdminMaster(user.email)) return true;
-      const { data, error } = await supabase.rpc("has_role", {
-        _user_id: user.id,
-        _role: "admin",
-      });
-      if (error) throw error;
-      return data === true;
-    },
-    staleTime: 60_000,
+    queryFn: fetchNavigationAdminAccess,
+    staleTime: 120_000,
     retry: 1,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
   });
   const {data:isAppPartner=false}=useQuery({
     queryKey:["app-partner-is-member"],
@@ -315,15 +317,10 @@ function Topbar() {
   const { theme, toggle } = useTheme();
   const { data: canOpenAdmin } = useQuery({
     queryKey: ["navigation-admin-access"],
-    queryFn: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return false;
-      const { data, error } = await supabase.rpc("has_role", { _user_id: user.id, _role: "admin" });
-      if (error) throw error;
-      return data === true;
-    },
-    staleTime: 60_000,
+    queryFn: fetchNavigationAdminAccess,
+    staleTime: 120_000,
     retry: 1,
+    refetchOnWindowFocus: false,
   });
   return (
     <header className={["sm-command-topbar sticky top-0 z-30 flex min-h-[72px] items-center gap-2 border-b px-4 backdrop-blur-xl lg:px-8", theme === "dark" ? "border-sky-400/15 bg-[#071326]/95 text-slate-100 shadow-[0_12px_35px_-25px_rgba(14,165,233,.35)]" : "border-border/60 bg-background/95"].join(" ")}>
