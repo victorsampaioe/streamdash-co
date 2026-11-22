@@ -128,7 +128,8 @@ async function radarDohCompare(request,env,origin){
   ).bind(serverId,user.id,now+DOH_COOLDOWN_MS,now).first();
   if(!lock)return output({error:"recent_check_in_progress"},429,origin);
 
-  const day=new Date(now).toISOString().slice(0,10);
+  // Reset daily quotas at 00:00 Fortaleza (UTC-3, no daylight saving time).
+  const day=new Date(now-3*3600000).toISOString().slice(0,10);
   const ownerBucket="owner:"+user.id+":"+day,globalBucket="global:"+day;
   if(!await reserveDoHBudget(env.DNS_DB,ownerBucket,DOH_USER_DAILY_LIMIT,now))
    return output({error:"daily_limit_reached"},429,origin);
