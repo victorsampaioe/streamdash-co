@@ -10,13 +10,16 @@ export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async ({location}) => {
     try {
+      // A locally cached, unexpired session makes SPA navigation immediate.
+      // Sensitive operations remain verified by server functions and RLS.
+      const { data: sessionData } = await supabase.auth.getSession();
+      const session = sessionData.session;
+      if (session?.user && session.expires_at && session.expires_at * 1000 > Date.now() + 60_000)
+        return { user: session.user };
+
+      // Revalidate or refresh when no safely unexpired session is available.
       const { data, error } = await supabase.auth.getUser();
       if (!error && data.user) return { user: data.user };
-
-      // Network hiccup or expired access token: fall back to the stored session
-      // before deciding the user is really signed out.
-      const { data: sessionData } = await supabase.auth.getSession();
-      if (sessionData.session?.user) return { user: sessionData.session.user };
 
       throw redirect({ to: "/auth", search: { redirect: location.pathname.startsWith("/app") ? location.pathname : "/app" } });
     } catch (err) {
