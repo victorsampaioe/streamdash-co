@@ -246,6 +246,25 @@ export async function handleSignup(input: SignupInput, headers: Headers): Promis
   }
 
   const userId = signUpData.user.id;
+  // Until the database trigger migration reaches the active auth database,
+  // remove the legacy 1-hour trial produced by its old trigger for ordinary
+  // signups. This touches ONLY the just-created account and never an existing
+  // paid subscription or the separate 48-hour referral promotion.
+  if (!referralCode) {
+    const {data:autoTrial,error:autoTrialError}=await supabaseAdmin.from("subscriptions")
+      .select("plan,status,started_at,expires_at")
+      .eq("user_id",userId).maybeSingle();
+    if(autoTrialError){
+      sec.log("legacy trial audit failed",{reason:autoTrialError.code||"db_error"});
+    }else if(autoTrial?.plan==="trial"&&autoTrial.status==="trial"
+      &&Date.parse(autoTrial.expires_at)-Date.parse(autoTrial.started_at)<=65*60_000
+      &&Date.parse(autoTrial.started_at)>=Date.now()-10*60_000){
+      const {error:revokeError}=await supabaseAdmin.from("subscriptions")
+        .delete().eq("user_id",userId).eq("plan","trial").eq("status","trial")
+        .eq("expires_at",autoTrial.expires_at);
+      if(revokeError)sec.log("legacy trial removal failed",{reason:revokeError.code||"db_error"});
+    }
+  }
   // Preserve an existing acquisition source and never overwrite a first touch.
   const attribution=sanitizeAttributionInput(input.attribution);
   const {data:profileUpdated,error:profileError}=await supabaseAdmin.from("profiles")
