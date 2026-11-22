@@ -7,7 +7,7 @@
 const SESSION_COOKIE="__Host-sm_staging";
 const TTL_CHALLENGE_MS=10*60*1000;
 const TTL_SESSION_MS=12*60*60*1000;
-const H={"cache-control":"no-store, private","x-content-type-options":"nosniff","referrer-policy":"no-referrer","x-frame-options":"DENY","content-security-policy":"default-src 'none'; frame-ancestors 'none'"};
+const H={"cache-control":"no-store, private","x-content-type-options":"nosniff","referrer-policy":"no-referrer","x-frame-options":"DENY","content-security-policy":"default-src 'none'; form-action 'self'; frame-ancestors 'none'"};
 const reply=(status,payload,more={})=>new Response(JSON.stringify(payload),{status,headers:{"content-type":"application/json; charset=utf-8",...H,...more}});
 const enc=new TextEncoder();
 const hex=bytes=>[...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -34,7 +34,7 @@ async function staged(env){
  return auth?.enabled===1&&cutover?.enabled===0;
 }
 export async function verifyOpaqueSession(request,env,now=Date.now()){
- if(!env.MIGRATION_DB)return null;
+ if(!env.MIGRATION_DB||!await staged(env))return null;
  const value=cookieValue(request);
  if(!value)return null;
  const key=await hash(value);
@@ -97,8 +97,26 @@ async function sendMagicLink(request,env){
  }
  return reply(202,generic);
 }
-async function consume(request,env,url){
+function confirmPage(request,url){
  const token=url.searchParams.get("token")||"";
+ if(!/^[A-Za-z0-9_-]{43}$/.test(token))return reply(400,{error:"invalid_link"});
+ // Link scanners may GET email links automatically; never consume on GET.
+ // A deliberate POST from the recipient is required.
+ const html='<!doctype html><html lang="pt-BR"><meta charset="utf-8">'+
+ '<meta name="referrer" content="no-referrer"><title>Confirmar acesso</title>'+
+ '<body><main><h1>Stream Monitor</h1><p>Confirme seu acesso à versão de testes.</p>'+
+ '<form action="/auth/consume" method="POST">'+
+ '<input type="hidden" name="token" value="'+token+'">'+
+ '<button type="submit">Confirmar acesso</button></form></main></body></html>';
+ return new Response(html,{status:200,headers:{"content-type":"text/html; charset=utf-8",...H}});
+}
+async function consume(request,env){
+ if(!allowedOrigin(request))return reply(403,{error:"forbidden"});
+ const contentType=(request.headers.get("content-type")||"").split(";")[0];
+ if(contentType!=="application/x-www-form-urlencoded")return reply(415,{error:"invalid_content_type"});
+ const raw=await request.text();
+ if(raw.length>180)return reply(413,{error:"payload_too_large"});
+ const token=new URLSearchParams(raw).get("token")||"";
  if(!/^[A-Za-z0-9_-]{43}$/.test(token))return reply(400,{error:"invalid_link"});
  const digest=await hash(token),now=Date.now();
  const match=await env.MIGRATION_DB.prepare(
@@ -132,7 +150,8 @@ export async function handleStageAuth(request,env,url){
  if(!await staged(env))return reply(503,{error:"staging_auth_disabled"});
  try{
   if(path==="/auth/request"&&method==="POST")return await sendMagicLink(request,env);
-  if(path==="/auth/consume"&&method==="GET")return await consume(request,env,url);
+  if(path==="/auth/consume"&&method==="GET")return confirmPage(request,url);
+  if(path==="/auth/consume"&&method==="POST")return await consume(request,env);
   if(path==="/auth/me"&&method==="GET"){
    const s=await verifyOpaqueSession(request,env);
    if(!s)return reply(401,{error:"authentication_required"});
