@@ -105,6 +105,113 @@ async function refreshSignedSourceCounts(env) {
  // auth and restore checks are all independently verified.
 }
 
+
+/**
+ * Optional shadow-only profile pull. Disabled unless explicitly enabled in
+ * Cloudflare Worker bindings after the signed source route is published.
+ * Uses the existing ECDSA key. Never changes production auth or deletes records.
+ */
+async function refreshSignedProfiles(env) {
+  if(env.MIGRATION_SHADOW_PROFILES_ENABLED!=="true")return {skipped:true};
+  if(!env.MIGRATION_DB||!env.MIGRATION_SNAPSHOT_SIGNING_JWK)throw Error("profile_sync_unconfigured");
+  const flags=await env.MIGRATION_DB.prepare(
+    "SELECT (SELECT enabled FROM migration_cutover_control WHERE id=1) cutover,"+
+    "(SELECT enabled FROM migration_alert_dispatch_control WHERE id=1) dispatch"
+  ).first();
+  if(flags?.cutover!==0||flags?.dispatch!==0)throw Error("shadow_gate_locked");
+  const jwk=JSON.parse(env.MIGRATION_SNAPSHOT_SIGNING_JWK);
+  if(jwk.kty!=="EC"||jwk.crv!=="P-256"||!jwk.d||
+     jwk.x!==SNAPSHOT_PUBLIC_JWK.x||jwk.y!==SNAPSHOT_PUBLIC_JWK.y)
+    throw Error("profile_signer_mismatch");
+  const key=await crypto.subtle.importKey(
+    "jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]
+  );
+  const path="/api/public/migration/shadow-profiles";
+  const start=Date.now(),seen=new Set(),snapshot="signed-profile-"+start;
+  let pages=0;
+  for(let page=0;page<100;page++){
+    const timestamp=String(Date.now());
+    const signedText=["streammonitor-shadow-profiles-v1",timestamp,"GET",path,String(page)].join("\n");
+    const signature=await crypto.subtle.sign(
+      {name:"ECDSA",hash:"SHA-256"},key,new TextEncoder().encode(signedText)
+    );
+    const response=await fetch(SNAPSHOT_V2_ORIGIN+path+"?page="+page,{
+      method:"GET",redirect:"manual",cache:"no-store",
+      headers:{"accept":"application/json","x-sm-migration-time":timestamp,
+               "x-sm-migration-signature":hex(signature)},
+      signal:AbortSignal.timeout(15000)
+    });
+    if(response.status>=300&&response.status<400)throw Error("shadow_source_redirect");
+    if(!response.ok)throw Error("shadow_source_http_"+response.status);
+    if(!(response.headers.get("content-type")||"").toLowerCase().startsWith("application/json"))
+      throw Error("shadow_source_content_type");
+    const body=await response.text();
+    if(body.length>125000)throw Error("shadow_response_limit");
+    const data=JSON.parse(body);
+    if(data?.ok!==true||data.schema_version!==1||data.mode!=="SHADOW_ONLY"||
+       data.resource!=="profiles"||data.page!==page||data.page_size!==100||
+       !Array.isArray(data.records)||data.records.length>100||
+       typeof data.has_more!=="boolean"||
+       !Number.isSafeInteger(data.source_time_ms)||
+       Math.abs(Date.now()-data.source_time_ms)>120000)
+      throw Error("shadow_schema_invalid");
+    const records=data.records;
+    if(data.has_more&&records.length!==100)throw Error("shadow_pagination_inconsistent");
+    const clean=[];
+    for(const item of records){
+      if(!item||typeof item.user_id!=="string"||
+         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.user_id)||
+         seen.has(item.user_id)||!Number.isSafeInteger(Number(item.credits||0))||
+         Number(item.credits||0)<0)throw Error("shadow_record_invalid");
+      const columns=["username","email","display_name","parent_id","owner_account_id","source_updated_at"];
+      if(columns.some(k=>item[k]!=null&&(typeof item[k]!=="string"||item[k].length>1000)))
+        throw Error("shadow_field_invalid");
+      seen.add(item.user_id);
+      clean.push({
+        user_id:item.user_id,
+        username:item.username??null,
+        email:item.email??null,
+        display_name:item.display_name??null,
+        parent_id:item.parent_id??null,
+        owner_account_id:item.owner_account_id??null,
+        credits:item.credits??0,
+        source_updated_at:item.source_updated_at??null
+      });
+    }
+    if(clean.length){
+      await env.MIGRATION_DB.prepare(
+        "INSERT INTO migration_users_stage(user_id,username,email,display_name,parent_id,owner_account_id,"+
+        "credits,source_updated_at,imported_at,source_snapshot_id) "+
+        "SELECT json_extract(value,'$.user_id'),json_extract(value,'$.username'),"+
+        "json_extract(value,'$.email'),json_extract(value,'$.display_name'),"+
+        "json_extract(value,'$.parent_id'),json_extract(value,'$.owner_account_id'),"+
+        "json_extract(value,'$.credits'),json_extract(value,'$.source_updated_at'),"+
+        "datetime('now'),? FROM json_each(?) WHERE 1=1 "+
+        "ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,email=excluded.email,"+
+        "display_name=excluded.display_name,parent_id=excluded.parent_id,"+
+        "owner_account_id=excluded.owner_account_id,credits=excluded.credits,"+
+        "source_updated_at=excluded.source_updated_at,imported_at=excluded.imported_at,"+
+        "source_snapshot_id=excluded.source_snapshot_id"
+      ).bind(snapshot,JSON.stringify(clean)).run();
+    }
+    pages++;
+    if(!data.has_more)break;
+    if(page===99)throw Error("shadow_page_limit");
+  }
+  const state=await env.MIGRATION_DB.prepare(
+    "SELECT COUNT(*) AS n FROM migration_users_stage"
+  ).first();
+  if(Number(state?.n)!==seen.size)throw Error("shadow_profiles_count_drift");
+  await env.MIGRATION_DB.prepare(
+    "INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) "+
+    "VALUES('auto_shadow_profiles','metadata_synced',?,?,?,datetime('now')) "+
+    "ON CONFLICT(module) DO UPDATE SET status=excluded.status,"+
+    "source_count=excluded.source_count,edge_count=excluded.edge_count,"+
+    "blocker=excluded.blocker,last_checked_at=datetime('now')"
+  ).bind(seen.size,Number(state.n),"Read-only source, staged metadata; Auth and cutover remain blocked").run();
+  return {profiles:seen.size,pages};
+}
+
 async function stageCounts(db){
  const q=await db.prepare(
   "SELECT "+
@@ -164,6 +271,18 @@ async function internalGateScan(env){
 export default {
  async scheduled(_event,env,ctx){
   ctx.waitUntil(internalGateScan(env).catch(()=>{}));
+  if(env.MIGRATION_SHADOW_PROFILES_ENABLED==="true"){
+    ctx.waitUntil(refreshSignedProfiles(env).catch(async (error)=>{
+      const message=String(error?.message||"shadow_profile_error").slice(0,100);
+      await env.MIGRATION_DB?.prepare(
+        "INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) "+
+        "VALUES('auto_shadow_profiles','sync_failed',0,0,?,datetime('now')) "+
+        "ON CONFLICT(module) DO UPDATE SET status=excluded.status,blocker=excluded.blocker,"+
+        "last_checked_at=datetime('now')"
+      ).bind(message).run().catch(()=>{});
+    }));
+  }
+
   ctx.waitUntil((async()=>{
     try {
       await refreshSignedSourceCounts(env);
