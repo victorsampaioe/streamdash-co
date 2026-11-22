@@ -57,9 +57,13 @@ async function rateLimit(db,key,now,max){
 }
 async function sendMagicLink(request,env){
  if(!allowedOrigin(request))return reply(403,{error:"forbidden"});
- if((request.headers.get("content-type")||"").split(";")[0]!=="application/json")return reply(415,{error:"invalid_content_type"});
+ const type=(request.headers.get("content-type")||"").split(";")[0].trim();
+ if(type!=="application/json"&&type!=="application/x-www-form-urlencoded")return reply(415,{error:"invalid_content_type"});
  const raw=await request.text();if(raw.length>512)return reply(413,{error:"payload_too_large"});
- let value;try{value=JSON.parse(raw)}catch{return reply(400,{error:"invalid_json"})}
+ let value;
+ try{value=type==="application/json"?JSON.parse(raw):{email:new URLSearchParams(raw).get("email")}}catch{return reply(400,{error:"invalid_request"})}
+ const form=type==="application/x-www-form-urlencoded";
+ const done=(generic)=>form?new Response('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Acesso Stream Monitor</title><body><h1>Stream Monitor</h1><p>Se o e-mail estiver habilitado, você receberá um link de teste.</p><a href="/auth/login">Voltar</a></body></html>',{status:202,headers:{"content-type":"text/html; charset=utf-8",...H}}):reply(202,generic);
  const email=normalizeEmail(value?.email);
  if(!email)return reply(400,{error:"invalid_email"});
  const now=Date.now(),ip=request.headers.get("cf-connecting-ip")||"unknown";
@@ -68,11 +72,11 @@ async function sendMagicLink(request,env){
   rateLimit(env.MIGRATION_DB,await hash("ip:"+ip),now,24)
  ]);
  const generic={ok:true,message:"Se o endereço estiver habilitado, enviaremos um link de acesso."};
- if(!emailAllowed||!ipAllowed)return reply(202,generic);
+ if(!emailAllowed||!ipAllowed)return done(generic);
  const account=await env.MIGRATION_DB.prepare(
   "SELECT user_id,email FROM migration_auth_accounts_stage WHERE email=? COLLATE NOCASE AND disabled=0"
  ).bind(email).first();
- if(!account)return reply(202,generic);
+ if(!account)return done(generic);
  const token=randomToken(),digest=await hash(token);
  await env.MIGRATION_DB.prepare(
   "INSERT INTO migration_auth_challenges_stage(token_hash,user_id,created_at_ms,expires_at_ms,send_status) VALUES(?,?,?,?,?)"
@@ -95,7 +99,7 @@ async function sendMagicLink(request,env){
    "UPDATE migration_auth_challenges_stage SET send_status='failed' WHERE token_hash=?"
   ).bind(digest).run();
  }
- return reply(202,generic);
+ return done(generic);
 }
 function confirmPage(request,url){
  const token=url.searchParams.get("token")||"";
@@ -144,11 +148,20 @@ async function logout(request,env){
  ).bind(new Date().toISOString(),await hash(t)).run();
  return reply(200,{ok:true},{'set-cookie':SESSION_COOKIE+'=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0'});
 }
+function loginPage(){
+ const html='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="referrer" content="no-referrer">'+
+ '<title>Login de teste - Stream Monitor</title><body><main><h1>Stream Monitor</h1>'+
+ '<p>Login de teste na Cloudflare. Os clientes continuam usando o site oficial.</p>'+
+ '<form method="POST" action="/auth/request"><label>E-mail de administrador <input type="email" name="email" required autocomplete="email"></label>'+
+ '<button type="submit">Enviar link de acesso</button></form></main></body></html>';
+ return new Response(html,{status:200,headers:{"content-type":"text/html; charset=utf-8",...H}});
+}
 export async function handleStageAuth(request,env,url){
  const path=url.pathname,method=request.method;
- if(!["/auth/request","/auth/consume","/auth/me","/auth/logout","/auth/welcome"].includes(path))return null;
+ if(!["/auth/login","/auth/request","/auth/consume","/auth/me","/auth/logout","/auth/welcome"].includes(path))return null;
  if(!await staged(env))return reply(503,{error:"staging_auth_disabled"});
  try{
+  if(path==="/auth/login"&&method==="GET")return loginPage();
   if(path==="/auth/request"&&method==="POST")return await sendMagicLink(request,env);
   if(path==="/auth/consume"&&method==="GET")return confirmPage(request,url);
   if(path==="/auth/consume"&&method==="POST")return await consume(request,env);
