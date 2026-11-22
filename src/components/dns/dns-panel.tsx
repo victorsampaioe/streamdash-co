@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { runDnsCheckNow, acknowledgeDnsAlert } from "@/lib/dns.functions";
 import {dnsDisplayState} from "@/lib/dns-state";
+import { RadarInteligenteDns } from "@/components/dns/radar-inteligente-dns";
 
 type ResolverResult = {
   code: string; name: string; country: string; ok: boolean;
@@ -152,6 +153,8 @@ export function DnsPanel({ serverId }: { serverId: string }) {
             : "Ainda sem checagem"}
         </span>
       </div>
+      <RadarInteligenteDns serverId={serverId} />
+
       {dnsLive?.dns_enabled !== false && !dnsLive?.monitoring_paused &&
         (dnsLive?.dns_status === "offline" || Number(dnsLive?.dns_recovery_success_streak ?? 0) > 0) && (
         <Card className="border-blue-400/30 bg-blue-500/5 px-4 py-3" role="status">
