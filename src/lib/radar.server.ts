@@ -41,74 +41,47 @@ const STATUSPAGE_MAP: Record<string, ExternalIncident["status"]> = {
   maintenance: "maintenance",
 };
 
-async function fetchStatuspage(provider: string, baseUrl: string, impact: string): Promise<ExternalIncident | null> {
-  const maxRetries = 2;
-  const now = new Date().toISOString();
-  
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      const ctl = new AbortController();
-      const t = setTimeout(() => ctl.abort(), 6000);
-      
-      // Fetch status and incidents in parallel
-      const [statusRes, incidentsRes] = await Promise.all([
-        fetch(`${baseUrl}/api/v2/status.json`, { signal: ctl.signal, headers: { "user-agent": "StreamMonitor-Radar/3.0" } }),
-        fetch(`${baseUrl}/api/v2/incidents.json`, { signal: ctl.signal, headers: { "user-agent": "StreamMonitor-Radar/3.0" } })
-      ]);
-      
-      clearTimeout(t);
-
-      if (!statusRes.ok) {
-        if (statusRes.status === 404) {
-          return { provider, status: "unknown", summary: "⚪ Fonte indisponível", last_check_at: now, updated_at: null, url: baseUrl, impact };
-        }
-        throw new Error(`HTTP ${statusRes.status}`);
-      }
-
-      const statusData = await statusRes.json();
-      const incidentsData = incidentsRes.ok ? await incidentsRes.json() : { incidents: [] };
-      
-      if (!statusData.status || !statusData.status.indicator) {
-        return { provider, status: "unknown", summary: "⚪ Fonte indisponível", last_check_at: now, updated_at: null, url: baseUrl, impact };
-      }
-
-      const ind = statusData.status.indicator;
-      const status = STATUSPAGE_MAP[ind] ?? "unknown";
-      
-      // Somente mostrar incidente se a API oficial retornar incidente ativo
-      const activeIncidents = (incidentsData.incidents ?? []).filter((i: any) => !["resolved", "completed", "postmortem"].includes(i.status));
-      const hasActiveIncident = activeIncidents.length > 0;
-      
-      // Ajuste de status: Se a API diz "none" (operational) mas há incidentes não resolvidos, 
-      // confiamos na lista de incidentes para elevar a gravidade se necessário,
-      // mas o requisito diz "Somente mostrar 🚨 Incidente quando a API oficial retornar incidente ativo".
-      
-      return {
-        provider,
-        status: hasActiveIncident && status === "operational" ? "degraded" : status,
-        summary: statusData.status.description ?? "Operacional",
-        description: hasActiveIncident ? activeIncidents[0]?.name : undefined,
-        updated_at: statusData.status.updated_at ?? statusData.page?.updated_at ?? null,
-        last_check_at: now,
-        url: baseUrl,
-        impact,
-        active_incidents: activeIncidents,
-        recommendation: hasActiveIncident ? "Aguardar normalização antes de investigar servidores." : undefined,
-      };
-    } catch (e: any) {
-      if (attempt < maxRetries) await new Promise(res => setTimeout(res, 1000));
-    }
+/**
+ * Public Atlassian Statuspage summary is free and combines indicator and
+ * unresolved incidents in ONE response. Never infer a Brazilian ISP outage
+ * from a global service status page.
+ */
+async function fetchStatuspage(provider: string, baseUrl: string, impact: string): Promise<ExternalIncident> {
+  const checkedAt = new Date().toISOString();
+  const unknown = (): ExternalIncident => ({
+    provider, status: "unknown", summary: "Fonte não verificada",
+    last_check_at: checkedAt, updated_at: null, url: baseUrl, impact, active_incidents: [],
+  });
+  try {
+    const response = await fetch(`${baseUrl}/api/v2/summary.json`, {
+      headers: { "Accept": "application/json", "User-Agent": "StreamMonitor-Radar/4.0" },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok || !(response.headers.get("content-type") ?? "").includes("json")) return unknown();
+    const data = await response.json() as {
+      status?: { indicator?: string; description?: string };
+      page?: { updated_at?: string };
+      incidents?: Array<{ id?: string; name?: string; status?: string; impact?: string; updated_at?: string; shortlink?: string }>;
+    };
+    if (!data.status || typeof data.status.indicator !== "string") return unknown();
+    const active = (Array.isArray(data.incidents) ? data.incidents : [])
+      .filter(x => x && typeof x === "object" && ["investigating", "identified", "monitoring"].includes(x.status ?? ""))
+      .slice(0, 8);
+    const sourceStatus = STATUSPAGE_MAP[data.status.indicator] ?? "unknown";
+    const status = sourceStatus === "operational" && active.length > 0 ? "degraded" : sourceStatus;
+    return {
+      provider, status, summary: data.status.description ?? "Estado informado pela fonte",
+      description: active[0]?.name,
+      updated_at: data.page?.updated_at ?? active[0]?.updated_at ?? null,
+      last_check_at: checkedAt,
+      url: baseUrl,
+      impact,
+      active_incidents: active,
+      recommendation: active.length ? "Verifique o incidente oficial e compare com suas próprias sondas." : undefined,
+    };
+  } catch {
+    return unknown();
   }
-
-  return { 
-    provider, 
-    status: "unknown", 
-    summary: "⚪ Fonte indisponível", 
-    last_check_at: now,
-    updated_at: null, 
-    url: baseUrl, 
-    impact 
-  };
 }
 
 async function syncExternalIncidents(incidents: ExternalIncident[]) {
@@ -221,14 +194,16 @@ async function getHistoricalIncidents(): Promise<HistoricalIncident[]> {
 }
 
 let snapshotCache: { at: number; data: RadarSnapshot } | null = null;
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 120_000;
+let pendingSnapshot: Promise<RadarSnapshot> | null = null;
 
 async function computeRadarSnapshot(): Promise<RadarSnapshot> {
   const incidents = await Promise.all(FEEDS.map((f) => fetchStatuspage(f.provider, f.url, f.impact)));
   const externalIncidents = incidents.filter((r): r is ExternalIncident => !!r);
   
-  // Aguarda persistência antes de consultar histórico: evita resultados atrasados.
-  try { await syncExternalIncidents(externalIncidents); } catch (error) { console.error("[radar] Falha ao sincronizar incidentes", error); }
+  // Viewing the Radar must be read-only: previously, opening this screen
+  // could broadcast incident alerts to every subscriber. Persistent incident
+  // notifications belong to a separately controlled and deduplicated cron.
   const history = await getHistoricalIncidents();
 
   return {
@@ -241,7 +216,16 @@ async function computeRadarSnapshot(): Promise<RadarSnapshot> {
 export async function getRadarSnapshotCached(): Promise<RadarSnapshot> {
   const now = Date.now();
   if (snapshotCache && now - snapshotCache.at < CACHE_TTL_MS) return snapshotCache.data;
-  const data = await computeRadarSnapshot();
-  snapshotCache = { at: now, data };
-  return data;
+  if (pendingSnapshot) return pendingSnapshot;
+  pendingSnapshot = computeRadarSnapshot()
+    .then(data => {
+      snapshotCache = { at: Date.now(), data };
+      return data;
+    })
+    .catch(error => {
+      if (snapshotCache && Date.now() - snapshotCache.at < 10 * 60_000) return snapshotCache.data;
+      throw error;
+    })
+    .finally(() => { pendingSnapshot = null; });
+  return pendingSnapshot;
 }
