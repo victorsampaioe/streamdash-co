@@ -78,3 +78,24 @@ BEGIN
 END;
 $function$
 ;
+
+-- Runtime/RLS entitlement must agree with the site: legacy default 1-hour
+-- trials must not grant operational access even while older signup triggers
+-- are being replaced. Existing valid referral promotions (48h) are preserved.
+CREATE OR REPLACE FUNCTION public.subscription_is_active(_user_id uuid)
+ RETURNS boolean
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public'
+AS $function$
+ SELECT EXISTS (
+   SELECT 1 FROM public.subscriptions s
+   LEFT JOIN public.profiles p ON p.id=s.user_id
+   WHERE s.user_id=_user_id
+     AND s.expires_at>now()
+     AND (
+       (s.status='active' AND s.plan IN ('monthly','yearly','basic','reseller'))
+       OR
+       (s.status='trial' AND s.plan='trial' AND p.referred_by IS NOT NULL
+        AND s.expires_at-s.started_at>=interval '36 hours')
+     )
+ );
+$function$;
