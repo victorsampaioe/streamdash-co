@@ -1,251 +1,148 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { 
-  Activity, 
-  AlertTriangle, 
-  CheckCircle2, 
-  Clock, 
-  ExternalLink, 
-  History,
-  Info,
-  ShieldAlert,
-  Zap
-} from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, Clock3, ExternalLink, Globe2, MapPin, RefreshCw, ShieldAlert, WifiOff } from "lucide-react";
 import { getRadarSnapshot } from "@/lib/radar.functions";
-import { format } from "date-fns";
-import { ptBR } from "date-fns/locale";
-
-import type { ExternalIncident, HistoricalIncident } from "@/lib/radar.server";
+import type { ExternalIncident } from "@/lib/radar.server";
 
 export const Route = createFileRoute("/_authenticated/app/radar")({
   component: RadarPage,
 });
 
+const statusText: Record<ExternalIncident["status"], string> = {
+  operational: "Normal",
+  degraded: "Instável",
+  partial_outage: "Falha parcial",
+  major_outage: "Falha geral",
+  maintenance: "Manutenção",
+  unknown: "Não verificado",
+};
+const statusColor: Record<ExternalIncident["status"], string> = {
+  operational: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  degraded: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+  partial_outage: "border-orange-500/30 bg-orange-500/10 text-orange-300",
+  major_outage: "border-rose-500/30 bg-rose-500/10 text-rose-300",
+  maintenance: "border-sky-500/30 bg-sky-500/10 text-sky-300",
+  unknown: "border-slate-500/30 bg-slate-500/10 text-slate-300",
+};
+const hour = (date: string | null | undefined) => {
+  if (!date || !Number.isFinite(Date.parse(date))) return "Sem atualização";
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle:"short",timeStyle:"short" }).format(new Date(date));
+};
+
 function RadarPage() {
-  const { data: snapshot, isPending, isError, refetch, isFetching } = useQuery({
-    queryKey: ["radar-snapshot"],
+  const { data, isPending, isFetching, isError, refetch } = useQuery({
+    queryKey: ["radar-snapshot-v4"],
     queryFn: () => getRadarSnapshot(),
-    refetchInterval: 60000,
-    retry: 2,
+    staleTime: 90_000,
+    refetchInterval: 120_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
+    retry: 1,
   });
+  if (isPending && !data) return <div className="space-y-4" role="status" aria-live="polite">
+    <div className="h-44 animate-pulse rounded-2xl bg-card/80" />
+    <div className="grid gap-3 sm:grid-cols-3">{[1,2,3].map(i=><div key={i} className="h-28 animate-pulse rounded-xl bg-card/70" />)}</div>
+  </div>;
+  if (!data) return <div className="rounded-2xl border border-amber-500/30 bg-card p-6">
+    <h1 className="text-xl font-bold">Radar Brasil indisponível</h1>
+    <p className="mt-2 text-sm text-muted-foreground">Não foi possível consultar as fontes agora. Isso não confirma uma queda dos servidores.</p>
+    <button className="mt-4 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white" onClick={()=>void refetch()}>Tentar novamente</button>
+  </div>;
 
-  if (isPending) return <div className="p-8 text-muted-foreground">Carregando informações do Radar Brasil...</div>;
-  if (isError || !snapshot) return <div className="space-y-4 p-6"><h2 className="text-2xl font-bold">Radar Brasil indisponível</h2><p className="text-muted-foreground">Não foi possível consultar os serviços agora. Tente novamente.</p><button type="button" onClick={() => refetch()} className="rounded-lg bg-primary px-4 py-2 text-primary-foreground">Tentar novamente</button></div>;
-
-  const activeIncidents = snapshot.externalIncidents.filter(i => 
-    i.status !== "operational" && i.status !== "unknown" && (i.active_incidents?.length ?? 0) > 0
-  );
+  const services = data.externalIncidents;
+  const verified = services.filter(s=>s.status!=="unknown");
+  const affected = services.filter(s=>["degraded","partial_outage","major_outage"].includes(s.status));
+  const normal = services.filter(s=>s.status==="operational").length;
+  const fresh = verified.length;
+  const regions = data.brazil ?? [];
+  const regionalEnough = regions.some(x=>x.status!=="insufficient");
 
   return (
-    <div className="sm-page sm-page-radar flex-1 space-y-6">
-      <div data-section="Inteligência Regional" className="sm-section-hero flex flex-col gap-2">
-        <h2 className="text-3xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-400">
-          Radar Brasil
-        </h2>
-        <button type="button" disabled={isFetching} onClick={() => refetch()} className="w-fit rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50">{isFetching ? "Atualizando..." : "Atualizar radar"}</button>
-        <p className="text-muted-foreground">
-          Monitoramento profissional de incidentes em infraestrutura externa e serviços críticos.
-        </p>
-      </div>
+    <main className="sm-page sm-page-radar min-w-0 space-y-5 pb-8">
+      <section data-section="Radar Brasil" className="relative overflow-hidden rounded-3xl border border-sky-500/30 bg-gradient-to-br from-[#10274d] via-[#07172f] to-background p-5 shadow-[0_20px_60px_-45px_rgba(30,130,240,.7)] sm:p-7">
+        <div className="absolute right-0 top-0 h-44 w-44 rounded-full bg-sky-500/10 blur-3xl" aria-hidden="true" />
+        <div className="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div>
+            <span className="inline-flex items-center gap-2 rounded-full border border-sky-400/25 bg-sky-400/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-sky-300"><Globe2 className="h-4 w-4" /> Inteligência de conectividade</span>
+            <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">Radar <span className="text-sky-400">Brasil</span></h1>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Confira incidentes confirmados por serviços de infraestrutura e, quando houver sondas brasileiras recentes, veja sinais de falha por região.</p>
+          </div>
+          <button type="button" disabled={isFetching} onClick={()=>void refetch()} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-sky-400/30 bg-sky-500/15 px-4 text-sm font-bold text-sky-100 transition hover:bg-sky-500/25 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${isFetching?"animate-spin":""}`}/>{isFetching?"Atualizando...":"Atualizar radar"}</button>
+        </div>
+        <p className="relative mt-4 flex items-center gap-2 text-xs text-slate-400"><Clock3 className="h-3.5 w-3.5" /> Última coleta: {hour(data.generated_at)} (horário de Brasília)</p>
+      </section>
 
-      {activeIncidents.length > 0 && (
-        <section className="space-y-4">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="w-5 h-5 text-red-500 animate-pulse" />
-            <h3 className="text-xl font-semibold text-red-500">🚨 Serviços com Incidentes</h3>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {activeIncidents.map((inc) => (
-              <IncidentCard key={inc.provider} incident={inc} />
-            ))}
-          </div>
-        </section>
+      <section aria-label="Resumo de infraestrutura" className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <Metric icon={<Globe2 className="h-4 w-4"/>} value={services.length} label="Fontes públicas" description="Consultadas" />
+        <Metric icon={<CheckCircle2 className="h-4 w-4 text-emerald-400"/>} value={normal} label="Operacionais" description="Status oficial normal" />
+        <Metric icon={<AlertTriangle className="h-4 w-4 text-amber-400"/>} value={affected.length} label="Com problemas" description="Informados pela fonte" />
+        <Metric icon={<Activity className="h-4 w-4 text-sky-400"/>} value={fresh} label="Verificadas" description="Responderam à consulta" />
+      </section>
+
+      {(isError || verified.length!==services.length) && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs text-amber-100">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>Algumas fontes não responderam. Elas aparecem como <strong>Não verificado</strong>, e não como online ou offline. Consulte novamente mais tarde.</span>
+        </div>
       )}
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card className="bg-slate-900/50 border-slate-800">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Activity className="w-5 h-5 text-blue-400" />
-              Status dos Serviços
-            </CardTitle>
-            <CardDescription>
-              Acompanhamento em tempo real de provedores globais.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {snapshot.externalIncidents.map((inc) => (
-                <div key={inc.provider} className="flex items-center justify-between p-3 rounded-lg bg-slate-950/50 border border-slate-800">
-                  <div className="flex items-center gap-3">
-                    <StatusIcon status={inc.status} />
-                    <div>
-                      <div className="font-medium flex items-center gap-2">
-                        {inc.provider}
-                        <a href={inc.url} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-blue-400 transition-colors">
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {inc.summary}
-                        {inc.last_check_at && (
-                          <span className="ml-2 opacity-50">
-                            (Consulta: {format(new Date(inc.last_check_at), "HH:mm", { locale: ptBR })})
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <StatusBadge status={inc.status} />
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-slate-900/50 border-slate-800">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <History className="w-5 h-5 text-purple-400" />
-              📊 Histórico de Incidentes
-            </CardTitle>
-            <CardDescription>
-              Registros recentes de instabilidades detectadas.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {snapshot.history.length > 0 ? (
-                snapshot.history.map((h) => (
-                  <div key={h.id} className="flex flex-col gap-1 p-3 rounded-lg bg-slate-950/50 border border-slate-800">
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium">{h.service_name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {format(new Date(h.started_at), "dd/MM HH:mm", { locale: ptBR })}
-                      </span>
-                    </div>
-                    <div className="text-xs text-muted-foreground line-clamp-1">{h.description}</div>
-                    <div className="flex items-center justify-between mt-1">
-                      <StatusBadge status={h.status as any} />
-                      {h.duration_minutes && (
-                        <span className="text-[10px] text-muted-foreground">
-                          Duração: {h.duration_minutes} min
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div className="text-center py-8 text-muted-foreground">
-                  Nenhum incidente registrado no histórico recente.
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="mt-8 p-4 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-start gap-4">
-        <Info className="w-6 h-6 text-blue-400 shrink-0 mt-0.5" />
-        <div>
-          <h4 className="font-semibold text-blue-400">Centro de Inteligência de Incidentes</h4>
-          <p className="text-sm text-muted-foreground mt-1">
-            Este painel utiliza validação inteligente e APIs oficiais. 🚨 Incidentes são exibidos apenas quando confirmados pela fonte. 
-            Erros de monitoramento ou falta de resposta isolada são marcados como "Não verificado" para evitar falsos alertas.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function IncidentCard({ incident }: { incident: ExternalIncident }) {
-  const statusColors = {
-    operational: "border-green-500/20 bg-green-500/5",
-    degraded: "border-yellow-500/20 bg-yellow-500/5",
-    partial_outage: "border-orange-500/20 bg-orange-500/5",
-    major_outage: "border-red-500/20 bg-red-500/5",
-    maintenance: "border-blue-500/20 bg-blue-500/5",
-    unknown: "border-slate-500/20 bg-slate-500/5",
-  };
-
-  return (
-    <Card className={`border-2 ${statusColors[incident.status]}`}>
-      <CardHeader className="pb-2">
-        <div className="flex justify-between items-start">
-          <CardTitle className="text-lg">{incident.provider}</CardTitle>
-          <StatusBadge status={incident.status} />
-        </div>
-        <CardDescription className="text-red-400 font-medium animate-pulse">
-          ⚠️ Possível impacto
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="p-3 rounded bg-slate-950/50 border border-slate-800 text-sm">
-          <p className="font-medium text-slate-300">{incident.provider} apresenta instabilidade.</p>
-          <div className="mt-2 space-y-1">
-            <p className="text-xs text-muted-foreground uppercase tracking-wider">Pode afetar:</p>
-            <ul className="text-xs list-disc list-inside text-slate-400">
-              {incident.impact?.split(",").map(i => (
-                <li key={i}>{i.trim()}</li>
-              ))}
-            </ul>
+      <section className="space-y-3">
+        <div className="flex items-center gap-2"><MapPin className="h-5 w-5 text-sky-400" /><h2 className="text-lg font-bold">Verificações no Brasil</h2></div>
+        <p className="text-sm text-muted-foreground">Mostramos apenas medições reais e recentes dos seus servidores. Um teste de DNS ou HTTP não garante que os canais IPTV estejam funcionando.</p>
+        {regions.length===0 ? (
+          <div className="flex items-start gap-3 rounded-2xl border border-sky-500/20 bg-card/80 p-4">
+            <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-sky-300" />
+            <div><h3 className="font-semibold">Aguardando medições brasileiras</h3><p className="mt-1 text-sm text-muted-foreground">Não há sondas recentes do Brasil suficientes para dizer se existe uma falha regional. As medições globais da Cloudflare não são tratadas como sondas brasileiras.</p></div>
           </div>
-        </div>
-        
-        <div className="text-xs space-y-2">
-          <div className="flex justify-between text-muted-foreground">
-            <span>Status:</span>
-            <span className="text-slate-200">{incident.summary}</span>
-          </div>
-          {incident.updated_at && (
-            <div className="flex justify-between text-muted-foreground">
-              <span>Última atualização:</span>
-              <span className="text-slate-200">
-                {format(new Date(incident.updated_at), "HH:mm", { locale: ptBR })}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {incident.recommendation && (
-          <div className="flex items-center gap-2 p-2 rounded bg-red-500/10 text-[10px] text-red-400 border border-red-500/20">
-            <AlertTriangle className="w-3 h-3" />
-            {incident.recommendation}
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {regions.map(r=><div key={r.code} className="rounded-2xl border border-border/60 bg-card/80 p-4">
+              <div className="flex items-center justify-between gap-2"><span className="font-bold">{r.label}</span>
+              <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${r.status==="normal"?statusColor.operational:r.status==="down"?statusColor.major_outage:r.status==="attention"?statusColor.degraded:statusColor.unknown}`}>{r.status==="normal"?"Sem falha relevante":r.status==="down"?"Falhas observadas":r.status==="attention"?"Instabilidade":"Dados insuficientes"}</span></div>
+              <p className="mt-2 text-xs text-muted-foreground">{r.samples} servidores medidos · {r.responding} respondendo · {r.degraded} instáveis · {r.down} com falha</p>
+              <p className="mt-2 text-xs text-muted-foreground">Última sonda: {hour(r.checkedAt)}</p>
+            </div>)}
           </div>
         )}
-      </CardContent>
-    </Card>
+        {!regionalEnough && <p className="text-xs text-muted-foreground">Para confirmar uma falha regional, são necessárias várias medições independentes e recentes. Enquanto isso, o estado da região fica inconclusivo.</p>}
+        {data.regionSourceError && <p className="text-xs text-amber-300">As medições regionais não puderam ser consultadas nesta atualização.</p>}
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center gap-2"><ShieldAlert className="h-5 w-5 text-sky-400"/><h2 className="text-lg font-bold">Status das plataformas</h2></div>
+        <p className="text-sm text-muted-foreground">APIs públicas e gratuitas dos próprios provedores. A indisponibilidade de um serviço global não significa automaticamente falha de IPTV no Brasil.</p>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {services.map(service=><article key={service.provider} className="min-w-0 rounded-2xl border border-border/60 bg-card/85 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <h3 className="min-w-0 text-base font-bold">{service.provider}</h3>
+              <span className={`rounded-full border px-2.5 py-1 text-xs font-bold ${statusColor[service.status]}`}>{statusText[service.status]}</span>
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{service.status==="unknown"?"A fonte não respondeu nesta consulta.":service.summary}</p>
+            {service.description && <p className="mt-2 line-clamp-2 text-sm text-amber-200">{service.description}</p>}
+            <p className="mt-3 text-xs text-muted-foreground">Pode afetar: {service.impact ?? "serviços relacionados"}</p>
+            <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/50 pt-3">
+              <span className="text-xs text-muted-foreground">{hour(service.last_check_at)}</span>
+              <a href={service.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-sky-300 hover:text-sky-200">Status oficial <ExternalLink className="h-3.5 w-3.5"/></a>
+            </div>
+          </article>)}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-border/60 bg-card/70 p-4 sm:p-5">
+        <h2 className="flex items-center gap-2 text-base font-bold"><Clock3 className="h-4 w-4 text-sky-400" /> Histórico registrado</h2>
+        <p className="mt-1 text-xs text-muted-foreground">Ocorrências previamente armazenadas. Podem ser anteriores à coleta atual, pois consultar esta tela não cria alertas novos.</p>
+        {data.history.length===0
+          ? <p className="mt-4 text-sm text-muted-foreground">Nenhum incidente registrado.</p>
+          : <div className="mt-3 space-y-2">{data.history.slice(0,12).map(h=><div key={h.id} className="flex min-w-0 flex-col gap-1 border-b border-border/40 py-2 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="font-semibold">{h.service_name}</p><p className="line-clamp-2 text-xs text-muted-foreground">{h.description}</p></div><span className="shrink-0 text-xs text-muted-foreground">{hour(h.started_at)}</span></div>)}</div>
+        }
+      </section>
+    </main>
   );
 }
-
-function StatusBadge({ status }: { status: ExternalIncident["status"] }) {
-  const configs = {
-    operational: { label: "Operacional", variant: "outline" as const, className: "text-green-500 border-green-500/20 bg-green-500/10" },
-    degraded: { label: "Degradado", variant: "outline" as const, className: "text-yellow-500 border-yellow-500/20 bg-yellow-500/10" },
-    partial_outage: { label: "Instabilidade", variant: "outline" as const, className: "text-orange-500 border-orange-500/20 bg-orange-500/10" },
-    major_outage: { label: "Indisponível", variant: "outline" as const, className: "text-red-500 border-red-500/20 bg-red-500/10" },
-    maintenance: { label: "Manutenção", variant: "outline" as const, className: "text-blue-500 border-blue-500/20 bg-blue-500/10" },
-    unknown: { label: "Não verificado", variant: "outline" as const, className: "text-slate-400 border-slate-500/20 bg-slate-500/5" },
-  };
-
-  const config = configs[status];
-  return (
-    <Badge variant={config.variant} className={config.className}>
-      {config.label}
-    </Badge>
-  );
-}
-
-function StatusIcon({ status }: { status: ExternalIncident["status"] }) {
-  switch (status) {
-    case "operational": return <CheckCircle2 className="w-4 h-4 text-green-500" />;
-    case "degraded": return <AlertTriangle className="w-4 h-4 text-yellow-500" />;
-    case "partial_outage": return <AlertTriangle className="w-4 h-4 text-orange-500" />;
-    case "major_outage": return <ShieldAlert className="w-4 h-4 text-red-500" />;
-    case "maintenance": return <Clock className="w-4 h-4 text-blue-500" />;
-    default: return <Zap className="w-4 h-4 text-slate-500" />;
-  }
+function Metric({icon,label,value,description}:{icon:React.ReactNode;label:string;value:number;description:string}){
+  return <div className="rounded-2xl border border-sky-500/15 bg-card/80 p-3.5">
+    <div className="flex items-center gap-2 text-sky-300">{icon}<span className="text-xs font-semibold text-muted-foreground">{label}</span></div>
+    <div className="mt-2 text-2xl font-extrabold tabular-nums">{value}</div>
+    <p className="mt-1 text-[11px] text-muted-foreground">{description}</p>
+  </div>;
 }
