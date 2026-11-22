@@ -170,3 +170,15 @@ export async function handleStageAuth(request,env,url){
   return reply(503,{error:"auth_staging_unavailable"});
  }
 }
+
+/** Delete only expired, revocable staging authentication artifacts. */
+export async function pruneStageAuth(db,now=Date.now()){
+ const ancient=now-24*60*60*1000;
+ const sessionAncient=new Date(now-7*24*60*60*1000).toISOString();
+ const checks=await db.batch([
+  db.prepare("DELETE FROM migration_auth_challenges_stage WHERE expires_at_ms<?").bind(ancient),
+  db.prepare("DELETE FROM migration_auth_attempts_stage WHERE window_start<?").bind(new Date(ancient).toISOString()),
+  db.prepare("DELETE FROM migration_auth_sessions_stage WHERE expires_at<?").bind(sessionAncient)
+ ]);
+ return {ok:true,statements:checks.length};
+}
