@@ -30,13 +30,69 @@ function safeLink(value:string|null|undefined){
   if(!value)return null;
   try{const u=new URL(value);return u.protocol==="https:" && !u.username && !u.password ? u.href : null;}catch{return null;}
 }
+type RadarSource=RadarAdminDiagnostics["sources"][number];
+const reasonByRights:Record<string,{title:string;note:string}> = {
+  first_party_operational_data_no_cloudflare_radar_dataset:{
+    title:"Sonda interna ativa",
+    note:"Verificações DNS feitas pelos próprios Workers do Stream Monitor. Não utiliza dados da API Cloudflare Radar nem comprova bloqueio externo."
+  },
+  public_documents_no_dns_block_feed_verified:{
+    title:"Integração pendente",
+    note:"Existem comunicados e dados públicos, mas nenhuma consulta automatizada de bloqueios DNS foi validada para esta fonte."
+  },
+  commercial_permission_required_cc_by_nc_sa:{
+    title:"Autorização comercial pendente",
+    note:"Os dados públicos possuem licença não comercial. É necessário obter permissão antes de utilizá-los em um SaaS pago."
+  },
+  commercial_terms_conflict_needs_confirmation:{
+    title:"Esclarecimento dos termos pendente",
+    note:"Há informações divergentes sobre uso comercial. Não ativar automaticamente sem confirmação por escrito e sem revisar limites de consultas."
+  },
+  commercial_permission_required_ripe:{
+    title:"Autorização comercial pendente",
+    note:"Os termos do serviço exigem permissão prévia para uso comercial de seus dados."
+  },
+  public_documents_attribution_feed_not_configured:{
+    title:"Consulta documental pendente",
+    note:"Os dados públicos exigem crédito à origem. Ainda falta implementar uma consulta confiável de documentos pertinentes a cada DNS."
+  },
+  research_api_credential_and_licence_required:{
+    title:"Credenciais e autorização pendentes",
+    note:"A consulta programática depende de condições próprias de acesso e credenciais concedidas pela fonte."
+  },
+  no_verified_supported_dns_block_feed:{
+    title:"Integração não verificada",
+    note:"Não foi confirmada uma API pública adequada para consultar bloqueios por domínio. Não há uma fonte de dados ativa."
+  },
+  data_access_and_commercial_terms_pending:{
+    title:"Revisão de acesso pendente",
+    note:"Precisamos confirmar acesso ao conjunto de dados, direitos de utilização comercial e formato de consulta."
+  }
+};
+function sourceState(src:RadarSource) {
+  const internal=src.feedFormat==="internal_cloudflare_worker_dns_samples";
+  const age=src.lastFetchedAt?Date.now()-Date.parse(src.lastFetchedAt):Number.POSITIVE_INFINITY;
+  const fresh=Number.isFinite(age)&&age>=-60000&&age<=20*60000;
+  if(src.approved&&src.enabled) {
+    if(internal&&!fresh)return {label:"Ativa · aguardando nova coleta",reason:"A fonte está configurada, mas ainda não há uma medição recente validada. Não significa DNS online.",healthy:false};
+    return {label:internal?"Ativa · sonda própria":"Aprovada e ativa",reason:reasonByRights[src.usageRights||""]?.note||"Fonte configurada e habilitada.",healthy:true};
+  }
+  const info=reasonByRights[src.usageRights||""];
+  if(src.id==="restricted-intel-primary")return {
+    label:"Acesso restrito",
+    reason:"Fonte privada sem autorização de consulta. Não será ativada automaticamente.",
+    healthy:false
+  };
+  return {label:info?.title||"Não configurada",reason:info?.note||"A fonte foi apenas cadastrada. A integração e os direitos de uso precisam ser verificados.",healthy:false};
+}
+
 /** Never import this admin-only component into the reseller route/bundle. */
 export function RadarSourceDiagnostics({data}:{data:RadarAdminDiagnostics|undefined}){
   if(!data)return <section className="rounded-2xl border border-amber-500/20 bg-card/80 p-5">
     <h2 className="font-bold">Fontes e diagnósticos internos</h2>
     <p className="mt-2 text-sm text-muted-foreground">A API administrativa ainda não disponibilizou o relatório completo de fontes. Os dados técnicos permanecem protegidos no banco.</p>
   </section>;
-  const enabled=data.sources.filter(x=>x.approved&&x.enabled).length;
+  const enabled=data.sources.filter(x=>sourceState(x).healthy).length;
   const held=data.deliveryQueue.find(x=>x.status==="held")?.count??0;
   return <section className="space-y-4" aria-label="Inteligência DNS — Fontes e Diagnósticos">
     <header className="rounded-2xl border border-sky-500/25 bg-gradient-to-r from-[#10274b] to-card p-5">
@@ -46,7 +102,7 @@ export function RadarSourceDiagnostics({data}:{data:RadarAdminDiagnostics|undefi
     </header>
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       <div className="rounded-xl border border-border/60 bg-card p-4"><p className="text-xs text-muted-foreground">Fontes cadastradas</p><p className="mt-2 text-2xl font-bold tabular-nums">{data.sources.length}</p></div>
-      <div className="rounded-xl border border-border/60 bg-card p-4"><p className="text-xs text-muted-foreground">Ativas e aprovadas</p><p className="mt-2 text-2xl font-bold tabular-nums">{enabled}</p></div>
+      <div className="rounded-xl border border-border/60 bg-card p-4"><p className="text-xs text-muted-foreground">Com coleta válida</p><p className="mt-2 text-2xl font-bold tabular-nums">{enabled}</p></div>
       <div className="rounded-xl border border-border/60 bg-card p-4"><p className="text-xs text-muted-foreground">Evidências recentes</p><p className="mt-2 text-2xl font-bold tabular-nums">{data.evidence.length}</p></div>
       <div className="rounded-xl border border-border/60 bg-card p-4"><p className="text-xs text-muted-foreground">Alertas retidos</p><p className="mt-2 text-2xl font-bold tabular-nums">{held}</p></div>
     </div>
@@ -59,16 +115,29 @@ export function RadarSourceDiagnostics({data}:{data:RadarAdminDiagnostics|undefi
       <summary className="cursor-pointer font-bold"><ShieldCheck className="mr-2 inline h-4 w-4 text-sky-400"/>Cadastro das fontes ({data.sources.length})</summary>
       <div className="mt-3 space-y-3">
         {data.sources.length===0&&<p className="text-sm text-muted-foreground">Nenhuma fonte cadastrada nesta instalação.</p>}
-        {data.sources.map(src=><article key={src.id} className="rounded-xl border border-border/55 bg-background/40 p-3 text-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2"><strong className="break-words">{src.label||src.id}</strong>
-            <span className={`rounded-full border px-2 py-1 text-xs ${src.approved&&src.enabled?"border-emerald-500/30 text-emerald-300":"border-amber-500/30 text-amber-300"}`}>{src.approved&&src.enabled?"Aprovada e ativa":"Não habilitada"}</span></div>
-          <p className="mt-2 text-xs text-muted-foreground">ID: {src.id} · Última consulta: {when(src.lastFetchedAt)}</p>
-          <p className="mt-1 break-words text-xs text-muted-foreground">Formato: {src.feedFormat||"Não informado"} · Direitos de uso: {src.usageRights||"Pendente de registro"}</p>
-          <div className="mt-2 flex flex-wrap gap-4 text-xs">
-            {safeLink(src.homepage)&&<a href={safeLink(src.homepage)!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sky-300">Origem <ExternalLink className="h-3 w-3"/></a>}
-            {safeLink(src.feedUrl)&&<a href={safeLink(src.feedUrl)!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sky-300">Endpoint documentado <ExternalLink className="h-3 w-3"/></a>}
-          </div>
-        </article>)}
+        {data.sources.map(src=>{
+          const state=sourceState(src);
+          return <article key={src.id} className="rounded-xl border border-border/55 bg-background/40 p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="break-words">{src.label||src.id}</strong>
+              <span className={`rounded-full border px-2 py-1 text-xs ${state.healthy?"border-emerald-500/30 text-emerald-300":"border-amber-500/30 text-amber-300"}`}>{state.label}</span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{state.reason}</p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Última coleta: {when(src.lastFetchedAt)}
+              {src.id!=="candidate-cloudflare"&&<> · ID: {src.id}</>}
+            </p>
+            <details className="mt-2 text-xs text-muted-foreground">
+              <summary className="cursor-pointer font-semibold text-sky-300">Detalhes técnicos e origem</summary>
+              <p className="mt-2 break-words">ID: {src.id} · Formato: {src.feedFormat||"Não informado"}</p>
+              <p className="mt-1 break-words">Direitos: {src.usageRights||"Pendente de revisão"}</p>
+              <div className="mt-2 flex flex-wrap gap-4">
+                {safeLink(src.homepage)&&<a href={safeLink(src.homepage)!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sky-300">Documentação <ExternalLink className="h-3 w-3"/></a>}
+                {safeLink(src.feedUrl)&&<a href={safeLink(src.feedUrl)!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sky-300">Endpoint documentado <ExternalLink className="h-3 w-3"/></a>}
+              </div>
+            </details>
+          </article>;
+        })}
       </div>
     </details>
     <details className="rounded-2xl border border-border/60 bg-card/75 p-4 sm:p-5">
