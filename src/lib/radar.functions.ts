@@ -46,7 +46,7 @@ export const getRadarSnapshot = createServerFn({ method: "GET" })
           .order("checked_at", { ascending: false })
           .limit(1500);
         if (error) throw error;
-        const latestByLocationTarget = new Map<string, (typeof recent)[number]>();
+        const latestByLocationTarget = new Map<string, NonNullable<typeof recent>[number]>();
         for (const row of recent ?? []) {
           if (!row.server_id || !row.region_code || !row.checked_at) continue;
           const key = row.region_code + ":" + row.server_id;
