@@ -20,6 +20,20 @@ A implementação foi integrada **ao Radar DNS existente**, sem criar um serviç
 
 **Estado verificado:** `feed_ingestion_enabled=false`, `reseller_access_enabled=false`, `telegram_dispatch_enabled=false`, `ownership_verified_until_ms=0`. A última rotina reportou `ownership_snapshot_incomplete`. A liberação exige sincronização de posse, revisão de licenças, medições regionais verificadas, testes negativos de isolamento e deduplicação e autorização explícita.
 
+## Comparação DNS gratuita sob demanda (22/11/2026)
+
+A verificação complementar usa somente DNS-over-HTTPS (tipo A) por dois resolvedores públicos:
+- Google Public DNS JSON (`https://dns.google/resolve`).
+- Cloudflare 1.1.1.1 JSON (`https://cloudflare-dns.com/dns-query`, `Accept: application/dns-json`).
+
+**Não confundir** essas consultas gratuitas com as APIs de Cloudflare Radar, Google Transparency Report ou bancos de bloqueios governamentais; elas não diagnosticam bloqueios oficiais nem por operadora. Resultados A podem variar legitimamente entre resolvedores por CDN, cache ou configuração. Sem medição regional independente, a tela diz apenas normal, diferente, não localizado ou inconclusivo.
+
+Integração implantada no Worker privado já existente `streammonitor-dns-history`, rota `POST /v1/radar/doh/compare?server_id=<UUID>`. Não cria outro serviço nem movimenta dados de crédito/assinatura. A interface existente `src/components/dns/radar-inteligente-dns.tsx` pede consentimento explícito por clique. **A consulta não é executada em segundo plano.** O backend obtém o domínio do banco principal, valida o JWT, exige RLS com `owner_id` do usuário e compara com o espelho de alvos D1, sem aceitar domínio arbitrário do frontend; não transmite usuários/senhas, URLs de conteúdo, cabeçalhos de autenticação, respostas JSON da API ou IP do cliente aos resolvedores. O domínio público escolhido é necessariamente entregue ao resolvedor externo, conforme informado no consentimento.
+
+**Limites e armazenamento D1:** `radar_doh_checks` (última consulta por servidor, somente administrador pode ver detalhes por fonte), `radar_doh_throttle` (10 minutos/servidor), `radar_doh_budget` (20 comparações por usuário/dia, 250 global/dia). Não utilizar consultas em massa. Os detalhes técnicos com nomes dos resolvedores ficam apenas na resposta do administrador (JWT e autorização server-side) e no D1; a interface revendedor só recebe um contrato de diagnóstico allowlisted. O registro de fontes `resolver-google-doh` e `resolver-cloudflare-doh` está **configurado**, mas `last_fetch_ms` permanece nulo até uma consulta real bem-sucedida; não apresentar como fonte verificada antes do primeiro sucesso.
+
+**Status de produção/testes:** a versão do Worker está implantada, o banco foi migrado e a prévia Cloudflare compila. Não foi possível validar uma execução com sessão de revendedor neste ambiente; o caminho do `workers.dev` retornou erro no navegador de teste, que também não alcança diretamente alguns serviços externos. Uma consulta real autenticada é necessária para confirmar a conectividade do Worker aos resolvedores. **Não ativar o envio de alertas ou o Radar de bloqueios** em consequência desta verificação. `reseller_access_enabled`, `feed_ingestion_enabled` e `telegram_dispatch_enabled` permanecem `false`.
+
 ## Estado atual
 
 A arquitetura Cloudflare está em **piloto interno e protegido**. A interface de consulta individual pode aparecer na aba DNS, mas a API real de diagnósticos permanece **desabilitada** até validação de posse e direitos de uso.
