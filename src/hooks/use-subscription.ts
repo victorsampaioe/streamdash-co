@@ -86,7 +86,7 @@ export function useSubscription() {
           .maybeSingle(),
         supabase
           .from("profiles")
-          .select("id, email, phone, full_name, is_reseller, created_at, signup_bonus_days")
+          .select("id, email, phone, full_name, is_reseller, created_at, signup_bonus_days, referred_by")
           .eq("id", userData.user.id)
           .maybeSingle(),
         supabase
@@ -157,9 +157,15 @@ export function useSubscription() {
       const isExpired = exp <= now || sub.status === "expired" || sub.status === "cancelled";
 
       // Somente a assinatura real (teste de indicação ou plano pago) libera acesso.
-      const isActive = isReseller
-        ? true
-        : (!isExpired && (sub.status === "trial" || sub.status === "active"));
+      const durationMs = exp - Date.parse(sub.started_at);
+      const eligibleReferralTrial = sub.plan === "trial" && sub.status === "trial"
+        && !!profile?.referred_by
+        && durationMs >= 36*60*60_000;
+      // Read-only on automatic 1h trials. This is presentation only: the
+      // server determines the actual entitlement for every paid operation.
+      const isActive = isReseller ? true
+        : (!isExpired && ((sub.status === "active" && sub.plan !== "trial") ||
+          eligibleReferralTrial));
       
       return {
         subscription: sub,
