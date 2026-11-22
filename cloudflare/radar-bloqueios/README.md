@@ -1,8 +1,28 @@
 # Stream Monitor — Radar de Bloqueios (implantação privada)
 
+## Contrato de privacidade do Radar DNS (22/11/2026)
+
+A implementação foi integrada **ao Radar DNS existente**, sem criar um serviço independente. O processamento continua na Cloudflare (Worker + D1; outbox preparada para Queues). O frontend é apenas a interface.
+
+**Separação obrigatória:**
+- O Worker `streammonitor-radar-bloqueios` executa classificações em segundo plano. O provedor externo só pode ser consultado após autorização, revisão de direitos e liberação explícita dos dois controles necessários; não envia a lista de DNS dos clientes.
+- O Worker `streammonitor-dns-history` expõe `GET /v1/admin/radar` somente após validar o JWT com o provedor de identidade e confirmar a função administrativa. A resposta administrativa contém nomes de fontes, documentos, URLs, evidências verificáveis, erros e histórico. Custos e cotas aparecem como **não monitorados**, nunca valores fictícios.
+- O endpoint `GET /v1/radar/dns?server_id=...` retorna apenas um contrato público com **serverId, classificação, explicação, tipo de evidência quando confirmada, hora da checagem e histórico simplificado**. Não retorna fonte, URL, API, token, motivo interno, rede identificável ou dados brutos. Confere posse com o banco principal usando RLS **e** com o D1. Necessita `RADAR_RESELLER_API_ENABLED=true`, `reseller_access_enabled=true` e `ownership_verified_until_ms` no futuro. Todos permanecem desativados até revisão e testes.
+- A interface usa `src/components/dns/radar-inteligente-dns.tsx` dentro da página de DNS existente do servidor. Quando bloqueado, explica que o recurso está em validação. Nenhum nome de fornecedor aparece na interface do revendedor.
+- O painel admin `/app/admin/radar-bloqueios` (Inteligência DNS — Fontes e Diagnósticos) também tem guarda de função na rota, mas a segurança real está no endpoint acima.
+- A comunicação para Telegram, `formatRadarTelegram()`, usa apenas identidade Stream Monitor. **Não há despacho ativado**, o outbox mantém mensagens retidas e o acesso de revendedores continua bloqueado.
+
+**Resultados permitidos:** DNS funcionando normalmente, Instabilidade detectada, Possível bloqueio regional (somente com evidências de redes brasileiras independentes), Bloqueio identificado (evidência técnica confirmada ou documento verificado), Em análise. Previsões de bloqueio não são convertidas em confirmação.
+
+**Fontes potenciais, ainda NÃO configuradas:** ANCINE, OONI, Globalping, RIPE Atlas, Cloudflare, Diário Oficial da União, Lumen Database, Google Transparency Report e Censored Planet. Esses nove registros são apenas inventário **inativo**, além de um cadastro restrito antigo também inativo. Não há permissão implícita, credenciais ou integração funcional apenas por constarem no inventário.
+
+**Licenças e atribuição:** Antes de aprovar cada fonte, conferir direitos de uso, requisitos de atribuição em interfaces finais e proibições comerciais. Uma fonte que exija exibição de crédito na interface do revendedor não deve ser integrada sob a política atual. Valores aceitos pelo adaptador após revisão e documentação: `internal_analytics_no_enduser_attribution` ou `admin_attribution_satisfies_license`; este último somente se os termos efetivamente permitirem atribuição apenas na área administrativa. Nunca cadastrar dados privados sem autorização.
+
+**Estado verificado:** `feed_ingestion_enabled=false`, `reseller_access_enabled=false`, `telegram_dispatch_enabled=false`, `ownership_verified_until_ms=0`. A última rotina reportou `ownership_snapshot_incomplete`. A liberação exige sincronização de posse, revisão de licenças, medições regionais verificadas, testes negativos de isolamento e deduplicação e autorização explícita.
+
 ## Estado atual
 
-A arquitetura Cloudflare foi preparada em modo **piloto interno**. NÃO está liberada para revendedores.
+A arquitetura Cloudflare está em **piloto interno e protegido**. A interface de consulta individual pode aparecer na aba DNS, mas a API real de diagnósticos permanece **desabilitada** até validação de posse e direitos de uso.
 
 - Worker: \`streammonitor-radar-bloqueios\` (somente Cron, acesso HTTP público desabilitado).
 - Bancos: reaproveita o D1 DNS existente (\`radar_states\`, \`radar_evidence\`, \`radar_transitions\`, \`radar_outbox\`, \`radar_sources\`, \`radar_runs\`, \`radar_control\`) e o D1 de metadados de migração.
