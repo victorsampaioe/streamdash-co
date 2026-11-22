@@ -57,7 +57,7 @@ export function UnpaidPreview(){
     </Link>
     <Link to="/app/subscription" className="rounded-2xl border border-indigo-500/45 bg-indigo-500/10 p-5 transition hover:bg-indigo-500/15">
       <div className="text-xs font-bold uppercase tracking-wider text-indigo-300">Quero revender</div>
-      <h2 className="mt-2 text-xl font-black">10 créditos por R$ 60</h2>
+      <h2 className="mt-2 text-xl font-black">Pacotes para revendedores</h2>
       <p className="mt-2 text-sm text-muted-foreground">Crie clientes, defina seus preços e mantenha a revenda operacional enquanto houver créditos.</p>
       <div className="mt-3 flex items-center gap-1 text-sm font-bold text-indigo-300">Ver pacote de créditos <ArrowRight size={16}/></div>
     </Link>
