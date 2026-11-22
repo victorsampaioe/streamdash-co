@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, AlertTriangle, CheckCircle2, Clock3, ExternalLink, Globe2, MapPin, RefreshCw, ShieldAlert, WifiOff } from "lucide-react";
@@ -139,7 +140,7 @@ function RadarPage() {
     </main>
   );
 }
-function Metric({icon,label,value,description}:{icon:React.ReactNode;label:string;value:number;description:string}){
+function Metric({icon,label,value,description}:{icon:ReactNode;label:string;value:number;description:string}){
   return <div className="rounded-2xl border border-sky-500/15 bg-card/80 p-3.5">
     <div className="flex items-center gap-2 text-sky-300">{icon}<span className="text-xs font-semibold text-muted-foreground">{label}</span></div>
     <div className="mt-2 text-2xl font-extrabold tabular-nums">{value}</div>
