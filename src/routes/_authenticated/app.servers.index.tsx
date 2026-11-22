@@ -62,8 +62,10 @@ function ServersList() {
   });
 
   const normalizedQuery = q.trim().toLocaleLowerCase("pt-BR");
+  // Also used by the table rows below; keep it in component scope.
+  const isPaused = (server: (typeof servers)[number]) =>
+    paused || server.monitoring_paused === true;
   const { filtered, counts } = useMemo(() => {
-    const isPaused = (s: (typeof servers)[number]) => paused || s.monitoring_paused === true;
     const searched = normalizedQuery
       ? servers.filter(s =>
           `${s.name} ${s.description ?? ""}`.toLocaleLowerCase("pt-BR").includes(normalizedQuery))
