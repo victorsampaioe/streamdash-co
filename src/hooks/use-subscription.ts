@@ -155,10 +155,16 @@ export function useSubscription() {
       const exp = new Date(sub.expires_at).getTime();
       const msPerDay = 24 * 60 * 60 * 1000;
       const daysRemaining = Math.max(0, Math.ceil((exp - now) / msPerDay));
-      const isExpired = exp <= now || sub.status === "expired" || sub.status === "cancelled";
-
-      // Somente a assinatura real (teste de indicação ou plano pago) libera acesso.
       const durationMs = exp - Date.parse(sub.started_at);
+      // Legacy automatic one-hour signup entries are not an entitlement.
+      const legacyOneHourTrial = sub.plan === "trial" && sub.status === "trial" &&
+        Number.isFinite(durationMs) && durationMs <= 65*60_000;
+      const isExpired = exp <= now || sub.status === "expired" || sub.status === "cancelled"
+        || legacyOneHourTrial;
+
+      // Somente assinatura paga, revenda com créditos ou indicação promocional
+      // já contratada podem liberar acesso operacional.
+
       const eligibleReferralTrial = sub.plan === "trial" && sub.status === "trial"
         && !!profile?.referred_by
         && durationMs >= 36*60*60_000;
