@@ -1,4 +1,4 @@
-import { handleStageAuth, verifyOpaqueSession } from "./auth-stage.mjs";
+import { handleStageAuth, verifyOpaqueSession, pruneStageAuth } from "./auth-stage.mjs";
 /**
  * Stream Monitor — Cloudflare staging API for tenant-scoped metadata.
  *
@@ -76,6 +76,9 @@ export async function verifyStageSession(request,env,now=Date.now()){
 }
 
 export default {
+  async scheduled(_event,env,ctx){
+    if(env.MIGRATION_DB)ctx.waitUntil(pruneStageAuth(env.MIGRATION_DB).catch(()=>{}));
+  },
   async fetch(request,env){
     const url=new URL(request.url);
     const path=url.pathname;
