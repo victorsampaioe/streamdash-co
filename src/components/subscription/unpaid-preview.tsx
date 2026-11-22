@@ -1,5 +1,5 @@
 import {Link,useRouterState} from "@tanstack/react-router";
-import {Activity,ArrowRight,Bell,BookOpen,CheckCircle2,CreditCard,Eye,Film,Globe,Lock,ServerIcon,ShieldCheck,Sparkles,Trophy,Video,Wifi} from "lucide-react";
+import {Activity,ArrowRight,Bell,BookOpen,CheckCircle2,CreditCard,Eye,Film,Globe,Lock,ServerIcon,ShieldCheck,Smartphone,Sparkles,Trophy,Video,Wifi} from "lucide-react";
 import {ResellerCreditRules} from "./reseller-credit-rules";
 import {NewUserTelegramSupport} from "./new-user-telegram-support";
 
