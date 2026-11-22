@@ -45,7 +45,7 @@ async function getOwnedRadar(serverId:string):Promise<SafeRadarResult>{
   const raw:unknown=await response.json();
   if(!raw||typeof raw!=="object"||!("verifiedOwnership" in raw)||raw.verifiedOwnership!==true||
      !("record" in raw)||!raw.record||typeof raw.record!=="object"||
-     !("serverId" in raw)||!("diagnosis" in raw.record)||!("explanation" in raw.record))
+     !("serverId" in raw.record)||!("diagnosis" in raw.record)||!("explanation" in raw.record))
     throw new Error("O resultado ainda não está disponível.");
   const payload=raw as SafeRadarResult;
   if(payload.record.serverId!==serverId || !Object.prototype.hasOwnProperty.call(tone,payload.record.diagnosis))
