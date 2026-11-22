@@ -591,10 +591,10 @@ aside a[aria-current="page"],aside a[data-active="true"],[data-sidebar="menu-but
   }
 }
 
-/* Avoid transform/filter layer churn when the device asks for reduced motion. */
+/* Motion preference: keep media still on low-motion devices. */
 @media (prefers-reduced-motion: reduce) {
-  .sm-landing .group-hover\\:scale-110,
-  .sm-landing .group-hover\\:scale-\\[1\\.015\\] {
-    transform: none !important;
+  .sm-landing :is(img,video) {
+    transition: none !important;
+    animation: none !important;
   }
 }
