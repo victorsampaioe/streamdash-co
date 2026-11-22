@@ -5,7 +5,7 @@ import { routeTree } from "./routeTree.gen";
 export const getRouter = () => {
   const queryClient = new QueryClient({
     defaultOptions: {
-      queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 2 },
+      queries: { staleTime: 45_000, refetchOnWindowFocus: false, refetchOnReconnect: true, retry: 1 },
     },
   });
 
@@ -13,7 +13,10 @@ export const getRouter = () => {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
-    defaultPreloadStaleTime: 0,
+    // Preload routes on link intent and reuse the code/data for quick navigation.
+    defaultPreload: "intent",
+    defaultPreloadDelay: 100,
+    defaultPreloadStaleTime: 30_000,
   });
 
   return router;
