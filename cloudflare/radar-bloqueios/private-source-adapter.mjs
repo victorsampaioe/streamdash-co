@@ -15,10 +15,21 @@ export async function pullAuthorizedFeed(env){
  if(!db||env.RADAR_SOURCE_APPROVED!=="true"||
    !env.RADAR_FEED_API_BASE||!env.RADAR_FEED_ALLOWED_HOST)
    return {skipped:"authorization_not_configured"};
+ // In addition to configuration and source approval, the database must
+ // explicitly permit ingestion. This flag is OFF in the production pilot.
+ const control=await db.prepare(
+   "SELECT value FROM radar_control WHERE key='feed_ingestion_enabled'"
+ ).first();
+ if(control?.value!=="true")return {skipped:"ingestion_disabled"};
  const approved=await db.prepare(
-   "SELECT id FROM radar_sources WHERE approved=1 AND enabled=1 ORDER BY created_ms DESC LIMIT 1"
+   "SELECT id,usage_rights FROM radar_sources WHERE approved=1 AND enabled=1 ORDER BY created_ms DESC LIMIT 1"
  ).first();
  if(!approved)return {skipped:"no_approved_source"};
+ // A source requiring attribution in reseller-facing screens cannot be used
+ // under this product policy. Rights must be reviewed by the administrator.
+ if(!["internal_analytics_no_enduser_attribution","admin_attribution_satisfies_license"].includes(
+   String(approved.usage_rights||"").trim()
+ ))return {skipped:"usage_rights_not_approved"};
  const base=new URL(env.RADAR_FEED_API_BASE);
  if(base.protocol!=="https:"||base.hostname!==env.RADAR_FEED_ALLOWED_HOST
    ||base.username||base.password||base.port||base.search||base.hash)
