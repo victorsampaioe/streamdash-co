@@ -35,6 +35,71 @@ type Item = {
 type Category = { id: string; label: string; icon: LucideIcon; items: Item[] };
 
 const CATEGORIES: Category[] = [
+  { id: "menu-visao", label: "Visão geral", icon: Gauge, items: [
+    {id:"menu-dashboard",title:"Dashboard — como está minha operação?",icon:Gauge,body:"É sua tela inicial. Mostra quantos servidores estão sendo monitorados, respondendo, com atenção, offline ou sem dados recentes.",bullets:[
+      {label:"Como usar",text:"Confira as quantidades e abra a lista de servidores quando aparecer alguma falha."},
+      {label:"Nota de saúde",text:"É um indicador geral. Não significa a porcentagem exata de servidores online."},
+    ]},
+  ]},
+  { id: "menu-monitoramento", label: "Servidores e monitoramento", icon: ServerIcon, items: [
+    {id:"menu-servidores",title:"Servidores — cadastrar e acompanhar",icon:ServerIcon,body:"Cadastre o endereço do servidor e acompanhe se DNS e HTTP estão respondendo. Use os filtros Todos, Ativos, Online, Atenção, Offline e Pausados.",bullets:[
+      {label:"Como usar",text:"Toque em Novo servidor, informe os dados e aguarde as primeiras verificações."},
+      {label:"Importante",text:"DNS resolvendo ou HTTP respondendo não confirmam que todos os canais IPTV estejam funcionando.",tone:"warn"},
+    ]},
+    {id:"menu-falhas",title:"Radar de Falhas — identificar problemas",icon:Gauge,body:"Reúne sinais e histórico de instabilidade para ajudar a identificar servidores que precisam de atenção. Observe o horário e a origem da medição antes de concluir que houve queda."},
+    {id:"menu-alertas",title:"Alertas — avisos automáticos",icon:Bell,body:"Mostra avisos de possíveis quedas, instabilidade e recuperação. Configure o canal de notificação disponível e confira o histórico para evitar confundir falhas rápidas com quedas prolongadas."},
+    {id:"menu-diagnostico",title:"Diagnóstico — entender a causa",icon:Activity,body:"Ajuda a analisar resultados de DNS, HTTP, tempo de resposta e outras verificações disponíveis. Uma falha não significa necessariamente que o servidor inteiro parou."},
+    {id:"menu-ranking",title:"Ranking — comparar condições",icon:Trophy,body:"Compara indicadores dos servidores monitorados. Use as notas como referência, não como garantia de qualidade de todos os conteúdos."},
+    {id:"menu-performance",title:"Performance — velocidade e estabilidade",icon:Gauge,body:"Mostra medições de resposta e estabilidade. Latência alta pode indicar lentidão, mas o resultado varia conforme região e horário."},
+    {id:"menu-app-status",title:"Status dos Aplicativos",icon:Tv,body:"Permite consultar sinais de disponibilidade de aplicativos monitorados, quando houver integração. Status da API e funcionamento do aplicativo podem ser coisas diferentes."},
+    {id:"menu-evidencias",title:"Biblioteca de Evidências",icon:BookOpen,body:"Guarda verificações e registros disponíveis para analisar incidentes anteriores, sem confundir evidência histórica com teste em tempo real."},
+  ]},
+  { id: "menu-ativacao", label: "Ativação de Aplicativos", icon: Tv, items: [
+    {id:"menu-ativar-app",title:"Ativação de Aplicativos — passo a passo",icon:Tv,body:"Abra Ativação de Aplicativos, procure o aplicativo compatível, confira o preço e os dados solicitados, revise antes de gerar o Pix e acompanhe o pedido no histórico.",bullets:[
+      {label:"Antes de pagar",text:"Confirme o nome do aplicativo e o MAC ou identificador informado na TV. Nunca invente dados."},
+      {label:"Depois de pagar",text:"Aguarde a confirmação automática e acompanhe o status do pedido; não pague novamente por causa de atraso."},
+      {label:"Não encontrou o aplicativo?",text:"A lista é ampliada gradualmente. A disponibilidade depende da integração com o fornecedor."},
+    ]},
+  ]},
+  { id: "menu-inteligencia", label: "Inteligência e conteúdo", icon: Globe, items: [
+    {id:"menu-central",title:"Central Inteligente",icon:ShieldCheck,body:"Reúne análises de monitoramento e incidentes. Use as informações para investigar, mas confirme o problema com verificações recentes."},
+    {id:"menu-radar-br",title:"Radar Brasil — problemas por região",icon:Globe,body:"Mostra status oficiais de serviços externos e, quando existem sondas brasileiras recentes, sinais regionais dos seus servidores.",bullets:[
+      {label:"Dados insuficientes",text:"Se não houver medições brasileiras suficientes, o sistema não confirma uma falha regional.",tone:"warn"},
+      {label:"Teste grátis",text:"Você pode utilizar verificações DNS por país disponíveis no monitoramento com o Globalping, respeitando seus limites."},
+    ]},
+    {id:"menu-conteudo-radar",title:"Radar de Conteúdo — filmes e séries",icon:Tv,body:"Ajuda a encontrar títulos nos catálogos monitorados. Um resultado no catálogo global não garante que o filme ou a série exista no servidor específico da sua revenda."},
+    {id:"menu-servidor-catalogo",title:"Conteúdo do Servidor — busca própria",icon:Tv,body:"Pesquise o conteúdo de um servidor autorizado da sua conta, se ele permitir consultas por API e suas credenciais estiverem válidas. Os resultados dependem desse acesso."},
+  ]},
+  { id: "menu-vitrine", label: "Vitrine e artes", icon: Trophy, items: [
+    {id:"menu-football-art",title:"Vitrine IA Futebol — artes dos jogos",icon:Trophy,body:"Escolha Jogos de hoje, Jogos de amanhã ou Fim de jogo. Selecione Modelo Clássico (até quatro confrontos) ou Grade de Jogos (até dez), escolha a cor e confira a prévia antes de baixar ou enviar ao Telegram.",bullets:[
+      {label:"Canais",text:"Ative Somente com transmissão identificada se quiser ocultar jogos sem canais conhecidos."},
+      {label:"Resultados",text:"O banner de fim de jogo usa partidas encerradas com placar confirmado pela fonte."},
+    ]},
+    {id:"menu-vitrine-banner",title:"Vitrine Banner — criar divulgação",icon:Trophy,body:"Monte artes de divulgação com capas, descrições, logo da revenda e contato. Confira a prévia antes de exportar."},
+    {id:"menu-vitrine-ai",title:"Vitrine IA — artes de filmes e séries",icon:Tv,body:"Selecione títulos, cores e identidade da revenda para gerar artes. A quantidade diária disponível depende do perfil e das regras da ferramenta."},
+    {id:"menu-vitrine-video",title:"Vitrine Vídeos — minha marca",icon:Tv,body:"Personalize modelos de vídeo com logo e contato. A geração pode ser mais demorada que um PNG; verifique o resultado antes de compartilhar."},
+  ]},
+  { id: "menu-revenda", label: "Revenda", icon: Rocket, items: [
+    {id:"menu-revenda",title:"Painel Revendedor — créditos e clientes",icon:Rocket,body:"Acompanhe saldo, clientes ativos, sub-revendas e vendas. Os botões rápidos ajudam a comprar créditos, cadastrar clientes, criar sub-revendas e gerenciar planos.",bullets:[
+      {label:"1 crédito",text:"Corresponde a um mês de acesso para um cliente, conforme o plano que você liberar."},
+      {label:"Seu preço",text:"Você define quanto cobrar dos seus clientes."},
+      {label:"Sub-revenda",text:"A criação exige o mínimo de créditos previsto pela ferramenta, atualmente dez."},
+    ]},
+    {id:"menu-minha-pagina",title:"Minha Página — apresentar sua revenda",icon:Globe,body:"Personalize a página pública da sua revenda com suas informações e os canais de contato disponíveis. Revise o que está público antes de compartilhar o link."},
+    {id:"menu-indique",title:"Indique e Ganhe",icon:Rocket,body:"Compartilhe seu link de convite. O benefício é aplicado somente quando as condições da indicação paga forem atendidas, conforme as regras da promoção."},
+    {id:"menu-conquistas",title:"Conquistas",icon:Trophy,body:"Mostra resultados e marcos disponíveis no painel para acompanhar sua evolução."},
+  ]},
+  { id: "menu-assinatura", label: "Assinatura e créditos", icon: BookOpen, items: [
+    {id:"menu-assinatura",title:"Minha Assinatura — plano e renovação",icon:BookOpen,body:"Confira seu plano, situação de pagamento e vencimento. Se a assinatura estiver expirada, use o Pix da própria plataforma para renovar."},
+    {id:"menu-comprar-credito",title:"Comprar créditos — recarregar saldo",icon:BookOpen,body:"No Painel Revendedor, abra Comprar créditos, escolha um pacote e siga as instruções do Pix. Só considere o saldo atualizado após a confirmação.",bullets:[
+      {label:"Pagamento já feito?",text:"Antes de pagar novamente, confira o histórico e o comprovante. Em caso de atraso, procure o suporte.",tone:"warn"},
+    ]},
+  ]},
+  { id: "menu-ajuda", label: "Ajuda e suporte", icon: HelpCircle, items: [
+    {id:"menu-ajuda",title:"Central de Ajuda — encontrar respostas",icon:BookOpen,body:"Pesquise pela palavra-chave ou escolha uma categoria para aprender como usar cada ferramenta, com passos fáceis e exemplos."},
+    {id:"menu-ajuda-clientes",title:"Ajuda para Clientes — suporte da revenda",icon:HelpCircle,body:"Se sua conta oferece uma página de ajuda pública para seus clientes, personalize as informações e compartilhe apenas o link da sua própria revenda. Nunca coloque senhas em formulários públicos."},
+  ]},
+
  {id:"revenda-pratica",label:"Guia prático do revendedor",icon:Rocket,items:[
  {id:"comece",title:"Primeiros passos: ativar e cadastrar",icon:Rocket,body:"1. Entre em Minha Assinatura. 2. Escolha R$ 25 por mês para monitorar ou 10 créditos por R$ 60 para revender. 3. Gere o Pix e aguarde a confirmação. 4. Clique em Novo servidor, informe nome e DNS/host. 5. Aguarde as primeiras verificações."},
  {id:"alerta-telegram",title:"Configurar alertas no Telegram",icon:Send,body:"Abra a seção Alertas, configure o Telegram e confira as notificações. Os avisos de queda e recuperação ajudam a agir rapidamente. Consulte Diagnóstico e histórico antes de concluir que o servidor inteiro caiu."},
@@ -284,7 +349,7 @@ function HelpCenterPage() {
             </div>
             <div>
               <h1 className="text-2xl font-bold tracking-tight">Central de Ajuda</h1>
-              <p className="text-sm text-muted-foreground">Guia completo do Stream Monitor, em linguagem simples.</p>
+              <p className="text-sm text-muted-foreground">Entenda cada grupo do menu e aprenda a usar as ferramentas, passo a passo.</p>
             </div>
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -304,8 +369,8 @@ function HelpCenterPage() {
                 key={c.id}
                 onClick={() => { setQuery(""); setActive(c.id); }}
                 className={cn(
-                  "flex items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap transition-colors text-left",
-                  !q && active === c.id ? "bg-primary/10 text-primary font-medium" : "hover:bg-muted/60 text-muted-foreground",
+                  "flex items-center gap-2 rounded-xl border border-transparent px-3 py-2.5 text-xs font-semibold whitespace-nowrap transition-colors text-left sm:text-sm",
+                  !q && active === c.id ? "border-primary/30 bg-primary/10 text-primary" : "hover:border-border/60 hover:bg-muted/60 text-muted-foreground",
                 )}
               >
                 <c.icon className="h-4 w-4 shrink-0" />
@@ -348,7 +413,7 @@ function TopicCard({ item, read, onToggle }: { item: Item; read: boolean; onTogg
   const Icon: ComponentType<{ className?: string }> = item.icon;
   return (
     <Card className={cn(
-      "p-5 transition-all hover:shadow-md hover:-translate-y-0.5 duration-200",
+      "rounded-2xl border-border/70 p-4 transition-colors hover:border-primary/30 sm:p-5",
       read && "border-primary/40 bg-primary/[0.03]",
     )}>
       <div className="flex items-start gap-3">
