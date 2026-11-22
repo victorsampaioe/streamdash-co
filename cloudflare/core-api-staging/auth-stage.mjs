@@ -1,0 +1,153 @@
+/**
+ * Isolated, passwordless Cloudflare staging login.
+ * Sessions use opaque random tokens, SHA-256 hashes in D1 and HTTP-only cookies.
+ * It never reads passwords from the old backend and never touches billing.
+ * Staging is disabled by default in migration_auth_staging_control.
+ */
+const SESSION_COOKIE="__Host-sm_staging";
+const TTL_CHALLENGE_MS=10*60*1000;
+const TTL_SESSION_MS=12*60*60*1000;
+const H={"cache-control":"no-store, private","x-content-type-options":"nosniff","referrer-policy":"no-referrer","x-frame-options":"DENY","content-security-policy":"default-src 'none'; frame-ancestors 'none'"};
+const reply=(status,payload,more={})=>new Response(JSON.stringify(payload),{status,headers:{"content-type":"application/json; charset=utf-8",...H,...more}});
+const enc=new TextEncoder();
+const hex=bytes=>[...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
+const hash=async(value)=>hex(await crypto.subtle.digest("SHA-256",enc.encode(value)));
+const randomToken=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+const normalizeEmail=value=>typeof value==="string"&&value.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())?value.trim().toLowerCase():null;
+const cookieValue=request=>{
+  const raw=request.headers.get("cookie")||"";
+  const found=raw.split(";").map(x=>x.trim()).find(x=>x.startsWith(SESSION_COOKIE+"="));
+  const t=found?.slice(SESSION_COOKIE.length+1)||"";
+  return /^[A-Za-z0-9_-]{43}$/.test(t)?t:null;
+};
+const allowedOrigin=request=>{
+ const origin=request.headers.get("origin");
+ const target=new URL(request.url);
+ return !origin || origin===target.origin;
+};
+async function staged(env){
+ if(!env.MIGRATION_DB)return false;
+ const [auth,cutover]=await Promise.all([
+  env.MIGRATION_DB.prepare("SELECT enabled FROM migration_auth_staging_control WHERE id=1").first(),
+  env.MIGRATION_DB.prepare("SELECT enabled FROM migration_cutover_control WHERE id=1").first()
+ ]);
+ return auth?.enabled===1&&cutover?.enabled===0;
+}
+export async function verifyOpaqueSession(request,env,now=Date.now()){
+ if(!env.MIGRATION_DB)return null;
+ const value=cookieValue(request);
+ if(!value)return null;
+ const key=await hash(value);
+ const session=await env.MIGRATION_DB.prepare(
+  "SELECT s.user_id,s.expires_at,a.disabled FROM migration_auth_sessions_stage s "+
+  "JOIN migration_auth_accounts_stage a ON a.user_id=s.user_id "+
+  "WHERE s.refresh_token_hash=? AND s.revoked_at IS NULL"
+ ).bind(key).first();
+ if(!session||session.disabled!==0||Date.parse(session.expires_at)<=now)return null;
+ return {userId:session.user_id};
+}
+async function rateLimit(db,key,now,max){
+ const window=new Date(Math.floor(now/900000)*900000).toISOString();
+ const row=await db.prepare(
+   "INSERT INTO migration_auth_attempts_stage(identity_hash,window_start,attempt_count) "+
+   "VALUES(?,?,1) ON CONFLICT(identity_hash,window_start) DO UPDATE SET "+
+   "attempt_count=attempt_count+1 RETURNING attempt_count"
+ ).bind(key,window).first();
+ return Number(row?.attempt_count||max+1)<=max;
+}
+async function sendMagicLink(request,env){
+ if(!allowedOrigin(request))return reply(403,{error:"forbidden"});
+ if((request.headers.get("content-type")||"").split(";")[0]!=="application/json")return reply(415,{error:"invalid_content_type"});
+ const raw=await request.text();if(raw.length>512)return reply(413,{error:"payload_too_large"});
+ let value;try{value=JSON.parse(raw)}catch{return reply(400,{error:"invalid_json"})}
+ const email=normalizeEmail(value?.email);
+ if(!email)return reply(400,{error:"invalid_email"});
+ const now=Date.now(),ip=request.headers.get("cf-connecting-ip")||"unknown";
+ const [emailAllowed,ipAllowed]=await Promise.all([
+  rateLimit(env.MIGRATION_DB,await hash("email:"+email),now,4),
+  rateLimit(env.MIGRATION_DB,await hash("ip:"+ip),now,24)
+ ]);
+ const generic={ok:true,message:"Se o endereço estiver habilitado, enviaremos um link de acesso."};
+ if(!emailAllowed||!ipAllowed)return reply(202,generic);
+ const account=await env.MIGRATION_DB.prepare(
+  "SELECT user_id,email FROM migration_auth_accounts_stage WHERE email=? COLLATE NOCASE AND disabled=0"
+ ).bind(email).first();
+ if(!account)return reply(202,generic);
+ const token=randomToken(),digest=await hash(token);
+ await env.MIGRATION_DB.prepare(
+  "INSERT INTO migration_auth_challenges_stage(token_hash,user_id,created_at_ms,expires_at_ms,send_status) VALUES(?,?,?,?,?)"
+ ).bind(digest,account.user_id,now,now+TTL_CHALLENGE_MS,"pending").run();
+ const link=new URL("/auth/consume",request.url);
+ link.searchParams.set("token",token);
+ try {
+  if(!env.EMAIL)throw Error("email_binding_missing");
+  await env.EMAIL.send({
+    from:"acesso@notify.streammonitor.site",
+    to:account.email,
+    subject:"Acesso de teste — Stream Monitor",
+    text:"Este é um acesso à versão de testes do Stream Monitor. Link válido por 10 minutos: "+link.toString()+"\nSe você não solicitou, ignore.",
+  });
+  await env.MIGRATION_DB.prepare(
+   "UPDATE migration_auth_challenges_stage SET send_status='sent' WHERE token_hash=? AND send_status='pending'"
+  ).bind(digest).run();
+ }catch{
+  await env.MIGRATION_DB.prepare(
+   "UPDATE migration_auth_challenges_stage SET send_status='failed' WHERE token_hash=?"
+  ).bind(digest).run();
+ }
+ return reply(202,generic);
+}
+async function consume(request,env,url){
+ const token=url.searchParams.get("token")||"";
+ if(!/^[A-Za-z0-9_-]{43}$/.test(token))return reply(400,{error:"invalid_link"});
+ const digest=await hash(token),now=Date.now();
+ const match=await env.MIGRATION_DB.prepare(
+  "UPDATE migration_auth_challenges_stage SET consumed_at_ms=? "+
+  "WHERE token_hash=? AND consumed_at_ms IS NULL AND send_status='sent' "+
+  "AND expires_at_ms>? RETURNING user_id"
+ ).bind(now,digest,now).first();
+ if(!match)return reply(401,{error:"expired_or_used_link"});
+ const sessionToken=randomToken(),sessionHash=await hash(sessionToken);
+ const sessionId=crypto.randomUUID(),expiresAt=new Date(now+TTL_SESSION_MS).toISOString();
+ await env.MIGRATION_DB.prepare(
+  "INSERT INTO migration_auth_sessions_stage(session_id,user_id,refresh_token_hash,created_at,expires_at,rotation_counter) VALUES(?,?,?,?,?,0)"
+ ).bind(sessionId,match.user_id,sessionHash,new Date(now).toISOString(),expiresAt).run();
+ return new Response(null,{status:303,headers:{
+   ...H,
+   location:new URL("/auth/welcome",request.url).toString(),
+   "set-cookie":SESSION_COOKIE+"="+sessionToken+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age="+Math.floor(TTL_SESSION_MS/1000)
+ }});
+}
+async function logout(request,env){
+ if(!allowedOrigin(request))return reply(403,{error:"forbidden"});
+ const t=cookieValue(request);
+ if(t)await env.MIGRATION_DB.prepare(
+  "UPDATE migration_auth_sessions_stage SET revoked_at=? WHERE refresh_token_hash=? AND revoked_at IS NULL"
+ ).bind(new Date().toISOString(),await hash(t)).run();
+ return reply(200,{ok:true},{'set-cookie':SESSION_COOKIE+'=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0'});
+}
+export async function handleStageAuth(request,env,url){
+ const path=url.pathname,method=request.method;
+ if(!["/auth/request","/auth/consume","/auth/me","/auth/logout","/auth/welcome"].includes(path))return null;
+ if(!await staged(env))return reply(503,{error:"staging_auth_disabled"});
+ try{
+  if(path==="/auth/request"&&method==="POST")return await sendMagicLink(request,env);
+  if(path==="/auth/consume"&&method==="GET")return await consume(request,env,url);
+  if(path==="/auth/me"&&method==="GET"){
+   const s=await verifyOpaqueSession(request,env);
+   if(!s)return reply(401,{error:"authentication_required"});
+   const profile=await env.MIGRATION_DB.prepare(
+    "SELECT user_id,username,email,display_name FROM migration_users_stage WHERE user_id=?"
+   ).bind(s.userId).first();
+   return reply(200,{ok:true,staging:true,profile});
+  }
+  if(path==="/auth/logout"&&method==="POST")return await logout(request,env);
+  if(path==="/auth/welcome"&&method==="GET"){
+   const s=await verifyOpaqueSession(request,env);
+   return new Response(s?"Sessão de testes Cloudflare ativa.":"Sessão não autenticada.",{status:s?200:401,headers:{"content-type":"text/plain; charset=utf-8",...H}});
+  }
+  return reply(405,{error:"method_not_allowed"});
+ }catch{
+  return reply(503,{error:"auth_staging_unavailable"});
+ }
+}
