@@ -16,6 +16,10 @@ export type RadarAdminDiagnostics = {
     id:string;type:string;startedAt:string;finishedAt:string|null;
     examined:number;changed:number;errorCode:string|null;
   }>;
+  dohChecks?:Array<{
+    serverId:string;host:string;checkedAt:string;verdict:string;
+    providers:Array<{source:string;rcode:number|null;answers:number;latencyMs:number;error:string|null}>;
+  }>;
   deliveryQueue:Array<{status:string;count:number}>;
   ownershipSnapshotVerifiedUntil:number;
   costs:{tracking:string;currency:string|null;amount:number|null};
@@ -32,6 +36,10 @@ function safeLink(value:string|null|undefined){
 }
 type RadarSource=RadarAdminDiagnostics["sources"][number];
 const reasonByRights:Record<string,{title:string;note:string}> = {
+  public_resolver_doh_user_initiated_no_bulk:{
+    title:"Integração sob demanda",
+    note:"Consultas de DNS over HTTPS a resolvedores públicos, acionadas somente pelo proprietário de um domínio. Sem chave ou consultas em massa; não confirmam bloqueios em operadoras brasileiras."
+  },
   first_party_operational_data_no_cloudflare_radar_dataset:{
     title:"Sonda interna ativa",
     note:"Verificações DNS feitas pelos próprios Workers do Stream Monitor. Não utiliza dados da API Cloudflare Radar nem comprova bloqueio externo."
@@ -70,6 +78,13 @@ const reasonByRights:Record<string,{title:string;note:string}> = {
   }
 };
 function sourceState(src:RadarSource) {
+  const externalDoh=src.feedFormat==="public_dns_over_https_on_demand";
+  if(externalDoh){
+    const hasRun=!!src.lastFetchedAt&&Number.isFinite(Date.parse(src.lastFetchedAt));
+    return hasRun
+      ? {label:"Disponível · consulta confirmada",reason:"Resolutor público respondeu a uma consulta acionada por um usuário autorizado. O resultado serve apenas para comparar DNS; não confirma restrição de acesso.",healthy:true}
+      : {label:"Configurado · sem consulta confirmada",reason:"A integração está preparada. Aguardando primeira consulta real, autorizada pelo dono do servidor.",healthy:false};
+  }
   const internal=src.feedFormat==="internal_cloudflare_worker_dns_samples";
   const age=src.lastFetchedAt?Date.now()-Date.parse(src.lastFetchedAt):Number.POSITIVE_INFINITY;
   const fresh=Number.isFinite(age)&&age>=-60000&&age<=20*60000;
@@ -138,6 +153,20 @@ export function RadarSourceDiagnostics({data}:{data:RadarAdminDiagnostics|undefi
             </details>
           </article>;
         })}
+      </div>
+    </details>
+    <details className="rounded-2xl border border-border/60 bg-card/75 p-4 sm:p-5">
+      <summary className="cursor-pointer font-bold"><Activity className="mr-2 inline h-4 w-4 text-sky-400"/>Comparações DNS complementares ({data.dohChecks?.length||0})</summary>
+      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Auditoria privada das consultas DNS iniciadas pelos proprietários. A comparação não confirma bloqueios oficiais ou regionais.</p>
+      <div className="mt-3 max-h-96 space-y-2 overflow-auto">
+        {(!data.dohChecks||data.dohChecks.length===0)&&<p className="text-sm text-muted-foreground">Nenhuma comparação manual foi realizada ainda.</p>}
+        {data.dohChecks?.map((c,i)=><div key={c.serverId+":"+i} className="rounded-lg border border-border/50 p-3 text-xs">
+          <p className="font-semibold break-all">{c.host} · {c.verdict}</p>
+          <p className="mt-1 text-muted-foreground">{when(c.checkedAt)}</p>
+          <div className="mt-2 flex flex-col gap-1 text-muted-foreground">
+            {c.providers.map((p,j)=><p key={p.source+":"+j}>Fonte: {p.source} · DNS: {p.rcode??"sem resposta"} · Endereços A: {p.answers} · {p.latencyMs} ms {p.error?"· Erro: "+p.error:""}</p>)}
+          </div>
+        </div>)}
       </div>
     </details>
     <details className="rounded-2xl border border-border/60 bg-card/75 p-4 sm:p-5">
