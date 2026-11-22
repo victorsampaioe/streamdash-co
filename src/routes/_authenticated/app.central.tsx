@@ -1,9 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { effectiveAccessStatus } from "@/lib/dns-state";
-import { SentinelEdgePanel } from "@/components/sentinel-edge-panel";
 import { HistoryReportPanel } from "@/components/history-report-panel";
 import { AlertDeliveryHealthPanel } from "@/components/alert-delivery-health-panel";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,7 +12,7 @@ import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Activity, AlertTriangle, CheckCircle2, ClipboardList, Download, Radar, RefreshCw, ShieldCheck, TrendingUp, Wallet, Zap } from "lucide-react";
+import { Activity, CheckCircle2, ClipboardList, Download, RefreshCw, ShieldCheck, TrendingUp, Wallet, Zap } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/app/central")({
   component: OperationsCenter,
@@ -109,9 +108,8 @@ function OperationsCenter() {
   });
   const servers = query.data?.servers ?? [];
   const incidents = query.data?.incidents ?? [];
-  const anomalies = useMemo(() => servers.filter(s => !s.monitoring_paused && (s.dns_status === "offline" || effectiveAccessStatus(s) === "down" || stale(s.last_checked_at, 15) || (s.dns_enabled && stale(s.last_dns_check_at, 10)))), [servers, query.dataUpdatedAt]);
   const items = [
-    ["diagnostico","Diagnóstico"],["incidentes","Incidentes"],["sentinel","Sentinel"],
+    ["diagnostico","Diagnóstico"],["incidentes","Incidentes"],
     ["comparador","Comparador"],["relatorio","Relatórios"],["primeiros","Primeiros passos"],
     ...(query.data?.isAdmin ? [["financeiro","Receita e Pix"]] : []),
   ];
@@ -141,8 +139,8 @@ function OperationsCenter() {
   };
 
   return <div className="space-y-6">
-    <div data-section="Sentinel Edge" className="sm-section-hero flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-2xl font-bold flex items-center gap-2"><ShieldCheck className="h-6 w-6 text-primary"/> Central Inteligente</h1><p className="text-sm text-muted-foreground">Diagnóstico, Sentinel, incidentes, comparações e relatórios com os dados reais do seu monitoramento.</p></div>
+    <div data-section="Central de operações" className="sm-section-hero flex flex-wrap items-center justify-between gap-3">
+      <div><h1 className="text-2xl font-bold flex items-center gap-2"><ShieldCheck className="h-6 w-6 text-primary"/> Central Inteligente</h1><p className="text-sm text-muted-foreground">Diagnósticos, incidentes, comparações e relatórios com os dados reais dos seus servidores.</p></div>
       <Button variant="outline" onClick={() => query.refetch()} disabled={query.isFetching}><RefreshCw className={`h-4 w-4 mr-2 ${query.isFetching?"animate-spin":""}`}/>Atualizar</Button>
     </div>
     {query.isLoading && <Card className="p-5">Buscando dados da operação...</Card>}
@@ -160,6 +158,22 @@ function OperationsCenter() {
 
       {tab==="diagnostico" && <div className="space-y-3">
         <p className="text-sm text-muted-foreground">Diagnóstico explicável com base nos estados registrados. Não substitui uma nova sonda.</p>
+        {query.data.isAdmin && <AlertDeliveryHealthPanel />}
+        {query.data.isAdmin && <Card className="p-4 space-y-2">
+          <h3 className="font-semibold">Recuperar checagens atrasadas</h3>
+          <p className="text-sm text-muted-foreground">Prioriza servidores ativos sem checagem há mais de 15 minutos. A fila executará as verificações nas próximas rodadas; não altera status sem testar.</p>
+          <Button disabled={prioritizing} onClick={async () => {
+            setPrioritizing(true);
+            try {
+              const res = await prioritizeStale();
+              toast.success(`${res.prioritized} servidores atrasados priorizados para nova verificação.`);
+              await query.refetch();
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : "Não foi possível priorizar os servidores");
+            } finally { setPrioritizing(false); }
+          }}>{prioritizing ? "Reorganizando fila..." : "Priorizar todos os atrasados"}</Button>
+        </Card>}
+
         {servers.length===0 && <Card className="p-5">Cadastre o primeiro servidor para ver o diagnóstico.</Card>}
         {servers.map(s=>{const d=diagnostic(s);return <Card key={s.id} className="p-4">
           <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">{s.name}</p><p className="text-xs text-muted-foreground">{s.host}</p></div><Badge>{d.kind}</Badge></div>
@@ -176,28 +190,6 @@ function OperationsCenter() {
           <p className="text-sm mt-2">{i.reason ?? "Sem motivo registrado"}</p>
           <p className="text-xs text-muted-foreground mt-1">Início: {date(i.started_at)} · Fim: {date(i.ended_at)} · Alerta: {i.alert_sent?"registrado":"não confirmado"}</p>
         </Card>)}
-      </div>}
-
-      {tab==="sentinel" && <div className="space-y-3">
-        <SentinelEdgePanel />
-        {query.data.isAdmin && <AlertDeliveryHealthPanel />}
-        {query.data.isAdmin && <Card className="p-4 space-y-2">
-          <h3 className="font-semibold">Recuperar checagens atrasadas</h3>
-          <p className="text-sm text-muted-foreground">Prioriza servidores ativos sem checagem há mais de 15 minutos. A fila executará as verificações nas próximas rodadas; não altera status sem testar.</p>
-          <Button disabled={prioritizing} onClick={async () => {
-            setPrioritizing(true);
-            try {
-              const res = await prioritizeStale();
-              toast.success(`${res.prioritized} servidores atrasados priorizados para nova verificação.`);
-              await query.refetch();
-            } catch (error) {
-              toast.error(error instanceof Error ? error.message : "Não foi possível priorizar os servidores");
-            } finally { setPrioritizing(false); }
-          }}>{prioritizing ? "Reorganizando fila..." : "Priorizar todos os atrasados"}</Button>
-        </Card>}
-        <Card className="p-4"><h2 className="font-semibold flex items-center gap-2"><Radar className="h-4 w-4 text-primary"/> Sentinel — anomalias observadas</h2><p className="text-xs text-muted-foreground mt-1">Regras determinísticas, sem previsão por IA. Não cria novas sondagens nem envia notificações automáticas.</p></Card>
-        {anomalies.length===0?<Card className="p-5 flex items-center gap-2"><CheckCircle2 className="text-emerald-500 h-4 w-4"/> Nenhuma anomalia identificada pelos dados disponíveis.</Card>:
-          anomalies.map(s=><Card className="p-4" key={s.id}><p className="font-medium flex items-center gap-2"><AlertTriangle className="text-amber-500 h-4 w-4"/>{s.name}</p><p className="text-sm mt-1">{diagnostic(s).why}</p><p className="text-xs text-muted-foreground">DNS: {s.dns_status ?? "?"} · HTTP: {s.current_status ?? "?"} · Última checagem: {date(s.last_checked_at)}</p></Card>)}
       </div>}
 
       {tab==="comparador" && <div className="space-y-3">
