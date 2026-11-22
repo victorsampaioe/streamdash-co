@@ -26,7 +26,7 @@ async function radarAdminData(request,env,origin){
   }
   if(!permitted)return output({error:"administrator_only"},403,origin);
   if(!env.DNS_DB)return output({error:"radar_unavailable"},503,origin);
-  const [states,transitions,run,control]=await Promise.all([
+  const [states,transitions,run,control,sources,evidence,runs,outbox]=await Promise.all([
    env.DNS_DB.prepare(
      "SELECT t.server_id,t.host,COALESCE(s.status,'unknown') status,"+
      "COALESCE(s.confidence,'low') confidence,s.first_identified_ms,"+
@@ -44,7 +44,19 @@ async function radarAdminData(request,env,origin){
    ).first(),
    env.DNS_DB.prepare(
      "SELECT key,value FROM radar_control WHERE key IN "+
-     "('reseller_access_enabled','telegram_dispatch_enabled','feed_ingestion_enabled')"
+     "('reseller_access_enabled','telegram_dispatch_enabled','feed_ingestion_enabled','ownership_verified_until_ms')"
+   ).all(),
+   env.DNS_DB.prepare(
+     "SELECT id,source_label,homepage,feed_url,feed_format,usage_rights,approved,enabled,last_fetch_ms,created_ms,modified_ms FROM radar_sources ORDER BY created_ms DESC LIMIT 40"
+   ).all(),
+   env.DNS_DB.prepare(
+     "SELECT id,source_id,source_record_key,host,evidence_kind,network_id,evidence_verdict,verification,observed_ms,effective_ms,expires_ms,sha256,source_url,created_ms FROM radar_evidence ORDER BY observed_ms DESC LIMIT 100"
+   ).all(),
+   env.DNS_DB.prepare(
+     "SELECT run_id,kind,started_ms,finished_ms,targets_seen,states_changed,error_code FROM radar_runs ORDER BY started_ms DESC LIMIT 25"
+   ).all(),
+   env.DNS_DB.prepare(
+     "SELECT delivery_status,COUNT(*) AS items FROM radar_outbox GROUP BY delivery_status"
    ).all()
   ]);
   const histories=new Map();
@@ -81,6 +93,13 @@ async function radarAdminData(request,env,origin){
      lastCheckedAt:Number.isFinite(r.last_checked_ms)?new Date(r.last_checked_ms).toISOString():null,
      regions:Array.isArray(tech.regions)?tech.regions.filter(x=>typeof x==="string").slice(0,8):[],
      technicalSummary:descriptions[r.reason_code]||"Aguardando verificação técnica suficiente.",
+     reasonCode:r.reason_code||"insufficient_evidence",
+     technicalDetails:{
+      dnsOk:Number(tech.dns_ok||0),dnsPartial:Number(tech.dns_partial||0),
+      dnsDown:Number(tech.dns_down||0),httpUp:Number(tech.http_up||0),
+      httpDown:Number(tech.http_down||0),
+      regions:Array.isArray(tech.regions)?tech.regions.slice(0,8):[]
+     },
      history:histories.get(r.server_id)||[]
    };
   });
@@ -89,6 +108,32 @@ async function radarAdminData(request,env,origin){
    verifiedOwnership:true,
    lastUpdatedAt:Number.isFinite(run?.finished_ms)?new Date(run.finished_ms).toISOString():null,
    servers:records,
+   diagnostics:{
+    sources:(sources.results||[]).map(x=>({
+     id:x.id,label:x.source_label,homepage:x.homepage,feedUrl:x.feed_url,
+     feedFormat:x.feed_format,usageRights:x.usage_rights,
+     approved:x.approved===1,enabled:x.enabled===1,
+     lastFetchedAt:Number(x.last_fetch_ms)>0?new Date(x.last_fetch_ms).toISOString():null
+    })),
+    evidence:(evidence.results||[]).map(x=>({
+     id:x.id,sourceId:x.source_id,recordKey:x.source_record_key,host:x.host,
+     evidenceKind:x.evidence_kind,network:x.network_id,
+     verdict:x.evidence_verdict,verification:x.verification,
+     observedAt:new Date(x.observed_ms).toISOString(),
+     effectiveAt:x.effective_ms?new Date(x.effective_ms).toISOString():null,
+     expiresAt:x.expires_ms?new Date(x.expires_ms).toISOString():null,
+     documentUrl:x.source_url,sha256:x.sha256
+    })),
+    recentRuns:(runs.results||[]).map(x=>({
+     id:x.run_id,type:x.kind,startedAt:new Date(x.started_ms).toISOString(),
+     finishedAt:x.finished_ms?new Date(x.finished_ms).toISOString():null,
+     examined:x.targets_seen,changed:x.states_changed,errorCode:x.error_code
+    })),
+    deliveryQueue:(outbox.results||[]).map(x=>({status:x.delivery_status,count:x.items})),
+    ownershipSnapshotVerifiedUntil:Number(flags.ownership_verified_until_ms||0),
+    costs:{tracking:"not_configured",currency:null,amount:null},
+    apiLimits:{tracking:"not_configured",remaining:null}
+   },
    overview:{
      mode:"admin_preview",
      scheduled:!!run?.finished_ms,
