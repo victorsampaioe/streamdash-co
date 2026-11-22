@@ -242,9 +242,11 @@ function useNavItems() {
 const NAV_GROUPS = [
  {name:"Visão geral", labels:["Dashboard"]},
  {name:"Servidores e monitoramento",labels:["Servidores","Radar de Falhas","Alertas","Diagnóstico","Ranking","Performance","Status dos Aplicativos","Biblioteca de Evidências","Evidências"]},
+ {name:"Ativação de Aplicativos",labels:["Ativação de Aplicativos"]},
  {name:"Inteligência e conteúdo",labels:["Central Inteligente","Radar Brasil","Inteligência de Conteúdo","Conteúdo do Servidor"]},
  {name:"Vitrine e artes",labels:["Vitrine IA Futebol","Vitrine Banner","Vitrine IA","Vitrine Vídeos","Admin · Vitrine Vídeo MP4","Admin · Biblioteca de Vídeos"]},
- {name:"Revenda e assinatura",labels:["Ativação de Aplicativos","Minha Assinatura","Painel Revendedor","Minha Página","Indique e Ganhe","Conquistas","Portal de Parceiros","Portal do Aplicativo"]},
+ {name:"Revenda",labels:["Painel Revendedor","Minha Página","Indique e Ganhe","Conquistas","Portal de Parceiros","Portal do Aplicativo"]},
+ {name:"Assinatura e créditos",labels:["Minha Assinatura"]},
  {name:"Ajuda e suporte",labels:["Central de Ajuda","Ajuda para Clientes"]},
  {name:"Administração e configurações",labels:["Admin ·","Auditoria Visual"]},
 ] as const;
