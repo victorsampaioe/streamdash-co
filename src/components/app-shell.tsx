@@ -3,7 +3,7 @@ import { Activity, LayoutDashboard, ServerIcon, Bell, Users, LogOut, Sun, Moon, 
 import { SubscriptionBanner } from "@/components/subscription/subscription-banner";
 import { ConversionReminders } from "@/components/subscription/conversion-reminders";
 import { TelegramBanner } from "@/components/telegram-banner";
-import { WelcomeOnboarding } from "@/components/subscription/welcome-onboarding";
+import { UnpaidPreview } from "@/components/subscription/unpaid-preview";
 
 
 
@@ -36,8 +36,6 @@ const ALWAYS_OPEN_PATHS = [
   "/app/subscription",
   "/app/indique",
   "/app/parceiro-aplicativo",
-  "/app/ai-integration",
-  "/app/api-integrations",
   "/app/ativacao-aplicativos",
   "/app/ajuda",
 ];
@@ -74,59 +72,33 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 
 function GatedOutlet() {
-  const pathname = useRouterState({ select: (r) => r.location.pathname });
-  const { data, isLoading, isError } = useSubscription();
-  const { data: userRoles, isLoading: rolesLoading } = useQuery({
-    queryKey: ["user-roles"],
-    queryFn: async () => {
-      const { data: user } = await supabase.auth.getUser();
-      if (!user.user) return [];
-      const { data } = await supabase.from("user_roles").select("role").eq("user_id", user.user.id);
-      return data?.map((r) => r.role as string) || [];
-    },
-  });
-  const {data:isPartner=false,isLoading:partnerLoading}=useQuery({
-    queryKey:["app-partner-is-member"],
+  const pathname=useRouterState({select:r=>r.location.pathname});
+  const {data,isLoading,isError}=useSubscription();
+  const {data:roles=[],isLoading:rolesLoading}=useQuery({
+    queryKey:["user-roles"],
     queryFn:async()=>{
       const {data:{user}}=await supabase.auth.getUser();
-      if(!user)return false;
-      const {data}=await supabase.from("app_partner_members" as any).select("partner_id").eq("user_id",user.id).limit(1);
-      return !!data?.length;
-    },staleTime:60000
+      if(!user)return [];
+      const {data:rows,error}=await supabase.from("user_roles").select("role").eq("user_id",user.id);
+      if(error)throw error;
+      return (rows??[]).map(x=>x.role as string);
+    },
   });
-  const allowed = ALWAYS_OPEN_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/")) || pathname === "/app/admin/vitrine-futebol";
-
-  // Admin e revendedores nunca dependem de assinatura.
-  const privileged = isPartner||!!userRoles?.some((r) => r === "admin" || r === "reseller" || r === "sub_reseller");
-
-  // On a failed status check, never block the user — just let the app render.
-  if (isLoading || rolesLoading || partnerLoading || isError || privileged || data?.isActive || allowed) return <Outlet />;
-  
-  // Resellers are handled by isActive: true in useSubscription, 
-  // so if we are here, it's a Client.
-
-  // Primeiro acesso: nunca teve assinatura nem teste → tela de boas-vindas.
-  if (!data?.subscription) return <WelcomeOnboarding />;
-  return (
-    <Card className="p-10 border-dashed text-center space-y-4 max-w-xl mx-auto mt-8">
-
-      <div className="mx-auto h-14 w-14 rounded-full bg-muted flex items-center justify-center">
-        <Lock className="h-6 w-6 text-muted-foreground" />
-      </div>
-      <div>
-        <h3 className="text-xl font-semibold">Assinatura expirada</h3>
-        <p className="text-sm text-muted-foreground mt-2">
-          Seu período gratuito ou plano acabou. As funções ficam bloqueadas até a renovação
-          via PIX. O monitoramento dos seus servidores também está pausado.
-        </p>
-      </div>
-      <Link to="/app/subscription">
-        <Button size="lg"><CreditCard className="h-4 w-4 mr-2" />Renovar por PIX</Button>
-      </Link>
-    </Card>
-  );
+  const alwaysOpen=ALWAYS_OPEN_PATHS.some(p=>pathname===p||pathname.startsWith(p+"/"));
+  if(alwaysOpen)return <Outlet/>;
+  if(isLoading||rolesLoading)return <div className="py-12 text-center text-sm text-muted-foreground">Verificando sua assinatura...</div>;
+  // Fail-closed: private tools must not render if account entitlement fails to load.
+  if(isError)return <div className="mx-auto mt-8 max-w-lg rounded-xl border border-amber-500/25 bg-card p-6 text-center">
+    <h2 className="text-lg font-bold">Não foi possível verificar sua assinatura</h2>
+    <p className="mt-2 text-sm text-muted-foreground">Atualize a página ou tente novamente. Nenhuma operação foi realizada.</p>
+    <Link to="/app/subscription" className="mt-4 inline-block text-sm font-semibold text-primary">Ver minha assinatura</Link>
+  </div>;
+  const isAdmin=roles.includes("admin");
+  if(isAdmin || data?.isActive===true)return <Outlet/>;
+  // Show marketing-category previews; never mount live server lists, private
+  // credentials, generation forms or reseller operations for unpaid accounts.
+  return <UnpaidPreview/>;
 }
-
 export function AppOutletShell() {
   return <AppShell><GatedOutlet /></AppShell>;
 }
