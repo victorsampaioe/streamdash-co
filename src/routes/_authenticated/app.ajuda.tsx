@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/app-shell";
 import { cn } from "@/lib/utils";
 import {
-  Rocket, ServerIcon, ShieldCheck, Gauge, Globe, Zap, Tv, Trophy, Bell, Send,
+  Rocket, ServerIcon, ShieldCheck, Gauge, Globe, Zap, Tv, Trophy, Bell, Send, Activity,
   HelpCircle, Check, BookOpen, type LucideIcon,
 } from "lucide-react";
 
