@@ -52,6 +52,40 @@ async function getOwnedRadar(serverId:string):Promise<SafeRadarResult>{
     throw new Error("O resultado ainda não está disponível.");
   return payload;
 }
+type SupplementalComparison = {
+  diagnosis:"responding"|"different"|"not_found"|"inconclusive";
+  label:string;
+  explanation:string;
+  lastCheckedAt:string;
+  fromRecentCheck:boolean;
+};
+async function compareDnsWithPublicResolvers(serverId:string):Promise<SupplementalComparison>{
+  const {data:{session},error}=await supabase.auth.getSession();
+  const publicKey=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  if(error||!session?.access_token||!publicKey)throw new Error("Entre novamente para verificar o DNS.");
+  const response=await fetch(
+    "https://streammonitor-dns-history.victorsampaio133.workers.dev/v1/radar/doh/compare?server_id="+encodeURIComponent(serverId),{
+      method:"POST",
+      headers:{"Authorization":"Bearer "+session.access_token,"x-sm-public-key":publicKey,"Accept":"application/json"},
+      cache:"no-store",
+      signal:AbortSignal.timeout(16000)
+    }
+  );
+  if(response.status===403)throw new Error("Você não tem permissão para verificar este servidor.");
+  if(response.status===409)throw new Error("Este servidor ainda está aguardando sincronização com as verificações.");
+  if(response.status===422)throw new Error("Ative o monitoramento DNS do servidor e confira seu endereço.");
+  if(response.status===429)throw new Error("Limite de consultas atingido. Tente novamente mais tarde.");
+  if(response.status===401)throw new Error("Sessão expirada. Entre novamente.");
+  if(!response.ok)throw new Error("Não foi possível concluir a comparação DNS. Tente novamente depois.");
+  const json:unknown=await response.json();
+  if(!json||typeof json!=="object"||!("result" in json)||!json.result||typeof json.result!=="object"||
+    !("diagnosis" in json.result)||!("lastCheckedAt" in json.result))throw new Error("Resultado temporariamente indisponível.");
+  const result=json.result as SupplementalComparison;
+  if(!["responding","different","not_found","inconclusive"].includes(result.diagnosis)||typeof result.explanation!=="string"||
+    typeof result.label!=="string"||typeof result.lastCheckedAt!=="string")throw new Error("Resultado não reconhecido.");
+  return result;
+}
+
 /**
  * Integrated into the existing DNS monitoring tab; no new menu or service.
  * All vendor/source data remains private in D1; this component renders only
@@ -59,6 +93,17 @@ async function getOwnedRadar(serverId:string):Promise<SafeRadarResult>{
  */
 export function RadarInteligenteDns({serverId}:{serverId:string}){
   const [opened,setOpened]=useState(false);
+  const [consent,setConsent]=useState(false);
+  const [comparing,setComparing]=useState(false);
+  const [comparison,setComparison]=useState<SupplementalComparison|null>(null);
+  const [compareError,setCompareError]=useState<string|null>(null);
+  const handleComparison=async()=>{
+    if(comparing||!consent)return;
+    setComparing(true);setCompareError(null);
+    try{setComparison(await compareDnsWithPublicResolvers(serverId));}
+    catch(e){setComparison(null);setCompareError(e instanceof Error?e.message:"Falha temporária ao comparar DNS.");}
+    finally{setComparing(false);}
+  };
   const q=useQuery({
     queryKey:["radar-inteligente-dns",serverId],
     queryFn:()=>getOwnedRadar(serverId),
@@ -84,6 +129,36 @@ export function RadarInteligenteDns({serverId}:{serverId:string}){
         <RefreshCw className={`mr-2 h-4 w-4 ${q.isFetching?"animate-spin":""}`}/>
         {opened?"Consultar novamente":"Consultar diagnóstico"}
       </Button>
+    </div>
+    <div className="mt-4 space-y-3 rounded-xl border border-sky-500/20 bg-slate-950/25 p-3 sm:p-4">
+      <div>
+        <h4 className="text-sm font-bold text-foreground">Comparação complementar de DNS</h4>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          Compare a resolução do domínio em duas consultas públicas externas, sem precisar de chave de API.
+          Respostas diferentes não significam bloqueio regional ou oficial.
+        </p>
+      </div>
+      <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-muted-foreground">
+        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}
+          className="mt-0.5 h-4 w-4 shrink-0 accent-blue-500"/>
+        <span>Autorizo consultar somente o domínio público deste servidor em serviços DNS externos. Nenhum usuário, senha ou endereço de conteúdo será enviado.</span>
+      </label>
+      <Button type="button" size="sm" variant="outline" className="rounded-xl border-sky-400/30"
+        disabled={!consent||comparing} onClick={()=>void handleComparison()}>
+        <RefreshCw className={`mr-2 h-4 w-4 ${comparing?"animate-spin":""}`}/>
+        {comparing?"Comparando...":"Comparar DNS agora"}
+      </Button>
+      {compareError&&<p role="alert" className="text-xs text-amber-300">{compareError}</p>}
+      {comparison&&<div role="status" className="space-y-2 rounded-xl border border-sky-500/25 bg-sky-500/5 p-3">
+        <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${
+          comparison.diagnosis==="responding"?tone.normal:
+          comparison.diagnosis==="different"?tone.unstable:comparison.diagnosis==="not_found"?tone.unstable:tone.analysis
+        }`}>{comparison.label}</span>
+        <p className="text-sm leading-relaxed">{comparison.explanation}</p>
+        <p className="text-xs text-muted-foreground">Última consulta: {when(comparison.lastCheckedAt)}
+          {comparison.fromRecentCheck?" · Resultado recente reutilizado":""}
+        </p>
+      </div>}
     </div>
     {opened&&<div className="mt-4 border-t border-sky-500/15 pt-4">
       {q.isFetching&&!diagnosis&&<p role="status" className="text-sm text-muted-foreground">Consultando evidências recentes…</p>}
