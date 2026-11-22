@@ -37,7 +37,7 @@ async function radarAdminData(request,env,origin){
   }
   if(!permitted)return output({error:"administrator_only"},403,origin);
   if(!env.DNS_DB)return output({error:"radar_unavailable"},503,origin);
-  const [states,transitions,run,control,sources,evidence,runs,outbox]=await Promise.all([
+  const [states,transitions,run,control,sources,evidence,runs,outbox,dohChecks]=await Promise.all([
    env.DNS_DB.prepare(
      "SELECT t.server_id,t.host,COALESCE(s.status,'unknown') status,"+
      "COALESCE(s.confidence,'low') confidence,s.first_identified_ms,"+
@@ -68,6 +68,9 @@ async function radarAdminData(request,env,origin){
    ).all(),
    env.DNS_DB.prepare(
      "SELECT delivery_status,COUNT(*) AS items FROM radar_outbox GROUP BY delivery_status"
+   ).all(),
+   env.DNS_DB.prepare(
+     "SELECT server_id,owner_id,host,checked_at_ms,verdict,providers_json FROM radar_doh_checks ORDER BY checked_at_ms DESC LIMIT 35"
    ).all()
   ]);
   const histories=new Map();
@@ -142,6 +145,12 @@ async function radarAdminData(request,env,origin){
     })),
     deliveryQueue:(outbox.results||[]).map(x=>({status:x.delivery_status,count:x.items})),
     ownershipSnapshotVerifiedUntil:Number(flags.ownership_verified_until_ms||0),
+    dohChecks:(dohChecks.results||[]).map(x=>{
+     let providers=[];try{const p=JSON.parse(x.providers_json||"[]");providers=Array.isArray(p)?p.map(y=>({
+      source:y.sourceId,rcode:y.code,answers:y.answers,latencyMs:y.latencyMs,error:y.error
+     })):[]}catch{}
+     return {serverId:x.server_id,host:x.host,checkedAt:new Date(x.checked_at_ms).toISOString(),verdict:x.verdict,providers};
+    }),
     costs:{tracking:"not_configured",currency:null,amount:null},
     apiLimits:{tracking:"not_configured",remaining:null}
    },
