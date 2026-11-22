@@ -39,6 +39,7 @@ const ALWAYS_OPEN_PATHS = [
   "/app/ai-integration",
   "/app/api-integrations",
   "/app/ativacao-aplicativos",
+  "/app/ajuda",
 ];
 
 // Do not mount the desktop navigation tree (and its queries) on phones.
@@ -176,7 +177,7 @@ function useNavItems() {
 
   const items = [
     ...(navIsAdmin ? [{ to: "/app/admin", label: "Admin · Central de controle", icon: Users }, { to: "/app/admin/telegram-guard", label: "Admin · Entregas Telegram", icon: Bell }] : []),
-    ...(navIsAdmin ? [{ to: "/app/admin/radar-bloqueios", label: "Admin · Radar de Bloqueios", icon: ShieldAlert }] : []),
+
     ...(navIsAdmin ? [{ to: "/app/auditoria", label: "Auditoria Visual", icon: ShieldAlert }] : []),
     ...(navIsAdmin ? [{ to: "/app/admin/observabilidade", label: "Admin · Central de Inteligência", icon: Gauge }] : []),
     ...(navIsAdmin ? [{ to: "/app/admin/aplicativos-parceiros", label: "Admin · Parceiros de Apps", icon: Smartphone }] : []),
@@ -230,8 +231,8 @@ function useNavItems() {
     items.push({ to: "/vitrine-futebol", label: "Vitrine IA Futebol · demonstração", icon: Trophy });
   }
 
-  // Vitrines liberadas para toda conta autenticada, inclusive revendedores
-  // sem saldo/assinatura ativa. Apenas funções administrativas permanecem restritas.
+  // Todos podem conhecer as vitrines na demonstração; ações de criação e
+  // exportação continuam protegidas pelo gate de assinatura no backend.
   items.push({ to: "/vitrine-banner", label: "Vitrine Banner · ilimitada", icon: Sparkles });
   items.push({ to: "/vitrine-ai", label: "Vitrine IA · 5 por dia", icon: Sparkles });
   items.push({ to: "/vitrine-video-modelos", label: "Vitrine Vídeos · Minha Marca", icon: Sparkles });
