@@ -213,7 +213,6 @@ function useNavItems() {
     items.push({ to: "/app/pagina", label: "Minha Página", icon: Globe });
     items.push({ to: "/app/central-clientes", label: "Ajuda para Clientes", icon: BookOpen });
     items.push({ to: "/vitrine-futebol", label: "Vitrine IA Futebol · 3 modelos", icon: Trophy });
-    items.push({ to: "/app/memoria", label: "Memória de Diagnósticos", icon: Bot });
     items.push({ to: "/app/evidencias", label: "Biblioteca de Evidências", icon: BookOpen });
     // Compra de créditos permanece acessível dentro do fluxo de assinatura,
     // mas não aparece como atalho público no menu.
@@ -226,7 +225,6 @@ function useNavItems() {
   if (isUnpaidPreview) {
     items.push({ to: "/app/pagina", label: "Minha Página · demonstração", icon: Globe });
     items.push({ to: "/app/central-clientes", label: "Ajuda para Clientes · demonstração", icon: BookOpen });
-    items.push({ to: "/app/memoria", label: "Memória de Diagnósticos · demonstração", icon: Bot });
     items.push({ to: "/app/evidencias", label: "Evidências · demonstração", icon: BookOpen });
     items.push({ to: "/vitrine-futebol", label: "Vitrine IA Futebol · demonstração", icon: Trophy });
   }
@@ -243,7 +241,7 @@ function useNavItems() {
 
 const NAV_GROUPS = [
  {name:"Visão geral", labels:["Dashboard"]},
- {name:"Servidores e monitoramento",labels:["Servidores","Radar de Falhas","Alertas","Diagnóstico","Ranking","Performance","Status dos Aplicativos","Memória de Diagnósticos","Biblioteca de Evidências","Evidências"]},
+ {name:"Servidores e monitoramento",labels:["Servidores","Radar de Falhas","Alertas","Diagnóstico","Ranking","Performance","Status dos Aplicativos","Biblioteca de Evidências","Evidências"]},
  {name:"Inteligência e conteúdo",labels:["Central Inteligente","Stream Guardian IA","Radar Brasil","Inteligência de Conteúdo","Conteúdo do Servidor"]},
  {name:"Vitrine e artes",labels:["Vitrine IA Futebol","Vitrine Banner","Vitrine IA","Vitrine Vídeos","Admin · Vitrine Vídeo MP4","Admin · Biblioteca de Vídeos"]},
  {name:"Revenda e assinatura",labels:["Ativação de Aplicativos","Minha Assinatura","Painel Revendedor","Minha Página","Indique e Ganhe","Conquistas","Portal de Parceiros","Portal do Aplicativo"]},
