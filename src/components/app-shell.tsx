@@ -191,7 +191,7 @@ function useNavItems() {
     { to: "/app/falhas", label: "Radar de Falhas", icon: Gauge },
     { to: "/app/alerts", label: "Alertas", icon: Bell },
     { to: "/app/diagnostico", label: "Diagnóstico", icon: Activity },
-    { to: "/app/stream-doctor", label: "Stream Guardian IA", icon: Sparkles },
+
     { to: "/app/radar", label: "Radar Brasil", icon: Radio },
     { to: "/app/inteligencia", label: "Inteligência de Conteúdo", icon: Sparkles },
     { to: "/app/conteudo-servidor", label: "Conteúdo do Servidor", icon: Film },
@@ -242,7 +242,7 @@ function useNavItems() {
 const NAV_GROUPS = [
  {name:"Visão geral", labels:["Dashboard"]},
  {name:"Servidores e monitoramento",labels:["Servidores","Radar de Falhas","Alertas","Diagnóstico","Ranking","Performance","Status dos Aplicativos","Biblioteca de Evidências","Evidências"]},
- {name:"Inteligência e conteúdo",labels:["Central Inteligente","Stream Guardian IA","Radar Brasil","Inteligência de Conteúdo","Conteúdo do Servidor"]},
+ {name:"Inteligência e conteúdo",labels:["Central Inteligente","Radar Brasil","Inteligência de Conteúdo","Conteúdo do Servidor"]},
  {name:"Vitrine e artes",labels:["Vitrine IA Futebol","Vitrine Banner","Vitrine IA","Vitrine Vídeos","Admin · Vitrine Vídeo MP4","Admin · Biblioteca de Vídeos"]},
  {name:"Revenda e assinatura",labels:["Ativação de Aplicativos","Minha Assinatura","Painel Revendedor","Minha Página","Indique e Ganhe","Conquistas","Portal de Parceiros","Portal do Aplicativo"]},
  {name:"Ajuda e suporte",labels:["Central de Ajuda","Ajuda para Clientes"]},
