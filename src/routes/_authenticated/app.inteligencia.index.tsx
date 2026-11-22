@@ -28,7 +28,7 @@ export const Route = createFileRoute("/_authenticated/app/inteligencia/")({
 });
 
 const FEEDS = [
-  { k: "movie_recent", l: "🎬 Filmes recentes" },
+  { k: "movie_recent", l: "🎬 Detectados recentemente" },
   { k: "movie_upcoming", l: "🔜 Próximos lançamentos" },
   { k: "movie_popular", l: "🔥 Filmes populares" },
   { k: "tv_recent", l: "📺 Séries recentes" },
