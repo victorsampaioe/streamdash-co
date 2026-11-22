@@ -114,6 +114,7 @@ export function useSubscription() {
 
       const credits = wallet?.credits || 0;
       const roles = roleRows?.map((row) => String(row.role)) ?? [];
+      const adminRole = roles.includes("admin");
       const resellerRole = roles.find((role) => role === "reseller" || role === "sub_reseller");
       // Roles are authoritative. The RPC fallback avoids an RLS-filtered role query,
       // while the profile/wallet checks preserve compatibility with legacy accounts.
@@ -140,8 +141,8 @@ export function useSubscription() {
         return {
           subscription: null,
           daysRemaining: 0,
-          isActive: isReseller,
-          isExpired: !isReseller,
+          isActive: adminRole || (isReseller && credits > 0),
+          isExpired: !adminRole && (!isReseller || credits <= 0),
           isTrial: false,
           isExpiringSoon: false,
           parentId,
@@ -163,8 +164,8 @@ export function useSubscription() {
         && durationMs >= 36*60*60_000;
       // Read-only on automatic 1h trials. This is presentation only: the
       // server determines the actual entitlement for every paid operation.
-      const isActive = isReseller ? true
-        : (!isExpired && ((sub.status === "active" && sub.plan !== "trial") ||
+      const isActive = adminRole || (isReseller && credits > 0) ||
+        (!isExpired && ((sub.status === "active" && sub.plan !== "trial") ||
           eligibleReferralTrial));
       
       return {
