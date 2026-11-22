@@ -34,7 +34,7 @@ const SNAPSHOT_V2_KEYS=[
 ];
 const SNAPSHOT_V2_PATH="/api/public/migration/snapshot";
 const SNAPSHOT_PUBLIC_JWK={kty:"EC",crv:"P-256",x:"DLVOgguEOh3SHzTZJhJye_J8bj1ajUJIlGSlZjC8n_4",y:"GOVjeYwpDcwXAi9dA8pfZ-mpSsrT78YhDoSL4TyVoo0"};
-const SNAPSHOT_V2_ORIGIN="https://streamdash-co.lovable.app";
+const SNAPSHOT_V2_ORIGIN="https://streammonitor.site";
 const hex=bytes=>[...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
 /**
  * Periodic read-only count reconciliation. Dedicated ECDSA private key lives
