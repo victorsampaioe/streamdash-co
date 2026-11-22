@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, AlertTriangle, CheckCircle2, Clock3, ExternalLink, Globe2, MapPin, RefreshCw, ShieldAlert, WifiOff } from "lucide-react";
 import { getRadarSnapshot } from "@/lib/radar.functions";
@@ -106,6 +106,10 @@ function RadarPage() {
           </div>
         )}
         {!regionalEnough && <p className="text-xs text-muted-foreground">Para confirmar uma falha regional, são necessárias várias medições independentes e recentes. Enquanto isso, o estado da região fica inconclusivo.</p>}
+        <div className="flex flex-col gap-2 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs leading-relaxed text-muted-foreground">Quer fazer uma conferência gratuita? Abra o seu servidor e use a verificação DNS mundial (Globalping), que inclui o Brasil quando há sondas disponíveis.</p>
+          <Link to="/app/servers" className="shrink-0 rounded-lg bg-sky-600 px-3 py-2 text-center text-xs font-bold text-white hover:bg-sky-500">Meus servidores</Link>
+        </div>
         {data.regionSourceError && <p className="text-xs text-amber-300">As medições regionais não puderam ser consultadas nesta atualização.</p>}
       </section>
 
