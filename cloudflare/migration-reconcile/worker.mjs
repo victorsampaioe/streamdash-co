@@ -33,6 +33,7 @@ const SNAPSHOT_V2_KEYS=[
   "alert_channels","telegram_outbox","credentialed_servers",
 ];
 const SNAPSHOT_V2_PATH="/api/public/migration/snapshot";
+const SNAPSHOT_PUBLIC_JWK={kty:"EC",crv:"P-256",x:"DLVOgguEOh3SHzTZJhJye_J8bj1ajUJIlGSlZjC8n_4",y:"GOVjeYwpDcwXAi9dA8pfZ-mpSsrT78YhDoSL4TyVoo0"};
 const SNAPSHOT_V2_ORIGIN="https://project--53f0eb67-2e35-46bc-9ab5-dc7ffc20dcbd.lovable.app";
 const hex=bytes=>[...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
 /**
@@ -52,12 +53,16 @@ async function refreshSignedSourceCounts(env) {
  const message=["streammonitor-migration-snapshot-v2",timestamp,"GET",SNAPSHOT_V2_PATH].join("\n");
  const jwk=JSON.parse(env.MIGRATION_SNAPSHOT_SIGNING_JWK);
  if(jwk.kty!=="EC"||jwk.crv!=="P-256"||!jwk.d)throw Error("signing_key_invalid");
+ if(jwk.x!==SNAPSHOT_PUBLIC_JWK.x||jwk.y!==SNAPSHOT_PUBLIC_JWK.y)throw Error("source_signer_key_mismatch");
  const key=await crypto.subtle.importKey(
    "jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]
  );
  const signed=await crypto.subtle.sign(
    {name:"ECDSA",hash:"SHA-256"},key,new TextEncoder().encode(message)
  );
+ const verificationKey=await crypto.subtle.importKey("jwk",SNAPSHOT_PUBLIC_JWK,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+ const selfVerified=await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},verificationKey,signed,new TextEncoder().encode(message));
+ if(!selfVerified)throw Error("signature_self_check_failed");
  const res=await fetch(SNAPSHOT_V2_ORIGIN+SNAPSHOT_V2_PATH,{
    method:"GET",redirect:"manual",cache:"no-store",
    headers:{
