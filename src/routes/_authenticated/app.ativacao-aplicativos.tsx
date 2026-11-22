@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,6 +11,8 @@ import {
   CheckCircle2, RefreshCw, History, CreditCard, Tv2, LockKeyhole, Zap
 } from "lucide-react";
 import { toast } from "sonner";
+import { useServerFn } from "@tanstack/react-start";
+import { checkPremiumFeature } from "@/lib/premium-feature-access";
 import { isNormalizedActivationMac } from "@/lib/activation-mac";
 
 export const Route = createFileRoute("/_authenticated/app/ativacao-aplicativos")({
@@ -125,6 +127,17 @@ function PixLiveProgress({order, refreshing, hasError}: {
 }
 function AppActivationPage() {
   const cache = useQueryClient();
+  const checkAccess = useServerFn(checkPremiumFeature);
+  const entitlement = useQuery({
+    queryKey:["activation-paid-access"],
+    queryFn:()=>checkAccess(),
+    staleTime:15_000,
+    refetchOnWindowFocus:true,
+    retry:1,
+  });
+  // Catalog is visible to everyone logged in, but Pix/activation is paid-only.
+  // Backend verification runs independently on every checkout request.
+  const canActivate=entitlement.data?.allowed===true;
   const [tab, setTab] = useState<"catalogo" | "historico">("catalogo");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<CatalogApp | null>(null);
@@ -200,10 +213,10 @@ function AppActivationPage() {
   const live = catalog?.live === true;
   const list = catalog?.items ?? [];
   const filtered = list.filter(a => a.name.toLowerCase().includes(search.trim().toLowerCase()));
-  const ready = !!selected && validMac(mac) && ack && live &&
+  const ready = canActivate && !!selected && validMac(mac) && ack && live &&
     Number(selected.priceCents) > 0;
   async function submit() {
-    if (!ready || sending || !selected) return;
+    if (!ready || sending || !selected || !canActivate) return;
     const requestId=purchaseId||crypto.randomUUID();
     setPurchaseId(requestId);
     setSending(true);
@@ -262,6 +275,22 @@ function AppActivationPage() {
         </p>
       </div>
     </div>
+    {entitlement.isError && <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">Não foi possível confirmar sua assinatura. A ativação está temporariamente bloqueada, mas você pode consultar o catálogo.</p>}
+    {!canActivate && !entitlement.isLoading && <section role="status" className="rounded-2xl border border-sky-400/30 bg-gradient-to-r from-blue-500/10 to-slate-900/80 p-4 sm:p-5">
+      <div className="flex items-start gap-3">
+        <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-sky-400"/>
+        <div className="space-y-2">
+          <h2 className="text-base font-bold">Conheça os aplicativos antes de assinar</h2>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Você pode consultar todos os aplicativos e preços. Para gerar Pix, solicitar uma licença
+            ou ativar um aplicativo, é necessário ter assinatura paga ativa ou créditos válidos de revenda.
+          </p>
+          <Link to="/app/subscription" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-500">
+            <CreditCard size={16}/> Ver planos e liberar ativações <ArrowRight size={15}/>
+          </Link>
+        </div>
+      </div>
+    </section>}
     {catalog?.canary && <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
       <p className="font-extrabold text-amber-500">Teste restrito ao administrador — Pix real</p>
       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -313,8 +342,13 @@ function AppActivationPage() {
             <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Valor da ativação</p>
             <p className="mt-1 text-lg font-black">{money(app.priceCents)}</p>
           </div>
-          <Button type="button" disabled={!app.priceCents} className="mt-4 w-full gap-2 rounded-xl" onClick={() => { setSelected(app); setMac(""); setAck(false); setReviewing(false); setPixOrder(null); setPurchaseId(""); }}>
-            <Zap size={16}/>{live ? "Selecionar" : "Conferir MAC (prévia)"} <ArrowRight size={15}/>
+          <Button type="button" disabled={!app.priceCents || entitlement.isLoading || entitlement.isError} className="mt-4 w-full gap-2 rounded-xl"
+            onClick={() => {
+              if(!canActivate)return;
+              setSelected(app); setMac(""); setAck(false); setReviewing(false); setPixOrder(null); setPurchaseId("");
+            }}>
+            {canActivate ? <Zap size={16}/> : <LockKeyhole size={16}/>}
+            {canActivate ? (live ? "Selecionar" : "Conferir MAC (prévia)") : "Ativação somente para assinantes"}
           </Button>
         </Card>)}
       </div>
@@ -351,7 +385,7 @@ function AppActivationPage() {
           <Badge variant="outline">{statusLabel(item.status)}</Badge>
         </Card>)}</div>}
     </section>}
-    {selected && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label="Confirmar ativação">
+    {selected && canActivate && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label="Confirmar ativação">
       <Card className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[26px] border border-blue-400/25 p-6 shadow-2xl sm:p-8">
         <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-500/15"><Smartphone size={24} className="text-blue-400"/></div>
         <h2 className="text-2xl font-extrabold">{live ? "Confirmar ativação" : "Prévia da ativação"}</h2>
