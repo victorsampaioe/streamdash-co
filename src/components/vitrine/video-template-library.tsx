@@ -2,11 +2,11 @@ import {useEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
 import {toast} from "sonner";
-import {ArrowRight,Check,CheckCircle2,Clapperboard,Clock3,Download,Film,ImagePlus,Play,RefreshCw,Search,ShieldCheck,Smartphone,Sparkles,Volume2} from "lucide-react";
+import {Check,CheckCircle2,Clapperboard,Clock3,Download,ImagePlus,Play,RefreshCw,Search,ShieldCheck,Smartphone,Sparkles,Volume2} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Card} from "@/components/ui/card";
-import {listVideoModels,type VideoModel} from "@/lib/vitrine-video-models.functions";
+import {listVideoModels} from "@/lib/vitrine-video-models.functions";
 import {getCinematicBannerBrand} from "@/lib/vitrine-cinematic.functions";
 import {normalizeCinematicLogoPng} from "@/lib/vitrine-cinematic-logo";
 import {videoOverlayGeometry,VIDEO_WHATSAPP_MONO,type VideoOverlayBrand} from "@/lib/vitrine-video-template-render";
@@ -176,7 +176,7 @@ export function VideoTemplateLibrary(){
             placeholder="Buscar pelo nome do vídeo..." className="h-11 rounded-xl border-white/15 bg-[#060e1c] pl-10 text-white placeholder:text-slate-500"/>
         </div>}
         <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-          {visibleModels.map((item,index)=>{
+          {visibleModels.map(item=>{
             const selected=model?.id===item.id;
             return <button key={item.id} type="button"
               onClick={()=>setSelectedId(item.id)}
@@ -276,7 +276,6 @@ export function VideoTemplateLibrary(){
             </div>
             <span className="rounded-full border border-blue-400/25 bg-blue-400/10 p-2 text-blue-300"><Sparkles className="h-5 w-5"/></span>
           </div>
-          <h2 className="text-lg font-bold">Sua marca no vídeo</h2>
           <div className="rounded-2xl border border-white/10 bg-[#07101f] p-3.5">
             <div className="flex items-center gap-3">
               <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-blue-400/15 bg-blue-400/10">
