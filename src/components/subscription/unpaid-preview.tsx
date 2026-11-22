@@ -16,6 +16,15 @@ const features=[
  {href:"/vitrine-ai",title:"Vitrine IA",group:"Divulgação",description:"Crie artes para filmes e séries com sua identidade.",icon:Sparkles},
  {href:"/vitrine-banner",title:"Vitrine Banner",group:"Divulgação",description:"Monte banners de filmes e séries com logo e contato.",icon:Film},
  {href:"/vitrine-video-modelos",title:"Vitrine Vídeos",group:"Divulgação",description:"Personalize vídeos MP4 com narração, logo e WhatsApp.",icon:Video},
+ {href:"/app/ativacao-aplicativos",title:"Ativação de Aplicativos",group:"Ativação de Aplicativos",description:"Veja o catálogo real, modelos de aplicativos e preços. A ativação é liberada somente após assinar.",icon:Smartphone},
+ {href:"/app/subscription",title:"Planos e Assinatura",group:"Assinatura e créditos",description:"Compare os planos e escolha como ativar sua conta via Pix.",icon:CreditCard},
+ {href:"/app/reseller",title:"Painel Revendedor",group:"Revenda",description:"Conheça os créditos, clientes, sub-revendas e o gerenciamento de planos.",icon:CreditCard},
+ {href:"/app/pagina",title:"Minha Página",group:"Revenda",description:"Descubra como personalizar a sua página de revenda.",icon:Globe},
+ {href:"/app/central-clientes",title:"Ajuda para Clientes",group:"Ajuda e suporte",description:"Veja como oferecer uma página de suporte para seus clientes.",icon:BookOpen},
+ {href:"/app/evidencias",title:"Biblioteca de Evidências",group:"Monitoramento",description:"Históricos e evidências ficam disponíveis após ativar o plano.",icon:BookOpen},
+ {href:"/app/performance",title:"Performance",group:"Monitoramento",description:"Entenda os indicadores de latência e estabilidade.",icon:Activity},
+ {href:"/app/ranking",title:"Ranking",group:"Monitoramento",description:"Compare os indicadores de qualidade dos servidores.",icon:Trophy},
+ {href:"/app/conteudo-servidor",title:"Conteúdo do Servidor",group:"Conteúdo",description:"Pesquise conteúdos de servidores autorizados após assinar.",icon:Film},
  {href:"/app/ajuda",title:"Central de Ajuda",group:"Suporte",description:"Conheça o suporte e orientações para sua operação.",icon:BookOpen},
 ] as const;
 export function UnpaidPreview(){
@@ -30,14 +39,14 @@ export function UnpaidPreview(){
     <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-500/15 text-blue-300"><SelectedIcon size={24}/></span>
     <div className="min-w-0 flex-1">
      <h1 className="text-2xl font-black tracking-tight sm:text-3xl">{showAll?"Conheça seu futuro painel Stream Monitor":active.title}</h1>
-     <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">{showAll?"Explore as telas e veja as vantagens do sistema antes de ativar sua conta.":active.description+" Esta é uma prévia demonstrativa, não representa informações de um servidor real."}</p>
+     <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground">{showAll?"Conheça todas as categorias e o catálogo de aplicativos antes de assinar. O modo demonstração não mostra dados privados nem permite executar ferramentas.":active.description+" Esta é uma prévia demonstrativa, não representa informações de um servidor real."}</p>
     </div>
    </div>
    <div className="mt-5 flex flex-wrap items-center gap-3">
     <Link to="/app/subscription" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-500 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-400"><CreditCard size={17}/> Escolher plano e pagar por Pix <ArrowRight size={17}/></Link>
     <a href="#recursos-disponiveis" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-blue-400/30 px-5 py-3 text-sm font-semibold text-blue-200 transition hover:bg-blue-500/10">Ver recursos disponíveis <ArrowRight size={16}/></a>
    </div>
-   <p className="mt-3 flex items-center gap-2 text-xs text-slate-400"><Lock size={14}/> Adicionar servidores, consultar dados privados, alterar configurações, gerar e baixar conteúdos só após a ativação.</p>
+   <p className="mt-3 flex items-center gap-2 text-xs text-slate-400"><Lock size={14}/> Você pode conhecer as categorias e ver aplicativos. Monitoramento, criação, exportação, Pix de aplicativos e ativação exigem uma conta ativa.</p>
   </div>
   <div className="grid gap-3 md:grid-cols-2">
     <Link to="/app/subscription" className="rounded-2xl border border-blue-500/45 bg-blue-500/10 p-5 transition hover:bg-blue-500/15">
