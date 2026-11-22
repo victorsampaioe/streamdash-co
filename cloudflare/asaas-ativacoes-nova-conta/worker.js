@@ -168,6 +168,46 @@ async function isAuthorizedAdmin(request,userId){
     return res.ok&&(await res.json())===true;
   }catch{return false;}
 }
+/**
+ * A paid account (or reseller with funded credits) is required before
+ * creating a NEW app-license Pix. Login alone, the legacy 1-hour trial and
+ * promotional trial do NOT authorize license purchases.
+ *
+ * Verify live JWT-backed, RLS-filtered records with the same identity as the
+ * checkout. Never trust browser-supplied plan/price or an editable JWT claim.
+ */
+async function hasPaidAppEntitlement(request,userId){
+  const jwt=request.headers.get("authorization")||"";
+  const key=request.headers.get("x-sm-public-key")||"";
+  const root="https://yiwyfiaqehhmngqngxvx.supabase.co/rest/v1/";
+  const headers={authorization:jwt,apikey:key,accept:"application/json"};
+  const get=async path=>{
+    const response=await fetch(root+path,{headers,signal:AbortSignal.timeout(7000),
+      cf:{cacheTtl:0,cacheEverything:false}});
+    if(!response.ok)throw Error("entitlement_unavailable");
+    return response.json();
+  };
+  const subs=await get("subscriptions?select=plan,status,expires_at&user_id=eq."+encodeURIComponent(userId));
+  if(Array.isArray(subs)&&subs.some(sub=>
+    sub?.status==="active" &&
+    ["monthly","yearly","basic","reseller"].includes(sub.plan) &&
+    Date.parse(sub.expires_at)>Date.now()))return true;
+
+  const [reseller,subReseller]=await Promise.all(["reseller","sub_reseller"].map(async role=>{
+    const res=await fetch(root+"rpc/has_role",{
+      method:"POST",
+      headers:{...headers,"content-type":"application/json"},
+      body:JSON.stringify({_user_id:userId,_role:role}),
+      signal:AbortSignal.timeout(7000),
+      cf:{cacheTtl:0,cacheEverything:false}
+    });
+    if(!res.ok)throw Error("role_verification_unavailable");
+    return (await res.json())===true;
+  }));
+  if(!reseller&&!subReseller)return false;
+  const wallet=await get("reseller_wallet?select=credits&reseller_id=eq."+encodeURIComponent(userId));
+  return Array.isArray(wallet)&&wallet.some(w=>Number(w.credits)>0);
+}
 async function merchantReady(env,adminCanary=false){
   if(!env.NEW_ASAAS_DB||!env.APP_DB||!env.ASAAS_ATIVACOES_NOVA_API_KEY||
      !env.ACTIVATION_SERVICE)return false;
@@ -393,8 +433,17 @@ export default {
         return checkoutReply({ready:await merchantReady(env,admin),canary:admin},200,origin);
       }
       if(request.method==="POST"&&url.pathname==="/v1/pix/create"){
-        const data=await request.json().catch(()=>null);
         const adminCanary=await isAuthorizedAdmin(request,userId);
+        // Reject unpaid accounts BEFORE parsing payload, writing a payment
+        // ledger entry or contacting the payment provider. Admin canary is
+        // separately protected by a verified server-side role check.
+        if(!adminCanary){
+          let paid=false;
+          try{paid=await hasPaidAppEntitlement(request,userId);}
+          catch{return checkoutReply({error:"Não foi possível validar sua assinatura agora. Tente novamente.",charged:false},503,origin);}
+          if(!paid)return checkoutReply({error:"Assinatura ativa necessária para ativar aplicativos. Acesse Minha Assinatura para escolher um plano.",charged:false,requiresSubscription:true},403,origin);
+        }
+        const data=await request.json().catch(()=>null);
         const result=await createCheckout(env,userId,data,adminCanary);
         return checkoutReply(result.body,result.status,origin);
       }
