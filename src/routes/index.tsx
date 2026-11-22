@@ -89,7 +89,7 @@ function Landing() {
                         alt={`Logo do aplicativo ${app.name}`}
                         width={72}
                         height={72}
-                        loading="lazy"
+                        loading="lazy" decoding="async" fetchPriority="low"
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-contain"
                         onError={(e) => { e.currentTarget.style.display = "none"; }}
@@ -214,7 +214,7 @@ function Landing() {
                 <div><p className="text-xs font-bold uppercase tracking-widest text-blue-300">01 · Aviso antecipado</p><h3 className="mt-1 text-lg font-extrabold sm:text-xl">Telegram · Stream Monitor</h3></div>
                 <span className="shrink-0 rounded-lg border border-blue-400/40 bg-blue-400/10 px-3 py-1.5 text-sm font-extrabold tabular-nums text-blue-200">06:02:07</span>
               </div>
-              {telegramAlertExample ? <img src={telegramAlertExample} alt="Captura real do alerta Stream Monitor no Telegram às 06:02:07 em 12/11/2026, apontando falha de resolução DNS confirmada em resolvedores diferentes" className="mx-auto max-h-[600px] w-auto max-w-full rounded-2xl border border-white/10 object-contain" loading="lazy"/> :
+              {telegramAlertExample ? <img src={telegramAlertExample} alt="Captura real do alerta Stream Monitor no Telegram às 06:02:07 em 12/11/2026, apontando falha de resolução DNS confirmada em resolvedores diferentes" className="mx-auto max-h-[600px] w-auto max-w-full rounded-2xl border border-white/10 object-contain" loading="lazy" decoding="async" fetchPriority="low"/> :
                 <div className="rounded-2xl border border-blue-400/20 bg-[#0b1426] p-6 text-sm leading-7 text-slate-100"><strong>🚨 STREAM MONITOR — DNS OFFLINE CONFIRMADO</strong><p className="mt-3">Status DNS: 🔴 Não resolve</p><p>Confirmação: falhas consecutivas em resolvedores independentes</p><p>Horário: 06:02:07 (12/11/2026)</p></div>}
               <p className="mt-4 text-xs leading-5 text-slate-300">Exemplo de aviso enviado automaticamente com diagnóstico de DNS. O monitoramento DNS, por si só, não determina a disponibilidade do vídeo.</p>
             </article>
@@ -223,7 +223,7 @@ function Landing() {
                 <div><p className="text-xs font-bold uppercase tracking-widest text-slate-300">02 · Aviso posterior</p><h3 className="mt-1 text-lg font-extrabold sm:text-xl">Comunicado do serviço</h3></div>
                 <span className="shrink-0 rounded-lg border border-slate-400/40 bg-slate-400/10 px-3 py-1.5 text-sm font-extrabold tabular-nums text-slate-100">08:38</span>
               </div>
-              {maintenanceNoticeExample ? <img src={maintenanceNoticeExample} alt="Captura de comunicado de manutenção do serviço no WhatsApp publicado às 08:38" className="mx-auto w-full max-w-[520px] rounded-2xl border border-white/10 object-contain" loading="lazy"/> :
+              {maintenanceNoticeExample ? <img src={maintenanceNoticeExample} alt="Captura de comunicado de manutenção do serviço no WhatsApp publicado às 08:38" className="mx-auto w-full max-w-[520px] rounded-2xl border border-white/10 object-contain" loading="lazy" decoding="async" fetchPriority="low"/> :
                 <div className="rounded-2xl bg-white p-6 text-sm leading-7 text-slate-900"><strong>Olá, bom dia!</strong><p className="mt-3">Informamos que estamos realizando manutenção em nosso sistema.</p><p>Em breve, o sistema estará novamente disponível.</p><p className="mt-3 text-right font-semibold text-slate-600">08:38</p></div>}
               <p className="mt-4 text-xs leading-5 text-slate-300">Mensagem posterior comunicando uma manutenção. As duas capturas mostram os horários informados neste caso, não um tempo garantido de antecipação para todas as ocorrências.</p>
             </article>
@@ -382,7 +382,7 @@ function Landing() {
           <div className="grid items-stretch gap-5 lg:grid-cols-2">
             <article className="group overflow-hidden rounded-3xl border border-cyan-400/30 bg-[#071126]/95 shadow-[0_18px_70px_rgba(0,0,0,.3)]">
               <div className="relative overflow-hidden bg-[#051022] p-3 sm:p-5">
-                <img src="/api/public/vitrine-exemplos/como-magica" alt="Exemplo real de Vitrine IA com arte cinematográfica de Como Mágica, capa e descrição da obra" width={1080} height={1080} loading="lazy" className="mx-auto aspect-square w-full max-w-[440px] rounded-2xl object-contain shadow-2xl transition-transform duration-500 group-hover:scale-[1.015]" />
+                <img src="/api/public/vitrine-exemplos/como-magica" alt="Exemplo real de Vitrine IA com arte cinematográfica de Como Mágica, capa e descrição da obra" width={1080} height={1080} loading="lazy" decoding="async" fetchPriority="low" className="mx-auto aspect-square w-full max-w-[440px] rounded-2xl object-contain shadow-2xl transition-transform duration-500 group-hover:scale-[1.015]" />
                 <span className="absolute left-6 top-6 rounded-full border border-cyan-300/35 bg-[#07172f]/90 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-200">Criado com IA</span>
               </div>
               <div className="space-y-4 p-6 sm:p-7">
@@ -397,7 +397,7 @@ function Landing() {
 
             <article className="group overflow-hidden rounded-3xl border border-blue-400/25 bg-[#071126]/95 shadow-[0_18px_70px_rgba(0,0,0,.3)]">
               <div className="relative overflow-hidden bg-[#051022] p-3 sm:p-5">
-                <img src="https://assets.streammonitor.site/Tres-Horas-Para-Viver-1080x1350.png" onError={e=>{const img=e.currentTarget;if(!img.dataset.fallback){img.dataset.fallback="1";img.src="/examples/vitrine-banner-dispositivos.svg";}}} alt="Exemplo de Vitrine Banner: Três Horas Para Viver, com sinopse, dispositivos compatíveis e contato WhatsApp" width={1080} height={1350} loading="lazy" className="mx-auto aspect-[4/5] w-full max-w-[440px] rounded-2xl object-contain shadow-2xl transition-transform duration-500 group-hover:scale-[1.015]" />
+                <img src="https://assets.streammonitor.site/Tres-Horas-Para-Viver-1080x1350.png" onError={e=>{const img=e.currentTarget;if(!img.dataset.fallback){img.dataset.fallback="1";img.src="/examples/vitrine-banner-dispositivos.svg";}}} alt="Exemplo de Vitrine Banner: Três Horas Para Viver, com sinopse, dispositivos compatíveis e contato WhatsApp" width={1080} height={1350} loading="lazy" decoding="async" fetchPriority="low" className="mx-auto aspect-[4/5] w-full max-w-[440px] rounded-2xl object-contain shadow-2xl transition-transform duration-500 group-hover:scale-[1.015]" />
                 <span className="absolute left-6 top-6 rounded-full border border-blue-300/35 bg-[#07172f]/90 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-200">Criações ilimitadas</span>
               </div>
               <div className="space-y-4 p-6 sm:p-7">
@@ -794,7 +794,7 @@ function RadarShowcase() {
             {films.map((item, idx) => (
               <div key={idx} className="group relative rounded-xl border border-border/60 bg-card/40 overflow-hidden transition-all hover:border-primary/40 hover:-translate-y-1 hover:shadow-2xl hover:shadow-primary/10">
                 <div className="aspect-[2/3] relative overflow-hidden">
-                  <img src={item.image} alt={item.title} width={300} height={450} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                  <img src={item.image} alt={item.title} width={300} height={450} loading="lazy" decoding="async" fetchPriority="low" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-60" />
                   
                   {item.tag && (
@@ -851,7 +851,7 @@ function RadarShowcase() {
             {series.map((item, idx) => (
               <div key={idx} className="group relative rounded-xl border border-border/60 bg-card/40 overflow-hidden transition-all hover:border-primary/40 hover:-translate-y-1 hover:shadow-2xl hover:shadow-primary/10">
                 <div className="aspect-[2/3] relative overflow-hidden">
-                  <img src={item.image} alt={item.title} width={300} height={450} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                  <img src={item.image} alt={item.title} width={300} height={450} loading="lazy" decoding="async" fetchPriority="low" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-60" />
                   
                   {item.tag && (
