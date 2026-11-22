@@ -19,7 +19,7 @@ const RESPONSE_HEADERS = {
   "Access-Control-Allow-Origin": "null",
 };
 function blocked() {
-  return Response.json({ error: "unauthorized" }, { status: 401, headers: RESPONSE_HEADERS });
+  return Response.json({ error: "unauthorized" }, { status: 401, headers: { ...RESPONSE_HEADERS, "X-SM-Migration-Auth-Version": "webcrypto-v3" } });
 }
 async function verifyMigrationSigner(request: Request) {
   const timestamp = request.headers.get("x-sm-migration-time") ?? "";
@@ -29,9 +29,16 @@ async function verifyMigrationSigner(request: Request) {
   if (!Number.isSafeInteger(value) || Math.abs(now - value) > 120_000) return false;
   const message = ["streammonitor-migration-snapshot-v2", timestamp, "GET", PATH].join("\n");
   try {
-    const { createPublicKey, verify } = await import("node:crypto");
-    const key = createPublicKey({ key: PUBLIC_KEY as any, format: "jwk" });
-    return verify("sha256", Buffer.from(message), { key, dsaEncoding: "ieee-p1363" }, Buffer.from(signature, "hex"));
+    // The Cloudflare signer uses WebCrypto ECDSA (P1363 raw signature).
+    // Verify using the same standard in Workers and Node runtimes.
+    const key = await crypto.subtle.importKey(
+      "jwk", PUBLIC_KEY, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]
+    );
+    const bytes = Uint8Array.from(signature.match(/.{2}/g) ?? [], hex => parseInt(hex, 16));
+    return await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" }, key, bytes,
+      new TextEncoder().encode(message)
+    );
   } catch { return false; }
 }
 
