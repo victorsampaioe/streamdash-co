@@ -44,7 +44,9 @@ export const getTmdbFeed = createServerFn({ method: "POST" })
           normalized_name,
           poster_path,
           servers_found_count,
-          last_detected_at
+          last_detected_at,
+          release_year,
+          vote_average
         `)
         .eq("media_type", "movie") 
         .not("tmdb_id", "is", null)
@@ -63,8 +65,10 @@ export const getTmdbFeed = createServerFn({ method: "POST" })
             title: it.normalized_name,
             original_title: it.normalized_name,
             poster_path: it.poster_path,
-            release_date: it.last_detected_at,
-            vote_average: 0,
+            // Discovery date is not the movie's release date.
+            release_date: it.release_year ? String(it.release_year) : null,
+            vote_average: Number(it.vote_average) || 0,
+            last_detected_at: it.last_detected_at,
             found_count: it.servers_found_count || 0
           }))
         };
