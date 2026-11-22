@@ -38,13 +38,18 @@ export const Route = createFileRoute("/_authenticated")({
 function AuthenticatedOutlet(){
   const pathname=useRouterState({select:state=>state.location.pathname});
   const checkout=pathname==="/app/subscription"||pathname.startsWith("/app/subscription/");
+  // Unpaid customers can browse real public app prices and help articles.
+  // Payment creation / license activation is authorized separately by the
+  // checkout Worker, NOT by this frontend route exception.
+  const catalogPreview=pathname==="/app/ativacao-aplicativos";
+  const helpPreview=pathname==="/app/ajuda";
   // Account management and reseller top-up must remain available to restore access.
   const accountManagement=pathname==="/app/settings"||pathname.startsWith("/app/settings/")
     ||pathname==="/app/reseller"||pathname.startsWith("/app/reseller/");
   const partnerPortal=pathname==="/app/parceiro-aplicativo"||pathname.startsWith("/app/parceiro-aplicativo/");
   // Application owners receive an independent commission portal; it is not a paid Vitrine feature.
   // The portal server function validates membership on every private data request.
-  if(checkout||accountManagement||partnerPortal)return <><VerifiedPurchasePixel/><Outlet/></>;
+  if(checkout||catalogPreview||helpPreview||accountManagement||partnerPortal)return <><VerifiedPurchasePixel/><Outlet/></>;
   return <><VerifiedPurchasePixel/><PremiumVitrineGate><Outlet/></PremiumVitrineGate></>;
 }
 
