@@ -1,4 +1,4 @@
-import {renderResellerVideoMp4,type VideoExportProgress,type VideoOverlayBrand} from "./vitrine-video-template-render";
+import type {VideoExportProgress,VideoOverlayBrand} from "./vitrine-video-template-render";
 import {disposeVideoAudioGraph} from "./vitrine-video-audio";
 import type {ResellerVideoQuality} from "./vitrine-video-quality";
 
@@ -117,6 +117,10 @@ export function startVideoExportInDocument(args:StartArgs){
   // even if its React component unmounts during navigation.
   void (async()=>{
     try{
+      // Video encoder is loaded only when an MP4 job actually starts.
+      // Keeps the costly canvas/media pipeline out of every normal app page.
+      const {renderResellerVideoMp4}=await import("./vitrine-video-template-render");
+      if(signal.aborted||epoch!==jobEpoch)return;
       const blob=await renderResellerVideoMp4({
         source:video,brand:args.brand,audio:args.audio,quality:args.quality,signal,
         progress:(progress:VideoExportProgress)=>{
