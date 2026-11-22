@@ -1,3 +1,4 @@
+import { handleStageAuth, verifyOpaqueSession } from "./auth-stage.mjs";
 /**
  * Stream Monitor — Cloudflare staging API for tenant-scoped metadata.
  *
@@ -76,7 +77,10 @@ export async function verifyStageSession(request,env,now=Date.now()){
 
 export default {
   async fetch(request,env){
-    const path=new URL(request.url).pathname;
+    const url=new URL(request.url);
+    const path=url.pathname;
+    const authResponse=await handleStageAuth(request,env,url);
+    if(authResponse)return authResponse;
     if(request.method==="GET"&&path==="/health")
       return json({ok:true,environment:"private_staging",cutover:false,
         production_authoritative:false,login_enabled:false});
@@ -88,8 +92,8 @@ export default {
         "SELECT enabled FROM migration_cutover_control WHERE id=1"
       ).first();
       if(!gate||gate.enabled!==0)return json({error:"staging_gate_locked"},503);
-      const auth=await verifyStageSession(request,env);
-      if(auth.error)return json({error:auth.error},auth.status);
+      const auth=await verifyOpaqueSession(request,env);
+      if(!auth)return json({error:"authentication_required"},401);
       const userId=auth.userId;
       const db=env.MIGRATION_DB;
       if(path==="/v1/profile"){
