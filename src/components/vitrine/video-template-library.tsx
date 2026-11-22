@@ -175,14 +175,15 @@ export function VideoTemplateLibrary(){
           <Input aria-label="Buscar vídeo" value={search} onChange={e=>setSearch(e.target.value)}
             placeholder="Buscar pelo nome do vídeo..." className="h-11 rounded-xl border-white/15 bg-[#060e1c] pl-10 text-white placeholder:text-slate-500"/>
         </div>}
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+        {activeModels.length>1&&<p className="mt-3 text-[11px] text-slate-400 sm:hidden">Deslize para o lado e escolha o modelo →</p>}
+        <div className="mt-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-2 sm:mt-4 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
           {visibleModels.map(item=>{
             const selected=model?.id===item.id;
             return <button key={item.id} type="button"
               onClick={()=>setSelectedId(item.id)}
               aria-pressed={selected}
               aria-label={"Selecionar vídeo: "+item.title}
-              className={"group relative flex min-h-[106px] w-full min-w-0 items-start gap-3 overflow-hidden rounded-2xl border p-3.5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 "+
+              className={"group relative flex min-h-[110px] w-[min(78vw,300px)] shrink-0 snap-start items-start gap-3 overflow-hidden rounded-2xl border p-3.5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 sm:w-full "+
                 (selected?"border-blue-400/80 bg-gradient-to-br from-blue-500/20 to-[#102446] shadow-[inset_0_0_0_1px_rgba(96,165,250,.2)]":"border-white/10 bg-[#0b1526] hover:border-blue-400/50 hover:bg-[#12223b]")}>
               <span className={"flex h-14 w-12 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border "+(selected?"border-blue-400/35 bg-blue-400/15 text-blue-200":"border-white/10 bg-[#152743] text-slate-300")}>
                 <Clapperboard className="h-5 w-5"/>
