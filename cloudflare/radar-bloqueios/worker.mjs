@@ -23,7 +23,7 @@ async function readCurrent(env,now){
   return {targets,owners:new Map(owners.map(x=>[x.server_id,x])),dns:mapRows(dns,"server_id"),http:mapRows(http,"server_id"),evidence:mapRows(evidence,"host"),prior:new Map(prior.map(x=>[x.server_id,x]))};
 }
 export function classify(dns,http,ev,old,now){
-  const result={dns_ok:0,dns_partial:0,dns_down:0,http_up:0,http_down:0,regions:[]};
+  const result={dns_ok:0,dns_partial:0,dns_down:0,http_up:0,http_down:0,regions:[],brNetworkEvidenceVerified:false,brNetworkCount:0,brReachableComparison:false};
   const regions=new Set();
   for(const x of dns){
     const successes=Number(x.successes),resolvers=Number(x.resolvers);
@@ -49,6 +49,19 @@ export function classify(dns,http,ev,old,now){
     try{return ["dns_intercept","explicit_block_page","isp_tls_reset"].includes(JSON.parse(x.record_json).diagnostic_signature)}
     catch{return false}
   });
+  // The public status "possible regional block" requires genuine observations
+  // from multiple verified Brazilian networks. Cloudflare edge regions alone
+  // are not Brazilian ISP observations and may never pass this test.
+  const isBrazilNetwork=x=>/^br(?:[-_:]|$)/i.test(String(x?.network_id||""));
+  const brBlocked=blocked.filter(isBrazilNetwork);
+  const brReachable=reachable.filter(isBrazilNetwork);
+  const brBlockedNets=new Set(brBlocked.map(x=>x.network_id));
+  const brCompare=brReachable.some(x=>!brBlockedNets.has(x.network_id));
+  const brRepeated=brBlocked.length>=2&&
+    Math.max(...brBlocked.map(x=>x.observed_ms))-Math.min(...brBlocked.map(x=>x.observed_ms))>=300000;
+  result.brNetworkCount=brBlockedNets.size;
+  result.brReachableComparison=brCompare;
+  result.brNetworkEvidenceVerified=brBlockedNets.size>=2&&brCompare&&brRepeated;
   const confirmed=blockedNetworks.size>=2&&sources.size>=2&&hasDifferentReachableNetwork&&repeated&&signatures.length>=2;
   const future=ev.some(x=>x.verification==="verified"&&x.evidence_verdict==="scheduled"&&
     ["future_restriction","documented_restriction"].includes(x.evidence_kind)&&x.effective_ms>now&&
