@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchServerList, SERVER_LIST_QUERY_KEY, SERVER_LIST_REFRESH_MS, SERVER_LIST_STALE_MS } from "@/lib/server-list-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,20 +43,12 @@ function ServersList() {
   const paused = sub ? !sub.isActive : false;
   const qc = useQueryClient();
   const { data: servers = [] } = useQuery({
-    queryKey: ["servers"],
-    queryFn: async () =>
-      (
-        await supabase
-          .from("servers")
-          .select(
-            "id, name, description, category, current_status, last_latency_ms, last_checked_at, ssl_days_remaining, health_score, dns_health_score, dns_status, dns_enabled, last_dns_check_at, is_public, public_slug, created_at, monitoring_paused, paused_reason",
-          )
-          .is("auto_excluded_at", null)
-          .order("created_at", { ascending: false })
-      ).data ?? [],
-    refetchInterval: 15_000,
-    staleTime: 5_000,
-    refetchOnWindowFocus: true,
+    queryKey: SERVER_LIST_QUERY_KEY,
+    queryFn: fetchServerList,
+    staleTime: SERVER_LIST_STALE_MS,
+    refetchInterval: SERVER_LIST_REFRESH_MS,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
   });
 
   const del = useMutation({
@@ -68,28 +61,33 @@ function ServersList() {
     onError: (e: Error) => toast.error(e.message ?? "Falha ao remover"),
   });
 
-  const isPaused = (s: any) => paused || s.monitoring_paused === true;
-  const matchFilter = (s: any) => {
-    switch (statusFilter) {
-      case "paused": return isPaused(s);
-      case "active": return !isPaused(s);
-      case "up": return !isPaused(s) && effectiveAccessStatus(s) === "up";
-      case "warning": return !isPaused(s) && (effectiveAccessStatus(s) === "degraded" || effectiveAccessStatus(s) === "unknown");
-      case "down": return !isPaused(s) && effectiveAccessStatus(s) === "down";
-      default: return true;
+  const normalizedQuery = q.trim().toLocaleLowerCase("pt-BR");
+  const { filtered, counts } = useMemo(() => {
+    const isPaused = (s: (typeof servers)[number]) => paused || s.monitoring_paused === true;
+    const searched = normalizedQuery
+      ? servers.filter(s =>
+          `${s.name} ${s.description ?? ""}`.toLocaleLowerCase("pt-BR").includes(normalizedQuery))
+      : servers;
+    const byStatus = (s: (typeof servers)[number]) => {
+      if (statusFilter === "paused") return isPaused(s);
+      if (statusFilter === "active") return !isPaused(s);
+      if (statusFilter === "up") return !isPaused(s) && effectiveAccessStatus(s) === "up";
+      if (statusFilter === "warning") return !isPaused(s) && ["degraded", "unknown"].includes(effectiveAccessStatus(s));
+      if (statusFilter === "down") return !isPaused(s) && effectiveAccessStatus(s) === "down";
+      return !isPaused(s);
+    };
+    const counts = { all: 0, active: 0, up: 0, warning: 0, down: 0, paused: 0 };
+    for (const s of searched) {
+      counts.all++;
+      if (isPaused(s)) { counts.paused++; continue; }
+      counts.active++;
+      const state = effectiveAccessStatus(s);
+      if (state === "up") counts.up++;
+      else if (state === "down") counts.down++;
+      else if (state === "degraded" || state === "unknown") counts.warning++;
     }
-  };
-  const searched = servers.filter((s) => !q || `${s.name} ${s.description ?? ""}`.toLowerCase().includes(q.toLowerCase()));
-  // Filtro padrão: Apenas Ativos (active)
-  const filtered = searched.filter(matchFilter).filter(s => statusFilter !== "all" || !isPaused(s));
-  const counts = {
-    all: searched.length,
-    active: searched.filter((s: any) => !isPaused(s)).length,
-    up: searched.filter((s: any) => !isPaused(s) && effectiveAccessStatus(s) === "up").length,
-    warning: searched.filter((s: any) => !isPaused(s) && (effectiveAccessStatus(s) === "degraded" || effectiveAccessStatus(s) === "unknown")).length,
-    down: searched.filter((s: any) => !isPaused(s) && effectiveAccessStatus(s) === "down").length,
-    paused: searched.filter((s: any) => isPaused(s)).length,
-  };
+    return { filtered: searched.filter(byStatus), counts };
+  }, [servers, normalizedQuery, paused, statusFilter]);
 
   return (
     <div className="space-y-6">
