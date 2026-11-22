@@ -55,7 +55,7 @@ async function dohLookup(provider,host){
  try{
   const r=await fetch(url.toString(),{
    method:"GET",headers:{Accept:provider.accept},
-   redirect:"error",cache:"no-store",
+   redirect:"manual",cache:"no-store",
    signal:AbortSignal.timeout(4500),
   });
   if(!r.ok)return {sourceId:provider.id,code:null,answers:0,latencyMs:Date.now()-started,error:"http_"+r.status};
