@@ -1,0 +1,174 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+/**
+ * Authenticated metadata-only migration bridge.
+ * Production stays authoritative. No secret, password, session, Pix payload,
+ * Telegram destination/body, or IPTV credential is returned.
+ */
+const KEY = {
+  kty: "EC", crv: "P-256", key_ops: ["verify"], ext: true,
+  x: "DLVOgguEOh3SHzTZJhJye_J8bj1ajUJIlGSlZjC8n_4",
+  y: "GOVjeYwpDcwXAi9dA8pfZ-mpSsrT78YhDoSL4TyVoo0",
+} as const;
+const PATH = "/api/public/migration/shadow-metadata";
+const PAGE_SIZE = 100;
+const RESOURCES = [
+  "auth_users", "roles", "servers", "subscriptions", "payments",
+  "alert_channels", "telegram_outbox",
+] as const;
+type Resource = (typeof RESOURCES)[number];
+const HEADERS = {
+  "Cache-Control": "private, no-store, max-age=0",
+  "X-Content-Type-Options": "nosniff",
+  "X-Robots-Tag": "noindex, nofollow",
+  "Referrer-Policy": "no-referrer",
+  "Access-Control-Allow-Origin": "null",
+};
+function error(status: number, code: string) {
+  return Response.json({ ok: false, error: code }, { status, headers: HEADERS });
+}
+async function authorized(request: Request, resource: Resource, page: number) {
+  const ts = request.headers.get("x-sm-migration-time") ?? "";
+  const sig = request.headers.get("x-sm-migration-signature") ?? "";
+  if (!/^\d{13}$/.test(ts) || !/^[a-f0-9]{128}$/i.test(sig)) return false;
+  const time = Number(ts);
+  if (!Number.isSafeInteger(time) || Math.abs(Date.now() - time) > 120_000) return false;
+  const signed = ["streammonitor-shadow-metadata-v1", ts, "GET", PATH, resource, String(page)].join("\n");
+  try {
+    const key = await crypto.subtle.importKey("jwk", KEY, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    const raw = Uint8Array.from(sig.match(/.{2}/g) ?? [], h => parseInt(h, 16));
+    return await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" }, key, raw, new TextEncoder().encode(signed)
+    );
+  } catch { return false; }
+}
+
+/** Explicit field allowlist for each source table, mapped to D1 staging column names. */
+const TABLES = {
+  roles: { table: "user_roles", columns: "user_id,role", order: "id" },
+  servers: {
+    table: "servers",
+    columns: "id,owner_id,name,host,category,current_status,dns_status,monitoring_paused,interval_seconds,failure_threshold,health_score,created_at,updated_at,iptv_username,iptv_password",
+    order: "id",
+  },
+  subscriptions: {
+    table: "subscriptions",
+    columns: "id,user_id,plan,status,started_at,expires_at,cancelled_at,updated_at",
+    order: "id",
+  },
+  payments: {
+    table: "payments",
+    columns: "id,user_id,subscription_id,provider,provider_payment_id,status,amount_cents,paid_at,updated_at",
+    order: "id",
+  },
+  alert_channels: { table: "alert_channels", columns: "id,owner_id,name,kind,enabled", order: "id" },
+  telegram_outbox: {
+    table: "telegram_outbox",
+    columns: "id,idempotency_key,source,status,attempts,created_at,delivered_at,server_id,incident_id,channel_id,alert_event",
+    order: "id",
+  },
+} as const;
+
+function sanitize(resource: Exclude<Resource, "auth_users">, item: Record<string, unknown>) {
+  switch (resource) {
+    case "roles":
+      return { user_id: item.user_id, role: item.role };
+    case "servers":
+      return {
+        server_id: item.id, owner_id: item.owner_id, name: item.name, host: item.host,
+        category: item.category, current_status: item.current_status, dns_status: item.dns_status,
+        monitoring_paused: item.monitoring_paused ? 1 : 0,
+        interval_seconds: item.interval_seconds, failure_threshold: item.failure_threshold,
+        health_score: item.health_score, created_at: item.created_at, updated_at: item.updated_at,
+        credentials_present: item.iptv_username != null || item.iptv_password != null ? 1 : 0,
+      };
+    case "subscriptions":
+      return {
+        subscription_id: item.id, user_id: item.user_id, plan: item.plan,
+        status: item.status, started_at: item.started_at, expires_at: item.expires_at,
+        cancelled_at: item.cancelled_at, source_updated_at: item.updated_at,
+      };
+    case "payments":
+      return {
+        payment_id: item.id, user_id: item.user_id, subscription_id: item.subscription_id,
+        provider: item.provider, provider_payment_id: item.provider_payment_id,
+        status: item.status, amount_cents: item.amount_cents, paid_at: item.paid_at,
+        source_updated_at: item.updated_at,
+      };
+    case "alert_channels":
+      return {
+        channel_id: item.id, owner_id: item.owner_id, name: item.name,
+        kind: item.kind, enabled: item.enabled ? 1 : 0,
+      };
+    case "telegram_outbox":
+      return {
+        outbox_id: item.id, idempotency_key: item.idempotency_key,
+        source: item.source, status: item.status, attempts: item.attempts,
+        created_at: item.created_at, delivered_at: item.delivered_at,
+        server_id: item.server_id, incident_id: item.incident_id,
+        channel_id: item.channel_id, alert_event: item.alert_event,
+      };
+  }
+}
+
+async function readResource(resource: Resource, page: number) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  if (resource === "auth_users") {
+    const { data, error: authError } = await supabaseAdmin.auth.admin.listUsers({
+      page: page + 1, perPage: PAGE_SIZE,
+    });
+    if (authError || !data?.users) throw new Error("auth_source_unavailable");
+    const records = data.users.map(user => ({
+      user_id: user.id,
+      email: user.email ?? null,
+      email_confirmed: user.email_confirmed_at ? 1 : 0,
+      disabled: user.banned_until && Date.parse(user.banned_until) > Date.now() ? 1 : 0,
+    }));
+    return { records, has_more: records.length === PAGE_SIZE, total_count: null };
+  }
+
+  const spec = TABLES[resource];
+  const start = page * PAGE_SIZE;
+  // Supabase's generic query types do not cover this deliberately narrow multi-table accessor.
+  const api = supabaseAdmin as any;
+  const { data, count, error: queryError } = await api.from(spec.table)
+    .select(spec.columns, { count: "exact" })
+    .order(spec.order, { ascending: true })
+    .range(start, start + PAGE_SIZE - 1);
+  if (queryError || !Array.isArray(data) || !Number.isSafeInteger(count))
+    throw new Error("source_unavailable");
+  const records = data.map((item: Record<string, unknown>) => sanitize(resource, item));
+  return { records, has_more: start + records.length < count, total_count: count };
+}
+
+export const Route = createFileRoute("/api/public/migration/shadow-metadata")({
+  server: {
+    handlers: {
+      GET: async ({ request }) => {
+        const url = new URL(request.url);
+        const resource = url.searchParams.get("resource");
+        const rawPage = url.searchParams.get("page");
+        if (url.searchParams.size !== 2 ||
+            url.searchParams.getAll("resource").length !== 1 ||
+            url.searchParams.getAll("page").length !== 1 ||
+            !resource || !RESOURCES.includes(resource as Resource) ||
+            rawPage == null || !/^(0|[1-9]\d{0,1})$/.test(rawPage)) {
+          return error(400, "invalid_request");
+        }
+        const page = Number(rawPage);
+        if (page > 99) return error(400, "page_limit");
+        if (!await authorized(request, resource as Resource, page))
+          return error(401, "unauthorized");
+        try {
+          const data = await readResource(resource as Resource, page);
+          return Response.json({
+            ok: true, schema_version: 1, resource, page, page_size: PAGE_SIZE,
+            ...data, source_time_ms: Date.now(), mode: "SHADOW_ONLY",
+          }, { headers: HEADERS });
+        } catch {
+          return error(503, "source_unavailable");
+        }
+      },
+    },
+  },
+});
