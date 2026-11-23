@@ -5,7 +5,7 @@ import { createFileRoute } from "@tanstack/react-router";
  * No password, session, IPTV credential, payment, or Telegram payload leaves this endpoint.
  * All data is metadata; production remains authoritative.
  */
-const PUBLIC_KEY = {
+const PUBLIC_KEY: JsonWebKey = {
   kty: "EC", crv: "P-256", key_ops: ["verify"], ext: true,
   x: "DLVOgguEOh3SHzTZJhJye_J8bj1ajUJIlGSlZjC8n_4",
   y: "GOVjeYwpDcwXAi9dA8pfZ-mpSsrT78YhDoSL4TyVoo0",
