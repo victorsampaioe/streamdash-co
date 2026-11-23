@@ -1,3 +1,4 @@
+import {tvplusApi,handleTvplusWebhook,tvplusScheduled} from "./tvplus-express.mjs";
 /**
  * Stream Monitor / AtiveAPP: NEW, dedicated Asaas account (payment rail).
  * No reuse of an existing Asaas integration or Stream Monitor subscription Pix.
@@ -244,12 +245,9 @@ async function createCheckout(env,userId,input,adminCanary=false){
     input.appId:null;
   const mac=macAddress(input?.mac);
   const token=uuid(input?.requestId)?input.requestId:null;
-  const name=typeof input?.payerName==="string"?input.payerName.trim().slice(0,100):"";
-  const email=typeof input?.payerEmail==="string"?input.payerEmail.trim().toLowerCase():"";
-  const cpfCnpj=typeof input?.cpfCnpj==="string"?input.cpfCnpj.replace(/\D/g,""):"";
-  if(!appId||!mac||!token||input?.acknowledged!==true||name.length<3||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||![11,14].includes(cpfCnpj.length))
-    return {status:400,body:{error:"Confira nome, CPF/CNPJ, e-mail, aplicativo e MAC.",charged:false}};
+  // The logged-in account is established by authenticatedOwner; do not collect payer PII.
+  if(!appId||!mac||!token||input?.acknowledged!==true)
+    return {status:400,body:{error:"Confira o aplicativo e o MAC antes de gerar o Pix.",charged:false}};
   const db=env.NEW_ASAAS_DB;
   const merchant=await db.prepare(
     "SELECT value FROM merchant_config WHERE key='merchant_fingerprint'"
@@ -266,7 +264,7 @@ async function createCheckout(env,userId,input,adminCanary=false){
     return {status:200,body:await summarizeOrder(env,order,true)};
   }
   const app=await env.APP_DB.prepare(
-    "SELECT app_id,name,provider_store_price_cents AS cents FROM app_catalog WHERE app_id=? AND is_active=1 AND provider_store_price_cents>=100"
+    "SELECT app_id,name,sale_price_cents AS cents FROM app_catalog WHERE app_id=? AND is_active=1 AND sale_price_cents>=100"
   ).bind(appId).first();
   if(!app||!safeCents(app.cents))
     return{status:404,body:{error:"Aplicativo sem preço válido.",charged:false}};
@@ -275,12 +273,22 @@ async function createCheckout(env,userId,input,adminCanary=false){
     "AND created_at_ms>? AND status IN('prepared','creating_customer','creating_payment',"+
     "'awaiting_payment','paid_pending_activation','activated','needs_review') "+
     "ORDER BY created_at_ms DESC LIMIT 1"
-  ).bind(userId,appId,mac,Date.now()-15*60_000).first();
+  ).bind(userId,appId,mac,Date.now()-30*60_000).first();
   if(existing)return{status:200,body:await summarizeOrder(env,existing,true)};
   const count=await db.prepare(
     "SELECT COUNT(*) AS n FROM pix_orders WHERE owner_user_id=? AND created_at_ms>?"
   ).bind(userId,Date.now()-3600_000).first();
   if(Number(count?.n||0)>=4)return{status:429,body:{error:"Limite de pedidos. Tente mais tarde.",charged:false}};
+  // A unique customerless static Pix QR creates a payer on receipt (Asaas official flow).
+  // Only use a registered ACTIVE key belonging to this authenticated merchant.
+  let activePixKey;
+  try{
+    const keys=await paymentCall(env,"/pix/addressKeys?status=ACTIVE&limit=100");
+    const items=Array.isArray(keys?.data)?keys.data:[];
+    const selected=items.find(x=>x?.status==="ACTIVE"&&typeof(x.key||x.addressKey)==="string"&&String(x.key||x.addressKey).length>=5);
+    activePixKey=selected?.key||selected?.addressKey;
+  }catch{return {status:503,body:{error:"Não foi possível consultar a chave Pix da conta recebedora. Tente novamente.",charged:false}};}
+  if(!activePixKey)return {status:503,body:{error:"A conta Asaas ainda não possui chave Pix ativa para emitir o QR Code. Nenhuma cobrança foi criada.",charged:false}};
   const orderId=crypto.randomUUID(),now=Date.now();
   const environment=asaasHost(env).includes("sandbox")?"sandbox":"production";
   const write=await db.prepare(
@@ -292,47 +300,38 @@ async function createCheckout(env,userId,input,adminCanary=false){
     fingerprint,orderId,"prepared",now,now,token).run();
   if(!write.meta?.changes)return{status:409,body:{error:"Pedido em andamento.",charged:false}};
   try{
-    let customer=await db.prepare(
-      "SELECT asaas_customer_id FROM customer_bindings WHERE owner_user_id=? AND environment=?"+
-      " AND merchant_fingerprint=?"
-    ).bind(userId,environment,fingerprint).first();
-    let customerId=customer?.asaas_customer_id;
-    if(!customerId){
-      await db.prepare("UPDATE pix_orders SET status='creating_customer',updated_at_ms=? WHERE order_id=?")
-        .bind(Date.now(),orderId).run();
-      // Only the payment provider receives CPF, name and email; never store them in D1.
-      const created=await paymentCall(env,"/customers",{method:"POST",body:{
-        name,cpfCnpj,email,externalReference:"sm-app-"+userId,notificationDisabled:true,
-      }});
-      if(typeof created?.id!=="string"||!created.id.startsWith("cus_"))throw new Error("bad_customer_response");
-      customerId=created.id;
-      await db.prepare(
-        "INSERT OR IGNORE INTO customer_bindings(owner_user_id,asaas_customer_id,environment,merchant_fingerprint,created_at_ms) VALUES(?,?,?,?,?)"
-      ).bind(userId,customerId,environment,fingerprint,Date.now()).run();
-    }
-    // From here on any timeout has an uncertain charge creation outcome.
-    await db.prepare("UPDATE pix_orders SET status='creating_payment',asaas_customer_id=?,updated_at_ms=? WHERE order_id=?")
-      .bind(customerId,Date.now(),orderId).run();
-    const charged=await paymentCall(env,"/payments",{method:"POST",body:{
-      customer:customerId,billingType:"PIX",value:app.cents/100,dueDate:dueDate(),
-      description:"Licença de aplicativo - "+app.name.slice(0,60),
-      externalReference:orderId,postalService:false
+    await db.prepare("UPDATE pix_orders SET status='creating_payment',updated_at_ms=? WHERE order_id=? AND status='prepared'")
+      .bind(Date.now(),orderId).run();
+    const qr=await paymentCall(env,"/pix/qrCodes/static",{method:"POST",body:{
+      addressKey:activePixKey,description:"Licença de aplicativo - "+app.name.slice(0,55),
+      value:app.cents/100,format:"ALL",expirationSeconds:1800,allowsMultiplePayments:false,
+      externalReference:orderId
     }});
-    if(!/^pay_[A-Za-z0-9_-]+$/.test(charged?.id||""))throw new Error("bad_payment_response");
-    await db.prepare(
-      "UPDATE pix_orders SET status='awaiting_payment',asaas_payment_id=?,updated_at_ms=? WHERE order_id=? AND status='creating_payment'"
-    ).bind(charged.id,Date.now(),orderId).run();
+    const qrId=typeof qr?.id==="string"&&qr.id.length>=8&&qr.id.length<=120?qr.id:null;
+    const payload=typeof qr?.payload==="string"&&qr.payload.length>=40&&qr.payload.length<=4096?qr.payload:null;
+    if(!qrId||!payload)throw new Error("invalid_static_pix_response");
+    const expiration=new Date(Date.now()+1800*1000).toISOString();
+    const saved=await db.prepare(
+      "UPDATE pix_orders SET status='awaiting_payment',static_qr_id=?,pix_payload=?,pix_expires_at=?,updated_at_ms=? "+
+      "WHERE order_id=? AND status='creating_payment'"
+    ).bind(qrId,payload,expiration,Date.now(),orderId).run();
+    if(!saved.meta?.changes)throw new Error("unexpected_order_state");
     const current=await db.prepare("SELECT * FROM pix_orders WHERE order_id=?").bind(orderId).first();
-    return{status:201,body:await summarizeOrder(env,current,true)};
+    const output=await summarizeOrder(env,current,false);
+    if(typeof qr.encodedImage==="string"&&qr.encodedImage.length<50000)output.qrImage=qr.encodedImage;
+    return{status:201,body:output};
   }catch(e){
+    // Unknown outcome: hold the order for manual review; never issue a second Pix for this id.
     await db.prepare(
-      "UPDATE pix_orders SET status='needs_review',updated_at_ms=?,last_error_code=? WHERE order_id=?"
-    ).bind(Date.now(),String(e?.message||"gateway_failed").slice(0,60),orderId).run().catch(()=>{});
-    return{status:503,body:{error:"Não foi possível concluir a emissão do Pix. Pedido em análise; não repita a compra.",orderId,charged:false}};
+      "UPDATE pix_orders SET status='needs_review',updated_at_ms=?,last_error_code=? WHERE order_id=? AND status!='awaiting_payment'"
+    ).bind(Date.now(),String(e?.message||"pix_unknown").slice(0,60),orderId).run().catch(()=>{});
+    return{status:503,body:{error:"Não foi possível gerar o Pix. O pedido está em análise; não repita a compra agora.",orderId,charged:false}};
   }
 }
 async function summarizeOrder(env,order,withQr=false){
-  const status=order.supplier_state==="accepted"?"submitted":
+  // Terminal financial/activation states take precedence over supplier progress.
+  const status=["activated","refunded","cancelled","incorrect","failed"].includes(order.status)?order.status:
+    order.supplier_state==="accepted"?"submitted":
     order.supplier_state==="needs_review"?"needs_review":order.status;
   const data={orderId:order.order_id,appId:order.app_id,mac:order.mac_normalized,
     amountCents:order.amount_cents,status,supplierState:order.supplier_state,
@@ -352,18 +351,34 @@ async function summarizeOrder(env,order,withQr=false){
   }
   return data;
 }
+async function locateStaticPayment(env,o){
+  if(!o?.static_qr_id||o.asaas_payment_id||o.status!=="awaiting_payment")return;
+  const db=env.NEW_ASAAS_DB;
+  const result=await paymentCall(env,"/payments?pixQrCodeId="+encodeURIComponent(o.static_qr_id)+"&limit=10");
+  const rows=Array.isArray(result?.data)?result.data:[];
+  const payment=rows.find(p=>p?.pixQrCodeId===o.static_qr_id &&
+    typeof p?.id==="string" && p.id.startsWith("pay_") && p.billingType==="PIX" &&
+    Math.round(Number(p.value)*100)===o.amount_cents);
+  if(!payment)return;
+  await db.prepare(
+    "UPDATE pix_orders SET asaas_payment_id=?,asaas_customer_id=?,updated_at_ms=? "+
+    "WHERE order_id=? AND static_qr_id=? AND asaas_payment_id IS NULL AND status='awaiting_payment'"
+  ).bind(payment.id,typeof payment.customer==="string"?payment.customer:null,Date.now(),o.order_id,o.static_qr_id).run();
+}
 async function reconcilePaidPayment(env,orderId){
   const db=env.NEW_ASAAS_DB;
   const o=await db.prepare("SELECT * FROM pix_orders WHERE order_id=?").bind(orderId).first();
-  if(!o||!o.asaas_payment_id||!o.asaas_customer_id)return;
+  if(!o||!o.asaas_payment_id||(!o.static_qr_id&&!o.asaas_customer_id))return;
   if(["activated","cancelled","refunded"].includes(o.status))return;
   const p=await paymentCall(env,"/payments/"+encodeURIComponent(o.asaas_payment_id));
   const currentMerchant=await db.prepare(
     "SELECT value FROM merchant_config WHERE key='merchant_fingerprint'"
   ).first();
+  const matchedSource=o.static_qr_id
+    ? p?.pixQrCodeId===o.static_qr_id && (!o.asaas_customer_id||p?.customer===o.asaas_customer_id)
+    : p?.externalReference===o.external_reference&&p?.customer===o.asaas_customer_id;
   if(currentMerchant?.value!==o.merchant_fingerprint||
-    p?.id!==o.asaas_payment_id||p?.externalReference!==o.external_reference||
-    p?.customer!==o.asaas_customer_id||p?.billingType!=="PIX"||
+    p?.id!==o.asaas_payment_id||!matchedSource||p?.billingType!=="PIX"||
     Math.round(Number(p?.value)*100)!==o.amount_cents){
     await db.prepare(
       "UPDATE pix_orders SET status='needs_review',last_error_code='payment_mismatch',updated_at_ms=? WHERE order_id=?"
@@ -374,7 +389,7 @@ async function reconcilePaidPayment(env,orderId){
     await db.prepare("UPDATE pix_orders SET status='needs_review',last_error_code='refunded_or_disputed',updated_at_ms=? WHERE order_id=?")
       .bind(Date.now(),orderId).run();return;
   }
-  if(p.status!=="RECEIVED")return;
+  if(p.status!=="RECEIVED"&&p.status!=="CONFIRMED")return;
   if(o.supplier_state!=="not_submitted")return;
   const now=Date.now();
   await db.prepare(
@@ -411,9 +426,41 @@ async function reconcilePaidPayment(env,orderId){
   }
 }
 
+async function resumeVerifiedPendingActivations(env){
+  if(!env.NEW_ASAAS_DB||!env.APP_DB)return;
+  const pending=await env.NEW_ASAAS_DB.prepare(
+    "SELECT order_id FROM pix_orders WHERE status='awaiting_payment' AND "+
+    "supplier_state='not_submitted' AND paid_at_ms IS NOT NULL AND "+
+    "last_error_code='pending_verified_retry' ORDER BY updated_at_ms LIMIT 3"
+  ).all();
+  for(const p of pending.results||[]){
+    const existing=await env.APP_DB.prepare(
+      "SELECT request_id FROM activation_requests WHERE request_id=?"
+    ).bind(p.order_id).first();
+    if(existing){
+      await env.NEW_ASAAS_DB.prepare(
+        "UPDATE pix_orders SET status='needs_review',last_error_code='activation_record_exists',updated_at_ms=? WHERE order_id=? AND status='awaiting_payment' AND last_error_code='pending_verified_retry'"
+      ).bind(Date.now(),p.order_id).run();
+      continue;
+    }
+    // Reconciliation confirms the real Asaas payment and uses an atomic claim.
+    // Only then is the supplier called; there is no new Pix or extra charge.
+    await reconcilePaidPayment(env,p.order_id);
+    await env.NEW_ASAAS_DB.prepare(
+      "UPDATE pix_orders SET last_error_code=NULL WHERE order_id=? AND supplier_state='accepted' AND last_error_code='pending_verified_retry'"
+    ).bind(p.order_id).run();
+  }
+}
+function tvplusDependencies(env) {
+  return {authenticatedOwner,hasPaidAppEntitlement,merchantReady,asaasHost,dueDate,
+    paymentCall:(path,opts)=>paymentCall(env,path,opts)};
+}
 export default {
-  async scheduled(_event,env,ctx){
-    ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
+  async scheduled(event,env,ctx){
+    if(event?.cron==='*/1 * * * *')
+      ctx.waitUntil(resumeVerifiedPendingActivations(env).catch(()=>{}));
+    else ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
+    if(env.TVPLUS_DB)ctx.waitUntil(tvplusScheduled(env,ctx,tvplusDependencies(env)).catch(()=>{}));
   },
   async fetch(request,env,ctx){
     const url=new URL(request.url);
@@ -424,6 +471,71 @@ export default {
         new Response(null,{status:403});
     }
     if(origin&&!SITE_ORIGINS.has(origin))return checkoutReply({error:"forbidden_origin"},403,origin);
+    if(url.pathname==="/internal/telegram/pix/create" || url.pathname==="/internal/telegram/pix/status" || url.pathname==="/internal/telegram/pix/events") {
+      if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+      // Private service-to-service bridge; the user UUID comes only from the
+      // linked Telegram chat resolved by our trusted Stream Monitor backend.
+      const expected=env.SM_TELEGRAM_PIX_BRIDGE_SECRET;
+      const supplied=request.headers.get("x-sm-telegram-bridge")||"";
+      if(typeof expected!=="string"||expected.length<64||supplied.length!==expected.length)
+        return json({error:"unauthorized"},401);
+      const encoder=new TextEncoder();
+      const [a,b]=await Promise.all([
+        crypto.subtle.digest("SHA-256",encoder.encode(expected)),
+        crypto.subtle.digest("SHA-256",encoder.encode(supplied))
+      ]);
+      const av=new Uint8Array(a),bv=new Uint8Array(b);
+      let mismatch=0;for(let i=0;i<av.length;i++)mismatch|=av[i]^bv[i];
+      if(mismatch!==0)return json({error:"unauthorized"},401);
+      const raw=await request.text();
+      if(raw.length>1400)return json({error:"request_too_large"},413);
+      let data;try{data=JSON.parse(raw)}catch{return json({error:"invalid_json"},400)}
+      if(url.pathname==="/internal/telegram/pix/events"){
+        // Private read-only event feed; MAC is included solely for the owner-bound Telegram alert.
+        // Pix payloads, customer PII and payment credentials are never exposed.
+        const rows=await env.NEW_ASAAS_DB.prepare(
+          "SELECT order_id AS orderId,owner_user_id AS ownerId,app_id AS appId,"+
+          "mac_normalized AS mac,status,supplier_state AS supplierState,paid_at_ms AS paidAtMs,"+
+          "updated_at_ms AS updatedAtMs FROM pix_orders "+
+          "WHERE paid_at_ms IS NOT NULL AND updated_at_ms>? "+
+          "AND status IN('paid_pending_activation','activated','needs_review','refunded','failed') "+
+          "ORDER BY updated_at_ms DESC LIMIT 200"
+        ).bind(Date.now()-7*86400000).all();
+        return json({items:rows.results||[]},200);
+      }
+      if(!uuid(data?.ownerId))return json({error:"owner_invalid"},400);
+      if(url.pathname==="/internal/telegram/pix/status"){
+        if(!uuid(data?.orderId))return json({error:"invalid_order"},400);
+        const order=await env.NEW_ASAAS_DB.prepare(
+          "SELECT * FROM pix_orders WHERE order_id=? AND owner_user_id=?"
+        ).bind(data.orderId,data.ownerId).first();
+        if(!order)return json({error:"not_found"},404);
+        if(order.status==="awaiting_payment" &&
+           Date.now()-Number(order.last_payment_check_at_ms||0)>45000){
+          await env.NEW_ASAAS_DB.prepare(
+            "UPDATE pix_orders SET last_payment_check_at_ms=? WHERE order_id=?"
+          ).bind(Date.now(),order.order_id).run();
+          if(ctx?.waitUntil)ctx.waitUntil((async()=>{
+            if(order.static_qr_id&&!order.asaas_payment_id)await locateStaticPayment(env,order);
+            await reconcilePaidPayment(env,order.order_id);
+          })().catch(()=>{}));
+        }
+        const fresh=await env.NEW_ASAAS_DB.prepare(
+          "SELECT * FROM pix_orders WHERE order_id=? AND owner_user_id=?"
+        ).bind(data.orderId,data.ownerId).first();
+        return json(await summarizeOrder(env,fresh,false),200);
+      }
+      const result=await createCheckout(env,data.ownerId,{
+        appId:data.appId,mac:data.mac,requestId:data.requestId,acknowledged:data.acknowledged
+      },false);
+      return json(result.body,result.status);
+    }
+    if(url.pathname.startsWith("/v1/tvplus/")){
+      const response=await tvplusApi(request,env,ctx,tvplusDependencies(env));
+      for(const [header,value] of Object.entries(financialHeaders(origin)))
+        response.headers.set(header,value);
+      return response;
+    }
     if(url.pathname.startsWith("/v1/pix/")){
       let userId;
       try{userId=await authenticatedOwner(request)}catch{return checkoutReply({error:"auth_unavailable"},503,origin)}
@@ -469,7 +581,10 @@ export default {
           await env.NEW_ASAAS_DB.prepare(
             "UPDATE pix_orders SET last_payment_check_at_ms=? WHERE order_id=?"
           ).bind(Date.now(),id).run();
-          if(ctx?.waitUntil)ctx.waitUntil(reconcilePaidPayment(env,id).catch(()=>{}));
+          if(ctx?.waitUntil)ctx.waitUntil((async()=>{
+            if(order.static_qr_id&&!order.asaas_payment_id)await locateStaticPayment(env,order);
+            await reconcilePaidPayment(env,id);
+          })().catch(()=>{}));
         }
         const fresh=await env.NEW_ASAAS_DB.prepare(
           "SELECT * FROM pix_orders WHERE order_id=? AND owner_user_id=?"
@@ -518,13 +633,37 @@ export default {
       const paymentId=safeStr(data?.payment?.id,120);
       const reference=safeStr(data?.payment?.externalReference,180);
       const status=safeStr(data?.payment?.status,100);
+      const qrId=safeStr(data?.payment?.pixQrCodeId,120);
+      const customerId=safeStr(data?.payment?.customer,120);
       if(!eventId||!eventType||!eventType.startsWith("PAYMENT_")||!paymentId)
         return json({error:"invalid_event"},400);
+      // Only TV+ events use the new D1. A temporary TV+ issue must never
+      // interrupt the EXISTING app-activation webhook path.
+      if(typeof reference==="string" && reference.startsWith("tvplus-")){
+        if(!env.TVPLUS_DB)return json({error:"tvplus_webhook_unavailable"},503);
+        try{
+          const matched=await handleTvplusWebhook(env,{
+            eventId,eventType,paymentId,reference,status
+          },ctx,tvplusDependencies(env));
+          if(!matched)return json({error:"tvplus_order_unmatched"},503);
+          return json({received:true});
+        }catch{return json({error:"tvplus_storage_unavailable"},503);}
+      }
       // Minimal metadata only. Do not persist name, CPF/CNPJ, address or full webhook JSON.
       try{
         const order=await env.NEW_ASAAS_DB.prepare(
-          "SELECT order_id FROM pix_orders WHERE asaas_payment_id=? AND external_reference=? LIMIT 1"
-        ).bind(paymentId,reference||"").first();
+          "SELECT order_id,static_qr_id FROM pix_orders WHERE "+
+          "(asaas_payment_id=? AND external_reference=?) OR "+
+          "(static_qr_id=? AND status IN('awaiting_payment','paid_pending_activation','activated','needs_review')) LIMIT 1"
+        ).bind(paymentId,reference||"",qrId||"").first();
+        if(order?.static_qr_id&&qrId===order.static_qr_id){
+          // Only a signed Asaas event can attach the payment id; verification fetches it again.
+          await env.NEW_ASAAS_DB.prepare(
+            "UPDATE pix_orders SET asaas_payment_id=COALESCE(asaas_payment_id,?),"+
+            "asaas_customer_id=COALESCE(asaas_customer_id,?),updated_at_ms=? "+
+            "WHERE order_id=? AND static_qr_id=? AND (asaas_payment_id IS NULL OR asaas_payment_id=?)"
+          ).bind(paymentId,customerId||null,Date.now(),order.order_id,qrId,paymentId).run();
+        }
         const result=await env.NEW_ASAAS_DB.prepare(
           "INSERT OR IGNORE INTO pix_webhook_events"+
           "(event_id,event_type,asaas_payment_id,external_reference,payment_status,received_at_ms,reconciliation_status,order_id) "+
