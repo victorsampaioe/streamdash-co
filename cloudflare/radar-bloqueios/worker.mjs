@@ -14,7 +14,10 @@ async function readCurrent(env,now){
   const q=async(db,sql,values=[])=>{const r=await db.prepare(sql).bind(...values).all();return r.results||[]};
   const [targets,owners,dns,http,evidence,prior]=await Promise.all([
     q(env.DNS_DB,"SELECT server_id,host FROM edge_target_mirror WHERE active=1 ORDER BY server_id LIMIT 500"),
-    q(env.MIGRATION_DB,"SELECT server_id,owner_id,host FROM migration_servers_stage WHERE source_snapshot_id='shadow_2026-11-20_22_servers' AND monitoring_paused=0 LIMIT 800"),
+    q(env.MIGRATION_DB,"SELECT s.server_id,s.owner_id,s.host FROM migration_servers_stage s "+
+      "WHERE s.monitoring_paused=0 AND NOT EXISTS "+
+      "(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='servers' "+
+      "AND t.source_id=s.server_id) LIMIT 800"),
     q(env.DNS_DB,"SELECT server_id,status,successes,resolvers,checked_at_ms FROM (SELECT server_id,status,successes,resolvers,checked_at_ms,ROW_NUMBER() OVER (PARTITION BY server_id ORDER BY checked_at_ms DESC) rank FROM dns_samples WHERE checked_at_ms>?) WHERE rank<=4",[now-30*60000]),
     q(env.DNS_DB,"SELECT server_id,status,region_code,checked_at_ms FROM (SELECT server_id,status,region_code,checked_at_ms,ROW_NUMBER() OVER (PARTITION BY server_id ORDER BY checked_at_ms DESC) rank FROM edge_http_samples WHERE checked_at_ms>?) WHERE rank<=4",[now-30*60000]),
     q(env.DNS_DB,"SELECT source_id,host,evidence_kind,network_id,evidence_verdict,verification,observed_ms,effective_ms,expires_ms,record_json FROM radar_evidence WHERE verification='verified' AND (expires_ms IS NULL OR expires_ms>?) ORDER BY observed_ms DESC LIMIT 1500",[now]),
