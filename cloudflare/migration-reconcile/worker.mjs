@@ -212,6 +212,165 @@ async function refreshSignedProfiles(env) {
   return {profiles:seen.size,pages};
 }
 
+
+
+/** Signed read-only staging mirror for non-secret metadata. Never touches production. */
+const SHADOW_METADATA_RESOURCES = [
+  "auth_users","roles","servers","subscriptions","payments","alert_channels","telegram_outbox"
+];
+const SHADOW_METADATA_SPEC = {
+  auth_users:{table:"migration_auth_accounts_stage",columns:["user_id","email","email_confirmed","disabled"],pk:["user_id"],id:"user_id",extras:{imported_at:"datetime('now')"}},
+  roles:{table:"migration_roles_stage",columns:["user_id","role"],pk:["user_id","role"],id:"user_id||':'||role"},
+  servers:{table:"migration_servers_stage",columns:["server_id","owner_id","name","host","category","current_status","dns_status","monitoring_paused","interval_seconds","failure_threshold","health_score","created_at","updated_at","credentials_present"],pk:["server_id"],id:"server_id",extras:{credentials_migrated:"0"},preserve:["credentials_migrated"]},
+  subscriptions:{table:"migration_subscriptions_stage",columns:["subscription_id","user_id","plan","status","started_at","expires_at","cancelled_at","source_updated_at"],pk:["subscription_id"],id:"subscription_id"},
+  payments:{table:"migration_payments_stage",columns:["payment_id","user_id","subscription_id","provider","provider_payment_id","status","amount_cents","paid_at","source_updated_at"],pk:["payment_id"],id:"payment_id"},
+  alert_channels:{table:"migration_alert_channels_stage",columns:["channel_id","owner_id","name","kind","enabled"],pk:["channel_id"],id:"channel_id",extras:{imported_at:"datetime('now')"}},
+  telegram_outbox:{table:"migration_telegram_outbox_stage",columns:["outbox_id","idempotency_key","source","status","attempts","created_at","delivered_at","server_id","incident_id","channel_id","alert_event"],pk:["outbox_id"],id:"outbox_id"}
+};
+function stageIdentity(resource,item){
+  if(resource==="roles")return String(item.user_id)+":"+String(item.role);
+  const first=SHADOW_METADATA_SPEC[resource].pk[0];
+  return item[first];
+}
+function metadataUpsertSql(spec){
+  const cols=[...spec.columns,...Object.keys(spec.extras||{}),"source_snapshot_id"];
+  const select=[
+    ...spec.columns.map(c=>"json_extract(value,'$."+c+"')"),
+    ...Object.values(spec.extras||{}),"?"
+  ];
+  const updates=cols.filter(c=>!spec.pk.includes(c)&&!(spec.preserve||[]).includes(c))
+    .map(c=>c+"=excluded."+c);
+  return "INSERT INTO "+spec.table+"("+cols.join(",")+") SELECT "+select.join(",")+
+    " FROM json_each(?) WHERE 1=1 ON CONFLICT("+spec.pk.join(",")+
+    ") DO UPDATE SET "+updates.join(",");
+}
+async function refreshSignedMetadata(env){
+  if(env.MIGRATION_SHADOW_METADATA_ENABLED!=="true")return {skipped:true};
+  if(!env.MIGRATION_DB||!env.MIGRATION_SNAPSHOT_SIGNING_JWK)
+    throw Error("metadata_source_not_configured");
+  const flags=await env.MIGRATION_DB.prepare(
+    "SELECT (SELECT enabled FROM migration_cutover_control WHERE id=1) cutover,"+
+    "(SELECT enabled FROM migration_alert_dispatch_control WHERE id=1) dispatch"
+  ).first();
+  if(flags?.cutover!==0||flags?.dispatch!==0)throw Error("metadata_shadow_gate_locked");
+  const jwk=JSON.parse(env.MIGRATION_SNAPSHOT_SIGNING_JWK);
+  if(jwk.kty!=="EC"||jwk.crv!=="P-256"||!jwk.d||
+     jwk.x!==SNAPSHOT_PUBLIC_JWK.x||jwk.y!==SNAPSHOT_PUBLIC_JWK.y)
+    throw Error("metadata_signer_mismatch");
+  const signer=await crypto.subtle.importKey(
+    "jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]
+  );
+  const path="/api/public/migration/shadow-metadata";
+  for(const resource of SHADOW_METADATA_RESOURCES){
+    const spec=SHADOW_METADATA_SPEC[resource];
+    const snapshot="signed-meta-"+resource+"-"+Date.now();
+    try{
+      const rows=[],identities=new Set();
+      let expectedTotal=null,complete=false;
+      for(let page=0;page<100;page++){
+        const timestamp=String(Date.now());
+        const msg=["streammonitor-shadow-metadata-v1",timestamp,"GET",path,resource,String(page)].join("\n");
+        const signature=hex(await crypto.subtle.sign(
+          {name:"ECDSA",hash:"SHA-256"},signer,new TextEncoder().encode(msg)
+        ));
+        const response=await fetch(
+          SNAPSHOT_V2_ORIGIN+path+"?resource="+resource+"&page="+page,
+          {method:"GET",redirect:"manual",cache:"no-store",
+            headers:{"accept":"application/json","x-sm-migration-time":timestamp,
+                     "x-sm-migration-signature":signature},
+            signal:AbortSignal.timeout(15000)}
+        );
+        if(response.status>=300&&response.status<400)throw Error("source_redirect");
+        if(!response.ok)throw Error("source_http_"+response.status);
+        if(!(response.headers.get("content-type")||"").startsWith("application/json"))
+          throw Error("source_content_type");
+        const raw=await response.text();
+        if(raw.length>125000)throw Error("source_response_oversize");
+        const data=JSON.parse(raw);
+        if(data?.ok!==true||data.schema_version!==1||data.mode!=="SHADOW_ONLY"||
+           data.resource!==resource||data.page!==page||data.page_size!==100||
+           !Number.isSafeInteger(data.source_time_ms)||
+           Math.abs(Date.now()-data.source_time_ms)>120000||
+           !Array.isArray(data.records)||data.records.length>100||
+           typeof data.has_more!=="boolean"||
+           !(data.total_count===null||Number.isSafeInteger(data.total_count)))
+          throw Error("source_schema_invalid");
+        if(data.total_count!==null){
+          if(expectedTotal!==null&&expectedTotal!==data.total_count)
+            throw Error("source_changed_mid_scan");
+          expectedTotal=data.total_count;
+        }
+        if(data.has_more&&data.records.length!==100)
+          throw Error("source_page_short");
+        for(const item of data.records){
+          if(!item||typeof item!=="object"||Array.isArray(item)||
+             Object.keys(item).sort().join(",")!==spec.columns.slice().sort().join(","))
+            throw Error("source_fields_mismatch");
+          const id=stageIdentity(resource,item);
+          if(typeof id!=="string"||!id||id.length>230||identities.has(id))
+            throw Error("source_duplicate_or_bad_id");
+          if(spec.columns.some(c=>{
+            const v=item[c];
+            return v!==null&&v!==undefined&&
+              !(typeof v==="string"&&v.length<=1500)&&
+              !(typeof v==="number"&&Number.isSafeInteger(v));
+          }))throw Error("source_invalid_value");
+          identities.add(id);
+          rows.push(item);
+        }
+        if(!data.has_more){complete=true;break}
+      }
+      if(!complete||expectedTotal!==null&&rows.length!==expectedTotal)
+        throw Error("source_incomplete_snapshot");
+      // Only commit a completed source snapshot; no partial-page source writes.
+      const sql=metadataUpsertSql(spec);
+      for(let i=0;i<rows.length;i+=35){
+        await env.MIGRATION_DB.prepare(sql).bind(snapshot,JSON.stringify(rows.slice(i,i+35))).run();
+      }
+      // Soft tombstones are reversible, and never delete the historical row.
+      const current=await env.MIGRATION_DB.prepare(
+        "SELECT "+spec.id+" AS id FROM "+spec.table
+      ).all();
+      const staged=new Set((current.results||[]).map(row=>row.id));
+      for(const id of staged){
+        if(identities.has(id))continue;
+        await env.MIGRATION_DB.prepare(
+          "INSERT INTO migration_shadow_tombstones(source_table,source_id,first_seen_missing_at,last_verified_at,source_snapshot_id) "+
+          "VALUES(?,?,datetime('now'),datetime('now'),?) "+
+          "ON CONFLICT(source_table,source_id) DO UPDATE SET last_verified_at=excluded.last_verified_at,"+
+          "source_snapshot_id=excluded.source_snapshot_id"
+        ).bind(resource,id,snapshot).run();
+      }
+      for(const id of identities){
+        await env.MIGRATION_DB.prepare(
+          "DELETE FROM migration_shadow_tombstones WHERE source_table=? AND source_id=?"
+        ).bind(resource,id).run();
+      }
+      const count=await env.MIGRATION_DB.prepare(
+        "SELECT COUNT(*) AS n FROM "+spec.table+
+        " WHERE ("+spec.id+") NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table=?)"
+      ).bind(resource).first();
+      const status=Number(count?.n)===identities.size?"metadata_synced":"parity_pending";
+      await env.MIGRATION_DB.prepare(
+        "INSERT INTO migration_module_audit(module,status,source_count,edge_count,last_checked_at,blocker) "+
+        "VALUES(?,?,?,?,datetime('now'),?) "+
+        "ON CONFLICT(module) DO UPDATE SET status=excluded.status,"+
+        "source_count=excluded.source_count,edge_count=excluded.edge_count,"+
+        "last_checked_at=excluded.last_checked_at,blocker=excluded.blocker"
+      ).bind("auto_shadow_"+resource,status,identities.size,Number(count?.n),
+        "Metadata only; production systems and encrypted secrets NOT migrated").run();
+    }catch(err){
+      const reason=String(err?.message||"metadata_sync_error").slice(0,100);
+      console.warn("migration_shadow_metadata_failed",resource,reason);
+      await env.MIGRATION_DB.prepare(
+        "INSERT INTO migration_module_audit(module,status,source_count,edge_count,last_checked_at,blocker) "+
+        "VALUES(?,'sync_failed',0,0,datetime('now'),?) "+
+        "ON CONFLICT(module) DO UPDATE SET status=excluded.status,last_checked_at=excluded.last_checked_at,blocker=excluded.blocker"
+      ).bind("auto_shadow_"+resource,reason).run().catch(()=>{});
+    }
+  }
+}
+
 async function stageCounts(db){
  const q=await db.prepare(
   "SELECT "+
@@ -283,6 +442,11 @@ export default {
     }));
   }
 
+  if(env.MIGRATION_SHADOW_METADATA_ENABLED==="true"){
+    ctx.waitUntil(refreshSignedMetadata(env).catch(err=>{
+      console.warn("migration_metadata_unavailable",String(err?.message||"unknown").slice(0,100));
+    }));
+  }
   ctx.waitUntil((async()=>{
     try {
       await refreshSignedSourceCounts(env);
