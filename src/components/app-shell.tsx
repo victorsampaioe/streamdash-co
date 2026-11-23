@@ -165,6 +165,7 @@ function useNavItems() {
     { to: "/app/servers", label: "Servidores", icon: ServerIcon },
     { to: "/app/central", label: "Central Inteligente", icon: ShieldAlert },
     { to: "/app/falhas", label: "Radar de Falhas", icon: Gauge },
+    { to: "/app/radar-bloqueios", label: "Radar Inteligente DNS", icon: ShieldAlert },
     { to: "/app/alerts", label: "Alertas", icon: Bell },
     { to: "/app/diagnostico", label: "Diagnóstico", icon: Activity },
 
@@ -217,7 +218,7 @@ function useNavItems() {
 
 const NAV_GROUPS = [
  {name:"Visão geral", labels:["Dashboard"]},
- {name:"Servidores e monitoramento",labels:["Servidores","Radar de Falhas","Alertas","Diagnóstico","Ranking","Performance","Status dos Aplicativos","Biblioteca de Evidências","Evidências"]},
+ {name:"Servidores e monitoramento",labels:["Servidores","Radar de Falhas","Radar Inteligente DNS","Alertas","Diagnóstico","Ranking","Performance","Status dos Aplicativos","Biblioteca de Evidências","Evidências"]},
  {name:"Ativação de Aplicativos",labels:["Ativação de Aplicativos"]},
  {name:"Inteligência e conteúdo",labels:["Central Inteligente","Radar Brasil","Inteligência de Conteúdo","Conteúdo do Servidor"]},
  {name:"Vitrine e artes",labels:["Vitrine IA Futebol","Vitrine Banner","Vitrine IA","Vitrine Vídeos","Admin · Vitrine Vídeo MP4","Admin · Biblioteca de Vídeos"]},
