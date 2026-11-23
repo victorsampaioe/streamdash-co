@@ -6544,6 +6544,7 @@ export type Database = {
       }
       servers: {
         Row: {
+          auto_excluded_at: string | null
           catalog_hash: string | null
           catalog_sync_ms: number | null
           catalog_synced_at: string | null
@@ -6612,6 +6613,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          auto_excluded_at?: string | null
           catalog_hash?: string | null
           catalog_sync_ms?: number | null
           catalog_synced_at?: string | null
@@ -6680,6 +6682,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          auto_excluded_at?: string | null
           catalog_hash?: string | null
           catalog_sync_ms?: number | null
           catalog_synced_at?: string | null
@@ -8203,6 +8206,10 @@ export type Database = {
       streammonitor_store_grafana_token_service: {
         Args: { p_token: string }
         Returns: boolean
+      }
+      streammonitor_telegram_activation_bridge_secret: {
+        Args: never
+        Returns: string
       }
       subscription_is_active: { Args: { _user_id: string }; Returns: boolean }
       sync_api_subscription_entitlement: {
