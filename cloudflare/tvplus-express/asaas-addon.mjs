@@ -27,12 +27,12 @@ async function settings(db){
   const result=await db.prepare("SELECT key,value FROM tvplus_settings").all();
   return Object.fromEntries((result.results||[]).map(x=>[x.key,x.value]));
 }
-function configured(env,cfg) {
+function configured(env,cfg,mode="checkout") {
   const price=Number(cfg.price_cents),period=Number(cfg.period_index);
   return Boolean(env.TVPLUS_DB&&typeof env.TVPLUS_OMC_API_KEY==="string"&&
     VALID_KEY.test(env.TVPLUS_OMC_API_KEY)&&
     /^[a-f0-9]{64}$/i.test(env.TVPLUS_CODE_AES_KEY||"")&&
-    cfg.checkout_enabled==="true"&&cfg.auto_fulfillment_enabled==="true"&&
+    (mode==="fulfillment"||cfg.checkout_enabled==="true")&&cfg.auto_fulfillment_enabled==="true"&&
     cfg.licensed_resale_verified==="true"&&cfg.supplier_product_verified==="true"&&
     Number.isSafeInteger(price)&&price>=100&&price<=999999&&
     Number.isSafeInteger(period)&&period>0&&
@@ -244,7 +244,7 @@ export async function reconcileTvplusPayment(env,orderId,deps){
     "updated_at_ms=? WHERE order_id=? AND status='awaiting_payment'")
     .bind(Date.now(),Date.now(),orderId).run();
   const cfg=await settings(db);
-  if(!configured(env,cfg)||!(await deps.merchantReady(env,false)))return;
+  if(!configured(env,cfg,"fulfillment")||!(await deps.merchantReady(env,false)))return;
   const claim=await db.prepare(
     "UPDATE tvplus_orders SET status='fulfilling',fulfillment_status='processing',updated_at_ms=? "+
     "WHERE order_id=? AND status='paid' AND fulfillment_status='not_started'"
