@@ -1,3 +1,4 @@
+import { tvplusApi, handleTvplusWebhook, tvplusScheduled } from "./tvplus-express.mjs";
 /**
  * Stream Monitor / AtiveAPP: NEW, dedicated Asaas account (payment rail).
  * No reuse of an existing Asaas integration or Stream Monitor subscription Pix.
@@ -411,9 +412,16 @@ async function reconcilePaidPayment(env,orderId){
   }
 }
 
+function tvplusDependencies(env){
+  return {
+    authenticatedOwner,hasPaidAppEntitlement,merchantReady,asaasHost,dueDate,
+    paymentCall:(path,options)=>paymentCall(env,path,options),
+  };
+}
 export default {
   async scheduled(_event,env,ctx){
     ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
+    if(env.TVPLUS_DB)ctx.waitUntil(tvplusScheduled(env,ctx,tvplusDependencies(env)).catch(()=>{}));
   },
   async fetch(request,env,ctx){
     const url=new URL(request.url);
@@ -424,6 +432,12 @@ export default {
         new Response(null,{status:403});
     }
     if(origin&&!SITE_ORIGINS.has(origin))return checkoutReply({error:"forbidden_origin"},403,origin);
+    if(url.pathname.startsWith("/v1/tvplus/")){
+      const response=await tvplusApi(request,env,ctx,tvplusDependencies(env));
+      for(const [key,value] of Object.entries(financialHeaders(origin)))
+        response.headers.set(key,value);
+      return response;
+    }
     if(url.pathname.startsWith("/v1/pix/")){
       let userId;
       try{userId=await authenticatedOwner(request)}catch{return checkoutReply({error:"auth_unavailable"},503,origin)}
@@ -520,6 +534,17 @@ export default {
       const status=safeStr(data?.payment?.status,100);
       if(!eventId||!eventType||!eventType.startsWith("PAYMENT_")||!paymentId)
         return json({error:"invalid_event"},400);
+      // TV+ Express shares this already-authenticated Asaas webhook, but keeps
+      // its orders in a separate D1. Non-TV+ events follow the unchanged
+      // application-activation processing below.
+      if(env.TVPLUS_DB) {
+        try {
+          const matched=await handleTvplusWebhook(env,{
+            eventId,eventType,paymentId,reference,status
+          },ctx,tvplusDependencies(env));
+          if(matched)return json({received:true});
+        }catch{return json({error:"temporary_storage_unavailable"},503);}
+      }
       // Minimal metadata only. Do not persist name, CPF/CNPJ, address or full webhook JSON.
       try{
         const order=await env.NEW_ASAAS_DB.prepare(
