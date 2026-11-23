@@ -93,6 +93,7 @@ import { Route as AuthenticatedAppAdminAtivacoesRouteImport } from './routes/_au
 import { Route as AuthenticatedAppAdminCoreLogsRouteImport } from './routes/_authenticated/app.admin_.core-logs'
 import { Route as AuthenticatedAppAdminModelosVideoRouteImport } from './routes/_authenticated/app.admin_.modelos-video'
 import { Route as AuthenticatedAppAdminObservabilidadeRouteImport } from './routes/_authenticated/app.admin_.observabilidade'
+import { Route as AuthenticatedAppAdminRadarBloqueiosRouteImport } from './routes/_authenticated/app.admin_.radar-bloqueios'
 import { Route as AuthenticatedAppAdminVitrineFutebolRouteImport } from './routes/_authenticated/app.admin_.vitrine-futebol'
 import { Route as AuthenticatedAppDiagnosticoIndexRouteImport } from './routes/_authenticated/app.diagnostico.index'
 import { Route as AuthenticatedAppInteligenciaIndexRouteImport } from './routes/_authenticated/app.inteligencia.index'
@@ -133,6 +134,9 @@ import { Route as ApiPublicEdgeDnsReportRouteImport } from './routes/api/public/
 import { Route as ApiPublicEdgeDnsTargetsRouteImport } from './routes/api/public/edge-dns/targets'
 import { Route as ApiPublicEdgeMetricsRollupsRouteImport } from './routes/api/public/edge-metrics/rollups'
 import { Route as ApiPublicEdgeTelegramDispatchRouteImport } from './routes/api/public/edge-telegram/dispatch'
+import { Route as ApiPublicMigrationShadowMetadataRouteImport } from './routes/api/public/migration/shadow-metadata'
+import { Route as ApiPublicMigrationShadowProfilesRouteImport } from './routes/api/public/migration/shadow-profiles'
+import { Route as ApiPublicMigrationSnapshotRouteImport } from './routes/api/public/migration/snapshot'
 import { Route as ApiPublicRegionsHeartbeatRouteImport } from './routes/api/public/regions/heartbeat'
 import { Route as ApiPublicRegionsReportRouteImport } from './routes/api/public/regions/report'
 import { Route as ApiPublicRegionsTargetsRouteImport } from './routes/api/public/regions/targets'
@@ -596,6 +600,12 @@ const AuthenticatedAppAdminObservabilidadeRoute =
     path: '/admin/observabilidade',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
+const AuthenticatedAppAdminRadarBloqueiosRoute =
+  AuthenticatedAppAdminRadarBloqueiosRouteImport.update({
+    id: '/admin_/radar-bloqueios',
+    path: '/admin/radar-bloqueios',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
 const AuthenticatedAppAdminVitrineFutebolRoute =
   AuthenticatedAppAdminVitrineFutebolRouteImport.update({
     id: '/admin_/vitrine-futebol',
@@ -816,6 +826,24 @@ const ApiPublicEdgeTelegramDispatchRoute =
     path: '/api/public/edge-telegram/dispatch',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicMigrationShadowMetadataRoute =
+  ApiPublicMigrationShadowMetadataRouteImport.update({
+    id: '/api/public/migration/shadow-metadata',
+    path: '/api/public/migration/shadow-metadata',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicMigrationShadowProfilesRoute =
+  ApiPublicMigrationShadowProfilesRouteImport.update({
+    id: '/api/public/migration/shadow-profiles',
+    path: '/api/public/migration/shadow-profiles',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicMigrationSnapshotRoute =
+  ApiPublicMigrationSnapshotRouteImport.update({
+    id: '/api/public/migration/snapshot',
+    path: '/api/public/migration/snapshot',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicRegionsHeartbeatRoute =
   ApiPublicRegionsHeartbeatRouteImport.update({
     id: '/api/public/regions/heartbeat',
@@ -951,6 +979,7 @@ export interface FileRoutesByFullPath {
   '/app/admin/core-logs': typeof AuthenticatedAppAdminCoreLogsRoute
   '/app/admin/modelos-video': typeof AuthenticatedAppAdminModelosVideoRoute
   '/app/admin/observabilidade': typeof AuthenticatedAppAdminObservabilidadeRoute
+  '/app/admin/radar-bloqueios': typeof AuthenticatedAppAdminRadarBloqueiosRoute
   '/app/admin/vitrine-futebol': typeof AuthenticatedAppAdminVitrineFutebolRoute
   '/app/servers/$id': typeof AuthenticatedAppServersIdRoute
   '/app/servers/new': typeof AuthenticatedAppServersNewRoute
@@ -988,6 +1017,9 @@ export interface FileRoutesByFullPath {
   '/api/public/edge-dns/targets': typeof ApiPublicEdgeDnsTargetsRoute
   '/api/public/edge-metrics/rollups': typeof ApiPublicEdgeMetricsRollupsRoute
   '/api/public/edge-telegram/dispatch': typeof ApiPublicEdgeTelegramDispatchRoute
+  '/api/public/migration/shadow-metadata': typeof ApiPublicMigrationShadowMetadataRoute
+  '/api/public/migration/shadow-profiles': typeof ApiPublicMigrationShadowProfilesRoute
+  '/api/public/migration/snapshot': typeof ApiPublicMigrationSnapshotRoute
   '/api/public/regions/heartbeat': typeof ApiPublicRegionsHeartbeatRoute
   '/api/public/regions/report': typeof ApiPublicRegionsReportRoute
   '/api/public/regions/targets': typeof ApiPublicRegionsTargetsRoute
@@ -1084,6 +1116,7 @@ export interface FileRoutesByTo {
   '/app/admin/core-logs': typeof AuthenticatedAppAdminCoreLogsRoute
   '/app/admin/modelos-video': typeof AuthenticatedAppAdminModelosVideoRoute
   '/app/admin/observabilidade': typeof AuthenticatedAppAdminObservabilidadeRoute
+  '/app/admin/radar-bloqueios': typeof AuthenticatedAppAdminRadarBloqueiosRoute
   '/app/admin/vitrine-futebol': typeof AuthenticatedAppAdminVitrineFutebolRoute
   '/app/servers/$id': typeof AuthenticatedAppServersIdRoute
   '/app/servers/new': typeof AuthenticatedAppServersNewRoute
@@ -1121,6 +1154,9 @@ export interface FileRoutesByTo {
   '/api/public/edge-dns/targets': typeof ApiPublicEdgeDnsTargetsRoute
   '/api/public/edge-metrics/rollups': typeof ApiPublicEdgeMetricsRollupsRoute
   '/api/public/edge-telegram/dispatch': typeof ApiPublicEdgeTelegramDispatchRoute
+  '/api/public/migration/shadow-metadata': typeof ApiPublicMigrationShadowMetadataRoute
+  '/api/public/migration/shadow-profiles': typeof ApiPublicMigrationShadowProfilesRoute
+  '/api/public/migration/snapshot': typeof ApiPublicMigrationSnapshotRoute
   '/api/public/regions/heartbeat': typeof ApiPublicRegionsHeartbeatRoute
   '/api/public/regions/report': typeof ApiPublicRegionsReportRoute
   '/api/public/regions/targets': typeof ApiPublicRegionsTargetsRoute
@@ -1220,6 +1256,7 @@ export interface FileRoutesById {
   '/_authenticated/app/admin_/core-logs': typeof AuthenticatedAppAdminCoreLogsRoute
   '/_authenticated/app/admin_/modelos-video': typeof AuthenticatedAppAdminModelosVideoRoute
   '/_authenticated/app/admin_/observabilidade': typeof AuthenticatedAppAdminObservabilidadeRoute
+  '/_authenticated/app/admin_/radar-bloqueios': typeof AuthenticatedAppAdminRadarBloqueiosRoute
   '/_authenticated/app/admin_/vitrine-futebol': typeof AuthenticatedAppAdminVitrineFutebolRoute
   '/_authenticated/app/servers/$id': typeof AuthenticatedAppServersIdRoute
   '/_authenticated/app/servers/new': typeof AuthenticatedAppServersNewRoute
@@ -1257,6 +1294,9 @@ export interface FileRoutesById {
   '/api/public/edge-dns/targets': typeof ApiPublicEdgeDnsTargetsRoute
   '/api/public/edge-metrics/rollups': typeof ApiPublicEdgeMetricsRollupsRoute
   '/api/public/edge-telegram/dispatch': typeof ApiPublicEdgeTelegramDispatchRoute
+  '/api/public/migration/shadow-metadata': typeof ApiPublicMigrationShadowMetadataRoute
+  '/api/public/migration/shadow-profiles': typeof ApiPublicMigrationShadowProfilesRoute
+  '/api/public/migration/snapshot': typeof ApiPublicMigrationSnapshotRoute
   '/api/public/regions/heartbeat': typeof ApiPublicRegionsHeartbeatRoute
   '/api/public/regions/report': typeof ApiPublicRegionsReportRoute
   '/api/public/regions/targets': typeof ApiPublicRegionsTargetsRoute
@@ -1356,6 +1396,7 @@ export interface FileRouteTypes {
     | '/app/admin/core-logs'
     | '/app/admin/modelos-video'
     | '/app/admin/observabilidade'
+    | '/app/admin/radar-bloqueios'
     | '/app/admin/vitrine-futebol'
     | '/app/servers/$id'
     | '/app/servers/new'
@@ -1393,6 +1434,9 @@ export interface FileRouteTypes {
     | '/api/public/edge-dns/targets'
     | '/api/public/edge-metrics/rollups'
     | '/api/public/edge-telegram/dispatch'
+    | '/api/public/migration/shadow-metadata'
+    | '/api/public/migration/shadow-profiles'
+    | '/api/public/migration/snapshot'
     | '/api/public/regions/heartbeat'
     | '/api/public/regions/report'
     | '/api/public/regions/targets'
@@ -1489,6 +1533,7 @@ export interface FileRouteTypes {
     | '/app/admin/core-logs'
     | '/app/admin/modelos-video'
     | '/app/admin/observabilidade'
+    | '/app/admin/radar-bloqueios'
     | '/app/admin/vitrine-futebol'
     | '/app/servers/$id'
     | '/app/servers/new'
@@ -1526,6 +1571,9 @@ export interface FileRouteTypes {
     | '/api/public/edge-dns/targets'
     | '/api/public/edge-metrics/rollups'
     | '/api/public/edge-telegram/dispatch'
+    | '/api/public/migration/shadow-metadata'
+    | '/api/public/migration/shadow-profiles'
+    | '/api/public/migration/snapshot'
     | '/api/public/regions/heartbeat'
     | '/api/public/regions/report'
     | '/api/public/regions/targets'
@@ -1624,6 +1672,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/admin_/core-logs'
     | '/_authenticated/app/admin_/modelos-video'
     | '/_authenticated/app/admin_/observabilidade'
+    | '/_authenticated/app/admin_/radar-bloqueios'
     | '/_authenticated/app/admin_/vitrine-futebol'
     | '/_authenticated/app/servers/$id'
     | '/_authenticated/app/servers/new'
@@ -1661,6 +1710,9 @@ export interface FileRouteTypes {
     | '/api/public/edge-dns/targets'
     | '/api/public/edge-metrics/rollups'
     | '/api/public/edge-telegram/dispatch'
+    | '/api/public/migration/shadow-metadata'
+    | '/api/public/migration/shadow-profiles'
+    | '/api/public/migration/snapshot'
     | '/api/public/regions/heartbeat'
     | '/api/public/regions/report'
     | '/api/public/regions/targets'
@@ -1748,6 +1800,9 @@ export interface RootRouteChildren {
   ApiPublicEdgeDnsTargetsRoute: typeof ApiPublicEdgeDnsTargetsRoute
   ApiPublicEdgeMetricsRollupsRoute: typeof ApiPublicEdgeMetricsRollupsRoute
   ApiPublicEdgeTelegramDispatchRoute: typeof ApiPublicEdgeTelegramDispatchRoute
+  ApiPublicMigrationShadowMetadataRoute: typeof ApiPublicMigrationShadowMetadataRoute
+  ApiPublicMigrationShadowProfilesRoute: typeof ApiPublicMigrationShadowProfilesRoute
+  ApiPublicMigrationSnapshotRoute: typeof ApiPublicMigrationSnapshotRoute
   ApiPublicRegionsHeartbeatRoute: typeof ApiPublicRegionsHeartbeatRoute
   ApiPublicRegionsReportRoute: typeof ApiPublicRegionsReportRoute
   ApiPublicRegionsTargetsRoute: typeof ApiPublicRegionsTargetsRoute
@@ -2348,6 +2403,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppAdminObservabilidadeRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/admin_/radar-bloqueios': {
+      id: '/_authenticated/app/admin_/radar-bloqueios'
+      path: '/admin/radar-bloqueios'
+      fullPath: '/app/admin/radar-bloqueios'
+      preLoaderRoute: typeof AuthenticatedAppAdminRadarBloqueiosRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/admin_/vitrine-futebol': {
       id: '/_authenticated/app/admin_/vitrine-futebol'
       path: '/admin/vitrine-futebol'
@@ -2628,6 +2690,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicEdgeTelegramDispatchRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/migration/shadow-metadata': {
+      id: '/api/public/migration/shadow-metadata'
+      path: '/api/public/migration/shadow-metadata'
+      fullPath: '/api/public/migration/shadow-metadata'
+      preLoaderRoute: typeof ApiPublicMigrationShadowMetadataRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/migration/shadow-profiles': {
+      id: '/api/public/migration/shadow-profiles'
+      path: '/api/public/migration/shadow-profiles'
+      fullPath: '/api/public/migration/shadow-profiles'
+      preLoaderRoute: typeof ApiPublicMigrationShadowProfilesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/migration/snapshot': {
+      id: '/api/public/migration/snapshot'
+      path: '/api/public/migration/snapshot'
+      fullPath: '/api/public/migration/snapshot'
+      preLoaderRoute: typeof ApiPublicMigrationSnapshotRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/regions/heartbeat': {
       id: '/api/public/regions/heartbeat'
       path: '/api/public/regions/heartbeat'
@@ -2746,6 +2829,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppAdminCoreLogsRoute: typeof AuthenticatedAppAdminCoreLogsRoute
   AuthenticatedAppAdminModelosVideoRoute: typeof AuthenticatedAppAdminModelosVideoRoute
   AuthenticatedAppAdminObservabilidadeRoute: typeof AuthenticatedAppAdminObservabilidadeRoute
+  AuthenticatedAppAdminRadarBloqueiosRoute: typeof AuthenticatedAppAdminRadarBloqueiosRoute
   AuthenticatedAppAdminVitrineFutebolRoute: typeof AuthenticatedAppAdminVitrineFutebolRoute
   AuthenticatedAppServersIdRoute: typeof AuthenticatedAppServersIdRoute
   AuthenticatedAppServersNewRoute: typeof AuthenticatedAppServersNewRoute
@@ -2793,6 +2877,8 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
     AuthenticatedAppAdminModelosVideoRoute,
   AuthenticatedAppAdminObservabilidadeRoute:
     AuthenticatedAppAdminObservabilidadeRoute,
+  AuthenticatedAppAdminRadarBloqueiosRoute:
+    AuthenticatedAppAdminRadarBloqueiosRoute,
   AuthenticatedAppAdminVitrineFutebolRoute:
     AuthenticatedAppAdminVitrineFutebolRoute,
   AuthenticatedAppServersIdRoute: AuthenticatedAppServersIdRoute,
@@ -2940,6 +3026,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicEdgeDnsTargetsRoute: ApiPublicEdgeDnsTargetsRoute,
   ApiPublicEdgeMetricsRollupsRoute: ApiPublicEdgeMetricsRollupsRoute,
   ApiPublicEdgeTelegramDispatchRoute: ApiPublicEdgeTelegramDispatchRoute,
+  ApiPublicMigrationShadowMetadataRoute: ApiPublicMigrationShadowMetadataRoute,
+  ApiPublicMigrationShadowProfilesRoute: ApiPublicMigrationShadowProfilesRoute,
+  ApiPublicMigrationSnapshotRoute: ApiPublicMigrationSnapshotRoute,
   ApiPublicRegionsHeartbeatRoute: ApiPublicRegionsHeartbeatRoute,
   ApiPublicRegionsReportRoute: ApiPublicRegionsReportRoute,
   ApiPublicRegionsTargetsRoute: ApiPublicRegionsTargetsRoute,

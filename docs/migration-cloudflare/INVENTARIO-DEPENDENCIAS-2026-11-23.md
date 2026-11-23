@@ -1,0 +1,315 @@
+# Inventário de dependências Lovable Cloud (gerado 23/11/2026 por varredura do código)
+
+Contagens: arquivos usando o cliente do backend: 217; chamadas supabase.auth: 61; consultas .from(): 860 em 130 tabelas; RPCs distintas: 69.
+
+## 1. Autenticação (substituto: cloudflare/auth-staging — pendente de corte)
+- src/components/app-shell.tsx:115:supabase.auth.getUser
+- src/components/app-shell.tsx:134:supabase.auth.getUser
+- src/components/app-shell.tsx:22:supabase.auth.getUser
+- src/components/app-shell.tsx:350:supabase.auth.signOut
+- src/components/app-shell.tsx:80:supabase.auth.getUser
+- src/components/dns/radar-inteligente-dns.tsx:32:supabase.auth.getSession
+- src/components/dns/radar-inteligente-dns.tsx:63:supabase.auth.getSession
+- src/components/reseller/reseller-status-settings.tsx:29:supabase.auth.getUser
+- src/components/reseller/reseller-status-settings.tsx:46:supabase.auth.getUser
+- src/components/vitrine/vitrine-football-studio.tsx:95:supabase.auth.getUser
+- src/components/vitrine/vitrine-studio.tsx:244:supabase.auth.getUser
+- src/components/vitrine/vitrine-studio.tsx:421:supabase.auth.getSession
+- src/components/vitrine/vitrine-studio.tsx:555:supabase.auth.getUser
+- src/hooks/use-subscription.ts:58:supabase.auth.getUser
+- src/integrations/supabase/auth-attacher.ts:9:supabase.auth.getSession
+- src/integrations/supabase/auth-middleware.ts:92:supabase.auth.getClaims
+- src/lib/admin-alerts.functions.ts:13:supabase.auth.getUser
+- src/lib/admin-alerts.functions.ts:49:supabase.auth.getUser
+- src/lib/mcp/tools/get-account.ts:18:supabase.auth.getUser
+- src/lib/permissions.ts:20:supabase.auth.getUser
+- src/lib/vitrine-video-template-upload.ts:28:supabase.auth.getSession
+- src/routes/[.]lovable.oauth.consent.tsx:39:supabase.auth.getSession
+- src/routes/__root.tsx:229:supabase.auth.onAuthStateChange
+- src/routes/_authenticated/app.admin.tsx:152:supabase.auth.getUser
+- src/routes/_authenticated/app.admin.tsx:69:supabase.auth.getUser
+- src/routes/_authenticated/app.admin_.aplicativos-parceiros.tsx:17:supabase.auth.getUser
+- src/routes/_authenticated/app.admin_.ativacoes.tsx:16:supabase.auth.getUser
+- src/routes/_authenticated/app.admin_.ativacoes.tsx:40:supabase.auth.getSession
+- src/routes/_authenticated/app.admin_.modelos-video.tsx:9:supabase.auth.getUser
+- src/routes/_authenticated/app.admin_.observabilidade.tsx:20:supabase.auth.getUser
+- src/routes/_authenticated/app.admin_.radar-bloqueios.tsx:25:supabase.auth.getUser
+- src/routes/_authenticated/app.admin_.radar-bloqueios.tsx:48:supabase.auth.getSession
+- src/routes/_authenticated/app.admin_.vitrine-futebol.tsx:9:supabase.auth.getUser
+- src/routes/_authenticated/app.ai-integration.tsx:34:supabase.auth.getUser
+- src/routes/_authenticated/app.alerts.tsx:43:supabase.auth.getUser
+- src/routes/_authenticated/app.alerts.tsx:65:supabase.auth.getUser
+- src/routes/_authenticated/app.ativacao-aplicativos.tsx:43:supabase.auth.getSession
+- src/routes/_authenticated/app.auditoria.tsx:59:supabase.auth.getUser
+- src/routes/_authenticated/app.central-clientes.tsx:35:supabase.auth.getUser
+- src/routes/_authenticated/app.central.tsx:48:supabase.auth.getUser
+- src/routes/_authenticated/app.evidencias.tsx:45:supabase.auth.getUser
+- src/routes/_authenticated/app.falhas.tsx:31:supabase.auth.getUser
+- src/routes/_authenticated/app.index.tsx:31:supabase.auth.getUser
+- src/routes/_authenticated/app.index.tsx:376:supabase.auth.getSession
+- src/routes/_authenticated/app.index.tsx:411:supabase.auth.getSession
+- src/routes/_authenticated/app.pagina.tsx:63:supabase.auth.getUser
+- src/routes/_authenticated/app.pagina.tsx:87:supabase.auth.getUser
+- src/routes/_authenticated/app.reseller.tsx:488:supabase.auth.getUser
+- src/routes/_authenticated/app.store.tsx:21:supabase.auth.getUser
+- src/routes/_authenticated/route.tsx:15:supabase.auth.getSession
+- src/routes/_authenticated/route.tsx:21:supabase.auth.getUser
+- src/routes/_authenticated/route.tsx:28:supabase.auth.getSession
+- src/routes/_authenticated/vitrine-video.tsx:9:supabase.auth.getUser
+- src/routes/auth.tsx:121:supabase.auth.setSession
+- src/routes/auth.tsx:133:supabase.auth.getUser
+- src/routes/auth.tsx:249:supabase.auth.resetPasswordForEmail
+- src/routes/auth.tsx:83:supabase.auth.getUser
+- src/routes/reset-password.tsx:31:supabase.auth.onAuthStateChange
+- src/routes/reset-password.tsx:34:supabase.auth.getSession
+- src/routes/reset-password.tsx:43:supabase.auth.updateUser
+- src/routes/verify-email.tsx:34:supabase.auth.resend
+
+## 2. RPCs (substituto: verificação no Worker; has_role -> auth_user_roles + canAccess)
+-      59 .rpc("has_role"
+-       4 .rpc("sync_api_subscription_entitlement"
+-       4 .rpc("get_owner_account_id"
+-       3 .rpc("streammonitor_grafana_token_service"
+-       3 .rpc("api_consume_rate_limit"
+-       2 .rpc("streammonitor_telegram_activation_bridge_secret"
+-       2 .rpc("streammonitor_globalping_token_server_only"
+-       2 .rpc("streammonitor_capture_health_snapshot"
+-       2 .rpc("stream_monitor_account_active"
+-       2 .rpc("run_radar_batch_sync"
+-       2 .rpc("reserve_referral_discount"
+-       2 .rpc("get_reseller_contact"
+-       2 .rpc("get_region_stats"
+-       2 .rpc("get_public_reseller_status"
+-       2 .rpc("get_iptv_radar_stats"
+-       2 .rpc("finalize_referral_credit_payment"
+-       2 .rpc("delete_server"
+-       1 .rpc("validate_android_play_access"
+-       1 .rpc("try_acquire_cron_lock"
+-       1 .rpc("subscription_is_active"
+-       1 .rpc("streammonitor_store_grafana_token_service"
+-       1 .rpc("streammonitor_reserve_globalping_run"
+-       1 .rpc("streammonitor_record_analytics_event"
+-       1 .rpc("streammonitor_observability_report"
+-       1 .rpc("streammonitor_health_series"
+-       1 .rpc("reserve_doctor_ai_request"
+-       1 .rpc("request_app_partner_payout"
+-       1 .rpc("release_cron_lock"
+-       1 .rpc("region_consensus"
+-       1 .rpc("referral_wallet_balance"
+-       1 .rpc("rebuild_iptv_clusters_service"
+-       1 .rpc("rebuild_iptv_clusters"
+-       1 .rpc("radar_title_availability"
+-       1 .rpc("prune_redundant_catalog_matches"
+-       1 .rpc("is_valid_referral_code"
+-       1 .rpc("iptv_cluster_diagnostics"
+-       1 .rpc("get_workers_health"
+-       1 .rpc("get_storage_report"
+-       1 .rpc("get_stability_ranking"
+-       1 .rpc("get_server_perf_history"
+-       1 .rpc("get_server_history_report"
+-       1 .rpc("get_searchable_catalog_servers"
+-       1 .rpc("get_reseller_page"
+-       1 .rpc("get_region_verdict"
+-       1 .rpc("get_region_series"
+-       1 .rpc("get_region_matrix"
+-       1 .rpc("get_public_reseller_help"
+-       1 .rpc("get_public_help_resolutions"
+-       1 .rpc("get_public_dns_list"
+-       1 .rpc("get_public_checks"
+-       1 .rpc("get_performance_ranking"
+-       1 .rpc("get_parent_reseller_pricing"
+-       1 .rpc("get_iptv_server_rank"
+-       1 .rpc("get_iptv_ranking"
+-       1 .rpc("get_correlation_overview"
+-       1 .rpc("get_catalog_update_ranking"
+-       1 .rpc("get_admin_telegram_delivery_health"
+-       1 .rpc("get_admin_stats"
+-       1 .rpc("get_admin_paused_owners"
+-       1 .rpc("finalize_approved_payment"
+-       1 .rpc("evaluate_achievements"
+-       1 .rpc("claim_telegram_outbox"
+-       1 .rpc("api_record_usage"
+-       1 .rpc("api_monthly_usage"
+-       1 .rpc("api_get_or_create_resource_id"
+-       1 .rpc("admin_unblock_signup"
+-       1 .rpc("admin_signup_security_report"
+-       1 .rpc("admin_grant_subscription"
+-       1 .rpc("admin_add_credits"
+
+## 3. Tabelas lidas/escritas pelo app (substituto: D1, pendente)
+-     129 .from("servers"
+-      69 .from("profiles"
+-      41 .from("subscriptions"
+-      35 .from("alert_channels"
+-      25 .from("incidents"
+-      24 .from("iptv_global_catalog"
+-      23 .from("payments"
+-      22 .from("reseller_wallet"
+-      16 .from("app_settings"
+-      15 .from("notifications_log"
+-      14 .from("user_roles"
+-      14 .from("telegram_outbox"
+-      13 .from("monitored_contents"
+-      13 .from("iptv_catalog_items"
+-      12 .from("region_checks"
+-      12 .from("iptv_sync_jobs"
+-      11 .from("reseller_tree"
+-      11 .from("app_partners"
+-      10 .from("iptv_sync_job_items"
+-      10 .from("checks"
+-       9 .from("reseller_credit_history"
+-       8 .from("dns_snapshots"
+-       7 .from("reseller_pages"
+-       7 .from("notification_queue"
+-       7 .from("app_partner_incidents"
+-       7 .from("api_keys"
+-       6 .from("vitrine_video_templates"
+-       6 .from("telegram_catalog_search_sessions"
+-       6 .from("store_products"
+-       6 .from("reseller_plans"
+-       6 .from("reactivation_campaigns"
+-       6 .from("observability_integrations"
+-       6 .from("iptv_catalog_matches"
+-       6 .from("globalping_dns_runs"
+-       6 .from("globalping_auto_confirmations"
+-       6 .from("core_execution_logs"
+-       5 .from("signup_attempts"
+-       5 .from("region_agents"
+-       5 .from("reactivation_logs"
+-       5 .from("promo_brand_settings"
+-       5 .from("iptv_login_attempts"
+-       5 .from("dns_ip_history"
+-       5 .from("app_partner_members"
+-       5 .from("api_webhook_deliveries"
+-       5 .from("api_subscriptions"
+-       4 .from("visual_audit_checks"
+-       4 .from("server_perf_runs"
+-       4 .from("reseller_help_settings"
+-       4 .from("kuma_incidents"
+-       4 .from("iptv_syncs"
+-       4 .from("iptv_ip_history"
+-       4 .from("iptv_alerts"
+-       4 .from("expiry_notices"
+-       4 .from("dns_correlation_events"
+-       4 .from("dns_alerts"
+-       4 .from("cloudflare_dns_probes"
+-       4 .from("app_partner_service_statuses"
+-       4 .from("api_webhooks"
+-       4 .from("api_plans"
+-       4 .from("android_sessions"
+-       3 .from("tmdb_follows"
+-       3 .from("telegram_billing_preferences"
+-       3 .from("server_analysis"
+-       3 .from("reseller_settings"
+-       3 .from("reseller_help_servers"
+-       3 .from("monitor_sweeps"
+-       3 .from("kuma_heartbeats"
+-       3 .from("iptv_server_clusters"
+-       3 .from("iptv_notification_queue"
+-       3 .from("iptv_catalog_daily"
+-       3 .from("iptv_catalog_changes"
+-       3 .from("iptv_alert_state"
+-       3 .from("evidence_documents"
+-       3 .from("content_scan_runs"
+-       3 .from("check_regions"
+-       3 .from("app_releases"
+-       3 .from("app_partner_referrals"
+-       3 .from("app_partner_payout_requests"
+-       3 .from("api_request_logs"
+-       3 .from("android_resolution_grants"
+-       2 .from("vitrine_video_render_audit"
+-       2 .from("user_achievements"
+-       2 .from("telegram_digests"
+-       2 .from("signup_payment_email_log"
+-       2 .from("signup_blocks"
+-       2 .from("reseller_status_pages"
+-       2 .from("reactivation_campaign_settings"
+-       2 .from("promo_generations"
+-       2 .from("mcp_activity_log"
+-       2 .from("kuma_monitor_status"
+-       2 .from("iptv_stream_tests"
+-       2 .from("iptv_metrics_history"
+-       2 .from("iptv_cluster_members"
+-       2 .from("guardian_telegram_explanations"
+-       2 .from("football_broadcast_lookup_attempts"
+-       2 .from("football_broadcast_cache"
+-       2 .from("doctor_ai_cache"
+-       2 .from("customer_acquisition"
+-       2 .from("credit_history"
+-       2 .from("content_alert_settings"
+-       2 .from("checks_hourly"
+-       2 .from("checks_daily"
+-       2 .from("app_partner_health_checks"
+-       2 .from("app_partner_commissions"
+-       2 .from("api_key_scopes"
+-       2 .from("api_allowed_origins"
+-       2 .from("android_devices"
+-       2 .from("alert_idempotency"
+-       2 .from("acquisition_page_events"
+-       2 .from("achievements"
+-       1 .from("vitrine_ai_daily_quota"
+-       1 .from("tmdb_content_history"
+-       1 .from("security_audit_log"
+-       1 .from("reseller_app_config"
+-       1 .from("referrals"
+-       1 .from("referral_credit_redemptions"
+-       1 .from("referral_commissions"
+-       1 .from("promo_campaigns"
+-       1 .from("player_settings"
+-       1 .from("player_sessions"
+-       1 .from("kuma_heartbeats_daily"
+-       1 .from("external_service_incidents"
+-       1 .from("dns_live_snapshot_pointers"
+-       1 .from("content_daily_summary"
+-       1 .from("content_checks"
+-       1 .from("api_usage_daily"
+-       1 .from("api_resource_ids"
+-       1 .from("api_request_nonces"
+-       1 .from("api_allowed_ips"
+-       1 .from("ad_spend_daily"
+
+## 4. Storage (substituto: R2 — 48/48 copiados, leitura ainda na origem)
+- src/lib/vitrine-video-models.functions.ts:44:      const {data:signed,error:signError}=await db.storage.from(BUCKET)
+- src/lib/vitrine-video-models.functions.ts:115:    const {error:deleteStorageError}=await db.storage.from(BUCKET).remove([row.storage_path]);
+- src/components/vitrine/vitrine-studio.tsx:322:    const {data,error}=await supabase.storage.from("promo-arts").createSignedUrl(path,120);
+- src/components/vitrine/vitrine-studio.tsx:558:    const bucket = supabase.storage.from("promo-arts");
+- src/lib/private-backup-bridge.server.ts:32:     const {data,error}=await supabaseAdmin.storage.from(bucket).list(prefix,{limit:1000,offset:0,sortBy:{column:"name",order:"asc"}});
+- src/routes/api/public/vitrine-exemplos/$slug.ts:20:          const { data, error } = await supabaseAdmin.storage.from("promo-arts").download(storagePath);
+- src/lib/visual-audit.functions.ts:50:            const {error}=await supabaseAdmin.storage.from("stream-evidence")
+- src/routes/api/public/edge-backup/sign.ts:21:  const {data,error}=await supabaseAdmin.storage.from(match.bucket).createSignedUrl(match.path,600);
+- src/routes/_authenticated/app.auditoria.tsx:96:    const {data,error}=await supabase.storage.from("stream-evidence").createSignedUrl(path,120);
+- src/routes/_authenticated/app.evidencias.tsx:65:    const {error:upError}=await supabase.storage.from("stream-evidence")
+- src/routes/_authenticated/app.evidencias.tsx:73:      await supabase.storage.from("stream-evidence").remove([path]);
+- src/routes/_authenticated/app.evidencias.tsx:113:    const {data,error}=await supabase.storage.from("stream-evidence").createSignedUrl(path,180);
+- src/routes/_authenticated/app.evidencias.tsx:120:      const {error}=await supabase.storage.from("stream-evidence").remove([doc.storage_path]);
+
+## 5. Rotas públicas e cron com cliente admin
+- src/routes/api/v1/$.ts
+- src/routes/api/public/analytics/event.ts
+- src/routes/api/public/account-availability.ts
+- src/routes/api/public/cron/observability.ts
+- src/routes/api/public/cron/dns-alerts.ts
+- src/routes/api/public/cron/api-webhooks.ts
+- src/routes/api/public/vitrine-exemplos/$slug.ts
+- src/routes/api/public/acquisition/visit.ts
+- src/routes/api/public/stream-doctor-verify.ts
+- src/routes/api/public/login.ts
+- src/routes/api/public/migration/shadow-metadata.ts
+- src/routes/api/public/status/$slug.ts
+- src/routes/api/public/regions/report.ts
+- src/routes/api/public/migration/snapshot.ts
+- src/routes/api/public/tmdb/catalog.ts
+- src/routes/api/public/edge-telegram/dispatch.ts
+- src/routes/api/public/core/task.ts
+- src/routes/api/public/edge-dns/targets.ts
+- src/routes/api/public/core/stream.ts
+- src/routes/api/public/edge-dns/report.ts
+- src/routes/api/public/core/report.ts
+- src/routes/api/public/edge-metrics/rollups.ts
+- src/routes/api/public/health.ts
+- src/routes/api/public/edge-backup/enroll.ts
+- src/routes/api/public/edge-backup/sign.ts
+- src/routes/api/public/migration/shadow-profiles.ts
+- src/routes/api/public/regions/heartbeat.ts
+- src/routes/api/public/regions/targets.ts
+- src/routes/api/public/cron/check.ts

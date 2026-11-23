@@ -1,0 +1,11 @@
+{
+  // STAGING ONLY. Never route this Worker to streammonitor.site.
+  "name": "streammonitor-auth-staging",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-15",
+  "workers_dev": true,
+  "routes": [],
+  "vars": { "AUTH_STAGING_ENABLED": "false", "TRANSFER_ENABLED": "false", "ALLOWED_ORIGINS": "", "STAGING_ALLOWED_EMAILS": "" },
+  // Secrets (wrangler secret put): AUTH_SECRET, SOURCE_PUBLISHABLE_KEY. Var SOURCE_AUTH_URL set at deploy.
+  "d1_databases": [{ "binding": "AUTH_DB", "database_name": "streammonitor-migration-pilot", "database_id": "40a495ac-89f0-44a7-bf29-050425dd2abe" }]
+}
