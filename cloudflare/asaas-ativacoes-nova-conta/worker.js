@@ -637,13 +637,17 @@ export default {
       const customerId=safeStr(data?.payment?.customer,120);
       if(!eventId||!eventType||!eventType.startsWith("PAYMENT_")||!paymentId)
         return json({error:"invalid_event"},400);
-      if(env.TVPLUS_DB){
+      // Only TV+ events use the new D1. A temporary TV+ issue must never
+      // interrupt the EXISTING app-activation webhook path.
+      if(typeof reference==="string" && reference.startsWith("tvplus-")){
+        if(!env.TVPLUS_DB)return json({error:"tvplus_webhook_unavailable"},503);
         try{
           const matched=await handleTvplusWebhook(env,{
             eventId,eventType,paymentId,reference,status
           },ctx,tvplusDependencies(env));
-          if(matched)return json({received:true});
-        }catch{return json({error:"temporary_storage_unavailable"},503);}
+          if(!matched)return json({error:"tvplus_order_unmatched"},503);
+          return json({received:true});
+        }catch{return json({error:"tvplus_storage_unavailable"},503);}
       }
       // Minimal metadata only. Do not persist name, CPF/CNPJ, address or full webhook JSON.
       try{
