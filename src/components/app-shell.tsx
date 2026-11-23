@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Activity, LayoutDashboard, ServerIcon, Bell, Users, LogOut, Sun, Moon, Search, Plus, CreditCard, Gift, Radio, ShieldAlert, Trophy, Lock, Menu, Send, Bot, Sparkles, BookOpen, Globe, ShoppingBag, Zap, Gauge, Braces, Smartphone, Wallet, Film, ChevronDown, ChevronRight, Settings2 } from "lucide-react";
+import { Activity, LayoutDashboard, ServerIcon, Bell, Users, LogOut, Sun, Moon, Search, Plus, CreditCard, Gift, Radio, ShieldAlert, Trophy, Lock, Menu, Send, Bot, Sparkles, BookOpen, Globe, ShoppingBag, Zap, Gauge, Braces, Smartphone, Wallet, KeyRound, Film, ChevronDown, ChevronRight, Settings2 } from "lucide-react";
 import { SubscriptionBanner } from "@/components/subscription/subscription-banner";
 import { ConversionReminders } from "@/components/subscription/conversion-reminders";
 import { TelegramBanner } from "@/components/telegram-banner";
@@ -162,6 +162,7 @@ function useNavItems() {
     ...(navIsAdmin ? [{ to: "/app/admin/modelos-video", label: "Admin · Biblioteca de Vídeos", icon: Sparkles }] : []),
     { to: "/app", label: "Dashboard", icon: LayoutDashboard, exact: true },
     { to: "/app/ativacao-aplicativos", label: "Ativação de Aplicativos", icon: Smartphone },
+    { to: "/app/tvplus-express", label: "TV+ Express · Códigos", icon: KeyRound },
     { to: "/app/servers", label: "Servidores", icon: ServerIcon },
     { to: "/app/central", label: "Central Inteligente", icon: ShieldAlert },
     { to: "/app/falhas", label: "Radar de Falhas", icon: Gauge },
@@ -219,7 +220,7 @@ function useNavItems() {
 const NAV_GROUPS = [
  {name:"Visão geral", labels:["Dashboard"]},
  {name:"Servidores e monitoramento",labels:["Servidores","Radar de Falhas","Radar Inteligente DNS","Alertas","Diagnóstico","Ranking","Performance","Status dos Aplicativos","Biblioteca de Evidências","Evidências"]},
- {name:"Ativação de Aplicativos",labels:["Ativação de Aplicativos"]},
+ {name:"Ativação de Aplicativos",labels:["Ativação de Aplicativos","TV+ Express"]},
  {name:"Inteligência e conteúdo",labels:["Central Inteligente","Radar Brasil","Inteligência de Conteúdo","Conteúdo do Servidor"]},
  {name:"Vitrine e artes",labels:["Vitrine IA Futebol","Vitrine Banner","Vitrine IA","Vitrine Vídeos","Admin · Vitrine Vídeo MP4","Admin · Biblioteca de Vídeos"]},
  {name:"Revenda",labels:["Painel Revendedor","Minha Página","Indique e Ganhe","Conquistas","Portal de Parceiros","Portal do Aplicativo"]},
