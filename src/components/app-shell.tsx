@@ -165,6 +165,7 @@ function useNavItems() {
     { to: "/app/servers", label: "Servidores", icon: ServerIcon },
     { to: "/app/central", label: "Central Inteligente", icon: ShieldAlert },
     { to: "/app/falhas", label: "Radar de Falhas", icon: Gauge },
+    { to: "/app/operacoes", label: "Inteligência Operacional", icon: Radio },
     { to: "/app/alerts", label: "Alertas", icon: Bell },
     { to: "/app/diagnostico", label: "Diagnóstico", icon: Activity },
 
