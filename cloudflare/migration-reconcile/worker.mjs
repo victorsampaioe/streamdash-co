@@ -341,11 +341,11 @@ async function refreshSignedMetadata(env){
           "source_snapshot_id=excluded.source_snapshot_id"
         ).bind(resource,id,snapshot).run();
       }
-      for(const id of identities){
-        await env.MIGRATION_DB.prepare(
-          "DELETE FROM migration_shadow_tombstones WHERE source_table=? AND source_id=?"
-        ).bind(resource,id).run();
-      }
+      // One set-based statement instead of thousands of per-row D1 calls.
+      await env.MIGRATION_DB.prepare(
+        "DELETE FROM migration_shadow_tombstones WHERE source_table=? AND source_id IN ("+
+        "SELECT ("+spec.id+") FROM "+spec.table+" WHERE source_snapshot_id=?)"
+      ).bind(resource,snapshot).run();
       const count=await env.MIGRATION_DB.prepare(
         "SELECT COUNT(*) AS n FROM "+spec.table+
         " WHERE ("+spec.id+") NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table=?)"
