@@ -1,0 +1,661 @@
+/**
+ * Stream Monitor / AtiveAPP: NEW, dedicated Asaas account (payment rail).
+ * No reuse of an existing Asaas integration or Stream Monitor subscription Pix.
+ *
+ * This build intentionally DOES NOT create customers, charges or activations.
+ * A new third-party merchant must authorize use of their Asaas API key.
+ * Configure independent secrets in Cloudflare:
+ *   ASAAS_ATIVACOES_NOVA_API_KEY          (Secret, Asaas account's access token)
+ *   ASAAS_ATIVACOES_NOVA_WEBHOOK_TOKEN    (Secret, Asaas webhook authToken)
+ * These are not interchangeable. Sandbox is the default until authorized.
+ *
+ * The webhook records minimal event metadata for later reconciliation.
+ * A webhook alone never proves payment: verification via Asaas GET /payments/id,
+ * account/environment/amount/externalReference, and an idempotent order state
+ * transition are necessary before any license activation.
+ */
+const json = (body,status=200) => new Response(JSON.stringify(body),{
+  status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",
+    "x-content-type-options":"nosniff",
+    "x-frame-options":"DENY","referrer-policy":"no-referrer",
+    "content-security-policy":"default-src 'none'; frame-ancestors 'none'"}
+});
+function safeStr(v,max=128) {
+  return typeof v==="string" && v.length>0 && v.length<=max &&
+    /^[A-Za-z0-9_:.&-]+$/.test(v) ? v : null;
+}
+async function secureEquals(received, expected) {
+  if(typeof received!=="string"||typeof expected!=="string"||expected.length<32) return false;
+  const te=new TextEncoder();
+  const [a,b]=await Promise.all([crypto.subtle.digest("SHA-256",te.encode(received)),
+    crypto.subtle.digest("SHA-256",te.encode(expected))]);
+  const aa=new Uint8Array(a),bb=new Uint8Array(b);
+  let diff=received.length===expected.length?0:1;
+  for(let i=0;i<aa.length;i++) diff|=aa[i]^bb[i];
+  return diff===0;
+}
+async function probeProviderReadOnly(env) {
+  if(!env.NEW_ASAAS_DB)return;
+  const key=env.ASAAS_ATIVACOES_NOVA_API_KEY;
+  const prefix=typeof key==="string" && key.startsWith("$aact_prod_")?"production":
+    typeof key==="string" && key.startsWith("$aact_hmlg_")?"sandbox":"unknown";
+  const base=prefix==="production"?"https://api.asaas.com/v3":
+    prefix==="sandbox"?"https://api-sandbox.asaas.com/v3":null;
+  const now=Date.now();
+  const digest=typeof key==="string"&&key.length>30?
+    await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key)):null;
+  const fingerprint=digest?
+    [...new Uint8Array(digest)].slice(0,12).map(x=>x.toString(16).padStart(2,"0")).join(""):"unverified";
+  // Never log or persist the key, body of account response or sensitive webhook fields.
+  let apiStatus=0, webhookStatus=0, match=false, enabled=false, error="none";
+  if(!base||!key)error="invalid_key_format";
+  else{
+    const headers={"access_token":key,"User-Agent":"StreamMonitor-Integracoes/1.0",
+      "Accept":"application/json"};
+    try{
+      const [account,webhooks]=await Promise.all([
+        fetch(base+"/myAccount/status/",{method:"GET",headers,signal:AbortSignal.timeout(9500),
+          cf:{cacheTtl:0,cacheEverything:false}}),
+        fetch(base+"/webhooks?limit=100",{method:"GET",headers,signal:AbortSignal.timeout(9500),
+          cf:{cacheTtl:0,cacheEverything:false}})
+      ]);
+      apiStatus=account.status;
+      webhookStatus=webhooks.status;
+      if(webhooks.ok){
+        const data=await webhooks.json().catch(()=>null);
+        const rows=Array.isArray(data?.data)?data.data:
+          Array.isArray(data?.items)?data.items:Array.isArray(data)?data:[];
+        const targets=new Set([
+          "https://streammonitor-asaas-ativacoes-nova-conta.victorsampaio133.workers.dev/webhooks/asaas/ativacoes",
+          "https://pagamentos.streammonitor.site/eventos/pagamentos"
+        ]);
+        for(const row of rows){
+          if(typeof row?.url==="string" && targets.has(row.url.trim())){
+            match=true;
+            enabled=enabled || row.enabled===true || row.enabled==="true";
+          }
+        }
+      }
+      if(!account.ok)error=account.status===401?"invalid_key":"account_api_error";
+      else if(!webhooks.ok)error=webhooks.status===401?"invalid_key":"webhook_query_failed";
+    }catch{error="connection_failed";}
+  }
+  const info={
+    "provider_key_env_detected":prefix,
+    "provider_account_http_status":String(apiStatus),
+    "provider_webhook_list_http_status":String(webhookStatus),
+    "provider_webhook_url_present":String(match),
+    "provider_webhook_enabled":String(enabled),
+    "provider_probe_result":error,
+    "provider_checked_at_ms":String(now),
+    "merchant_fingerprint":fingerprint
+  };
+  const statements=Object.entries(info).map(([k,v])=>
+    env.NEW_ASAAS_DB.prepare(
+      "INSERT INTO merchant_config(key,value,updated_at_ms) VALUES(?,?,?) "+
+      "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at_ms=excluded.updated_at_ms"
+    ).bind(k,v,now)
+  );
+  await env.NEW_ASAAS_DB.batch(statements);
+}
+
+const AUTH_URL="https://yiwyfiaqehhmngqngxvx.supabase.co/auth/v1/user";
+const SITE_ORIGINS=new Set(["https://streammonitor.site","https://www.streammonitor.site"]);
+function financialHeaders(origin){
+  return SITE_ORIGINS.has(origin)?{
+    "access-control-allow-origin":origin,
+    "access-control-allow-methods":"GET,POST,OPTIONS",
+    "access-control-allow-headers":"authorization,content-type,x-sm-public-key",
+    "access-control-max-age":"600","vary":"Origin",
+  }:{"vary":"Origin"};
+}
+function checkoutReply(body,status,origin){
+  const response=json(body,status);
+  for(const [k,v] of Object.entries(financialHeaders(origin)))response.headers.set(k,v);
+  return response;
+}
+async function authenticatedOwner(request){
+  const jwt=request.headers.get("authorization")||"";
+  const key=request.headers.get("x-sm-public-key")||"";
+  if(!/^Bearer [A-Za-z0-9._-]{30,8192}$/.test(jwt)||
+    !/^[A-Za-z0-9._-]{15,4096}$/.test(key))return null;
+  const res=await fetch(AUTH_URL,{method:"GET",headers:{"Authorization":jwt,"apikey":key},
+    signal:AbortSignal.timeout(7000),cf:{cacheTtl:0,cacheEverything:false}});
+  if(!res.ok)return null;
+  const account=await res.json().catch(()=>null);
+  return /^[a-f0-9-]{36}$/i.test(account?.id||"")?account.id:null;
+}
+function uuid(value){return typeof value==="string"&&/^[a-f0-9-]{36}$/i.test(value);}
+function macAddress(value){
+  if(typeof value!=="string"||value.length>64)return null;
+  const hex=value.trim().toUpperCase().replace(/[:-]/g,"");
+  if(!/^[A-F0-9]{12}$/.test(hex)||/^(0{12}|F{12})$/.test(hex))return null;
+  return hex.match(/.{2}/g).join(":");
+}
+function asaasHost(env){
+  const key=env.ASAAS_ATIVACOES_NOVA_API_KEY;
+  return typeof key==="string"&&key.startsWith("$aact_prod_")?
+    "https://api.asaas.com/v3":
+    typeof key==="string"&&key.startsWith("$aact_hmlg_")?
+    "https://api-sandbox.asaas.com/v3":null;
+}
+async function paymentCall(env, path, options={}){
+  const base=asaasHost(env);
+  if(!base)throw new Error("no_gateway");
+  const res=await fetch(base+path,{
+    method:options.method||"GET",
+    headers:{"access_token":env.ASAAS_ATIVACOES_NOVA_API_KEY,"accept":"application/json",
+      "User-Agent":"StreamMonitor-Integracoes/1.0",
+      ...(options.body?{"content-type":"application/json"}:{})},
+    body:options.body?JSON.stringify(options.body):undefined,
+    signal:AbortSignal.timeout(12000),
+    cf:{cacheTtl:0,cacheEverything:false},
+  });
+  const data=await res.json().catch(()=>null);
+  if(!res.ok)throw new Error("gateway_http_"+res.status);
+  return data;
+}
+async function isAuthorizedAdmin(request,userId){
+  const jwt=request.headers.get("authorization")||"";
+  const key=request.headers.get("x-sm-public-key")||"";
+  if(!userId||!jwt.startsWith("Bearer ")||!key)return false;
+  try{
+    const res=await fetch("https://yiwyfiaqehhmngqngxvx.supabase.co/rest/v1/rpc/has_role",{
+      method:"POST",headers:{"authorization":jwt,"apikey":key,"content-type":"application/json"},
+      body:JSON.stringify({_user_id:userId,_role:"admin"}),
+      signal:AbortSignal.timeout(6500),cf:{cacheTtl:0,cacheEverything:false},
+    });
+    return res.ok&&(await res.json())===true;
+  }catch{return false;}
+}
+/**
+ * A paid account (or reseller with funded credits) is required before
+ * creating a NEW app-license Pix. Login alone, the legacy 1-hour trial and
+ * promotional trial do NOT authorize license purchases.
+ *
+ * Verify live JWT-backed, RLS-filtered records with the same identity as the
+ * checkout. Never trust browser-supplied plan/price or an editable JWT claim.
+ */
+async function hasPaidAppEntitlement(request,userId){
+  const jwt=request.headers.get("authorization")||"";
+  const key=request.headers.get("x-sm-public-key")||"";
+  const root="https://yiwyfiaqehhmngqngxvx.supabase.co/rest/v1/";
+  const headers={authorization:jwt,apikey:key,accept:"application/json"};
+  const get=async path=>{
+    const response=await fetch(root+path,{headers,signal:AbortSignal.timeout(7000),
+      cf:{cacheTtl:0,cacheEverything:false}});
+    if(!response.ok)throw Error("entitlement_unavailable");
+    return response.json();
+  };
+  const subs=await get("subscriptions?select=plan,status,expires_at&user_id=eq."+encodeURIComponent(userId));
+  if(Array.isArray(subs)&&subs.some(sub=>
+    sub?.status==="active" &&
+    ["monthly","yearly","basic","reseller"].includes(sub.plan) &&
+    Date.parse(sub.expires_at)>Date.now()))return true;
+
+  const [reseller,subReseller]=await Promise.all(["reseller","sub_reseller"].map(async role=>{
+    const res=await fetch(root+"rpc/has_role",{
+      method:"POST",
+      headers:{...headers,"content-type":"application/json"},
+      body:JSON.stringify({_user_id:userId,_role:role}),
+      signal:AbortSignal.timeout(7000),
+      cf:{cacheTtl:0,cacheEverything:false}
+    });
+    if(!res.ok)throw Error("role_verification_unavailable");
+    return (await res.json())===true;
+  }));
+  if(!reseller&&!subReseller)return false;
+  const wallet=await get("reseller_wallet?select=credits&reseller_id=eq."+encodeURIComponent(userId));
+  return Array.isArray(wallet)&&wallet.some(w=>Number(w.credits)>0);
+}
+async function merchantReady(env,adminCanary=false){
+  if(!env.NEW_ASAAS_DB||!env.APP_DB||!env.ASAAS_ATIVACOES_NOVA_API_KEY||
+     !env.ACTIVATION_SERVICE)return false;
+  const r=await env.NEW_ASAAS_DB.prepare(
+    "SELECT key,value FROM merchant_config WHERE key IN ("+
+    "'merchant_authorized','merchant_verified','payment_creation_enabled',"+
+    "'activation_auto_delivery_enabled','environment','provider_key_env_detected',"+
+    "'provider_account_http_status','provider_webhook_url_present','provider_webhook_enabled','merchant_fingerprint','pix_canary_enabled')"
+  ).all();
+  const flags=Object.fromEntries((r.results||[]).map(x=>[x.key,x.value]));
+  const gatewayHealthy=flags.environment===flags.provider_key_env_detected&&
+    flags.provider_account_http_status==="200"&&flags.provider_webhook_url_present==="true"&&
+    flags.provider_webhook_enabled==="true"&&
+    !!flags.merchant_fingerprint&&flags.merchant_fingerprint!=="unverified";
+  if(!gatewayHealthy)return false;
+  // The admin-only canary permits testing the new Pix flow before activating
+  // paid checkout for all customers. It still uses a REAL production merchant:
+  // the admin must enter their own valid payment details.
+  if(adminCanary&&flags.pix_canary_enabled==="true")return true;
+  return flags.merchant_authorized==="true"&&flags.merchant_verified==="true"&&
+    flags.payment_creation_enabled==="true"&&flags.activation_auto_delivery_enabled==="true";
+}
+function safeCents(v){return Number.isSafeInteger(v)&&v>=100&&v<=999999;}
+function dueDate(){
+  const current=new Date(Date.now()+24*60*60_000);
+  const fields=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Fortaleza",year:"numeric",
+    month:"2-digit",day:"2-digit"}).formatToParts(current);
+  const part=k=>fields.find(p=>p.type===k)?.value||"";
+  return part("year")+"-"+part("month")+"-"+part("day");
+}
+async function createCheckout(env,userId,input,adminCanary=false){
+  if(!await merchantReady(env,adminCanary))return{status:503,body:{error:"checkout_indisponivel",charged:false}};
+  const appId=typeof input?.appId==="string"&&/^[A-Za-z0-9_-]{5,90}$/.test(input.appId)?
+    input.appId:null;
+  const mac=macAddress(input?.mac);
+  const token=uuid(input?.requestId)?input.requestId:null;
+  // The logged-in account is established by authenticatedOwner; do not collect payer PII.
+  if(!appId||!mac||!token||input?.acknowledged!==true)
+    return {status:400,body:{error:"Confira o aplicativo e o MAC antes de gerar o Pix.",charged:false}};
+  const db=env.NEW_ASAAS_DB;
+  const merchant=await db.prepare(
+    "SELECT value FROM merchant_config WHERE key='merchant_fingerprint'"
+  ).first();
+  const fingerprint=merchant?.value;
+  if(!/^[0-9a-f]{24}$/.test(fingerprint||""))
+    return{status:503,body:{error:"Recebedor não verificado.",charged:false}};
+  let order=await db.prepare(
+    "SELECT * FROM pix_orders WHERE owner_user_id=? AND idempotency_token=?"
+  ).bind(userId,token).first();
+  if(order){
+    if(order.app_id!==appId||order.mac_normalized!==mac)
+      return {status:409,body:{error:"Esta solicitação já foi usada para outros dados.",charged:false}};
+    return {status:200,body:await summarizeOrder(env,order,true)};
+  }
+  const app=await env.APP_DB.prepare(
+    "SELECT app_id,name,sale_price_cents AS cents FROM app_catalog WHERE app_id=? AND is_active=1 AND sale_price_cents>=100"
+  ).bind(appId).first();
+  if(!app||!safeCents(app.cents))
+    return{status:404,body:{error:"Aplicativo sem preço válido.",charged:false}};
+  const existing=await db.prepare(
+    "SELECT * FROM pix_orders WHERE owner_user_id=? AND app_id=? AND mac_normalized=? "+
+    "AND created_at_ms>? AND status IN('prepared','creating_customer','creating_payment',"+
+    "'awaiting_payment','paid_pending_activation','activated','needs_review') "+
+    "ORDER BY created_at_ms DESC LIMIT 1"
+  ).bind(userId,appId,mac,Date.now()-30*60_000).first();
+  if(existing)return{status:200,body:await summarizeOrder(env,existing,true)};
+  const count=await db.prepare(
+    "SELECT COUNT(*) AS n FROM pix_orders WHERE owner_user_id=? AND created_at_ms>?"
+  ).bind(userId,Date.now()-3600_000).first();
+  if(Number(count?.n||0)>=4)return{status:429,body:{error:"Limite de pedidos. Tente mais tarde.",charged:false}};
+  // A unique customerless static Pix QR creates a payer on receipt (Asaas official flow).
+  // Only use a registered ACTIVE key belonging to this authenticated merchant.
+  let activePixKey;
+  try{
+    const keys=await paymentCall(env,"/pix/addressKeys?status=ACTIVE&limit=100");
+    const items=Array.isArray(keys?.data)?keys.data:[];
+    const selected=items.find(x=>x?.status==="ACTIVE"&&typeof(x.key||x.addressKey)==="string"&&String(x.key||x.addressKey).length>=5);
+    activePixKey=selected?.key||selected?.addressKey;
+  }catch{return {status:503,body:{error:"Não foi possível consultar a chave Pix da conta recebedora. Tente novamente.",charged:false}};}
+  if(!activePixKey)return {status:503,body:{error:"A conta Asaas ainda não possui chave Pix ativa para emitir o QR Code. Nenhuma cobrança foi criada.",charged:false}};
+  const orderId=crypto.randomUUID(),now=Date.now();
+  const environment=asaasHost(env).includes("sandbox")?"sandbox":"production";
+  const write=await db.prepare(
+    "INSERT OR IGNORE INTO pix_orders(order_id,activation_request_id,owner_user_id,app_id,"+
+    "mac_normalized,amount_cents,asaas_environment,merchant_fingerprint,external_reference,"+
+    "status,created_at_ms,updated_at_ms,idempotency_token) "+
+    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)"
+  ).bind(orderId,orderId,userId,appId,mac,app.cents,environment,
+    fingerprint,orderId,"prepared",now,now,token).run();
+  if(!write.meta?.changes)return{status:409,body:{error:"Pedido em andamento.",charged:false}};
+  try{
+    await db.prepare("UPDATE pix_orders SET status='creating_payment',updated_at_ms=? WHERE order_id=? AND status='prepared'")
+      .bind(Date.now(),orderId).run();
+    const qr=await paymentCall(env,"/pix/qrCodes/static",{method:"POST",body:{
+      addressKey:activePixKey,description:"Licença de aplicativo - "+app.name.slice(0,55),
+      value:app.cents/100,format:"ALL",expirationSeconds:1800,allowsMultiplePayments:false,
+      externalReference:orderId
+    }});
+    const qrId=typeof qr?.id==="string"&&qr.id.length>=8&&qr.id.length<=120?qr.id:null;
+    const payload=typeof qr?.payload==="string"&&qr.payload.length>=40&&qr.payload.length<=4096?qr.payload:null;
+    if(!qrId||!payload)throw new Error("invalid_static_pix_response");
+    const expiration=new Date(Date.now()+1800*1000).toISOString();
+    const saved=await db.prepare(
+      "UPDATE pix_orders SET status='awaiting_payment',static_qr_id=?,pix_payload=?,pix_expires_at=?,updated_at_ms=? "+
+      "WHERE order_id=? AND status='creating_payment'"
+    ).bind(qrId,payload,expiration,Date.now(),orderId).run();
+    if(!saved.meta?.changes)throw new Error("unexpected_order_state");
+    const current=await db.prepare("SELECT * FROM pix_orders WHERE order_id=?").bind(orderId).first();
+    const output=await summarizeOrder(env,current,false);
+    if(typeof qr.encodedImage==="string"&&qr.encodedImage.length<50000)output.qrImage=qr.encodedImage;
+    return{status:201,body:output};
+  }catch(e){
+    // Unknown outcome: hold the order for manual review; never issue a second Pix for this id.
+    await db.prepare(
+      "UPDATE pix_orders SET status='needs_review',updated_at_ms=?,last_error_code=? WHERE order_id=? AND status!='awaiting_payment'"
+    ).bind(Date.now(),String(e?.message||"pix_unknown").slice(0,60),orderId).run().catch(()=>{});
+    return{status:503,body:{error:"Não foi possível gerar o Pix. O pedido está em análise; não repita a compra agora.",orderId,charged:false}};
+  }
+}
+async function summarizeOrder(env,order,withQr=false){
+  // Terminal financial/activation states take precedence over supplier progress.
+  const status=["activated","refunded","cancelled","incorrect","failed"].includes(order.status)?order.status:
+    order.supplier_state==="accepted"?"submitted":
+    order.supplier_state==="needs_review"?"needs_review":order.status;
+  const data={orderId:order.order_id,appId:order.app_id,mac:order.mac_normalized,
+    amountCents:order.amount_cents,status,supplierState:order.supplier_state,
+    expiresAt:order.pix_expires_at||null,
+    pix:order.status==="awaiting_payment"?order.pix_payload||null:null};
+  if(withQr&&order.status==="awaiting_payment"&&order.asaas_payment_id){
+    try{
+      const qr=await paymentCall(env,"/payments/"+encodeURIComponent(order.asaas_payment_id)+"/pixQrCode");
+      data.pix=typeof qr?.payload==="string"?qr.payload:data.pix;
+      data.qrImage=typeof qr?.encodedImage==="string"&&qr.encodedImage.length<50000?
+        qr.encodedImage:null;
+      data.expiresAt=qr?.expirationDate||data.expiresAt;
+      if(data.pix&&!order.pix_payload)await env.NEW_ASAAS_DB.prepare(
+        "UPDATE pix_orders SET pix_payload=?,pix_expires_at=?,updated_at_ms=? WHERE order_id=?"
+      ).bind(data.pix,data.expiresAt||null,Date.now(),order.order_id).run();
+    }catch{}
+  }
+  return data;
+}
+async function locateStaticPayment(env,o){
+  if(!o?.static_qr_id||o.asaas_payment_id||o.status!=="awaiting_payment")return;
+  const db=env.NEW_ASAAS_DB;
+  const result=await paymentCall(env,"/payments?pixQrCodeId="+encodeURIComponent(o.static_qr_id)+"&limit=10");
+  const rows=Array.isArray(result?.data)?result.data:[];
+  const payment=rows.find(p=>p?.pixQrCodeId===o.static_qr_id &&
+    typeof p?.id==="string" && p.id.startsWith("pay_") && p.billingType==="PIX" &&
+    Math.round(Number(p.value)*100)===o.amount_cents);
+  if(!payment)return;
+  await db.prepare(
+    "UPDATE pix_orders SET asaas_payment_id=?,asaas_customer_id=?,updated_at_ms=? "+
+    "WHERE order_id=? AND static_qr_id=? AND asaas_payment_id IS NULL AND status='awaiting_payment'"
+  ).bind(payment.id,typeof payment.customer==="string"?payment.customer:null,Date.now(),o.order_id,o.static_qr_id).run();
+}
+async function reconcilePaidPayment(env,orderId){
+  const db=env.NEW_ASAAS_DB;
+  const o=await db.prepare("SELECT * FROM pix_orders WHERE order_id=?").bind(orderId).first();
+  if(!o||!o.asaas_payment_id||(!o.static_qr_id&&!o.asaas_customer_id))return;
+  if(["activated","cancelled","refunded"].includes(o.status))return;
+  const p=await paymentCall(env,"/payments/"+encodeURIComponent(o.asaas_payment_id));
+  const currentMerchant=await db.prepare(
+    "SELECT value FROM merchant_config WHERE key='merchant_fingerprint'"
+  ).first();
+  const matchedSource=o.static_qr_id
+    ? p?.pixQrCodeId===o.static_qr_id && (!o.asaas_customer_id||p?.customer===o.asaas_customer_id)
+    : p?.externalReference===o.external_reference&&p?.customer===o.asaas_customer_id;
+  if(currentMerchant?.value!==o.merchant_fingerprint||
+    p?.id!==o.asaas_payment_id||!matchedSource||p?.billingType!=="PIX"||
+    Math.round(Number(p?.value)*100)!==o.amount_cents){
+    await db.prepare(
+      "UPDATE pix_orders SET status='needs_review',last_error_code='payment_mismatch',updated_at_ms=? WHERE order_id=?"
+    ).bind(Date.now(),orderId).run();
+    return;
+  }
+  if(p.status==="REFUNDED"||p.status==="CHARGEBACK_REQUESTED"){
+    await db.prepare("UPDATE pix_orders SET status='needs_review',last_error_code='refunded_or_disputed',updated_at_ms=? WHERE order_id=?")
+      .bind(Date.now(),orderId).run();return;
+  }
+  if(p.status!=="RECEIVED"&&p.status!=="CONFIRMED")return;
+  if(o.supplier_state!=="not_submitted")return;
+  const now=Date.now();
+  await db.prepare(
+    "UPDATE pix_orders SET status='paid_pending_activation',paid_at_ms=?,last_payment_check_at_ms=?,updated_at_ms=?"+
+    " WHERE order_id=? AND status IN('awaiting_payment','confirmed','received') AND supplier_state='not_submitted'"
+  ).bind(now,now,now,orderId).run();
+  // Claim the one-and-only supplier submission before the external API call.
+  const nonce=crypto.randomUUID();
+  const claim=await db.prepare(
+    "UPDATE pix_orders SET supplier_state='submitting',fulfill_nonce=?,updated_at_ms=?"+
+    " WHERE order_id=? AND status='paid_pending_activation' AND supplier_state='not_submitted'"
+  ).bind(nonce,Date.now(),orderId).run();
+  if(!claim.meta?.changes)return;
+  try{
+    const res=await env.ACTIVATION_SERVICE.fetch("https://private.internal/internal/paid-activation",{
+      method:"POST",
+      headers:{"content-type":"application/json"},
+      body:JSON.stringify({orderId,nonce}),
+    });
+    const body=await res.json().catch(()=>null);
+    if(res.status===202 && body?.accepted===true){
+      await db.prepare(
+        "UPDATE pix_orders SET supplier_state='accepted',updated_at_ms=? WHERE order_id=?"
+      ).bind(Date.now(),orderId).run();
+    }else{
+      await db.prepare(
+        "UPDATE pix_orders SET supplier_state='needs_review',status='needs_review',last_error_code='supplier_not_accepted',updated_at_ms=? WHERE order_id=?"
+      ).bind(Date.now(),orderId).run();
+    }
+  }catch{
+    await db.prepare(
+      "UPDATE pix_orders SET supplier_state='needs_review',status='needs_review',last_error_code='supplier_network_unknown',updated_at_ms=? WHERE order_id=?"
+    ).bind(Date.now(),orderId).run();
+  }
+}
+
+async function resumeVerifiedPendingActivations(env){
+  if(!env.NEW_ASAAS_DB||!env.APP_DB)return;
+  const pending=await env.NEW_ASAAS_DB.prepare(
+    "SELECT order_id FROM pix_orders WHERE status='awaiting_payment' AND "+
+    "supplier_state='not_submitted' AND paid_at_ms IS NOT NULL AND "+
+    "last_error_code='pending_verified_retry' ORDER BY updated_at_ms LIMIT 3"
+  ).all();
+  for(const p of pending.results||[]){
+    const existing=await env.APP_DB.prepare(
+      "SELECT request_id FROM activation_requests WHERE request_id=?"
+    ).bind(p.order_id).first();
+    if(existing){
+      await env.NEW_ASAAS_DB.prepare(
+        "UPDATE pix_orders SET status='needs_review',last_error_code='activation_record_exists',updated_at_ms=? WHERE order_id=? AND status='awaiting_payment' AND last_error_code='pending_verified_retry'"
+      ).bind(Date.now(),p.order_id).run();
+      continue;
+    }
+    // Reconciliation confirms the real Asaas payment and uses an atomic claim.
+    // Only then is the supplier called; there is no new Pix or extra charge.
+    await reconcilePaidPayment(env,p.order_id);
+    await env.NEW_ASAAS_DB.prepare(
+      "UPDATE pix_orders SET last_error_code=NULL WHERE order_id=? AND supplier_state='accepted' AND last_error_code='pending_verified_retry'"
+    ).bind(p.order_id).run();
+  }
+}
+export default {
+  async scheduled(event,env,ctx){
+    if(event?.cron==='*/1 * * * *')
+      ctx.waitUntil(resumeVerifiedPendingActivations(env).catch(()=>{}));
+    else ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
+  },
+  async fetch(request,env,ctx){
+    const url=new URL(request.url);
+    const origin=request.headers.get("origin")||"";
+    if(request.method==="OPTIONS"){
+      return SITE_ORIGINS.has(origin)?
+        new Response(null,{status:204,headers:financialHeaders(origin)}):
+        new Response(null,{status:403});
+    }
+    if(origin&&!SITE_ORIGINS.has(origin))return checkoutReply({error:"forbidden_origin"},403,origin);
+    if(url.pathname==="/internal/telegram/pix/create" || url.pathname==="/internal/telegram/pix/status" || url.pathname==="/internal/telegram/pix/events") {
+      if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+      // Private service-to-service bridge; the user UUID comes only from the
+      // linked Telegram chat resolved by our trusted Stream Monitor backend.
+      const expected=env.SM_TELEGRAM_PIX_BRIDGE_SECRET;
+      const supplied=request.headers.get("x-sm-telegram-bridge")||"";
+      if(typeof expected!=="string"||expected.length<64||supplied.length!==expected.length)
+        return json({error:"unauthorized"},401);
+      const encoder=new TextEncoder();
+      const [a,b]=await Promise.all([
+        crypto.subtle.digest("SHA-256",encoder.encode(expected)),
+        crypto.subtle.digest("SHA-256",encoder.encode(supplied))
+      ]);
+      const av=new Uint8Array(a),bv=new Uint8Array(b);
+      let mismatch=0;for(let i=0;i<av.length;i++)mismatch|=av[i]^bv[i];
+      if(mismatch!==0)return json({error:"unauthorized"},401);
+      const raw=await request.text();
+      if(raw.length>1400)return json({error:"request_too_large"},413);
+      let data;try{data=JSON.parse(raw)}catch{return json({error:"invalid_json"},400)}
+      if(url.pathname==="/internal/telegram/pix/events"){
+        // Private read-only event feed; MAC is included solely for the owner-bound Telegram alert.
+        // Pix payloads, customer PII and payment credentials are never exposed.
+        const rows=await env.NEW_ASAAS_DB.prepare(
+          "SELECT order_id AS orderId,owner_user_id AS ownerId,app_id AS appId,"+
+          "mac_normalized AS mac,status,supplier_state AS supplierState,paid_at_ms AS paidAtMs,"+
+          "updated_at_ms AS updatedAtMs FROM pix_orders "+
+          "WHERE paid_at_ms IS NOT NULL AND updated_at_ms>? "+
+          "AND status IN('paid_pending_activation','activated','needs_review','refunded','failed') "+
+          "ORDER BY updated_at_ms DESC LIMIT 200"
+        ).bind(Date.now()-7*86400000).all();
+        return json({items:rows.results||[]},200);
+      }
+      if(!uuid(data?.ownerId))return json({error:"owner_invalid"},400);
+      if(url.pathname==="/internal/telegram/pix/status"){
+        if(!uuid(data?.orderId))return json({error:"invalid_order"},400);
+        const order=await env.NEW_ASAAS_DB.prepare(
+          "SELECT * FROM pix_orders WHERE order_id=? AND owner_user_id=?"
+        ).bind(data.orderId,data.ownerId).first();
+        if(!order)return json({error:"not_found"},404);
+        if(order.status==="awaiting_payment" &&
+           Date.now()-Number(order.last_payment_check_at_ms||0)>45000){
+          await env.NEW_ASAAS_DB.prepare(
+            "UPDATE pix_orders SET last_payment_check_at_ms=? WHERE order_id=?"
+          ).bind(Date.now(),order.order_id).run();
+          if(ctx?.waitUntil)ctx.waitUntil((async()=>{
+            if(order.static_qr_id&&!order.asaas_payment_id)await locateStaticPayment(env,order);
+            await reconcilePaidPayment(env,order.order_id);
+          })().catch(()=>{}));
+        }
+        const fresh=await env.NEW_ASAAS_DB.prepare(
+          "SELECT * FROM pix_orders WHERE order_id=? AND owner_user_id=?"
+        ).bind(data.orderId,data.ownerId).first();
+        return json(await summarizeOrder(env,fresh,false),200);
+      }
+      const result=await createCheckout(env,data.ownerId,{
+        appId:data.appId,mac:data.mac,requestId:data.requestId,acknowledged:data.acknowledged
+      },false);
+      return json(result.body,result.status);
+    }
+    if(url.pathname.startsWith("/v1/pix/")){
+      let userId;
+      try{userId=await authenticatedOwner(request)}catch{return checkoutReply({error:"auth_unavailable"},503,origin)}
+      if(!userId)return checkoutReply({error:"Entre novamente na sua conta."},401,origin);
+      if(request.method==="GET"&&url.pathname==="/v1/pix/ready"){
+        const admin=await isAuthorizedAdmin(request,userId);
+        return checkoutReply({ready:await merchantReady(env,admin),canary:admin},200,origin);
+      }
+      if(request.method==="POST"&&url.pathname==="/v1/pix/create"){
+        const adminCanary=await isAuthorizedAdmin(request,userId);
+        // Reject unpaid accounts BEFORE parsing payload, writing a payment
+        // ledger entry or contacting the payment provider. Admin canary is
+        // separately protected by a verified server-side role check.
+        if(!adminCanary){
+          let paid=false;
+          try{paid=await hasPaidAppEntitlement(request,userId);}
+          catch{return checkoutReply({error:"Não foi possível validar sua assinatura agora. Tente novamente.",charged:false},503,origin);}
+          if(!paid)return checkoutReply({error:"Assinatura ativa necessária para ativar aplicativos. Acesse Minha Assinatura para escolher um plano.",charged:false,requiresSubscription:true},403,origin);
+        }
+        const data=await request.json().catch(()=>null);
+        const result=await createCheckout(env,userId,data,adminCanary);
+        return checkoutReply(result.body,result.status,origin);
+      }
+      if(request.method==="GET"&&url.pathname==="/v1/pix/orders"){
+        const rows=await env.NEW_ASAAS_DB.prepare(
+          "SELECT order_id AS orderId,app_id AS appId,mac_normalized AS mac,"+
+          "amount_cents AS amountCents,status,supplier_state AS supplierState,"+
+          "created_at_ms AS createdAt FROM pix_orders WHERE owner_user_id=?"+
+          " ORDER BY created_at_ms DESC LIMIT 30"
+        ).bind(userId).all();
+        return checkoutReply({items:rows.results||[]},200,origin);
+      }
+      if(request.method==="GET"&&url.pathname==="/v1/pix/status"){
+        const id=url.searchParams.get("orderId");
+        if(!uuid(id))return checkoutReply({error:"Pedido inválido."},400,origin);
+        const order=await env.NEW_ASAAS_DB.prepare(
+          "SELECT * FROM pix_orders WHERE order_id=? AND owner_user_id=?"
+        ).bind(id,userId).first();
+        if(!order)return checkoutReply({error:"Pedido não encontrado."},404,origin);
+        // Throttle paid status reconciliation. Never poll payment gateway every UI re-render.
+        if(order.status==="awaiting_payment" &&
+          Date.now()-Number(order.last_payment_check_at_ms||0)>45000){
+          await env.NEW_ASAAS_DB.prepare(
+            "UPDATE pix_orders SET last_payment_check_at_ms=? WHERE order_id=?"
+          ).bind(Date.now(),id).run();
+          if(ctx?.waitUntil)ctx.waitUntil((async()=>{
+            if(order.static_qr_id&&!order.asaas_payment_id)await locateStaticPayment(env,order);
+            await reconcilePaidPayment(env,id);
+          })().catch(()=>{}));
+        }
+        const fresh=await env.NEW_ASAAS_DB.prepare(
+          "SELECT * FROM pix_orders WHERE order_id=? AND owner_user_id=?"
+        ).bind(id,userId).first();
+        return checkoutReply(await summarizeOrder(env,fresh,true),200,origin);
+      }
+      return checkoutReply({error:"not_found"},404,origin);
+    }
+    if(url.pathname==="/health"&&request.method==="GET"){
+      // Public probe must not reveal provider, credential status, environment or merchant data.
+      return json({status:"ok"});
+    }
+    const isWebhook=url.pathname==="/webhooks/asaas/ativacoes" ||
+      url.pathname==="/eventos/pagamentos";
+    if(isWebhook&&request.method==="POST"){
+      if(!env.NEW_ASAAS_DB || !env.ASAAS_ATIVACOES_NOVA_WEBHOOK_TOKEN)
+        return json({error:"webhook_not_configured"},503);
+      const auth=request.headers.get("asaas-access-token")||"";
+      if(!(await secureEquals(auth,env.ASAAS_ATIVACOES_NOVA_WEBHOOK_TOKEN)))
+        return json({error:"unauthorized"},401);
+      const len=Number(request.headers.get("content-length"));
+      if(Number.isFinite(len) && len>32000)return json({error:"payload_too_large"},413);
+      // Enforce a byte limit before buffering any untrusted webhook payload.
+      let data;
+      try{
+        if(!request.body)return json({error:"invalid_body"},400);
+        const reader=request.body.getReader(), chunks=[];
+        let length=0;
+        while(true){
+          const next=await reader.read();
+          if(next.done)break;
+          length+=next.value.byteLength;
+          if(length>32000){
+            await reader.cancel().catch(()=>{});
+            return json({error:"payload_too_large"},413);
+          }
+          chunks.push(next.value);
+        }
+        const body=new Uint8Array(length);
+        let offset=0;
+        for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.byteLength;}
+        data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(body));
+      }catch{return json({error:"invalid_json"},400)}
+      const eventId=safeStr(data?.id,120);
+      const eventType=safeStr(data?.event,100);
+      const paymentId=safeStr(data?.payment?.id,120);
+      const reference=safeStr(data?.payment?.externalReference,180);
+      const status=safeStr(data?.payment?.status,100);
+      const qrId=safeStr(data?.payment?.pixQrCodeId,120);
+      const customerId=safeStr(data?.payment?.customer,120);
+      if(!eventId||!eventType||!eventType.startsWith("PAYMENT_")||!paymentId)
+        return json({error:"invalid_event"},400);
+      // Minimal metadata only. Do not persist name, CPF/CNPJ, address or full webhook JSON.
+      try{
+        const order=await env.NEW_ASAAS_DB.prepare(
+          "SELECT order_id,static_qr_id FROM pix_orders WHERE "+
+          "(asaas_payment_id=? AND external_reference=?) OR "+
+          "(static_qr_id=? AND status IN('awaiting_payment','paid_pending_activation','activated','needs_review')) LIMIT 1"
+        ).bind(paymentId,reference||"",qrId||"").first();
+        if(order?.static_qr_id&&qrId===order.static_qr_id){
+          // Only a signed Asaas event can attach the payment id; verification fetches it again.
+          await env.NEW_ASAAS_DB.prepare(
+            "UPDATE pix_orders SET asaas_payment_id=COALESCE(asaas_payment_id,?),"+
+            "asaas_customer_id=COALESCE(asaas_customer_id,?),updated_at_ms=? "+
+            "WHERE order_id=? AND static_qr_id=? AND (asaas_payment_id IS NULL OR asaas_payment_id=?)"
+          ).bind(paymentId,customerId||null,Date.now(),order.order_id,qrId,paymentId).run();
+        }
+        const result=await env.NEW_ASAAS_DB.prepare(
+          "INSERT OR IGNORE INTO pix_webhook_events"+
+          "(event_id,event_type,asaas_payment_id,external_reference,payment_status,received_at_ms,reconciliation_status,order_id) "+
+          "VALUES(?,?,?,?,?,?,?,?)"
+        ).bind(eventId,eventType,paymentId,reference,status,Date.now(),
+          order?"pending":"unmatched",order?.order_id||null).run();
+        if(order && ctx?.waitUntil && (eventType==="PAYMENT_RECEIVED"||
+          eventType==="PAYMENT_CONFIRMED"))
+          ctx.waitUntil(reconcilePaidPayment(env,order.order_id).catch(()=>{}));
+        return json({received:true,duplicate:(result.meta?.changes||0)===0});
+      }catch{
+        return json({error:"temporary_storage_unavailable"},503);
+      }
+    }
+    if(isWebhook)return json({error:"method_not_allowed"},405);
+
+    return json({error:"not_found"},404);
+  }
+};
