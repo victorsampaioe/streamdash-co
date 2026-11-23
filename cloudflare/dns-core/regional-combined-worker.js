@@ -11,6 +11,7 @@
 import { recordSample } from "./monitor-store.mjs";
 import { targetLanes } from "./monitor-state.mjs";
 import { readMirrorTargets, readCachedDnsTargets } from "./mirror-fallback.mjs";
+import { mirrorHttpReport } from "./edge-http-sample-mirror.mjs";
 
 const MAX_TARGETS = 30;
 const CONCURRENCY = 5;
@@ -191,6 +192,18 @@ async function tick(env) {
 async function reportHttpTargets(env, targets, localOnly=false) {
   if (!targets.length) return { ok: true, checked: 0 };
   const reports = await pool(targets, env.REGION_CODE);
+  // Keep independent first-party HTTP evidence available for the Radar even
+  // when the authoritative source report succeeds. Never send customer alerts
+  // or change the source health status from this shadow record.
+  if (!localOnly && env.DNS_DB) {
+    try {
+      const mirror = await mirrorHttpReport(env.DNS_DB, reports, Date.now());
+      if (mirror?.skipped) console.warn("edge_http_shadow_skipped", mirror.skipped);
+    } catch (error) {
+      // Shadow storage failure must never interrupt the authoritative monitor.
+      console.warn("edge_http_shadow_failed", String(error?.message || "storage").slice(0,100));
+    }
+  }
   if (localOnly) {
     // Store raw observations in D1; do not send notifications or update
     // customer-visible status until the authoritative backend is available.
