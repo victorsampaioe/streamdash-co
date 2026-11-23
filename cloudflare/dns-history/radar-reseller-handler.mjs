@@ -54,7 +54,7 @@ async function radarResellerMine(request,env,origin){
         description:safe.message.slice(0,180)});
       histories.set(h.server_id,list);
     }
-    const normHost=x=>String(x||"").trim().toLowerCase().replace(/\.$/,"");
+    const normHost=x=>String(x||"").trim().toLowerCase().replace(/\.$/,"").replace(/:\d{1,5}$/,"");
     const servers=live.map(s=>{
       const state=byId.get(s.id);
       const good=state&&state.owner_id===user.id&&
