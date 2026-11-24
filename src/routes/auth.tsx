@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-r
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { Activity, Check, Copy, Eye, EyeOff, KeyRound, RefreshCw, Zap } from "lucide-react";
+import { Activity, Eye, EyeOff, KeyRound, RefreshCw, Zap } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getSignupConfig } from "@/lib/signup.functions";
 import { normalizeUsername, validateEmail, validatePassword, validateUsername } from "@/lib/signup-validation";
@@ -37,7 +37,6 @@ export const Route = createFileRoute("/auth")({
 });
 
 type Availability = "idle" | "checking" | "available" | "taken" | "invalid";
-type CreatedAccess = { username: string; password: string; email: string; needsConfirmation?: boolean };
 
 function generatePassword() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$";
@@ -59,7 +58,6 @@ function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [quickMode, setQuickMode] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [createdAccess, setCreatedAccess] = useState<CreatedAccess | null>(null);
   const [availability, setAvailability] = useState<Availability>("idle");
   const [emailExists, setEmailExists] = useState(false);
   const [honeypot, setHoneypot] = useState("");
@@ -191,22 +189,19 @@ function AuthPage() {
       void trackPosthogEvent("sm_signup_completed");
       if (result.needsEmailConfirmation) {
         toast.success("Conta criada! Confira seu e-mail para confirmar o acesso.");
-        if (quickMode) {
-          setCreatedAccess({ username: usernameCheck.value, password, email: emailCheck.value, needsConfirmation: true });
-        } else {
-          navigate({ to: "/verify-email", search: { email: emailCheck.value } });
-        }
+        // Both registration modes must confirm email before entering the panel.
+        setPassword("");
+        setConfirmPassword("");
+        navigate({ to: "/verify-email", search: { email: emailCheck.value }, replace: true });
         return;
       }
       try {
         await signIn(emailCheck.value, password);
         setIdentity(emailCheck.value);
-        if (quickMode) {
-          setCreatedAccess({ username: usernameCheck.value, password, email: emailCheck.value });
-        } else {
-          toast.success("Sua conta foi criada com sucesso!");
-          navigate({ to: safeRedirect, replace: true });
-        }
+        setPassword("");
+        setConfirmPassword("");
+        toast.success("Sua conta foi criada com sucesso!");
+        navigate({ to: "/app", replace: true });
       } catch {
         setIdentity(emailCheck.value);
         setTab("signin");
@@ -240,7 +235,7 @@ function AuthPage() {
       const result = await response.json() as { suggestion?: string };
       const fallback = `cliente${crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000}`;
       setUsername(result.suggestion ?? fallback);
-      toast.success("Usuário e senha segura gerados. Informe seu e-mail para concluir.");
+      toast.success("Usuário e senha sugeridos. Confira e guarde sua senha antes de concluir o cadastro.");
     } catch {
       setUsername(`cliente${crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000}`);
       toast.message("Acesso sugerido. Confirme se o nome de usuário está disponível.");
@@ -255,15 +250,6 @@ function AuthPage() {
     toast.success("Enviamos um link de recuperação para seu e-mail.");
   }
 
-  if (createdAccess) return (
-    <AuthShell><Card className="p-6 space-y-5 border-border/60 bg-card/90">
-      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-success/15 text-success"><Check className="h-6 w-6" /></div>
-      <div><h1 className="text-xl font-bold">Sua conta foi criada com sucesso!</h1><p className="text-sm text-muted-foreground mt-1">{createdAccess.needsConfirmation ? "Confirme seu e-mail antes de entrar. Guarde seu usuário e senha." : "Guarde seu acesso em um local seguro."}</p></div>
-      <div className="rounded-md border border-border bg-muted/40 p-4 space-y-2 text-sm"><p><span className="text-muted-foreground">Usuário:</span> <strong>{createdAccess.username}</strong></p><p className="flex flex-wrap items-center gap-2"><span className="text-muted-foreground">Senha:</span> <strong>{showPassword ? createdAccess.password : "••••••••••••••"}</strong><button type="button" className="ml-auto text-primary underline" onClick={() => setShowPassword(!showPassword)}>{showPassword ? "Ocultar" : "Mostrar"}</button></p></div>
-      <div className="grid grid-cols-2 gap-2"><Button variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(`${createdAccess.username}\n${createdAccess.password}`); toast.success("Acesso copiado"); } catch { toast.error("Não foi possível copiar. Selecione e guarde suas informações."); } }}><Copy className="h-4 w-4" /> Copiar acesso</Button><Button onClick={() => createdAccess.needsConfirmation ? navigate({ to: "/verify-email", search: { email: createdAccess.email } }) : navigate({ to: safeRedirect, replace: true })}>{createdAccess.needsConfirmation ? "Confirmar e-mail" : "Entrar agora"}</Button></div>
-    </Card></AuthShell>
-  );
-
   return <AuthShell><Card className="p-6 border-border/60 bg-card/90">
     <Tabs value={tab} onValueChange={setTab}>
       <TabsList className="grid grid-cols-2 w-full mb-6"><TabsTrigger value="signin">Entrar</TabsTrigger><TabsTrigger value="signup">Criar conta</TabsTrigger></TabsList>
@@ -274,7 +260,7 @@ function AuthPage() {
         <Button type="submit" disabled={loading} className="w-full">{loading ? "Entrando..." : "Entrar"}</Button>
       </form></TabsContent>
       <TabsContent value="signup"><form onSubmit={handleSignUp} onFocusCapture={markSignupStarted} className="space-y-4">
-        <div><h1 className="text-xl font-bold">Criar sua conta</h1><p className="mt-1 text-sm text-muted-foreground">{ref ? "Seu convite libera 2 dias de teste grátis." : "Ganhe 1 hora de teste grátis ao se cadastrar. Sem pagamento para começar."}</p>{ref && <p className="mt-2 rounded-lg border border-blue-500/25 bg-blue-500/10 p-3 text-xs text-blue-500">🎁 Convite <strong>{ref.toUpperCase()}</strong> aplicado! Ganhe <strong>2 dias de teste grátis</strong> ao criar sua conta. Quem te indicou ganha 30% em créditos nas suas renovações pagas.</p>}</div>
+        <div><h1 className="text-xl font-bold">Criar sua conta</h1><p className="mt-1 text-sm text-muted-foreground">{ref ? "Seu convite libera 2 dias de teste grátis." : "Crie sua conta grátis e conheça o painel e os recursos antes de assinar."}</p>{ref && <p className="mt-2 rounded-lg border border-blue-500/25 bg-blue-500/10 p-3 text-xs text-blue-500">🎁 Convite <strong>{ref.toUpperCase()}</strong> aplicado! Ganhe <strong>2 dias de teste grátis</strong> ao criar sua conta. Quem te indicou ganha 30% em créditos nas suas renovações pagas.</p>}</div>
         <Field label="Usuário"><Input required autoComplete="username" maxLength={24} value={username} onChange={(event) => setUsername(normalizeUsername(event.target.value))} placeholder="como quer ser chamado" /><AvailabilityLine state={availability} /></Field>
         <Field label="E-mail"><Input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="voce@empresa.com" />{emailExists && <div className="mt-2 text-xs text-destructive">Já encontramos uma conta com esse e-mail. <button type="button" className="underline" onClick={() => { setIdentity(email); setTab("signin"); }}>Entrar</button> ou <button type="button" className="underline" onClick={() => { setIdentity(email); handleReset(email); }}>recuperar senha</button>.</div>}</Field>
         <PasswordField value={password} setValue={setPassword} show={showPassword} setShow={setShowPassword} newAccount />
