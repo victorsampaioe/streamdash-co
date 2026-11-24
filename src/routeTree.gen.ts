@@ -136,6 +136,7 @@ import { Route as ApiPublicEdgeDnsReportRouteImport } from './routes/api/public/
 import { Route as ApiPublicEdgeDnsTargetsRouteImport } from './routes/api/public/edge-dns/targets'
 import { Route as ApiPublicEdgeMetricsRollupsRouteImport } from './routes/api/public/edge-metrics/rollups'
 import { Route as ApiPublicEdgeTelegramDispatchRouteImport } from './routes/api/public/edge-telegram/dispatch'
+import { Route as ApiPublicMigrationIncrementalExportRouteImport } from './routes/api/public/migration/incremental-export'
 import { Route as ApiPublicMigrationShadowMetadataRouteImport } from './routes/api/public/migration/shadow-metadata'
 import { Route as ApiPublicMigrationShadowProfilesRouteImport } from './routes/api/public/migration/shadow-profiles'
 import { Route as ApiPublicMigrationSnapshotRouteImport } from './routes/api/public/migration/snapshot'
@@ -840,6 +841,12 @@ const ApiPublicEdgeTelegramDispatchRoute =
     path: '/api/public/edge-telegram/dispatch',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicMigrationIncrementalExportRoute =
+  ApiPublicMigrationIncrementalExportRouteImport.update({
+    id: '/api/public/migration/incremental-export',
+    path: '/api/public/migration/incremental-export',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicMigrationShadowMetadataRoute =
   ApiPublicMigrationShadowMetadataRouteImport.update({
     id: '/api/public/migration/shadow-metadata',
@@ -1033,6 +1040,7 @@ export interface FileRoutesByFullPath {
   '/api/public/edge-dns/targets': typeof ApiPublicEdgeDnsTargetsRoute
   '/api/public/edge-metrics/rollups': typeof ApiPublicEdgeMetricsRollupsRoute
   '/api/public/edge-telegram/dispatch': typeof ApiPublicEdgeTelegramDispatchRoute
+  '/api/public/migration/incremental-export': typeof ApiPublicMigrationIncrementalExportRoute
   '/api/public/migration/shadow-metadata': typeof ApiPublicMigrationShadowMetadataRoute
   '/api/public/migration/shadow-profiles': typeof ApiPublicMigrationShadowProfilesRoute
   '/api/public/migration/snapshot': typeof ApiPublicMigrationSnapshotRoute
@@ -1172,6 +1180,7 @@ export interface FileRoutesByTo {
   '/api/public/edge-dns/targets': typeof ApiPublicEdgeDnsTargetsRoute
   '/api/public/edge-metrics/rollups': typeof ApiPublicEdgeMetricsRollupsRoute
   '/api/public/edge-telegram/dispatch': typeof ApiPublicEdgeTelegramDispatchRoute
+  '/api/public/migration/incremental-export': typeof ApiPublicMigrationIncrementalExportRoute
   '/api/public/migration/shadow-metadata': typeof ApiPublicMigrationShadowMetadataRoute
   '/api/public/migration/shadow-profiles': typeof ApiPublicMigrationShadowProfilesRoute
   '/api/public/migration/snapshot': typeof ApiPublicMigrationSnapshotRoute
@@ -1314,6 +1323,7 @@ export interface FileRoutesById {
   '/api/public/edge-dns/targets': typeof ApiPublicEdgeDnsTargetsRoute
   '/api/public/edge-metrics/rollups': typeof ApiPublicEdgeMetricsRollupsRoute
   '/api/public/edge-telegram/dispatch': typeof ApiPublicEdgeTelegramDispatchRoute
+  '/api/public/migration/incremental-export': typeof ApiPublicMigrationIncrementalExportRoute
   '/api/public/migration/shadow-metadata': typeof ApiPublicMigrationShadowMetadataRoute
   '/api/public/migration/shadow-profiles': typeof ApiPublicMigrationShadowProfilesRoute
   '/api/public/migration/snapshot': typeof ApiPublicMigrationSnapshotRoute
@@ -1456,6 +1466,7 @@ export interface FileRouteTypes {
     | '/api/public/edge-dns/targets'
     | '/api/public/edge-metrics/rollups'
     | '/api/public/edge-telegram/dispatch'
+    | '/api/public/migration/incremental-export'
     | '/api/public/migration/shadow-metadata'
     | '/api/public/migration/shadow-profiles'
     | '/api/public/migration/snapshot'
@@ -1595,6 +1606,7 @@ export interface FileRouteTypes {
     | '/api/public/edge-dns/targets'
     | '/api/public/edge-metrics/rollups'
     | '/api/public/edge-telegram/dispatch'
+    | '/api/public/migration/incremental-export'
     | '/api/public/migration/shadow-metadata'
     | '/api/public/migration/shadow-profiles'
     | '/api/public/migration/snapshot'
@@ -1736,6 +1748,7 @@ export interface FileRouteTypes {
     | '/api/public/edge-dns/targets'
     | '/api/public/edge-metrics/rollups'
     | '/api/public/edge-telegram/dispatch'
+    | '/api/public/migration/incremental-export'
     | '/api/public/migration/shadow-metadata'
     | '/api/public/migration/shadow-profiles'
     | '/api/public/migration/snapshot'
@@ -1826,6 +1839,7 @@ export interface RootRouteChildren {
   ApiPublicEdgeDnsTargetsRoute: typeof ApiPublicEdgeDnsTargetsRoute
   ApiPublicEdgeMetricsRollupsRoute: typeof ApiPublicEdgeMetricsRollupsRoute
   ApiPublicEdgeTelegramDispatchRoute: typeof ApiPublicEdgeTelegramDispatchRoute
+  ApiPublicMigrationIncrementalExportRoute: typeof ApiPublicMigrationIncrementalExportRoute
   ApiPublicMigrationShadowMetadataRoute: typeof ApiPublicMigrationShadowMetadataRoute
   ApiPublicMigrationShadowProfilesRoute: typeof ApiPublicMigrationShadowProfilesRoute
   ApiPublicMigrationSnapshotRoute: typeof ApiPublicMigrationSnapshotRoute
@@ -2730,6 +2744,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicEdgeTelegramDispatchRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/migration/incremental-export': {
+      id: '/api/public/migration/incremental-export'
+      path: '/api/public/migration/incremental-export'
+      fullPath: '/api/public/migration/incremental-export'
+      preLoaderRoute: typeof ApiPublicMigrationIncrementalExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/migration/shadow-metadata': {
       id: '/api/public/migration/shadow-metadata'
       path: '/api/public/migration/shadow-metadata'
@@ -3070,6 +3091,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicEdgeDnsTargetsRoute: ApiPublicEdgeDnsTargetsRoute,
   ApiPublicEdgeMetricsRollupsRoute: ApiPublicEdgeMetricsRollupsRoute,
   ApiPublicEdgeTelegramDispatchRoute: ApiPublicEdgeTelegramDispatchRoute,
+  ApiPublicMigrationIncrementalExportRoute:
+    ApiPublicMigrationIncrementalExportRoute,
   ApiPublicMigrationShadowMetadataRoute: ApiPublicMigrationShadowMetadataRoute,
   ApiPublicMigrationShadowProfilesRoute: ApiPublicMigrationShadowProfilesRoute,
   ApiPublicMigrationSnapshotRoute: ApiPublicMigrationSnapshotRoute,

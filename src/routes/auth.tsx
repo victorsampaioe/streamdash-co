@@ -116,7 +116,11 @@ function AuthPage() {
     const response = await fetch("/api/public/login", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ identifier: loginIdentity, password: loginPassword }),
     });
-    const result = await response.json() as { error?: string; session?: { access_token: string; refresh_token: string } };
+    const result = await response.json() as { error?: string; code?: string; session?: { access_token: string; refresh_token: string } };
+    if (result.code === "email_not_confirmed") {
+      const typed = loginIdentity.trim().toLowerCase();
+      navigate({ to: "/verify-email", search: typed.includes("@") ? { email: typed } : {} });
+    }
     if (!response.ok || !result.session) throw new Error(result.error ?? "Usuário ou senha incorretos.");
     const { error } = await supabase.auth.setSession(result.session);
     if (error) throw new Error("Não conseguimos entrar agora. Tente novamente.");

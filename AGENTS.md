@@ -16,3 +16,6 @@
 - Monitoring Telegram sends must persist in the unique outbox before network delivery; cron and Queue share the atomic claim to prevent concurrent direct sends.
 - Staging authentication must atomically rotate sessions and complete password recovery in D1 batches, preserving the original absolute session deadline; this prevents replay races and partially consumed reset links.
 - Staging identity transfer must match the verified origin user ID to the mirrored account and preserve server-side roles; metadata alone is never proof of operational authentication or cutover readiness.
+- Panel backend selection goes only through `src/lib/backend/mode.ts`: legacy stays the default and the rollback target, and Cloudflare mode needs a same-origin API base plus a passing `build:cloudflare` route guard; this keeps cutover reversible by one flag.
+- The private incremental export seals IPTV credentials per record for the migration Worker's RSA-OAEP public key and returns no plaintext or password hashes; only the Cloudflare-held private key can open them.
+- Self-signup benefits (referral trial) are granted only when the email is genuinely confirmed, via the auth confirmation trigger; existing confirmed accounts are never re-gated.

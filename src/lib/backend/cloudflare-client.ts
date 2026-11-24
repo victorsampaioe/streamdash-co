@@ -1,0 +1,83 @@
+/**
+ * Browser client for the Cloudflare auth/API Worker (cloudflare/auth-staging).
+ * Session cookies are HttpOnly; this module never sees or stores a token.
+ * Tenant scope always comes from the server-side session: callers cannot
+ * pass owner/user identifiers, so a client cannot widen its own access.
+ */
+export type CloudflareSession = {
+  user: { id: string; email: string | null };
+  roles: string[];
+};
+
+type Fetch = typeof fetch;
+const FORBIDDEN_SCOPE_PARAMS = ["owner_id", "user_id", "tenant_id", "parent_id"];
+
+export class CloudflareApiError extends Error {
+  constructor(readonly status: number, readonly code: string) {
+    super(`Cloudflare API ${status}: ${code}`);
+  }
+}
+
+function joinPath(base: string, path: string): string {
+  if (!/^\/[A-Za-z0-9/_-]*(\?[A-Za-z0-9_=&.-]*)?$/.test(path) || path.includes("//") || path.includes(".."))
+    throw new CloudflareApiError(400, "invalid_path");
+  const query = new URLSearchParams(path.split("?")[1] ?? "");
+  for (const name of FORBIDDEN_SCOPE_PARAMS)
+    if (query.has(name)) throw new CloudflareApiError(400, "tenant_scope_from_session_only");
+  return `${base}${path}`;
+}
+
+async function errorCode(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { error?: unknown };
+    return typeof body.error === "string" ? body.error.slice(0, 64) : "request_failed";
+  } catch {
+    return "request_failed";
+  }
+}
+
+/** Returns null only for a definitive "no session"; transient failures throw. */
+export async function fetchCloudflareSession(base: string, fetchImpl: Fetch = fetch): Promise<CloudflareSession | null> {
+  const response = await fetchImpl(joinPath(base, "/auth/me"), {
+    method: "GET", credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" },
+  });
+  if (response.status === 401) return null;
+  if (!response.ok) throw new CloudflareApiError(response.status, await errorCode(response));
+  const body = (await response.json()) as { user?: { id?: unknown; email?: unknown }; roles?: unknown };
+  if (!body.user || typeof body.user.id !== "string" || !body.user.id) throw new CloudflareApiError(502, "invalid_session_payload");
+  const roles = Array.isArray(body.roles) ? body.roles.filter((r): r is string => typeof r === "string") : [];
+  return { user: { id: body.user.id, email: typeof body.user.email === "string" ? body.user.email : null }, roles };
+}
+
+async function csrfToken(base: string, fetchImpl: Fetch): Promise<string> {
+  const response = await fetchImpl(joinPath(base, "/auth/csrf"), { method: "GET", credentials: "same-origin", cache: "no-store" });
+  if (!response.ok) throw new CloudflareApiError(response.status, await errorCode(response));
+  const body = (await response.json()) as { csrf?: unknown };
+  if (typeof body.csrf !== "string" || !body.csrf) throw new CloudflareApiError(502, "csrf_unavailable");
+  return body.csrf;
+}
+
+/** JSON call to the Cloudflare API. Mutations carry the session-bound CSRF token. */
+export async function cloudflareApi<T>(
+  base: string, path: string,
+  init: { method?: "GET" | "POST"; body?: Record<string, unknown> } = {},
+  fetchImpl: Fetch = fetch,
+): Promise<T> {
+  const method = init.method ?? "GET";
+  const url = joinPath(base, path);
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (method !== "GET") {
+    headers["Content-Type"] = "application/json";
+    headers["X-CSRF-Token"] = await csrfToken(base, fetchImpl);
+  }
+  const response = await fetchImpl(url, {
+    method, credentials: "same-origin", cache: "no-store", headers, redirect: "error",
+    ...(method !== "GET" ? { body: JSON.stringify(init.body ?? {}) } : {}),
+  });
+  if (!response.ok) throw new CloudflareApiError(response.status, await errorCode(response));
+  return (await response.json()) as T;
+}
+
+export async function cloudflareLogout(base: string, fetchImpl: Fetch = fetch): Promise<void> {
+  await cloudflareApi(base, "/auth/logout", { method: "POST" }, fetchImpl);
+}

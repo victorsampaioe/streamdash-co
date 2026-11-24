@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "audit": "node scripts/audit-storage.mjs"
+    "audit": "node scripts/audit-storage.mjs",
+    "build:cloudflare": "node scripts/migration/route-runtime-inventory.mjs /tmp/route-runtime-inventory.json --check-cloudflare && VITE_BACKEND_MODE=cloudflare VITE_CLOUDFLARE_API_BASE=/cf-api vite build"
   },
   "dependencies": {
     "@lovable.dev/mcp-js": "^0.25.0",

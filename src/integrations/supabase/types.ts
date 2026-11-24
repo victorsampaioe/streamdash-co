@@ -7951,6 +7951,10 @@ export type Database = {
           region_code: string
         }[]
       }
+      grant_referral_trial_once: {
+        Args: { _user_id: string }
+        Returns: undefined
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

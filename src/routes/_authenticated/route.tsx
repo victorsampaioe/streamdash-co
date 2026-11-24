@@ -3,12 +3,23 @@ import {VerifiedPurchasePixel} from "@/components/verified-purchase-pixel";
 import { createFileRoute, Outlet, redirect, isRedirect, useRouter, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import type { User } from "@supabase/supabase-js";
+import { backendConfig } from "@/lib/backend/mode";
+import { fetchCloudflareSession } from "@/lib/backend/cloudflare-client";
 import { isChunkLoadError, recoverFromChunkError } from "@/lib/chunk-recovery";
 
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async ({location}) => {
+    // Cloudflare mode is opt-in (VITE_BACKEND_MODE); legacy stays the default and rollback.
+    if (backendConfig.mode === "cloudflare" && backendConfig.apiBase) {
+      const session = await fetchCloudflareSession(backendConfig.apiBase).catch(() => null);
+      // Only id/email exist in Cloudflare mode; pages still reading other User fields
+      // are listed as pending in docs/migration-cloudflare/INVENTARIO-RUNTIME-2026-11-24.md.
+      if (session) return { user: { id: session.user.id, email: session.user.email ?? undefined } as unknown as User };
+      throw redirect({ to: "/auth", search: { redirect: location.pathname.startsWith("/app") ? location.pathname : "/app" } });
+    }
     try {
       // A locally cached, unexpired session makes SPA navigation immediate.
       // Sensitive operations remain verified by server functions and RLS.

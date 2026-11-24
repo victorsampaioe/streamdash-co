@@ -1,0 +1,1305 @@
+{
+  "globalBrowserSdk": [
+    "src/start.ts",
+    "src/router.tsx",
+    "src/routes/__root.tsx"
+  ],
+  "generatedAt": "2026-11-24T14:50:48.736Z",
+  "totals": {
+    "routes": 141,
+    "browserSdk": 50,
+    "serverAdmin": 85,
+    "authMiddleware": 37,
+    "independent": 30
+  },
+  "routes": [
+    {
+      "route": "src/routes/$slug.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/$slug.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/[.]lovable.oauth.consent.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/[.]lovable.oauth.consent.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/[.mcp]/invoke-tool/$tool.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/[.mcp]/list-tools.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/[.well-known]/oauth-protected-resource.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/__root.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/__root.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.achievements.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/_authenticated/app.achievements.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.admin.android-play.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.admin.stream-play-versions.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.admin.telegram-guard.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/_authenticated/app.admin.telegram-guard.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.admin.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/admin/paused-servers-panel.tsx",
+        "src/components/storage-report-card.tsx",
+        "src/lib/permissions.ts",
+        "src/routes/_authenticated/app.admin.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.admin_.aplicativos-parceiros.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/lib/permissions.ts",
+        "src/routes/_authenticated/app.admin_.aplicativos-parceiros.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.admin_.ativacoes.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/lib/permissions.ts",
+        "src/routes/_authenticated/app.admin_.ativacoes.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.admin_.core-logs.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/_authenticated/app.admin_.core-logs.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.admin_.modelos-video.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/lib/permissions.ts",
+        "src/lib/vitrine-video-template-upload.ts",
+        "src/routes/_authenticated/app.admin_.modelos-video.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.admin_.observabilidade.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/_authenticated/app.admin_.observabilidade.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.admin_.radar-bloqueios.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/lib/permissions.ts",
+        "src/routes/_authenticated/app.admin_.radar-bloqueios.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.admin_.vitrine-futebol.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/vitrine/vitrine-football-studio.tsx",
+        "src/lib/permissions.ts",
+        "src/routes/_authenticated/app.admin_.vitrine-futebol.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.ai-integration.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/hooks/use-subscription.ts",
+        "src/routes/_authenticated/app.ai-integration.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.ajuda.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/app-shell.tsx",
+        "src/components/telegram-banner.tsx",
+        "src/hooks/use-subscription.ts",
+        "src/lib/permissions.ts"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.alerts.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/hooks/use-subscription.ts",
+        "src/routes/_authenticated/app.alerts.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.api-integrations.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.ativacao-aplicativos.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/_authenticated/app.ativacao-aplicativos.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.auditoria.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/_authenticated/app.auditoria.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.central-clientes.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/_authenticated/app.central-clientes.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.central.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/alert-delivery-health-panel.tsx",
+        "src/components/history-report-panel.tsx",
+        "src/routes/_authenticated/app.central.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.conteudo-servidor.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.detector.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.diagnostico.index.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/hooks/use-subscription.ts"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.divulgacao.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/vitrine/vitrine-studio.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.evidencias.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/_authenticated/app.evidencias.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.falhas.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/_authenticated/app.falhas.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.index.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/app-shell.tsx",
+        "src/components/telegram-banner.tsx",
+        "src/hooks/use-subscription.ts",
+        "src/lib/permissions.ts",
+        "src/lib/server-list-query.ts",
+        "src/routes/_authenticated/app.index.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.indique.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.inteligencia.$media.$id.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.inteligencia.index.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/hooks/use-subscription.ts"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.memoria.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.pagina.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/reseller/reseller-status-settings.tsx",
+        "src/routes/_authenticated/app.pagina.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.parceiro-aplicativo.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.performance.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.radar-bloqueios.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/_authenticated/app.radar-bloqueios.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.radar.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.ranking.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/_authenticated/app.ranking.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.reseller.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/hooks/use-subscription.ts",
+        "src/routes/_authenticated/app.reseller.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.servers.$id.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/dns/correlation-panel.tsx",
+        "src/components/dns/dns-panel.tsx",
+        "src/components/dns/radar-inteligente-dns.tsx",
+        "src/components/global-check-map.tsx",
+        "src/components/iptv/iptv-panel.tsx",
+        "src/hooks/use-subscription.ts",
+        "src/routes/_authenticated/app.servers.$id.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.servers.index.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/app-shell.tsx",
+        "src/components/telegram-banner.tsx",
+        "src/hooks/use-subscription.ts",
+        "src/lib/permissions.ts",
+        "src/lib/server-list-query.ts",
+        "src/routes/_authenticated/app.servers.index.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.servers.new.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/hooks/use-subscription.ts",
+        "src/routes/_authenticated/app.servers.new.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.store.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/_authenticated/app.store.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.stream-doctor.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.subscription.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/hooks/use-subscription.ts",
+        "src/routes/_authenticated/app.subscription.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/app.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/app-shell.tsx",
+        "src/components/telegram-banner.tsx",
+        "src/hooks/use-subscription.ts",
+        "src/lib/permissions.ts"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/app.tvplus-express.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/_authenticated/app.tvplus-express.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/_authenticated/route.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/app-shell.tsx",
+        "src/components/telegram-banner.tsx",
+        "src/hooks/use-subscription.ts",
+        "src/lib/permissions.ts",
+        "src/routes/_authenticated/route.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/vitrine-ai.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/app-shell.tsx",
+        "src/components/telegram-banner.tsx",
+        "src/components/vitrine/vitrine-studio.tsx",
+        "src/hooks/use-subscription.ts",
+        "src/lib/permissions.ts"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/vitrine-banner.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/app-shell.tsx",
+        "src/components/telegram-banner.tsx",
+        "src/hooks/use-subscription.ts",
+        "src/lib/permissions.ts"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/vitrine-futebol.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/app-shell.tsx",
+        "src/components/telegram-banner.tsx",
+        "src/components/vitrine/vitrine-football-studio.tsx",
+        "src/hooks/use-subscription.ts",
+        "src/lib/permissions.ts"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/vitrine-video-modelos.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/app-shell.tsx",
+        "src/components/telegram-banner.tsx",
+        "src/hooks/use-subscription.ts",
+        "src/lib/permissions.ts"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/_authenticated/vitrine-video.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/lib/permissions.ts",
+        "src/routes/_authenticated/vitrine-video.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/admin.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/ajuda.$slug.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/ajuda.$slug.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/alertas-telegram.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/openapi[.]json.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/openapi[.]yaml.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/account-availability.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/acquisition/visit.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/analytics/event.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/android/associate.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/android/config.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/android/login.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/android/refresh.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/android/status.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/android/version.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/core/live-diag.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/core/report.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/core/stream.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/core/task.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/api-webhooks.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/billing.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/check.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/cloudflare-edge-announcement.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/digest.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/dns-alerts.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/dns-recovery.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/iptv-notifications.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/monitor.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/notifications.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/observability.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/perf.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/radar.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/referral-launch.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/cron/service-update-2026.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/edge-backup/enroll.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/edge-backup/manifest.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/edge-backup/sign.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/edge-dns/report.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/edge-dns/targets.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/edge-metrics/rollups.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/edge-telegram/dispatch.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/health.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/login.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/migration/incremental-export.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/migration/shadow-metadata.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/migration/shadow-profiles.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/migration/snapshot.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/radar.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/regions/heartbeat.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/regions/report.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/regions/targets.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/signup.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/status/$slug.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/stream-doctor-verify.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/telegram-ai-verify.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/telegram/webhook.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/tmdb/catalog.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/vitrine-exemplos/$slug.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/public/webhooks/mercadopago.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/v1.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/api/v1/$.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/aplicativos.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/auth.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/auth.tsx"
+      ],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/blog.como-evitar-queda-iptv.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/blog.como-saber-se-servidor-iptv-caiu.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/blog.dns-iptv-nao-resolve.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/blog.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/convite.$slug.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": true
+    },
+    {
+      "route": "src/routes/developers.changelog.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/developers.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/dns.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/dns.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/download.android.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/index.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/mcp.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": true,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/monitoramento-dns.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/monitoramento-iptv.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/privacidade.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/reset-password.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/reset-password.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/revendedor-stream-monitor.tsx",
+      "serverHandlers": false,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/robots[.]txt.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/sitemap[.]xml.ts",
+      "serverHandlers": true,
+      "browserSdk": false,
+      "browserSdkVia": [],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/status.$slug.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/components/global-check-map.tsx",
+        "src/routes/status.$slug.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/status.revenda.$slug.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/status.revenda.$slug.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    },
+    {
+      "route": "src/routes/verify-email.tsx",
+      "serverHandlers": false,
+      "browserSdk": true,
+      "browserSdkVia": [
+        "src/routes/verify-email.tsx"
+      ],
+      "serverAdmin": false,
+      "authMiddleware": false
+    }
+  ]
+}

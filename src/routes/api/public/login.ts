@@ -57,6 +57,10 @@ export const Route = createFileRoute("/api/public/login")({
             } },
           });
           const { data, error } = await auth.auth.signInWithPassword({ email, password: parsed.data.password });
+          // GoTrue reports an unconfirmed email only after the password matched,
+          // so this does not reveal whether an arbitrary address is registered.
+          if (error?.code === "email_not_confirmed")
+            return privateAuthResponse({ error: "Confirme seu e-mail para entrar. Enviamos um link de confirmação.", code: "email_not_confirmed" }, 403);
           if (error || !data.session) return privateAuthResponse({ error: "Usuário ou senha incorretos." }, 401);
           return privateAuthResponse({
             session: {
