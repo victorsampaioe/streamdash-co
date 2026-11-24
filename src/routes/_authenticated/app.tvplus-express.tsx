@@ -107,18 +107,20 @@ function TVPlusExpressStore(){
         <h2 className="text-xl font-bold">Comprar código</h2>
         {ready.isLoading&&<p className="text-sm text-muted-foreground">Consultando disponibilidade...</p>}
         {ready.isError&&<p className="text-sm text-amber-400">Não foi possível confirmar a disponibilidade. Nenhuma cobrança foi gerada.</p>}
-        {ready.data?.ready?<div className="space-y-1 text-sm">
-          <p className="text-2xl font-black">{money(ready.data.priceCents||0)}</p>
-          <p className="text-muted-foreground">
+        {ready.data?.priceCents!=null&&<div className="space-y-1 text-sm">
+          <p className="text-xs font-semibold uppercase tracking-widest text-blue-400">Preço previsto por código</p>
+          <p className="text-2xl font-black">{money(ready.data.priceCents)}</p>
+          {ready.data.ready&&<p className="text-muted-foreground">
             {ready.data.remaining} de {ready.data.limit} compras restantes hoje (Brasília)
-          </p>
-        </div>:<div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-4">
+          </p>}
+        </div>}
+        {!ready.data?.ready&&<div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-4">
           <p className="flex items-center gap-2 font-semibold text-blue-300">
             <LockKeyhole size={18}/> Venda em preparação
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            Estamos finalizando preço, período, estoque de créditos e integração do código.
-            Nenhum Pix pode ser criado enquanto não houver confirmação.
+            A integração do fornecedor e a validade do código estão em validação.
+            As compras por Pix só serão liberadas após confirmação dos dados.
           </p>
         </div>}
         {ready.data?.ready&&<div className="space-y-3">
@@ -196,6 +198,20 @@ function TVPlusExpressStore(){
         </div>}
       </Card>
     </div>
+    <Card className="border border-blue-500/25 bg-blue-500/5 p-5 sm:p-6">
+      <p className="text-xs font-bold uppercase tracking-widest text-blue-400">Próxima novidade</p>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-extrabold">UniTV — R$ 10,00</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Ativação de códigos em preparação. Avisaremos quando estiver disponível para compra.
+          </p>
+        </div>
+        <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-semibold text-blue-400">
+          Em breve
+        </span>
+      </div>
+    </Card>
     <Card className="space-y-3 p-5 sm:p-6">
       <h2 className="text-lg font-bold">Meus pedidos</h2>
       {orders.isLoading&&<p className="text-sm text-muted-foreground">Carregando histórico...</p>}
