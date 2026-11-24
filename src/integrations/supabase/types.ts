@@ -8088,6 +8088,7 @@ export type Database = {
       prune_redundant_catalog_matches: { Args: never; Returns: number }
       purge_content_checks: { Args: { _days?: number }; Returns: number }
       purge_old_metrics: { Args: { _dry_run?: boolean }; Returns: Json }
+      radar_current_user_entitled: { Args: never; Returns: boolean }
       radar_title_availability: {
         Args: { _media: string; _title_keys: string[] }
         Returns: {
