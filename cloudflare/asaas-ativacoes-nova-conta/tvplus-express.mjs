@@ -345,8 +345,69 @@ export async function tvplusApi(request,env,ctx,deps){
   }
   return reply({error:"not_found"},404);
 }
+
+/**
+ * Read-only credential/catalog probe. Triggered by the preexisting Worker cron.
+ * Never calls /codes, never creates a payment, never records secrets or /me PII.
+ * The result is admin-only D1 configuration, not a public endpoint.
+ */
+export async function tvplusCatalogProbe(env){
+  const db=env.TVPLUS_DB;
+  if(!db)return;
+  const now=Date.now();
+  const claim=await db.prepare(
+    "INSERT INTO tvplus_settings(key,value,updated_at_ms) VALUES('catalog_probe_next_ms',?,?) "+
+    "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at_ms=excluded.updated_at_ms "+
+    "WHERE CAST(value AS INTEGER)<?"
+  ).bind(String(now+30*60_000),now,now).run();
+  if(Number(claim.meta?.changes||0)!==1)return;
+  function clean(value,max=65){
+    return typeof value==="string" ? value.replace(/[<>\r\n\t]/g," ").trim().slice(0,max) : null;
+  }
+  function n(value){return typeof value==="number"&&Number.isFinite(value)?value:null;}
+  function array(value){return Array.isArray(value?.data)?value.data:Array.isArray(value)?value:[];}
+  async function save(key,value){
+    await db.prepare(
+      "INSERT INTO tvplus_settings(key,value,updated_at_ms) VALUES(?,?,?) "+
+      "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at_ms=excluded.updated_at_ms"
+    ).bind(key,value,Date.now()).run();
+  }
+  try{
+    const me=await omc(env,"/me");
+    const periods=await omc(env,"/catalog/periods");
+    const packages=await omc(env,"/catalog/packages");
+    const p=array(periods).slice(0,35).map(x=>({
+      periodIndex:n(x?.periodIndex),
+      label:clean(x?.name||x?.label||x?.duration),
+      days:n(x?.days),months:n(x?.months),
+      costCredits:n(x?.costCredits||x?.creditCost||x?.price)
+    }));
+    const catalog=array(packages).slice(0,40).map(x=>({
+      id:n(x?.id),name:clean(x?.name||x?.title||x?.label),
+      isDefault:x?.isDefault===true,
+      creditCost:n(x?.costCredits||x?.creditCost||x?.price)
+    }));
+    const data={
+      checkedAt:new Date().toISOString(),
+      identityResponseOk:!!me && typeof me==="object",
+      periods:p,packages:catalog,
+      periodsCount:array(periods).length,packagesCount:array(packages).length,
+      // These are not assertions of commercial resale or content licensing.
+      rightsVerified:false,automaticCheckoutAuthorized:false
+    };
+    await save("catalog_probe_result",JSON.stringify(data));
+    await save("catalog_probe_status","ok");
+  }catch(e){
+    // Do not store remote provider payloads or access credentials.
+    const reason=String(e?.message||"unknown");
+    await save("catalog_probe_status",/^provider_(http_\d+|key_missing|bad_json|response_too_large)$/.test(reason)
+      ?reason:"provider_unavailable");
+  }
+}
+
 export async function tvplusScheduled(env,ctx,deps){
   if(!env.TVPLUS_DB)return;
+  await tvplusCatalogProbe(env).catch(()=>{});
   const r=await env.TVPLUS_DB.prepare(
     "SELECT order_id FROM tvplus_orders WHERE status IN ('awaiting_payment','paid') "+
     "AND updated_at_ms>? ORDER BY updated_at_ms ASC LIMIT 5"
