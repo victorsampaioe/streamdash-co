@@ -62,7 +62,7 @@ function ServerDetail() {
         supabase
           .from("servers")
           .select(
-            "id, name, description, category, server_group, current_status, last_latency_ms, last_checked_at, ssl_days_remaining, consecutive_failures, health_score, dns_health_score, interval_seconds, failure_threshold, is_public, public_slug, iptv_detected, iptv_mode, iptv_interval_minutes, iptv_sample_size, iptv_stream_tests, dns_enabled, dns_status, last_dns_check_at, monitoring_paused, kuma_enabled, created_at",
+            "id, name, description, category, server_group, current_status, last_latency_ms, last_checked_at, ssl_days_remaining, consecutive_failures, health_score, dns_health_score, interval_seconds, failure_threshold, is_public, public_slug, iptv_detected, iptv_mode, iptv_interval_minutes, last_iptv_sync_at, iptv_sample_size, iptv_stream_tests, dns_enabled, dns_status, last_dns_check_at, monitoring_paused, kuma_enabled, created_at",
           )
 
           .eq("id", id)
