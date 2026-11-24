@@ -117,6 +117,9 @@ type StatsRow = {
   new_paid_today: number;
   trial_active: number;
   paid_active: number;
+  paid_resellers_active?: number;
+  paying_active_unique?: number;
+  paying_total_unique?: number;
   expired: number;
   cancelled: number;
   expiring_7d: number;
@@ -344,8 +347,8 @@ function AdminPage() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Kpi icon={UserPlus} label="Cadastros hoje" value={s?.signups_today} tone="primary"
             sub="Novas contas criadas hoje, de qualquer origem" />
-          <Kpi icon={BadgeCheck} label="Novos assinantes hoje" value={s?.new_paid_today} tone="success"
-            sub="Primeiro pagamento de assinatura aprovado hoje · sem renovações nem créditos" />
+          <Kpi icon={BadgeCheck} label="Novos pagantes hoje" value={s?.new_paid_today} tone="success"
+            sub="Primeira assinatura ou compra de pacote de revenda aprovada hoje · sem renovações" />
         </div>
         {statsQ.isError && <p className="text-sm text-destructive">Não foi possível carregar os indicadores de hoje. Atualize o painel para tentar novamente.</p>}
         <p className="text-xs leading-5 text-muted-foreground">
@@ -356,6 +359,9 @@ function AdminPage() {
       <div className="sm-workspace-grid">
         <Kpi icon={Users} label="Usuários totais" value={s?.total_users} tone="primary" sub={s ? `+${s.new_users_7d} nos últimos 7 dias` : undefined} />
         <Kpi icon={BadgeCheck} label="Assinantes ativos" value={s?.paid_active} tone="success" sub={s ? `${s.monthly_subs} mensal · ${s.yearly_subs} anual` : undefined} />
+        <Kpi icon={Wallet} label="Revendedores pagantes ativos" value={s?.paid_resellers_active} tone="success" />
+        <Kpi icon={Users} label="Clientes pagantes ativos" value={s?.paying_active_unique} tone="success" sub="Sem duplicar assinantes e revendedores" />
+        <Kpi icon={TrendingUp} label="Pagantes históricos" value={s?.paying_total_unique} tone="primary" />
         <Kpi icon={Gift} label="Em teste grátis" value={s?.trial_active} tone="warning" />
         <Kpi icon={XCircle} label="Expirados" value={s?.expired} tone="destructive" sub={s ? `${s.expiring_7d} vencem em 7 dias` : undefined} />
         <Kpi icon={Wallet} label="Créditos disponíveis" value="∞" tone="primary" sub="Créditos ilimitados" />
