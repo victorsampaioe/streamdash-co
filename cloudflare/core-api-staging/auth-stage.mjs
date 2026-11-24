@@ -23,7 +23,11 @@ const cookieValue=request=>{
 const allowedOrigin=request=>{
  const origin=request.headers.get("origin");
  const target=new URL(request.url);
- return origin===target.origin;
+ // Same-origin navigation can carry Origin: null under a no-referrer policy.
+ const site=request.headers.get("sec-fetch-site");
+ if(site==="cross-site"||site==="same-site")return false;
+ if(origin===target.origin)return true;
+ return (!origin||origin==="null")&&site==="same-origin";
 };
 async function readLimited(request,limit){
  const reader=request.body?.getReader();if(!reader)return "";
