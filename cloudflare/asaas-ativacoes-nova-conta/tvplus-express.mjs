@@ -46,9 +46,18 @@ async function omc(env,path,{method="GET",body,idempotencyKey}={}){
     headers:{Authorization:"Bearer "+env.TVPLUS_OMC_API_KEY,Accept:"application/json",
       ...(method==="POST"?{"Content-Type":"application/json","Idempotency-Key":idempotencyKey}:{})},
     body:method==="POST"?JSON.stringify(body):undefined,
-    redirect:"error",signal:AbortSignal.timeout(12000),
+    redirect:"manual",signal:AbortSignal.timeout(12000),
     cf:{cacheTtl:0,cacheEverything:false},
   });
+  if(response.status>=300&&response.status<400){
+    const location=response.headers.get("location");
+    let destination="unknown";
+    try {
+      const parsed=new URL(location||"",PROVIDER_BASE+path);
+      destination=parsed.hostname==="back.omcpanel.com"?"same_host":"external_host";
+    }catch{}
+    throw Error("provider_redirect_"+response.status+"_"+destination);
+  }
   const raw=await response.text();
   if(raw.length>80000)throw Error("provider_response_too_large");
   let data;try{data=JSON.parse(raw);}catch{throw Error("provider_bad_json");}
@@ -407,6 +416,7 @@ export async function tvplusCatalogProbe(env){
       reason==="provider_key_missing"?"provider_key_missing":
       reason==="provider_bad_json"?"provider_bad_json":
       reason==="provider_response_too_large"?"provider_response_too_large":
+      /^provider_redirect_3\d\d_(?:same_host|external_host|unknown)$/.test(reason)?reason:
       /timeout|abort/i.test(reason)?"timeout":
       /redirect/i.test(reason)?"redirect":
       /fetch|network/i.test(reason)?"network":
