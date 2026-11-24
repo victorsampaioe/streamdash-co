@@ -8073,6 +8073,10 @@ export type Database = {
         Args: { p_credits: number; p_payment_id: string; p_user_id: string }
         Returns: undefined
       }
+      profile_referral_fields_unchanged: {
+        Args: { _id: string; _referral_code: string; _referred_by: string }
+        Returns: boolean
+      }
       profiles_privileged_unchanged: {
         Args: {
           _credits: number
