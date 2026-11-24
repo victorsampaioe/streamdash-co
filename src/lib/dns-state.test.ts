@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyDnsAvailability, effectiveAccessStatus, accessStatusLabel, dnsDisplayState } from "./dns-state";
+import { classifyDnsAvailability, effectiveAccessStatus, accessStatusLabel, dnsDisplayState, iptvServiceEvidence } from "./dns-state";
 
 describe("DNS availability and customer access", () => {
   const probe = (successCount: number, previousFailureCount = 0, previousStatus = "online") =>
@@ -62,5 +62,35 @@ describe("DNS availability and customer access", () => {
     const updated={...sample,last_dns_check_at:new Date().toISOString()};
     expect(dnsDisplayState(updated)).toBe("online");
     expect(effectiveAccessStatus({...updated,dns_status:"offline"})).toBe("down");
+  });
+});
+
+describe("real functional IPTV evidence (Aura TV regression)", () => {
+  const recent = new Date().toISOString();
+  it("does not assert service healthy because DNS and HTTP are 200", () => {
+    const aura = {name:"Aura TV",dns_status:"online",current_status:"up",
+      last_checked_at:recent,iptv_mode:"basic",iptv_detected:"none",last_iptv_sync_at:null};
+    expect(effectiveAccessStatus(aura)).toBe("up"); // HTTP only
+    const evidence = iptvServiceEvidence(aura);
+    expect(evidence?.verified).toBe(false);
+    expect(evidence?.label).toContain("não verificado");
+    expect(evidence?.detail).toMatch(/login e reprodução/);
+  });
+  it("does not mistake a stale Xtream sync for operational playback", () => {
+    const aura = {current_status:"up",last_checked_at:recent,
+      iptv_detected:"xtream",last_iptv_sync_at:new Date(Date.now()-4*3600_000).toISOString(),
+      iptv_interval_minutes:30};
+    expect(iptvServiceEvidence(aura)?.label).toContain("sem verificação recente");
+    expect(iptvServiceEvidence(aura)?.verified).toBe(false);
+  });
+  it("does not call IPTV fully operational after only a recent API scan", () => {
+    const aura = {current_status:"up",last_checked_at:recent,iptv_detected:"xtream",
+      last_iptv_sync_at:recent,iptv_interval_minutes:30};
+    expect(iptvServiceEvidence(aura)?.label).toBe("Reprodução não confirmada");
+  });
+  it("does not override proven HTTP outages, paused or stale monitors", () => {
+    expect(iptvServiceEvidence({current_status:"down",last_checked_at:recent,iptv_detected:"none"})).toBeNull();
+    expect(iptvServiceEvidence({current_status:"up",monitoring_paused:true,last_checked_at:recent})).toBeNull();
+    expect(iptvServiceEvidence({current_status:"up",last_checked_at:new Date(Date.now()-25*60_000).toISOString()})?.verified).toBe(false);
   });
 });
