@@ -19,9 +19,9 @@ function errorKind(e){
  if(m.includes("network")||m.includes("fetch failed"))return "network";
  return e?.name==="TypeError"?"type_error":"other";
 }
-async function telegramFetch(url,options={},ms=10000){
+async function telegramFetch(url,options={},ms=10000,send=fetch){
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),ms);
- try{return await fetch(url,{...options,redirect:"manual",signal:c.signal});}
+ try{return await send(url,{...options,redirect:"manual",signal:c.signal});}
  finally{clearTimeout(timer);}
 }
 async function probe(env){
@@ -73,13 +73,12 @@ export async function dispatch(env,send=fetch,now=Date.now){
   if(!allowed){await settle(db,job.id,"failed",now(),"destination_disabled");continue;}
   let response,data;
   try {
-   response=await send("https://api.telegram.org/bot"+token+"/sendMessage",{
-    method:"POST",redirect:"error",headers:{"content-type":"application/json"},
-    body:JSON.stringify({chat_id:job.chat_id,text:job.body,link_preview_options:{is_disabled:true}}),
-    signal:AbortSignal.timeout(12000)
-   });
+   response=await telegramFetch("https://api.telegram.org/bot"+token+"/sendMessage",{
+    method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({chat_id:job.chat_id,text:job.body,link_preview_options:{is_disabled:true}})
+   },12000,send);
    data=await response.json();
-  }catch{await settle(db,job.id,"uncertain",now(),"transport_or_response_unknown");continue;}
+  }catch(e){await settle(db,job.id,"uncertain",now(),"transport_"+errorKind(e));continue;}
   if(response.ok&&data?.ok===true&&Number.isSafeInteger(data?.result?.message_id)){
    await settle(db,job.id,"delivered",now(),null,String(data.result.message_id));sent++;continue;
   }
