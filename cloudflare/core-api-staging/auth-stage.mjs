@@ -174,7 +174,7 @@ function loginPage(){
 }
 export async function handleStageAuth(request,env,url){
  const path=url.pathname,method=request.method;
- if(!["/auth/login","/auth/request","/auth/consume","/auth/me","/auth/logout","/auth/welcome"].includes(path))return null;
+ if(!["/auth/login","/auth/request","/auth/consume","/auth/me","/auth/csrf","/auth/logout","/auth/welcome"].includes(path))return null;
  if(!await staged(env))return reply(503,{error:"staging_auth_disabled"});
  try{
   if(path==="/auth/login"&&method==="GET")return loginPage();
@@ -187,9 +187,26 @@ export async function handleStageAuth(request,env,url){
    const profile=await env.MIGRATION_DB.prepare(
     "SELECT user_id,username,email,display_name FROM migration_users_stage WHERE user_id=?"
    ).bind(s.userId).first();
-   return reply(200,{ok:true,staging:true,profile});
+   if(!profile)return reply(401,{error:"authentication_required"});
+   const roles=await env.MIGRATION_DB.prepare("SELECT role FROM migration_roles_stage WHERE user_id=? ORDER BY role").bind(s.userId).all();
+   if(roles.success!==true)return reply(503,{error:"roles_unavailable"});
+   return reply(200,{ok:true,staging:true,profile,user:{id:s.userId,email:profile.email},roles:(roles.results||[]).map(r=>r.role).filter(r=>typeof r==="string")});
   }
-  if(path==="/auth/logout"&&method==="POST")return await logout(request,env);
+  if(path==="/auth/csrf"&&method==="GET"){
+   const s=await verifyOpaqueSession(request,env),t=cookieValue(request);
+   if(!s||!t)return reply(401,{error:"authentication_required"});
+   return reply(200,{ok:true,csrf:await hash("streammonitor:staging:csrf:v1:"+t)});
+  }
+  if(path==="/auth/logout"&&method==="POST"){
+   if((request.headers.get("content-type")||"").split(";")[0]==="application/json"){
+    const t=cookieValue(request),provided=request.headers.get("x-csrf-token")||"";
+    if(!t||!await verifyOpaqueSession(request,env)||!/^[a-f0-9]{64}$/.test(provided))return reply(403,{error:"csrf_invalid"});
+    const expected=await hash("streammonitor:staging:csrf:v1:"+t);
+    let diff=0;for(let i=0;i<64;i++)diff|=expected.charCodeAt(i)^provided.charCodeAt(i);
+    if(diff!==0)return reply(403,{error:"csrf_invalid"});
+   }
+   return await logout(request,env);
+  }
   if(path==="/auth/welcome"&&method==="GET"){
    const s=await verifyOpaqueSession(request,env);
    return new Response(s?"Sessão de testes Cloudflare ativa.":"Sessão não autenticada.",{status:s?200:401,headers:{"content-type":"text/plain; charset=utf-8",...H}});
