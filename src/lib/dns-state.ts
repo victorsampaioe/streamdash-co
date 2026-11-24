@@ -102,3 +102,45 @@ export function accessStatusLabel(s: {
   if (s.dns_enabled !== false && s.dns_status === "unstable") return "DNS instável — verificando";
   return s.current_status === "up" ? "HTTP respondendo (IPTV não confirmado)" : s.current_status === "degraded" ? "Serviço degradado" : "Aguardando verificação";
 }
+
+/**
+ * HTTP 200 or DNS success is not proof that clients can authenticate or play
+ * channels. No absence of tests may be interpreted as a confirmed outage.
+ * This is intentionally informational and does not trigger Telegram alerts.
+ */
+export function iptvServiceEvidence(s: {
+  current_status?: string | null;
+  monitoring_paused?: boolean | null;
+  last_checked_at?: string | null;
+  iptv_mode?: string | null;
+  iptv_detected?: string | null;
+  last_iptv_sync_at?: string | null;
+  iptv_interval_minutes?: number | null;
+}, now = Date.now()): {label: string; detail: string; verified: boolean} | null {
+  if (s.monitoring_paused || s.current_status === "down") return null;
+  if (s.current_status !== "up" && s.current_status !== "degraded") return null;
+  if (isHttpCheckStale(s)) return {
+    label: "Serviço IPTV não confirmado",
+    detail: "Não há checagem HTTP recente, nem prova de reprodução.",
+    verified: false,
+  };
+  const detected = ["xtream","m3u","both"].includes(s.iptv_detected ?? "");
+  const lastSync = s.last_iptv_sync_at ? Date.parse(s.last_iptv_sync_at) : NaN;
+  const configuredMinutes = s.iptv_interval_minutes ?? 30;
+  const ageLimitMs = Math.max(60, Math.min(180, configuredMinutes*3))*60_000;
+  if (!detected || !Number.isFinite(lastSync)) return {
+    label: "IPTV não verificado",
+    detail: "DNS e HTTP respondem, mas não houve comprovação recente de login e reprodução.",
+    verified: false,
+  };
+  if (lastSync > now + 60_000 || now - lastSync > ageLimitMs) return {
+    label: "IPTV sem verificação recente",
+    detail: "A última análise da API está antiga. HTTP 200 não garante que os canais funcionem.",
+    verified: false,
+  };
+  return {
+    label: "Reprodução não confirmada",
+    detail: "A API foi analisada recentemente, mas não há teste recente de reprodução confirmado nesta listagem.",
+    verified: false,
+  };
+}
