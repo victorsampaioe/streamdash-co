@@ -43,12 +43,11 @@ const states:Record<string,string>={
 };
 function TVPlusExpressStore(){
   const cache=useQueryClient(),requestId=useRef<string|null>(null);
-  const [payerName,setPayerName]=useState(""),[payerEmail,setPayerEmail]=useState("");
-  const [tax,setTax]=useState(""),[ack,setAck]=useState(false);
+  const [ack,setAck]=useState(false);
   const [sending,setSending]=useState(false),[selected,setSelected]=useState<string>("");
   const [feedback,setFeedback]=useState("");
   const ready=useQuery({queryKey:["tvplus-ready"],queryFn:()=>request<Ready>("/v1/tvplus/ready"),
-    staleTime:60_000,refetchOnWindowFocus:false,retry:1});
+    staleTime:15_000,refetchOnWindowFocus:true,retry:1});
   const orders=useQuery({queryKey:["tvplus-orders"],queryFn:()=>request<{items:Previous[]}>("/v1/tvplus/orders"),
     staleTime:30_000,refetchInterval:45_000,refetchOnWindowFocus:false});
   const detail=useQuery({queryKey:["tvplus-status",selected],
@@ -66,7 +65,7 @@ function TVPlusExpressStore(){
     requestId.current??=crypto.randomUUID();
     try{
       const order=await request<Order>("/v1/tvplus/create",{
-        requestId:requestId.current,payerName,payerEmail,cpfCnpj:tax,acknowledged:true
+        requestId:requestId.current,acknowledged:true
       });
       setSelected(order.orderId);
       setFeedback("Pix preparado. Confira os dados e efetue o pagamento pelo seu banco.");
@@ -108,7 +107,7 @@ function TVPlusExpressStore(){
         {ready.isLoading&&<p className="text-sm text-muted-foreground">Consultando disponibilidade...</p>}
         {ready.isError&&<p className="text-sm text-amber-400">Não foi possível confirmar a disponibilidade. Nenhuma cobrança foi gerada.</p>}
         {ready.data?.priceCents!=null&&<div className="space-y-1 text-sm">
-          <p className="text-xs font-semibold uppercase tracking-widest text-blue-400">Preço previsto por código</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-blue-400">Preço por código · 30 dias</p>
           <p className="text-2xl font-black">{money(ready.data.priceCents)}</p>
           {ready.data.ready&&<p className="text-muted-foreground">
             {ready.data.remaining} de {ready.data.limit} compras restantes hoje (Brasília)
@@ -124,20 +123,10 @@ function TVPlusExpressStore(){
           </p>
         </div>}
         {ready.data?.ready&&<div className="space-y-3">
-          <label className="block text-sm">Nome completo
-            <input className="mt-1 w-full rounded-lg border bg-background px-3 py-2"
-              value={payerName} maxLength={100} onChange={e=>setPayerName(e.target.value)}
-              autoComplete="name" placeholder="Nome do pagador"/>
-          </label>
-          <label className="block text-sm">E-mail
-            <input className="mt-1 w-full rounded-lg border bg-background px-3 py-2"
-              value={payerEmail} type="email" maxLength={120} onChange={e=>setPayerEmail(e.target.value)}
-              autoComplete="email" placeholder="seuemail@exemplo.com"/>
-          </label>
-          <label className="block text-sm">CPF ou CNPJ
-            <input className="mt-1 w-full rounded-lg border bg-background px-3 py-2"
-              value={tax} maxLength={18} onChange={e=>setTax(e.target.value)} placeholder="CPF/CNPJ do pagador"/>
-          </label>
+          <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 p-3 text-sm">
+            <p className="font-semibold">Compra vinculada à sua conta</p>
+            <p className="mt-1 text-xs text-muted-foreground">Não é necessário informar nome, e-mail ou CPF. Gere o Pix e pague pelo seu banco.</p>
+          </div>
           <label className="flex items-start gap-2 text-xs text-muted-foreground">
             <input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)} className="mt-1"/>
             Confirmo que escolhi o produto correto, compreendo que cada Pix corresponde
