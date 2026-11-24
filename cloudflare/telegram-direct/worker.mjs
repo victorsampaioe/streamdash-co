@@ -9,7 +9,8 @@ async function settle(db,id,status,now,error=null,messageId=null,next=null){
 }
 export async function dispatch(env,send=fetch,now=Date.now){
  const db=env.TELEGRAM_DB;
- if(!db||!safeToken(env.TELEGRAM_BOT_TOKEN))return {status:"not_configured",sent:0};
+ const token=typeof env.TELEGRAM_BOT_TOKEN==="string"?env.TELEGRAM_BOT_TOKEN.trim():"";
+ if(!db||!safeToken(token))return {status:"not_configured",sent:0};
  const flag=await db.prepare("SELECT value FROM service_meta WHERE key='direct_dispatch_enabled'").first();
  if(flag?.value!=="true")return {status:"disabled",sent:0};
  // Telegram sendMessage has no client idempotency key. Never retry ambiguous sends.
@@ -28,7 +29,7 @@ export async function dispatch(env,send=fetch,now=Date.now){
   if(!allowed){await settle(db,job.id,"failed",now(),"destination_disabled");continue;}
   let response,data;
   try {
-   response=await send("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/sendMessage",{
+   response=await send("https://api.telegram.org/bot"+token+"/sendMessage",{
     method:"POST",redirect:"error",headers:{"content-type":"application/json"},
     body:JSON.stringify({chat_id:job.chat_id,text:job.body,link_preview_options:{is_disabled:true}}),
     signal:AbortSignal.timeout(12000)
@@ -55,5 +56,13 @@ export async function dispatch(env,send=fetch,now=Date.now){
 }
 export default {
  async fetch(){return new Response("Not found",{status:404,headers:{"cache-control":"no-store"}});},
- async scheduled(event,env,ctx){ctx.waitUntil(dispatch(env).catch(()=>({status:"internal_error",sent:0})));}
+ async scheduled(event,env,ctx){
+  ctx.waitUntil((async()=>{
+   const db=env.TELEGRAM_DB;if(!db)return;
+   const write=async(status)=>db.prepare("INSERT INTO service_meta(key,value) VALUES('direct_last_tick',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({at:new Date().toISOString(),status})).run();
+   await write("started");
+   let result;try{result=await dispatch(env)}catch{result={status:"internal_error",sent:0}}
+   await write(result.status);
+  })());
+ }
 };
