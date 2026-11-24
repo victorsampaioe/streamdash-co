@@ -7,19 +7,41 @@ const normalizedToken=env=>{
  if(/^bot\d+:/.test(t))t=t.slice(3);
  return t;
 };
+// Classify errors without ever persisting the URL, secret, response body or chat ID.
+function errorKind(e){
+ const m=String(e?.message||"").toLowerCase();
+ if(e?.name==="TimeoutError"||e?.name==="AbortError")return "timeout";
+ if(m.includes("dns"))return "dns";
+ if(m.includes("tls")||m.includes("certificate")||m.includes("ssl"))return "tls";
+ if(m.includes("redirect"))return "redirect";
+ if(m.includes("not a function")||m.includes("undefined"))return "runtime_api";
+ if(m.includes("disconnected")||m.includes("connection reset"))return "disconnected";
+ if(m.includes("network")||m.includes("fetch failed"))return "network";
+ return e?.name==="TypeError"?"type_error":"other";
+}
+async function telegramFetch(url,options={},ms=10000){
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),ms);
+ try{return await fetch(url,{...options,redirect:"manual",signal:c.signal});}
+ finally{clearTimeout(timer);}
+}
 async function probe(env){
  const token=normalizedToken(env);
  if(!token)return {status:"missing_token"};
  if(!safeToken(token))return {status:"invalid_token_format"};
  let response;
- try{response=await fetch("https://api.telegram.org/bot"+token+"/getMe",{method:"POST",redirect:"error",signal:AbortSignal.timeout(10000)});}
- catch(e){return {status:"getme_transport_error",kind:e?.name==="TimeoutError"?"timeout":"network"};}
+ try{response=await telegramFetch("https://api.telegram.org/bot"+token+"/getMe",{method:"GET"});}
+ catch(e){
+  let reachability;
+  try{const res=await telegramFetch("https://api.telegram.org/",{method:"GET"},5000);reachability={http:res.status};}
+  catch(err){reachability={kind:errorKind(err)};}
+  return {status:"getme_transport_error",kind:errorKind(e),reachability};
+ }
  let body;try{body=await response.json()}catch{return {status:"getme_invalid_response",http:response.status}}
  if(!response.ok||body?.ok!==true||body?.result?.is_bot!==true)return {status:"getme_rejected",http:response.status};
  const target=await env.TELEGRAM_DB.prepare("SELECT chat_id FROM direct_telegram_targets WHERE enabled=1 LIMIT 1").first();
  if(!target||!safeTarget(target.chat_id))return {status:"no_valid_target"};
  try{
-  const res=await fetch("https://api.telegram.org/bot"+token+"/getChat",{method:"POST",redirect:"error",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:target.chat_id}),signal:AbortSignal.timeout(10000)});
+  const res=await telegramFetch("https://api.telegram.org/bot"+token+"/getChat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:target.chat_id})});
   const data=await res.json();
   return {status:res.ok&&data?.ok===true?"bot_and_chat_verified":"chat_rejected",http:res.status};
  }catch(e){return {status:"chat_transport_or_response_error"}}
