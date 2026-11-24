@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 /**
  * Authenticated metadata-only migration bridge.
  * Production stays authoritative. No secret, password, session, Pix payload,
- * Telegram destination/body, or IPTV credential is returned.
+ * Telegram message body, bot token, or IPTV credential is returned. Telegram registry exports only numeric private chat IDs to the authenticated migration worker.
  */
 const KEY: JsonWebKey = {
   kty: "EC", crv: "P-256", key_ops: ["verify"], ext: true,
@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -61,6 +61,11 @@ const TABLES = {
     columns: "id,user_id,subscription_id,provider,provider_payment_id,status,amount_cents,paid_at,updated_at",
     order: "id",
   },
+  reseller_wallet: { table: "reseller_wallet", columns: "id,reseller_id,credits,updated_at", order: "id" },
+  reseller_credit_history: { table: "reseller_credit_history", columns: "id,user_id,amount,type,created_at", order: "id" },
+  credit_history: { table: "credit_history", columns: "id,user_id,amount,type,created_at", order: "id" },
+  payment_finance: { table: "payments", columns: "id,user_id,plan,payment_type,method,currency,gross_amount_cents,referral_discount_cents,api_plan_id,store_product_id,updated_at", order: "id" },
+  telegram_registry: { table: "alert_channels", columns: "id,owner_id,target,kind,enabled", order: "id" },
   alert_channels: { table: "alert_channels", columns: "id,owner_id,name,kind,enabled", order: "id" },
   telegram_outbox: {
     table: "telegram_outbox",
@@ -95,6 +100,18 @@ function sanitize(resource: Exclude<Resource, "auth_users">, item: Record<string
         status: item.status, amount_cents: item.amount_cents, paid_at: item.paid_at,
         source_updated_at: item.updated_at,
       };
+    case "reseller_wallet":
+      return { wallet_id: item.id, reseller_id: item.reseller_id, credits: item.credits, updated_at: item.updated_at };
+    case "reseller_credit_history":
+    case "credit_history":
+      return { transaction_id: item.id, user_id: item.user_id, amount: item.amount, type: item.type, created_at: item.created_at };
+    case "payment_finance":
+      return { payment_id: item.id, user_id: item.user_id, plan: item.plan, payment_type: item.payment_type, method: item.method, currency: item.currency, gross_amount_cents: item.gross_amount_cents, referral_discount_cents: item.referral_discount_cents, api_plan_id: item.api_plan_id, store_product_id: item.store_product_id, source_updated_at: item.updated_at };
+    case "telegram_registry": {
+      const chat = typeof item.target === "string" ? item.target.trim().split(":").pop() ?? "" : "";
+      const valid = item.kind === "telegram" && /^[1-9]\d{4,15}$/.test(chat);
+      return { channel_id: item.id, owner_id: item.owner_id, chat_id: valid ? chat : null, enabled: valid && item.enabled ? 1 : 0 };
+    }
     case "alert_channels":
       return {
         channel_id: item.id, owner_id: item.owner_id, name: item.name,
