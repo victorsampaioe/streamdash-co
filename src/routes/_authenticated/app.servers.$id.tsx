@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useSubscription } from "@/hooks/use-subscription";
 import { StatusDot, StatusLabel } from "@/components/status-dot";
-import {effectiveAccessStatus,accessStatusLabel,isHttpCheckStale} from "@/lib/dns-state";
+import {effectiveAccessStatus,accessStatusLabel,isHttpCheckStale,iptvServiceEvidence} from "@/lib/dns-state";
 import { UptimeSparkline } from "@/components/uptime-sparkline";
 import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { ArrowLeft, Download, Play, Trash2, RefreshCw, Globe, Loader2 } from "lucide-react";
@@ -234,6 +234,7 @@ function ServerDetail() {
             <span className="text-sm font-medium">{accessStatusLabel(server)}</span>
           </div>
           {server.description && <p className="text-sm text-muted-foreground mt-1 break-words">{server.description}</p>}
+          {iptvServiceEvidence(server) && <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300" title={iptvServiceEvidence(server)?.detail}>⚠️ {iptvServiceEvidence(server)?.label} — {iptvServiceEvidence(server)?.detail}</p>}
           {isHttpCheckStale(server) && <p role="status" className="mt-2 text-xs font-semibold text-amber-500">⚠️ Sem checagem HTTP recente. O último status registrado não comprova que o serviço está funcionando agora.</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
