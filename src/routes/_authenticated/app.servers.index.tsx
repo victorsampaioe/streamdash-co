@@ -12,7 +12,7 @@ import { MobileServersList } from "@/components/servers/mobile-servers-list";
 import { useSubscription } from "@/hooks/use-subscription";
 import { Plus, ServerIcon, Trash2, ExternalLink, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
-import { effectiveAccessStatus, accessStatusLabel, dnsDisplayState } from "@/lib/dns-state";
+import { effectiveAccessStatus, accessStatusLabel, dnsDisplayState, iptvServiceEvidence } from "@/lib/dns-state";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -27,7 +27,7 @@ type StatusFilter = "all" | "active" | "up" | "warning" | "down" | "paused";
 const FILTERS: { key: StatusFilter; label: string; dot?: string }[] = [
   { key: "all", label: "Todos" },
   { key: "active", label: "Ativos" },
-  { key: "up", label: "Online", dot: "bg-emerald-400" },
+  { key: "up", label: "HTTP OK", dot: "bg-emerald-400" },
   { key: "warning", label: "Atenção", dot: "bg-amber-400" },
   { key: "down", label: "Offline", dot: "bg-rose-400" },
   { key: "paused", label: "Pausados", dot: "bg-slate-300" },
@@ -216,7 +216,17 @@ function ServersList() {
                         </div>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2"><StatusDot status={effectiveAccessStatus(s)} /><span className="text-xs font-medium">{accessStatusLabel(s)}</span></div>
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <StatusDot status={effectiveAccessStatus(s)} />
+                          <span className="text-xs font-medium">{accessStatusLabel(s)}</span>
+                        </div>
+                        {iptvServiceEvidence(s) && (
+                          <div className="text-[11px] font-semibold text-amber-500" title={iptvServiceEvidence(s)?.detail}>
+                            ⚠️ {iptvServiceEvidence(s)?.label}
+                          </div>
+                        )}
+                      </div>
                     )}
                   </td>
                   <td className="p-3 font-mono text-xs">{effectiveAccessStatus(s) === "unknown" ? "—" : `${s.last_latency_ms ?? "—"} ms`}</td>
