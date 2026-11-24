@@ -1,4 +1,5 @@
 import { handleStageAuth, verifyOpaqueSession, pruneStageAuth } from "./auth-stage.mjs";
+import { readAccount, accountPage } from "./account-stage.mjs";
 /**
  * Stream Monitor — Cloudflare staging API for tenant-scoped metadata.
  *
@@ -87,7 +88,7 @@ export default {
     if(request.method==="GET"&&path==="/health")
       return json({ok:true,environment:"private_staging",cutover:false,
         production_authoritative:false,login_enabled:false});
-    if(!path.startsWith("/v1/"))return json({error:"not_found"},404);
+    if(!path.startsWith("/v1/")&&path!=="/dashboard")return json({error:"not_found"},404);
     if(request.method!=="GET")return json({error:"method_not_allowed"},405);
     if(!env.MIGRATION_DB)return json({error:"database_unavailable"},503);
     try{
@@ -96,9 +97,15 @@ export default {
       ).first();
       if(!gate||gate.enabled!==0)return json({error:"staging_gate_locked"},503);
       const auth=await verifyOpaqueSession(request,env);
-      if(!auth)return json({error:"authentication_required"},401);
+      if(!auth){if(path==="/dashboard")return new Response(null,{status:303,headers:{...HEADERS,location:"/auth/login"}});return json({error:"authentication_required"},401);}
       const userId=auth.userId;
       const db=env.MIGRATION_DB;
+      if(path==="/dashboard"||path==="/v1/account"){
+        const account=await readAccount(db,auth);
+        if(!account)return json({error:"account_unavailable"},403);
+        if(path==="/v1/account")return json({ok:true,...account});
+        return new Response(accountPage(account),{status:200,headers:{...HEADERS,"Content-Type":"text/html; charset=utf-8","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"}});
+      }
       if(path==="/v1/profile"){
         const profile=await db.prepare(
           "SELECT user_id,username,email,display_name,credits FROM migration_users_stage WHERE user_id=?"
