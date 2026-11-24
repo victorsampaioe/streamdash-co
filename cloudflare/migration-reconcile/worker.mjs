@@ -427,8 +427,73 @@ async function internalGateScan(env){
   "DELETE FROM migration_internal_gate_snapshots WHERE checked_at_ms<?"
  ).bind(Date.now()-30*86400_000).run();
 }
+// One bounded, signed shadow export. Never sends or stores plaintext.
+const RSA_EXPORT_PATH="/api/public/migration/incremental-export";
+const RSA_EXPORT_UUID=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+const RSA_EXPORT_TS=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:\+00:00|Z)$/;
+const RSA_EXPORT_B64=/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+function checkRsaField(x){
+ if(x===null)return null;
+ if(!x||Object.keys(x).sort().join(",")!=="ciphertext_b64,iv_b64"||typeof x.iv_b64!=="string"||typeof x.ciphertext_b64!=="string"||x.iv_b64.length!==16||!RSA_EXPORT_B64.test(x.iv_b64)||x.ciphertext_b64.length<24||x.ciphertext_b64.length>16384||!RSA_EXPORT_B64.test(x.ciphertext_b64))throw Error("sealed_field_invalid");
+ return {iv_b64:x.iv_b64,ciphertext_b64:x.ciphertext_b64};
+}
+async function pullRsaCredentialExport(env){
+ const db=env.MIGRATION_DB;
+ if(!db)return;
+ const control=await db.prepare("SELECT (SELECT enabled FROM migration_rsa_export_control WHERE id=1) enabled,(SELECT enabled FROM migration_cutover_control WHERE id=1) cutover").first();
+ if(control?.enabled!==1||control?.cutover!==0)return;
+ const previous=await db.prepare("SELECT status,checked_at FROM migration_rsa_export_runs ORDER BY checked_at DESC LIMIT 1").first();
+ if(previous?.status==="complete"||previous?.status==="running"&&Date.now()-Date.parse(previous.checked_at)<180000||previous?.status==="failed"&&Date.now()-Date.parse(previous.checked_at)<120000)return;
+ const id=crypto.randomUUID(),at=new Date().toISOString();
+ await db.prepare("INSERT INTO migration_rsa_export_runs(id,checked_at,status) VALUES(?,?,'running')").bind(id,at).run();
+ let n=0,pages=0;
+ try{
+  const recipient=await db.prepare("SELECT key_id FROM migration_rsa_recipient_readiness ORDER BY key_id LIMIT 1").first();
+  if(!recipient?.key_id)throw Error("recipient_not_registered");
+  const jwk=JSON.parse(env.MIGRATION_SNAPSHOT_SIGNING_JWK||"{}");
+  if(jwk.kty!=="EC"||jwk.crv!=="P-256"||jwk.x!=="DLVOgguEOh3SHzTZJhJye_J8bj1ajUJIlGSlZjC8n_4"||jwk.y!=="GOVjeYwpDcwXAi9dA8pfZ-mpSsrT78YhDoSL4TyVoo0")throw Error("signer_invalid");
+  const signer=await crypto.subtle.importKey("jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+  let cursor="",seen=new Set(),complete=false;
+  for(let page=0;page<12;page++){
+   const time=String(Date.now()),message=["streammonitor-incremental-export-v1",time,"GET",RSA_EXPORT_PATH,"credentials","servers",cursor].join("\n");
+   const signature=[...new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},signer,new TextEncoder().encode(message)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+   const url=new URL("https://streammonitor.site"+RSA_EXPORT_PATH);url.searchParams.set("kind","credentials");url.searchParams.set("resource","servers");if(cursor)url.searchParams.set("cursor",cursor);
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+   let response,body;
+   try{
+    response=await fetch(url,{method:"GET",redirect:"manual",cache:"no-store",headers:{accept:"application/json","x-sm-migration-time":time,"x-sm-migration-signature":signature},signal:controller.signal});
+    if(!response.ok)throw Error("source_http_"+response.status);
+    if(!String(response.headers.get("content-type")).includes("application/json"))throw Error("source_content_type");
+    const text=await response.text();if(text.length>2000000)throw Error("source_size");
+    body=JSON.parse(text);
+   }finally{clearTimeout(timer)}
+   if(body?.ok!==true||body.schema_version!==1||body.mode!=="SHADOW_ONLY"||body.kind!=="credentials"||body.resource!=="servers"||!Array.isArray(body.records)||body.records.length>50||typeof body.has_more!=="boolean"||typeof body.next_cursor!=="string"||body.next_cursor.length>200||!/^[A-Za-z0-9_-]*$/.test(body.next_cursor)||!Number.isSafeInteger(body.source_time_ms)||Math.abs(Date.now()-body.source_time_ms)>120000)throw Error("source_schema_invalid");
+   const statements=[];
+   for(const row of body.records){
+    if(!row||Object.keys(row).sort().join(",")!=="algorithm,password,server_id,source_updated_at,username,wrapped_key_b64"||row.algorithm!=="RSA-OAEP-256+A256GCM"||!RSA_EXPORT_UUID.test(row.server_id)||!RSA_EXPORT_TS.test(row.source_updated_at)||typeof row.wrapped_key_b64!=="string"||row.wrapped_key_b64.length!==344||!RSA_EXPORT_B64.test(row.wrapped_key_b64)||seen.has(row.server_id))throw Error("sealed_envelope_invalid");
+    const username=checkRsaField(row.username),password=checkRsaField(row.password);if(username===null&&password===null)throw Error("empty_envelope");
+    seen.add(row.server_id);
+    const envelope={server_id:row.server_id,algorithm:row.algorithm,wrapped_key_b64:row.wrapped_key_b64,username,password};
+    statements.push(db.prepare("INSERT INTO migration_rsa_export_stage(server_id,source_updated_at,recipient_key_id,sealed_json,imported_at) VALUES(?,?,?,?,?) ON CONFLICT(server_id) DO UPDATE SET source_updated_at=excluded.source_updated_at,recipient_key_id=excluded.recipient_key_id,sealed_json=excluded.sealed_json,imported_at=excluded.imported_at,verification_status='pending',verified_at=NULL WHERE excluded.source_updated_at>migration_rsa_export_stage.source_updated_at OR excluded.recipient_key_id<>migration_rsa_export_stage.recipient_key_id").bind(row.server_id,row.source_updated_at,recipient.key_id,JSON.stringify(envelope),at));
+   }
+   for(let j=0;j<statements.length;j+=20)await db.batch(statements.slice(j,j+20));
+   n+=statements.length;pages++;
+   if(!body.has_more){complete=true;break;}
+   if(!body.next_cursor||body.next_cursor===cursor)throw Error("cursor_stalled");
+   cursor=body.next_cursor;
+  }
+  if(!complete)throw Error("page_limit");
+  await db.prepare("UPDATE migration_rsa_export_runs SET status='complete',imported_count=?,pages=? WHERE id=?").bind(n,pages,id).run();
+ }catch(e){
+  const m=String(e?.message||"");
+  const safe=/^(source_http_\d{3}|source_content_type|source_size|source_schema_invalid|sealed_field_invalid|sealed_envelope_invalid|empty_envelope|cursor_stalled|page_limit|recipient_not_registered|signer_invalid)$/.test(m)?m:"export_transport_or_runtime_error";
+  await db.prepare("UPDATE migration_rsa_export_runs SET status='failed',imported_count=?,pages=?,error_code=? WHERE id=?").bind(n,pages,safe,id).run();
+ }
+}
+
 export default {
  async scheduled(_event,env,ctx){
+  if(_event.cron==="* * * * *"){ctx.waitUntil(pullRsaCredentialExport(env));return;}
   ctx.waitUntil(internalGateScan(env).catch(()=>{}));
   if(env.MIGRATION_SHADOW_PROFILES_ENABLED==="true"){
     ctx.waitUntil(refreshSignedProfiles(env).catch(async (error)=>{
