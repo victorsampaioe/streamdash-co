@@ -372,9 +372,12 @@ export async function tvplusCatalogProbe(env){
       "ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at_ms=excluded.updated_at_ms"
     ).bind(key,value,Date.now()).run();
   }
+  let stage="me";
   try{
     const me=await omc(env,"/me");
+    stage="periods";
     const periods=await omc(env,"/catalog/periods");
+    stage="packages";
     const packages=await omc(env,"/catalog/packages");
     const p=array(periods).slice(0,35).map(x=>({
       periodIndex:n(x?.periodIndex),
@@ -400,8 +403,17 @@ export async function tvplusCatalogProbe(env){
   }catch(e){
     // Do not store remote provider payloads or access credentials.
     const reason=String(e?.message||"unknown");
-    await save("catalog_probe_status",/^provider_(http_\d+|key_missing|bad_json|response_too_large)$/.test(reason)
-      ?reason:"provider_unavailable");
+    const cls=/^provider_http_\d+$/.test(reason)?reason:
+      reason==="provider_key_missing"?"provider_key_missing":
+      reason==="provider_bad_json"?"provider_bad_json":
+      reason==="provider_response_too_large"?"provider_response_too_large":
+      /timeout|abort/i.test(reason)?"timeout":
+      /redirect/i.test(reason)?"redirect":
+      /fetch|network/i.test(reason)?"network":
+      "unknown";
+    await save("catalog_probe_status",stage+":"+cls);
+    await save("catalog_probe_exception_type",
+      String(e?.name||"Error").replace(/[^a-zA-Z]/g,"").slice(0,35));
   }
 }
 
