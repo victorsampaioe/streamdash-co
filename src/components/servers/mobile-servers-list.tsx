@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { accessStatusLabel, dnsDisplayState, effectiveAccessStatus } from "@/lib/dns-state";
+import { accessStatusLabel, dnsDisplayState, effectiveAccessStatus, iptvServiceEvidence } from "@/lib/dns-state";
 import type { fetchServerList } from "@/lib/server-list-query";
 
 type ServerRow = Awaited<ReturnType<typeof fetchServerList>>[number];
@@ -66,6 +66,7 @@ export function MobileServersList({
         const paused = isPaused(server);
         const status = paused ? "paused" : effectiveAccessStatus(server);
         const dns = dnsLabel(server);
+        const service = paused ? null : iptvServiceEvidence(server);
         return (
           <article key={server.id} className="border-b border-border/45 px-4 py-3.5 last:border-b-0">
             <div className="flex min-w-0 items-start justify-between gap-2">
@@ -92,6 +93,7 @@ export function MobileServersList({
                 </time>
               )}
             </div>
+            {service && <p className="mt-1.5 text-[11px] font-semibold text-amber-300" title={service.detail}>⚠️ {service.label}</p>}
             <div className="mt-2 flex min-w-0 items-center justify-between gap-2">
               <span className="text-[11px] text-muted-foreground">
                 HTTP: {effectiveAccessStatus(server) === "unknown" || server.last_latency_ms == null
