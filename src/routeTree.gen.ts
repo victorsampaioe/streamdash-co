@@ -71,11 +71,13 @@ import { Route as AuthenticatedAppPaginaRouteImport } from './routes/_authentica
 import { Route as AuthenticatedAppParceiroAplicativoRouteImport } from './routes/_authenticated/app.parceiro-aplicativo'
 import { Route as AuthenticatedAppPerformanceRouteImport } from './routes/_authenticated/app.performance'
 import { Route as AuthenticatedAppRadarRouteImport } from './routes/_authenticated/app.radar'
+import { Route as AuthenticatedAppRadarBloqueiosRouteImport } from './routes/_authenticated/app.radar-bloqueios'
 import { Route as AuthenticatedAppRankingRouteImport } from './routes/_authenticated/app.ranking'
 import { Route as AuthenticatedAppResellerRouteImport } from './routes/_authenticated/app.reseller'
 import { Route as AuthenticatedAppStoreRouteImport } from './routes/_authenticated/app.store'
 import { Route as AuthenticatedAppStreamDoctorRouteImport } from './routes/_authenticated/app.stream-doctor'
 import { Route as AuthenticatedAppSubscriptionRouteImport } from './routes/_authenticated/app.subscription'
+import { Route as AuthenticatedAppTvplusExpressRouteImport } from './routes/_authenticated/app.tvplus-express'
 import { Route as ApiPublicAccountAvailabilityRouteImport } from './routes/api/public/account-availability'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicLoginRouteImport } from './routes/api/public/login'
@@ -476,6 +478,12 @@ const AuthenticatedAppRadarRoute = AuthenticatedAppRadarRouteImport.update({
   path: '/radar',
   getParentRoute: () => AuthenticatedAppRoute,
 } as any)
+const AuthenticatedAppRadarBloqueiosRoute =
+  AuthenticatedAppRadarBloqueiosRouteImport.update({
+    id: '/radar-bloqueios',
+    path: '/radar-bloqueios',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
 const AuthenticatedAppRankingRoute = AuthenticatedAppRankingRouteImport.update({
   id: '/ranking',
   path: '/ranking',
@@ -502,6 +510,12 @@ const AuthenticatedAppSubscriptionRoute =
   AuthenticatedAppSubscriptionRouteImport.update({
     id: '/subscription',
     path: '/subscription',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
+const AuthenticatedAppTvplusExpressRoute =
+  AuthenticatedAppTvplusExpressRouteImport.update({
+    id: '/tvplus-express',
+    path: '/tvplus-express',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
 const ApiPublicAccountAvailabilityRoute =
@@ -956,11 +970,13 @@ export interface FileRoutesByFullPath {
   '/app/parceiro-aplicativo': typeof AuthenticatedAppParceiroAplicativoRoute
   '/app/performance': typeof AuthenticatedAppPerformanceRoute
   '/app/radar': typeof AuthenticatedAppRadarRoute
+  '/app/radar-bloqueios': typeof AuthenticatedAppRadarBloqueiosRoute
   '/app/ranking': typeof AuthenticatedAppRankingRoute
   '/app/reseller': typeof AuthenticatedAppResellerRoute
   '/app/store': typeof AuthenticatedAppStoreRoute
   '/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/app/subscription': typeof AuthenticatedAppSubscriptionRoute
+  '/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1093,11 +1109,13 @@ export interface FileRoutesByTo {
   '/app/parceiro-aplicativo': typeof AuthenticatedAppParceiroAplicativoRoute
   '/app/performance': typeof AuthenticatedAppPerformanceRoute
   '/app/radar': typeof AuthenticatedAppRadarRoute
+  '/app/radar-bloqueios': typeof AuthenticatedAppRadarBloqueiosRoute
   '/app/ranking': typeof AuthenticatedAppRankingRoute
   '/app/reseller': typeof AuthenticatedAppResellerRoute
   '/app/store': typeof AuthenticatedAppStoreRoute
   '/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/app/subscription': typeof AuthenticatedAppSubscriptionRoute
+  '/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1233,11 +1251,13 @@ export interface FileRoutesById {
   '/_authenticated/app/parceiro-aplicativo': typeof AuthenticatedAppParceiroAplicativoRoute
   '/_authenticated/app/performance': typeof AuthenticatedAppPerformanceRoute
   '/_authenticated/app/radar': typeof AuthenticatedAppRadarRoute
+  '/_authenticated/app/radar-bloqueios': typeof AuthenticatedAppRadarBloqueiosRoute
   '/_authenticated/app/ranking': typeof AuthenticatedAppRankingRoute
   '/_authenticated/app/reseller': typeof AuthenticatedAppResellerRoute
   '/_authenticated/app/store': typeof AuthenticatedAppStoreRoute
   '/_authenticated/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/_authenticated/app/subscription': typeof AuthenticatedAppSubscriptionRoute
+  '/_authenticated/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1373,11 +1393,13 @@ export interface FileRouteTypes {
     | '/app/parceiro-aplicativo'
     | '/app/performance'
     | '/app/radar'
+    | '/app/radar-bloqueios'
     | '/app/ranking'
     | '/app/reseller'
     | '/app/store'
     | '/app/stream-doctor'
     | '/app/subscription'
+    | '/app/tvplus-express'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -1510,11 +1532,13 @@ export interface FileRouteTypes {
     | '/app/parceiro-aplicativo'
     | '/app/performance'
     | '/app/radar'
+    | '/app/radar-bloqueios'
     | '/app/ranking'
     | '/app/reseller'
     | '/app/store'
     | '/app/stream-doctor'
     | '/app/subscription'
+    | '/app/tvplus-express'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -1649,11 +1673,13 @@ export interface FileRouteTypes {
     | '/_authenticated/app/parceiro-aplicativo'
     | '/_authenticated/app/performance'
     | '/_authenticated/app/radar'
+    | '/_authenticated/app/radar-bloqueios'
     | '/_authenticated/app/ranking'
     | '/_authenticated/app/reseller'
     | '/_authenticated/app/store'
     | '/_authenticated/app/stream-doctor'
     | '/_authenticated/app/subscription'
+    | '/_authenticated/app/tvplus-express'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -2249,6 +2275,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppRadarRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/radar-bloqueios': {
+      id: '/_authenticated/app/radar-bloqueios'
+      path: '/radar-bloqueios'
+      fullPath: '/app/radar-bloqueios'
+      preLoaderRoute: typeof AuthenticatedAppRadarBloqueiosRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/ranking': {
       id: '/_authenticated/app/ranking'
       path: '/ranking'
@@ -2282,6 +2315,13 @@ declare module '@tanstack/react-router' {
       path: '/subscription'
       fullPath: '/app/subscription'
       preLoaderRoute: typeof AuthenticatedAppSubscriptionRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
+    '/_authenticated/app/tvplus-express': {
+      id: '/_authenticated/app/tvplus-express'
+      path: '/tvplus-express'
+      fullPath: '/app/tvplus-express'
+      preLoaderRoute: typeof AuthenticatedAppTvplusExpressRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
     '/api/public/account-availability': {
@@ -2818,11 +2858,13 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppParceiroAplicativoRoute: typeof AuthenticatedAppParceiroAplicativoRoute
   AuthenticatedAppPerformanceRoute: typeof AuthenticatedAppPerformanceRoute
   AuthenticatedAppRadarRoute: typeof AuthenticatedAppRadarRoute
+  AuthenticatedAppRadarBloqueiosRoute: typeof AuthenticatedAppRadarBloqueiosRoute
   AuthenticatedAppRankingRoute: typeof AuthenticatedAppRankingRoute
   AuthenticatedAppResellerRoute: typeof AuthenticatedAppResellerRoute
   AuthenticatedAppStoreRoute: typeof AuthenticatedAppStoreRoute
   AuthenticatedAppStreamDoctorRoute: typeof AuthenticatedAppStreamDoctorRoute
   AuthenticatedAppSubscriptionRoute: typeof AuthenticatedAppSubscriptionRoute
+  AuthenticatedAppTvplusExpressRoute: typeof AuthenticatedAppTvplusExpressRoute
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
   AuthenticatedAppAdminAplicativosParceirosRoute: typeof AuthenticatedAppAdminAplicativosParceirosRoute
   AuthenticatedAppAdminAtivacoesRoute: typeof AuthenticatedAppAdminAtivacoesRoute
@@ -2863,11 +2905,13 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
     AuthenticatedAppParceiroAplicativoRoute,
   AuthenticatedAppPerformanceRoute: AuthenticatedAppPerformanceRoute,
   AuthenticatedAppRadarRoute: AuthenticatedAppRadarRoute,
+  AuthenticatedAppRadarBloqueiosRoute: AuthenticatedAppRadarBloqueiosRoute,
   AuthenticatedAppRankingRoute: AuthenticatedAppRankingRoute,
   AuthenticatedAppResellerRoute: AuthenticatedAppResellerRoute,
   AuthenticatedAppStoreRoute: AuthenticatedAppStoreRoute,
   AuthenticatedAppStreamDoctorRoute: AuthenticatedAppStreamDoctorRoute,
   AuthenticatedAppSubscriptionRoute: AuthenticatedAppSubscriptionRoute,
+  AuthenticatedAppTvplusExpressRoute: AuthenticatedAppTvplusExpressRoute,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,
   AuthenticatedAppAdminAplicativosParceirosRoute:
     AuthenticatedAppAdminAplicativosParceirosRoute,

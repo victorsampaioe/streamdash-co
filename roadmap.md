@@ -1,5 +1,13 @@
 # STREAM MONITOR API
 
+## Migração Cloudflare — 24/11/2026
+- [ ] Auditar acesso real Cloudflare, origem e oito requisitos de corte com evidências atuais
+- [ ] Corrigir bloqueadores de segurança Auth/D1 em staging e testar persistência/isolamento
+- [ ] Restringir ranking autenticado sem restaurar privilégios anon retirados
+- [ ] Atualizar inventário de dependências e relatório de paridade/rollback
+- [ ] Executar backfill, sincronização, restauração e testes integrados quando os recursos e autorizações estiverem disponíveis
+- [ ] Corte final: somente após paridade comprovada e aprovação explícita; não desligar origem
+
 ## DNS/HTTP flapping (19/11/2026)
 - [ ] Implementar controlador D1 atômico, recuperação de 5 minutos e fila de eventos
 - [ ] Integrar Worker com prioridade por minuto e ponte existente sem envio de teste

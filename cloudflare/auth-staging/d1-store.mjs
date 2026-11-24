@@ -12,7 +12,15 @@ export function d1Store(db) {
     insertSession: (s) => run("INSERT INTO auth_sessions(id,user_id,family,created_at,last_seen_at,expires_at) VALUES(?,?,?,?,?,?)", s.id, s.user_id, s.family, s.created_at, s.last_seen_at, s.expires_at),
     getSession: (id) => one("SELECT * FROM auth_sessions WHERE id=?", id),
     touchSession: (id, t) => run("UPDATE auth_sessions SET last_seen_at=? WHERE id=? AND revoked_at IS NULL", t, id),
-    markRotated: (id, t) => run("UPDATE auth_sessions SET revoked_at=?, rotated=1 WHERE id=? AND revoked_at IS NULL", t, id),
+    rotateSession: async (id, next, t) => {
+      const results = await db.batch([
+        db.prepare("INSERT INTO auth_sessions(id,user_id,family,created_at,last_seen_at,expires_at) SELECT ?,user_id,family,created_at,?,expires_at FROM auth_sessions WHERE id=? AND revoked_at IS NULL AND expires_at>? AND last_seen_at>?")
+          .bind(next.id, t, id, t, t - 30 * 60 * 1000),
+        db.prepare("UPDATE auth_sessions SET revoked_at=?,rotated=1 WHERE id=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)")
+          .bind(t, id, next.id),
+      ]);
+      return results[0]?.meta?.changes === 1 && results[1]?.meta?.changes === 1;
+    },
     revokeSession: (id, t) => run("UPDATE auth_sessions SET revoked_at=? WHERE id=? AND revoked_at IS NULL", t, id),
     revokeFamily: (f, t) => run("UPDATE auth_sessions SET revoked_at=? WHERE family=? AND revoked_at IS NULL", t, f),
     revokeUserSessions: (u, t) => run("UPDATE auth_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL", t, u),
@@ -21,6 +29,13 @@ export function d1Store(db) {
     clearFailures: (e) => run("DELETE FROM auth_login_failures WHERE email=?", e),
     insertRecovery: (r) => run("INSERT INTO auth_recovery_tokens(id,user_id,expires_at) VALUES(?,?,?)", r.id, r.user_id, r.expires_at),
     getRecovery: (id) => one("SELECT * FROM auth_recovery_tokens WHERE id=?", id),
-    useRecovery: async (id, t) => ((await run("UPDATE auth_recovery_tokens SET used_at=? WHERE id=? AND used_at IS NULL", t, id)).meta?.changes ?? 0) === 1,
+    completeRecovery: async (id, passwordHash, t) => {
+      const results = await db.batch([
+        db.prepare("UPDATE auth_users SET password_hash=?,source='local' WHERE disabled=0 AND id=(SELECT user_id FROM auth_recovery_tokens WHERE id=? AND used_at IS NULL AND expires_at>?)").bind(passwordHash, id, t),
+        db.prepare("UPDATE auth_sessions SET revoked_at=? WHERE revoked_at IS NULL AND user_id=(SELECT r.user_id FROM auth_recovery_tokens r JOIN auth_users u ON u.id=r.user_id WHERE r.id=? AND r.used_at IS NULL AND r.expires_at>? AND u.disabled=0 AND u.password_hash=?)").bind(t, id, t, passwordHash),
+        db.prepare("UPDATE auth_recovery_tokens SET used_at=? WHERE id=? AND used_at IS NULL AND expires_at>? AND EXISTS(SELECT 1 FROM auth_users WHERE id=auth_recovery_tokens.user_id AND disabled=0 AND password_hash=?)").bind(t, id, t, passwordHash),
+      ]);
+      return results[0]?.meta?.changes === 1 && results[2]?.meta?.changes === 1;
+    },
   };
 }

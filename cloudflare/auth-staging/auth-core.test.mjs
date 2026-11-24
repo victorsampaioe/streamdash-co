@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createAuth, canAccess, checkCsrf, csrfFor, hashPassword, verifyPassword, SESSION_IDLE_MS, LOCK_MAX_FAILURES } from "./auth-core.mjs";
+import { createAuth, canAccess, checkCsrf, csrfFor, hashPassword, verifyPassword, SESSION_IDLE_MS, SESSION_ABSOLUTE_MS, LOCK_MAX_FAILURES } from "./auth-core.mjs";
 import { memoryStore } from "./memory-store.mjs";
 const SECRET = "x".repeat(40);
 const setup = (opts = {}) => { let t = 1_000_000; const store = memoryStore(); const clock = { now: () => t, adv: (ms) => (t += ms) }; return { store, clock, auth: createAuth({ store, secret: SECRET, now: clock.now, ...opts }) }; };
@@ -85,5 +85,59 @@ describe("auth staging", () => {
     expect(await canAccess(store, reseller, "outro")).toBe(false);
     expect(await canAccess(store, { user: { id: "cli" }, roles: ["user"] }, "sub")).toBe(false);
     expect(await canAccess(store, { user: { id: "x" }, roles: ["admin"] }, "outro")).toBe(true);
+  });
+  it("rejects origin identity mismatch instead of changing the mirrored account password", async () => {
+    const { auth, store } = setup({ sourceVerifier: async () => ({ ok: true, sourceUserId: "other-id" }) });
+    await store.insertUser({ id: "mirror-id", email: "a@x.com", password_hash: null });
+    expect((await auth.login("a@x.com", "senha-origem")).ok).toBe(false);
+    expect((await store.getUserById("mirror-id")).password_hash).toBeNull();
+    expect(store.sessions.size).toBe(0);
+  });
+  it("disabled accounts never authenticate or transfer", async () => {
+    let calls = 0;
+    const { auth, store } = setup({ sourceVerifier: async () => { calls++; return { ok: true, sourceUserId: "blocked" }; } });
+    await store.insertUser({ id: "blocked", email: "a@x.com", disabled: 1, password_hash: null });
+    expect((await auth.login("a@x.com", "senha-origem")).ok).toBe(false);
+    expect(calls).toBe(0);
+  });
+  it("concurrent renewal cannot create two successors", async () => {
+    const { auth, store } = setup();
+    await auth.register("a@x.com", "senha-forte");
+    const s = await auth.login("a@x.com", "senha-forte");
+    const results = await Promise.all([auth.authenticate(s.token, { rotate: true }), auth.authenticate(s.token, { rotate: true })]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(store.sessions.size).toBe(2);
+    const winner = results.find(Boolean);
+    expect(await auth.authenticate(winner.rotated.token)).toBeNull(); // detected replay revokes family
+  });
+  it("renewal retains original seven-day absolute expiry", async () => {
+    const { auth, clock, store } = setup();
+    await auth.register("a@x.com", "senha-forte");
+    let s = await auth.login("a@x.com", "senha-forte");
+    const expires = [...store.sessions.values()][0].expires_at;
+    for (let elapsed = 0; elapsed < SESSION_ABSOLUTE_MS - 10 * 60 * 1000; elapsed += 10 * 60 * 1000) {
+      clock.adv(10 * 60 * 1000);
+      s = (await auth.authenticate(s.token, { rotate: true })).rotated;
+    }
+    expect((await store.getSession(s.sessionId)).expires_at).toBe(expires);
+    clock.adv(10 * 60 * 1000);
+    expect(await auth.authenticate(s.token)).toBeNull();
+  });
+  it("sub-reseller accesses descendants but not siblings; customer cannot access parent", async () => {
+    const { store } = setup();
+    await store.insertUser({ id: "sub", email: "s" });
+    await store.insertUser({ id: "client", email: "c", parent_id: "sub" });
+    await store.insertUser({ id: "sibling", email: "o" });
+    const sub = { user: { id: "sub" }, roles: ["sub_reseller"] };
+    expect(await canAccess(store, sub, "client")).toBe(true);
+    expect(await canAccess(store, sub, "sibling")).toBe(false);
+    expect(await canAccess(store, { user: { id: "client" }, roles: ["customer"] }, "sub")).toBe(false);
+  });
+  it("bounds untrusted passwords and corrupted work factors", async () => {
+    const { auth } = setup();
+    expect((await auth.login("a@x.com", { length: 10 })).ok).toBe(false);
+    expect((await auth.register("a@x.com", "x".repeat(1025))).ok).toBe(false);
+    const hash = await hashPassword("senha-forte", 1000);
+    expect(await verifyPassword("senha-forte", hash.replace("$1000$", "$999999999$"))).toBe(false);
   });
 });

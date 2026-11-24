@@ -19,6 +19,8 @@ export function safeEqual(a, b) {
   let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0;
 }
 export const normalizeEmail = (e) => String(e ?? "").trim().toLowerCase();
+const validPassword = (p) => typeof p === "string" && p.length >= 8 && p.length <= 1024;
+const validEmail = (e) => typeof e === "string" && e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 export async function hashPassword(password, iterations = PBKDF2_ITERATIONS) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -28,7 +30,9 @@ export async function hashPassword(password, iterations = PBKDF2_ITERATIONS) {
 }
 export async function verifyPassword(password, stored) {
   const [alg, it, salt, hash] = String(stored ?? "").split("$");
-  if (alg !== "pbkdf2-sha256" || !salt || !hash) return false;
+  if (!validPassword(password) || alg !== "pbkdf2-sha256" || !salt || !hash ||
+      !/^\d+$/.test(it ?? "") || Number(it) < 1000 || Number(it) > PBKDF2_ITERATIONS ||
+      !/^[A-Za-z0-9_-]{22}$/.test(salt) || !/^[A-Za-z0-9_-]{43}$/.test(hash)) return false;
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: fromB64u(salt), iterations: Number(it) }, key, 256);
   return safeEqual(b64u(bits), hash);
@@ -67,8 +71,9 @@ export function createAuth({ store, secret, now = () => Date.now(), allowedEmail
   return {
     async register(emailIn, password, roles = ["user"]) {
       const email = normalizeEmail(emailIn);
+      if (!validEmail(email)) return { ok: false, error: "invalid_email" };
       if (!allowed(email)) return { ok: false, error: "not_allowed" };
-      if (String(password).length < 8) return { ok: false, error: "weak_password" };
+      if (!validPassword(password)) return { ok: false, error: "weak_password" };
       if (await store.getUserByEmail(email)) return { ok: false, error: "exists" };
       const user = { id: crypto.randomUUID(), email, password_hash: await hashPassword(password), source: "local", parent_id: null, created_at: now() };
       await store.insertUser(user);
@@ -79,14 +84,16 @@ export function createAuth({ store, secret, now = () => Date.now(), allowedEmail
     /** Login. Transfer: when no local hash exists, verify once against the source auth and store a NEW hash (never copies the source hash). */
     async login(emailIn, password) {
       const email = normalizeEmail(emailIn);
-      if (!allowed(email)) return { ok: false, error: "invalid_credentials" };
+      if (!validEmail(email) || !validPassword(password) || !allowed(email)) return { ok: false, error: "invalid_credentials" };
       if (await lockedOut(email)) return { ok: false, error: "locked" };
       let user = await store.getUserByEmail(email);
+      if (user?.disabled) return { ok: false, error: "invalid_credentials" };
       let ok = false;
       if (user?.password_hash) ok = await verifyPassword(password, user.password_hash);
       else if (sourceVerifier) {
         const src = await sourceVerifier(email, password); // { ok, sourceUserId }
-        if (src?.ok && src.sourceUserId) {
+        // Never bind a verified origin password to another mirrored identity.
+        if (src?.ok && src.sourceUserId && (!user || user.id === src.sourceUserId)) {
           const hash = await hashPassword(password);
           if (user) await store.setPasswordHash(user.id, hash, "transferred");
           else { user = { id: src.sourceUserId, email, password_hash: hash, source: "transferred", parent_id: null, created_at: now() }; await store.insertUser(user); await store.addRole(user.id, "user"); }
@@ -105,13 +112,17 @@ export function createAuth({ store, secret, now = () => Date.now(), allowedEmail
       const t = now();
       if (!s) return null;
       if (s.revoked_at) { if (s.rotated) await store.revokeFamily(s.family, t); return null; }
-      if (t > s.expires_at || t - s.last_seen_at > SESSION_IDLE_MS) { await store.revokeSession(s.id, t); return null; }
+      if (t >= s.expires_at || t - s.last_seen_at >= SESSION_IDLE_MS) { await store.revokeSession(s.id, t); return null; }
       const user = await store.getUserById(s.user_id);
       if (!user || user.disabled) return null;
       const roles = await store.getRoles(user.id);
       if (rotate) {
-        await store.markRotated(s.id, t);
-        const next = await issueSession(user.id, s.family);
+        const token = randomToken(), id = await sha256(token);
+        // CAS and successor insert share one D1 transaction. Rotation never extends the family lifetime.
+        const won = await store.rotateSession(s.id, { id, user_id: s.user_id, family: s.family,
+          created_at: s.created_at, last_seen_at: t, expires_at: s.expires_at }, t);
+        if (!won) { await store.revokeFamily(s.family, t); return null; }
+        const next = { token, sessionId: id, csrf: await csrfFor(secret, id) };
         return { user: { id: user.id, email: user.email, parent_id: user.parent_id }, roles, rotated: next };
       }
       await store.touchSession(s.id, t);
@@ -121,7 +132,7 @@ export function createAuth({ store, secret, now = () => Date.now(), allowedEmail
     async logout(token) { if (token) await store.revokeSession(await sha256(token), now()); return { ok: true }; },
     async logoutAll(userId) { await store.revokeUserSessions(userId, now()); return { ok: true }; },
 
-    /** Always answers ok (no account enumeration). Token goes to an outbox; staging never sends email. */
+    /** Internal recovery preparation only. Caller must persist/deliver _deliver privately; never expose it over HTTP. */
     async requestRecovery(emailIn) {
       const user = await store.getUserByEmail(normalizeEmail(emailIn));
       if (!user) return { ok: true };
@@ -130,12 +141,12 @@ export function createAuth({ store, secret, now = () => Date.now(), allowedEmail
       return { ok: true, _deliver: { userId: user.id, token } };
     },
     async completeRecovery(token, newPassword) {
-      if (String(newPassword).length < 8) return { ok: false, error: "weak_password" };
+      if (!validPassword(newPassword)) return { ok: false, error: "weak_password" };
+      if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) return { ok: false, error: "invalid_token" };
       const r = await store.getRecovery(await sha256(String(token)));
-      if (!r || r.used_at || now() > r.expires_at) return { ok: false, error: "invalid_token" };
-      if (!(await store.useRecovery(r.id, now()))) return { ok: false, error: "invalid_token" }; // atomic single use
-      await store.setPasswordHash(r.user_id, await hashPassword(newPassword), "local");
-      await store.revokeUserSessions(r.user_id, now());
+      if (!r || r.used_at !== null || now() >= r.expires_at) return { ok: false, error: "invalid_token" };
+      // Consume, change password and revoke sessions atomically; a failure cannot burn the recovery token alone.
+      if (!await store.completeRecovery(r.id, await hashPassword(newPassword), now())) return { ok: false, error: "invalid_token" };
       return { ok: true };
     },
   };
@@ -146,7 +157,7 @@ export async function canAccess(store, actor, ownerId) {
   if (!actor || !ownerId) return false;
   if (actor.roles.includes("admin")) return true;
   if (actor.user.id === ownerId) return true;
-  if (!actor.roles.includes("reseller")) return false;
+  if (!actor.roles.some((role) => role === "reseller" || role === "sub_reseller")) return false;
   let cur = ownerId;
   for (let depth = 0; depth < 10 && cur; depth++) {
     const u = await store.getUserById(cur);

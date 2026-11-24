@@ -10,9 +10,15 @@ export function memoryStore() {
     async addRole(user_id, role) { if (!roles.some((r) => r.user_id === user_id && r.role === role)) roles.push({ user_id, role }); },
     async getRoles(id) { return roles.filter((r) => r.user_id === id).map((r) => r.role); },
     async insertSession(s) { sessions.set(s.id, { ...s, rotated: 0 }); },
-    async getSession(id) { return sessions.get(id) ?? null; },
+    async getSession(id) { const s = sessions.get(id); return s ? { ...s } : null; },
     async touchSession(id, t) { const s = sessions.get(id); if (s) s.last_seen_at = t; },
-    async markRotated(id, t) { const s = sessions.get(id); if (s) { s.revoked_at = t; s.rotated = 1; } },
+    async rotateSession(id, next, t) {
+      const s = sessions.get(id);
+      if (!s || s.revoked_at !== null || t >= s.expires_at || t - s.last_seen_at >= 30 * 60 * 1000) return false;
+      s.revoked_at = t; s.rotated = 1;
+      sessions.set(next.id, { ...next, revoked_at: null, rotated: 0 });
+      return true;
+    },
     async revokeSession(id, t) { const s = sessions.get(id); if (s && !s.revoked_at) s.revoked_at = t; },
     async revokeFamily(f, t) { for (const s of sessions.values()) if (s.family === f && !s.revoked_at) s.revoked_at = t; },
     async revokeUserSessions(u, t) { for (const s of sessions.values()) if (s.user_id === u && !s.revoked_at) s.revoked_at = t; },
@@ -21,6 +27,12 @@ export function memoryStore() {
     async clearFailures(e) { for (let i = failures.length - 1; i >= 0; i--) if (failures[i].email === e) failures.splice(i, 1); },
     async insertRecovery(r) { recov.set(r.id, { ...r }); },
     async getRecovery(id) { return recov.get(id) ?? null; },
-    async useRecovery(id, t) { const r = recov.get(id); if (!r || r.used_at) return false; r.used_at = t; return true; },
+    async completeRecovery(id, h, t) {
+      const r = recov.get(id), u = r ? users.get(r.user_id) : null;
+      if (!r || r.used_at !== null || r.expires_at <= t || !u || u.disabled) return false;
+      u.password_hash = h; u.source = "local"; r.used_at = t;
+      for (const s of sessions.values()) if (s.user_id === u.id && s.revoked_at === null) s.revoked_at = t;
+      return true;
+    },
   };
 }

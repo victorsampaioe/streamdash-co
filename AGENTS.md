@@ -14,3 +14,5 @@
 - Use literal typed table names for generated database queries; casting relation names to any prevents correct select-result inference.
 - Monitoring guard uses a single D1 compare-and-set batch for state, incident and event; keep it shadow-only until the existing public-state and Telegram bridge handoff is verified, to avoid two authoritative writers.
 - Monitoring Telegram sends must persist in the unique outbox before network delivery; cron and Queue share the atomic claim to prevent concurrent direct sends.
+- Staging authentication must atomically rotate sessions and complete password recovery in D1 batches, preserving the original absolute session deadline; this prevents replay races and partially consumed reset links.
+- Staging identity transfer must match the verified origin user ID to the mirrored account and preserve server-side roles; metadata alone is never proof of operational authentication or cutover readiness.
