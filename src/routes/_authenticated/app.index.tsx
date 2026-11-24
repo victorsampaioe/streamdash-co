@@ -15,7 +15,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useSubscription } from "@/hooks/use-subscription";
 import { getAnnualPromo } from "@/lib/annual-promo.functions";
 import { formatBRL } from "@/lib/payments";
-import { effectiveAccessStatus, accessStatusLabel, isHttpCheckStale, dnsDisplayState, isDnsCheckStale } from "@/lib/dns-state";
+import { effectiveAccessStatus, accessStatusLabel, isHttpCheckStale, dnsDisplayState, isDnsCheckStale, iptvServiceEvidence } from "@/lib/dns-state";
 
 export const Route = createFileRoute("/_authenticated/app/")({
   component: Dashboard,
@@ -191,7 +191,7 @@ function Dashboard() {
       <section aria-label="Resumo de monitoramento" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[
           { label: "Monitorando", value: counts.total, icon: ServerIcon, accent: "text-blue-400", bg: "bg-blue-500/10", line: "bg-blue-500", detail: "Servidores ativos" },
-          { label: "Online", value: counts.up, icon: Wifi, accent: "text-emerald-400", bg: "bg-emerald-500/10", line: "bg-emerald-500", detail: "Em funcionamento" },
+          { label: "HTTP OK", value: counts.up, icon: Wifi, accent: "text-emerald-400", bg: "bg-emerald-500/10", line: "bg-emerald-500", detail: "Conexão HTTP responde · IPTV não confirmado" },
           { label: "Atenção", value: counts.degraded, icon: Activity, accent: "text-amber-400", bg: "bg-amber-500/10", line: "bg-amber-500", detail: "Precisam de análise" },
           { label: "Offline", value: counts.down, icon: WifiOff, accent: "text-red-400", bg: "bg-red-500/10", line: "bg-red-500", detail: "Falhas identificadas" },
           { label: "Sem dados recentes", value: counts.unknown, icon: AlertCircle, accent: "text-slate-400", bg: "bg-slate-500/10", line: "bg-slate-500", detail: "HTTP atrasado ou sem confirmação" },
@@ -255,7 +255,7 @@ function Dashboard() {
               onClick={() => setFilter(f)}
               className={`px-3 py-1.5 rounded ${filter === f ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"}`}
             >
-              {f === "all" ? "Todos" : f === "up" ? "Online" : f === "degraded" ? "Atenção" : "Offline"}
+              {f === "all" ? "Todos" : f === "up" ? "HTTP OK" : f === "degraded" ? "Atenção" : "Offline"}
             </button>
           ))}
         </div>
@@ -463,6 +463,7 @@ function ServerCard({ server }: { server: any }) {
     icon: "border-emerald-400/25 bg-emerald-500/10 text-emerald-200",
     ink: "text-emerald-300", glow: "bg-emerald-500/15", line: "#34d399",
   };
+  const serviceEvidence = iptvServiceEvidence(server);
   const dnsText = dns === "paused" ? "Pausado"
     : dns === "disabled" ? "Desativado"
     : dns === "stale" ? "Sem checagem recente"
@@ -496,6 +497,7 @@ function ServerCard({ server }: { server: any }) {
           </div>
         </div>
         {dns === "offline" && <p className="relative mt-2 text-[11px] font-semibold text-rose-300" role="status">{accessStatusLabel(server)}</p>}
+        {serviceEvidence && <p className="relative mt-2 text-[11px] font-semibold text-amber-300" title={serviceEvidence.detail}>⚠️ {serviceEvidence.label}</p>}
         <div className="relative mt-4 flex flex-wrap items-center gap-x-2 gap-y-2 text-[11px]">
           <span className={["inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1.5 font-semibold",
               dns === "offline" ? "border-rose-500/30 bg-rose-500/10 text-rose-300" :
