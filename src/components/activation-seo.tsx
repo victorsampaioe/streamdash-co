@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, CreditCard, ShieldCheck, Smartphone, Send } from "lucide-react";
-export type ActivationSeoPage = {path:string;title:string;description:string;heading:string;intro:string;sections:[string,string][]};
+export type ActivationSeoPage = {path:string;title:string;description:string;heading:string;intro:string;sections:[string,string][];faq?:[string,string][]};
 export function activationSeoHead(page:ActivationSeoPage){
  const url="https://streammonitor.site"+page.path;
  return {meta:[{title:page.title},{name:"description",content:page.description},{name:"robots",content:"index,follow"},{property:"og:title",content:page.title},{property:"og:description",content:page.description},{property:"og:type",content:"website"},{property:"og:url",content:url},{name:"twitter:title",content:page.title},{name:"twitter:description",content:page.description}],links:[{rel:"canonical",href:url}]};
@@ -22,6 +22,7 @@ export function ActivationSeo({page}:{page:ActivationSeoPage}){
     </div>
    </section>
    <div className="mt-10 grid gap-4">{page.sections.map(([heading,body])=><section key={heading} className="rounded-2xl border border-border/70 bg-card/60 p-6"><h2 className="text-xl font-bold">{heading}</h2><p className="mt-3 leading-7 text-muted-foreground">{body}</p></section>)}</div>
+   {page.faq?.length?<section className="mt-8 space-y-3"><h2 className="text-2xl font-bold">Perguntas frequentes sobre ativação de aplicativos</h2>{page.faq.map(([question,answer])=><details key={question} className="rounded-xl border border-border bg-card/60 p-4"><summary className="cursor-pointer font-semibold">{question}</summary><p className="mt-3 leading-7 text-muted-foreground">{answer}</p></details>)}</section>:null}
    <section className="mt-8 rounded-2xl border border-primary/20 bg-primary/5 p-6"><h2 className="text-xl font-bold">O que está incluído?</h2><p className="mt-3 leading-7 text-muted-foreground">A solicitação é de licença do aplicativo reprodutor, conforme o produto selecionado. Não inclui canais, filmes, séries, listas ou assinatura de conteúdo. Stream Monitor é uma plataforma independente; os nomes dos aplicativos identificam os produtos do catálogo.</p></section>
    <nav aria-label="Guias de ativação" className="mt-10 space-y-3"><h2 className="text-xl font-bold">Saiba mais sobre ativações</h2>{guides.filter(g=>g.href!==page.path).map(g=><a key={g.href} href={g.href} className="block text-primary hover:underline">{g.label}</a>)}</nav>
    <footer className="mt-12 border-t border-border pt-6 text-sm text-muted-foreground"><Link to="/" className="text-primary hover:underline">Conheça o Stream Monitor</Link> · <Link to="/privacidade" className="hover:underline">Privacidade</Link></footer>

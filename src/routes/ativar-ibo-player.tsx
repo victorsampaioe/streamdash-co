@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ActivationSeo, activationSeoHead, type ActivationSeoPage } from "@/components/activation-seo";
 const page: ActivationSeoPage = {
   "path": "/ativar-ibo-player",
-  "title": "Como ativar IBO Player com Pix | Stream Monitor",
+  "title": "Ativar IBO Player com Pix pelo MAC | Stream Monitor",
   "description": "Saiba como solicitar a licença do IBO Player com Pix pelo Stream Monitor, conferir o MAC e acompanhar a ativação. Exclusivo para clientes ativos.",
   "heading": "Ativação do IBO Player com Pix",
   "intro": "A central de ativações do Stream Monitor permite que clientes ativos solicitem licenças do IBO Player quando o aplicativo está disponível no catálogo.",
@@ -19,6 +19,7 @@ const page: ActivationSeoPage = {
       "Acompanhe o pedido",
       "A confirmação do Pix inicia o processamento da solicitação. Aguarde o resultado da ativação no painel; se estiver em análise, não gere outro pagamento para o mesmo pedido. A licença do reprodutor não inclui acesso a canais ou outros conteúdos."
     ]
-  ]
+  ],
+  "faq":[["Onde encontro o MAC do IBO Player?","Consulte a tela do próprio aplicativo instalado no seu dispositivo. Copie os caracteres exatamente como aparecem e confirme qual versão do IBO Player está usando."],["Qual é o preço da ativação do IBO Player?","O preço atual da licença é informado no catálogo do Stream Monitor antes de gerar o Pix. A compra depende da disponibilidade e da elegibilidade da sua conta."],["Já paguei, mas ainda não ativou. O que fazer?","Consulte o status do pedido. O pagamento confirmado não significa necessariamente que a ativação já terminou. Se estiver em análise, não pague novamente."]]
 };
 export const Route = createFileRoute("/ativar-ibo-player")({head:()=>activationSeoHead(page),component:()=> <ActivationSeo page={page}/>});

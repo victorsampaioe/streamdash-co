@@ -114,7 +114,7 @@ function Landing() {
               </a>
             </div>
             <p className="text-sm font-semibold text-cyan-200">Ativação exclusiva para clientes com assinatura ativa ou créditos válidos de revenda.</p>
-            <Link to="/ativacao-de-aplicativos" className="text-sm font-semibold text-cyan-300 underline underline-offset-4">Conheça a central de ativação de aplicativos</Link>
+            <div className="space-y-2"><p className="text-sm text-slate-300">Consulte licenças e preços de IBO Player, BOB Player, SmartOne e outros aplicativos. Pague pelo Pix e acompanhe as solicitações pela sua conta ativa.</p><div className="flex flex-wrap gap-x-4 gap-y-2"><Link to="/ativacao-de-aplicativos" className="text-sm font-semibold text-cyan-300 underline underline-offset-4">Ativação de aplicativos com Pix</Link><a href="/ativar-ibo-player" className="text-sm text-cyan-300 underline underline-offset-4">Ativar IBO Player</a><a href="/ativacao-aplicativos-telegram" className="text-sm text-cyan-300 underline underline-offset-4">Ativação pelo Telegram</a></div></div>
             <p className="max-w-2xl text-xs leading-5 text-slate-400">Mais aplicativos com preços configurados estão disponíveis na central de ativações. Licenças dos reprodutores não incluem canais, filmes, séries ou assinatura de conteúdo. Confira o valor vigente no painel.</p>
           </div>
         </div>
