@@ -22,4 +22,10 @@ export async function handleFinanceRead(path,db,userId){
   return {status:200,body:{ok:true,mode:"STAGING_READ_ONLY",stats}};
  }
  const result=await db.batch([
- db.prepare("SELECT w.credits,w.updated_at FROM migration_reseller_wallet_stage w WHERE  --- TRUNCATED --- 4,904 chars
+ db.prepare("SELECT w.credits,w.updated_at FROM migration_reseller_wallet_stage w WHERE w.reseller_id=? AND "+active("reseller_wallet","w.wallet_id")).bind(userId),
+ db.prepare("SELECT h.transaction_id,h.amount,h.type,h.created_at FROM migration_reseller_credit_history_stage h WHERE h.user_id=? AND "+active("reseller_credit_history","h.transaction_id")+" ORDER BY h.created_at DESC LIMIT 100").bind(userId),
+ db.prepare("SELECT h.transaction_id,h.amount,h.type,h.created_at FROM migration_credit_history_stage h WHERE h.user_id=? AND "+active("credit_history","h.transaction_id")+" ORDER BY h.created_at DESC LIMIT 100").bind(userId),
+ db.prepare("SELECT p.payment_id,p.status,p.amount_cents,p.paid_at,f.plan,f.payment_type,f.currency,f.gross_amount_cents,f.referral_discount_cents FROM "+paymentJoin+" WHERE p.user_id=? AND "+paymentFilter+" ORDER BY p.source_updated_at DESC LIMIT 100").bind(userId)]);
+ if(result.some(x=>!x.success))return {status:503,body:{error:"finance_read_failed"}};
+ return {status:200,body:{ok:true,mode:"STAGING_READ_ONLY",wallet:result[0].results[0]??null,reseller_credit_history:result[1].results,credit_history:result[2].results,payments:result[3].results}};
+}

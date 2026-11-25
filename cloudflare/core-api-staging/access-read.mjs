@@ -34,4 +34,6 @@ export async function handleAccessRead(db,userId,now=Date.now()){
  if(rows.length!==4||rows.some(r=>r.success!==true))return {status:503,body:{error:"access_read_failed"}};
  if(rows[0].results.length!==1)return {status:403,body:{error:"account_unavailable"}};
  if(rows[2].results.length>1)return {status:503,body:{error:"access_snapshot_inconsistent"}};
- const result=projectAccess({roles:rows[1].results.map(r=>r.role),credits:row --- TRUNCATED --- 3,942 chars
+ const result=projectAccess({roles:rows[1].results.map(r=>r.role),credits:rows[2].results[0]?.credits??0,subscriptions:rows[3].results},now);
+ return {status:200,body:{ok:true,mode:"STAGING_READ_ONLY",authoritative:false,...result}};
+}
