@@ -55,7 +55,10 @@ export function useSubscription() {
   return useQuery<SubscriptionInfo>({
     queryKey: ["subscription", "me"],
     queryFn: async () => {
-      const { data: userData } = await supabase.auth.getUser();
+      const { data: userData, error: authError } = await supabase.auth.getUser();
+      if (authError && authError.name !== "AuthSessionMissingError") {
+        throw new Error("Não foi possível validar a sessão. Tente novamente.");
+      }
       if (!userData.user) {
         return { 
           subscription: null, 
@@ -73,11 +76,11 @@ export function useSubscription() {
       const [
         { data: subData, error: subError }, 
         { data: profile, error: profileError },
-        { data: tree },
-        { data: wallet },
+        { data: tree, error: treeError },
+        { data: wallet, error: walletError },
         { data: roleRows, error: rolesError },
-        { data: hasResellerRole },
-        { data: hasSubResellerRole }
+        { data: hasResellerRole, error: resellerRoleError },
+        { data: hasSubResellerRole, error: subResellerRoleError }
       ] = await Promise.all([
         supabase
           .from("subscriptions")
@@ -107,9 +110,11 @@ export function useSubscription() {
         supabase.rpc("has_role", { _user_id: userData.user.id, _role: "sub_reseller" })
       ]);
 
-      // Never interpret a transient database/RLS failure as an unpaid customer.\n      // React Query keeps the last successful subscription while retrying.\n      if (subError) throw new Error("Falha temporária ao consultar assinatura: "+subError.message);
-      if (profileError) console.error("Profile error:", profileError);
-      if (rolesError) console.error("Roles error:", rolesError);
+      // A transport or authorization error is not evidence of an unpaid account.
+      // Keep the last successful React Query result while retrying.
+      if (subError || profileError || rolesError || treeError || walletError || resellerRoleError || subResellerRoleError) {
+        throw new Error("Falha temporária ao consultar assinatura. Tente novamente.");
+      }
       const now = Date.now();
 
       const credits = wallet?.credits || 0;
