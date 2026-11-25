@@ -244,7 +244,8 @@ const regionalWorker = {
  * No IPTV credentials and no plaintext API tokens in source/D1.
  */
 const ORIGIN="https://streammonitor.site";
-const MAX_NORMAL=34,MAX_PRIORITY=8,MAX_THIRD=10;
+// Capacity step: double DNS coverage while preserving the per-cycle signed entitlement check.
+const MAX_NORMAL=64,MAX_PRIORITY=16,MAX_THIRD=20;
 const DNS_TIMEOUT_MS=5500,HTTP_TIMEOUT_MS=18000;
 const RESOLVERS=[
   {code:"cloudflare",base:"https://cloudflare-dns.com/dns-query"},
@@ -416,7 +417,7 @@ async function keepResults(env,checks,sendReports=true){
   await env.DNS_DB.batch(stmts);
 }
 async function flushReports(env){
-  const {results}=await env.DNS_DB.prepare("SELECT id,payload,created_at_ms,attempts FROM dns_pending_reports ORDER BY created_at_ms LIMIT 4").all();
+  const {results}=await env.DNS_DB.prepare("SELECT id,payload,created_at_ms,attempts FROM dns_pending_reports ORDER BY created_at_ms LIMIT 6").all();
   let sent=0,failed=0;
   for(const item of results??[]){
     if(Date.now()-Number(item.created_at_ms)>3*60_000){
