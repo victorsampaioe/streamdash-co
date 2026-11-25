@@ -3,6 +3,7 @@ import { createStart, createMiddleware } from "@tanstack/react-start";
 import { renderErrorPage } from "./lib/error-page";
 import { toSafeError } from "./lib/safe-error";
 import { attachSupabaseAuth } from "@/integrations/supabase/auth-attacher";
+import { backendConfig } from "@/lib/backend/mode";
 
 const errorMiddleware = createMiddleware().server(async ({ next }) => {
   try {
@@ -32,7 +33,8 @@ const safeErrorMiddleware = createMiddleware({ type: "function" }).server(async 
 });
 
 export const startInstance = createStart(() => ({
-  functionMiddleware: [attachSupabaseAuth, safeErrorMiddleware],
+  // Do not attach a legacy bearer token in Cloudflare mode. Remaining legacy server functions must fail closed until migrated.
+  functionMiddleware: backendConfig.mode === "cloudflare" ? [safeErrorMiddleware] : [attachSupabaseAuth, safeErrorMiddleware],
   requestMiddleware: [errorMiddleware],
 }));
 
