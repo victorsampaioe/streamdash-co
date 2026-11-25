@@ -22,11 +22,11 @@ export async function handleLoginBridge(request,fetcher=fetch){
  // Do not follow redirects, repeat login attempts, cache, or log request bodies.
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),12000);
  try {
-  const result=await fetcher(LEGACY_LOGIN,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","Origin":STAGE_ORIGIN,"Sec-Fetch-Site":"same-origin"},body,redirect:"manual",signal:controller.signal,cf:{cacheTtl:0}});
+  const result=await fetcher(LEGACY_LOGIN,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","Origin":STAGE_ORIGIN},body,redirect:"manual",signal:controller.signal,cf:{cacheTtl:0}});
   if(![200,400,401,403,413,415,429,503].includes(result.status)||!result.headers.get("content-type")?.includes("application/json")||result.headers.has("location")||result.headers.has("set-cookie"))return json(503,"backend_unavailable");
   const out=new Headers(headers);
   const retry=result.headers.get("retry-after");if(retry&&/^\d{1,6}$/.test(retry))out.set("Retry-After",retry);
   return new Response(result.body,{status:result.status,headers:out});
  }catch{return json(503,"backend_unavailable")}finally{clearTimeout(timer);body.fill(0)}
 }
-export default {fetch:handleLoginBridge};
+export default {async fetch(request){return handleLoginBridge(request);}};
