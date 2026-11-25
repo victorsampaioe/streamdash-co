@@ -16,6 +16,7 @@ export const Route = createFileRoute("/sitemap.xml")({
           "/ativacao-de-aplicativos",
           "/ativar-ibo-player",
           "/ativacao-aplicativos-telegram",
+          "/aplicativos",
           "/revendedor-stream-monitor",
           "/blog",
           "/blog/como-evitar-queda-iptv",

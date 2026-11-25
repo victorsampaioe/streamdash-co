@@ -19,6 +19,7 @@ const page: ActivationSeoPage = {
       "Acompanhe a confirmação",
       "O pagamento e o resultado da ativação são etapas diferentes. Após o Pix ser confirmado, aguarde a resposta da solicitação. Se houver dúvida ou pedido em análise, consulte o painel e evite pagar duas vezes."
     ]
-  ]
+  ],
+  "faq":[["Como encontro o bot oficial do Stream Monitor?","Use o botão Abrir Telegram nesta página para acessar o bot indicado pelo Stream Monitor."],["Posso conferir uma ativação pelo site depois de pagar no Telegram?","Consulte o histórico vinculado à sua conta. Se o pedido não aparecer ou estiver em análise, contate o suporte antes de gerar outro pagamento."]]
 };
 export const Route = createFileRoute("/ativacao-aplicativos-telegram")({head:()=>activationSeoHead(page),component:()=> <ActivationSeo page={page}/>});
