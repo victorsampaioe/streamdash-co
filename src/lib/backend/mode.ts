@@ -14,7 +14,7 @@ export function resolveBackendConfig(env: Record<string, unknown>): BackendConfi
   const base = env["VITE_CLOUDFLARE_API_BASE"];
   if (mode !== "cloudflare") return { mode: "legacy", apiBase: null };
   if (typeof base !== "string" || !SAME_ORIGIN_PATH.test(base) || base.length > 64)
-    return { mode: "legacy", apiBase: null };
+    throw new Error("Cloudflare backend requires a valid same-origin API path.");
   return { mode: "cloudflare", apiBase: base };
 }
 

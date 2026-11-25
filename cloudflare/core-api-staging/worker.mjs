@@ -1,4 +1,8 @@
+import { handleAccessRead } from "./access-read.mjs";
+import {financePage} from "./finance-page.mjs";
+import { handleFinanceRead } from "./finance-read.mjs";
 import { handleStageAuth, verifyOpaqueSession, pruneStageAuth } from "./auth-stage.mjs";
+import { readAccount, accountPage } from "./account-stage.mjs";
 /**
  * Stream Monitor — Cloudflare staging API for tenant-scoped metadata.
  *
@@ -87,7 +91,7 @@ export default {
     if(request.method==="GET"&&path==="/health")
       return json({ok:true,environment:"private_staging",cutover:false,
         production_authoritative:false,login_enabled:false});
-    if(!path.startsWith("/v1/"))return json({error:"not_found"},404);
+    if(!path.startsWith("/v1/")&&!["/dashboard","/dashboard/finance","/dashboard/admin"].includes(path))return json({error:"not_found"},404);
     if(request.method!=="GET")return json({error:"method_not_allowed"},405);
     if(!env.MIGRATION_DB)return json({error:"database_unavailable"},503);
     try{
@@ -96,9 +100,25 @@ export default {
       ).first();
       if(!gate||gate.enabled!==0)return json({error:"staging_gate_locked"},503);
       const auth=await verifyOpaqueSession(request,env);
-      if(!auth)return json({error:"authentication_required"},401);
+      if(!auth){if(path.startsWith("/dashboard"))return new Response(null,{status:303,headers:{...HEADERS,location:"/auth/login"}});return json({error:"authentication_required"},401);}
       const userId=auth.userId;
       const db=env.MIGRATION_DB;
+      if(path==="/v1/account/access"){const result=await handleAccessRead(db,userId);return json(result.body,result.status); }
+      if(path==="/dashboard/finance"||path==="/dashboard/admin"){
+        const result=await handleFinanceRead(path==="/dashboard/admin"?"/v1/admin/summary":"/v1/account/finance",db,userId);
+        return new Response(financePage(path,result),{status:result.status,headers:{...HEADERS,"Content-Type":"text/html; charset=utf-8","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"}});
+      }
+      const finance=await handleFinanceRead(path,db,userId);
+      if(finance)return json(finance.body,finance.status);
+      if(path==="/dashboard"||path==="/v1/account"){
+        const account=await readAccount(db,auth);
+        if(!account)return json({error:"account_unavailable"},403);
+        if(path==="/v1/account")return json({ok:true,...account});
+        const serverResult=await db.prepare("SELECT server_id,name,host,current_status,dns_status,health_score,monitoring_paused FROM migration_servers_stage s WHERE owner_id=? AND NOT EXISTS (SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='servers' AND t.source_id=s.server_id) ORDER BY name,server_id LIMIT 100").bind(userId).all();
+        const sync=await db.prepare("SELECT last_checked_at,status FROM migration_module_audit WHERE module='auto_shadow_servers'").first();
+        if(!serverResult.success)throw Error("server_snapshot_unavailable");
+        return new Response(accountPage({...account,servers:serverResult.results||[],serverSync:sync}),{status:200,headers:{...HEADERS,"Content-Type":"text/html; charset=utf-8","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"}});
+      }
       if(path==="/v1/profile"){
         const profile=await db.prepare(
           "SELECT user_id,username,email,display_name,credits FROM migration_users_stage WHERE user_id=?"
@@ -108,7 +128,9 @@ export default {
       }
       if(path==="/v1/servers"){
         const u=new URL(request.url);
-        const limit=Math.min(50,Math.max(1,Number(u.searchParams.get("limit"))||25));
+        const rawLimit=u.searchParams.get("limit")||"25";
+        if(!/^[1-9][0-9]?$/.test(rawLimit))return json({error:"invalid_limit"},400);
+        const limit=Math.min(50,Number(rawLimit));
         const after=u.searchParams.get("after")||"";
         if(after&&!UUID.test(after))return json({error:"invalid_cursor"},400);
         const result=await db.prepare(
@@ -122,15 +144,15 @@ export default {
       }
       if(path==="/v1/subscriptions"){
         const result=await db.prepare(
-          "SELECT subscription_id,plan,status,started_at,expires_at FROM migration_subscriptions_stage " +
-          "WHERE user_id=? ORDER BY source_updated_at DESC LIMIT 25"
+          "SELECT subscription_id,plan,status,started_at,expires_at FROM migration_subscriptions_stage s " +
+          "WHERE user_id=? AND NOT EXISTS (SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='subscriptions' AND t.source_id=s.subscription_id) ORDER BY source_updated_at DESC LIMIT 25"
         ).bind(userId).all();
         return json({ok:true,mode:"STAGING_READ_ONLY",subscriptions:result.results||[]});
       }
       if(path==="/v1/payments"){
         const result=await db.prepare(
-          "SELECT payment_id,status,amount_cents,paid_at FROM migration_payments_stage " +
-          "WHERE user_id=? ORDER BY source_updated_at DESC LIMIT 25"
+          "SELECT payment_id,status,amount_cents,paid_at FROM migration_payments_stage p " +
+          "WHERE user_id=? AND NOT EXISTS (SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='payments' AND t.source_id=p.payment_id) ORDER BY source_updated_at DESC LIMIT 25"
         ).bind(userId).all();
         return json({ok:true,mode:"STAGING_READ_ONLY",payments:result.results||[]});
       }

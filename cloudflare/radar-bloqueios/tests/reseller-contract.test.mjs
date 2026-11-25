@@ -1,4 +1,5 @@
-import test from "node:test";
+// Support both the standalone Node test command and the project Vitest suite.
+const { test } = process.env.VITEST ? await import("vitest") : await import("node:test");
 import assert from "node:assert/strict";
 import {toResellerRecord,toResellerDiagnosis,toResellerHistory,formatRadarTelegram} from "../reseller-contract.mjs";
 const id="12345678-1234-4234-8234-123456789abc";

@@ -1,4 +1,5 @@
-import test from "node:test";
+// Support both the standalone Node test command and the project Vitest suite.
+const { test } = process.env.VITEST ? await import("vitest") : await import("node:test");
 import assert from "node:assert/strict";
 import { matchBroadcastsFromSports } from "../sports-event-broadcast-matcher.mjs";
 

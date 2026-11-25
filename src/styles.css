@@ -628,3 +628,5 @@ aside a[aria-current="page"],aside a[data-active="true"],[data-sidebar="menu-but
 .sm-blue-activation :focus-visible, .sm-blue-nav :focus-visible { outline:2px solid #39ccff;outline-offset:3px; }
 @media(min-width:1024px){.sm-blue-native-shell{display:flex;flex-direction:row;}.sm-blue-native-shell .sm-blue-nav{width:272px;flex:none;position:sticky;top:0;height:100dvh;overflow:auto;}.sm-blue-native-shell .sm-blue-body{flex:1;min-width:0;}.sm-blue-native-shell .sm-blue-nav nav{display:flex;flex-direction:column;gap:.3rem;}.sm-blue-native-shell .sm-blue-nav nav a{min-height:42px;}}
 @media(max-width:639px){.sm-blue-hero{padding:1.15rem!important;}.sm-blue-card{border-radius:16px!important;}.sm-blue-native-shell .sm-blue-nav nav{max-height:11rem;overflow:auto;}}
+
+@media(max-width:1023px){.sm-blue-native-shell .sm-blue-nav{position:static;height:auto;max-height:none;width:100%;}.sm-blue-native-shell .sm-blue-nav nav{overflow:auto;max-height:12rem;}}

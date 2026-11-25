@@ -4,6 +4,7 @@ import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useSubscription } from "@/hooks/use-subscription";
+import { backendConfig } from "@/lib/backend/mode";
 
 /**
  * Wrap any premium feature. When the subscription is expired, the children
@@ -15,6 +16,10 @@ import { useSubscription } from "@/hooks/use-subscription";
  *   </PremiumGate>
  */
 export function PremiumGate({ children, title = "Recurso premium" }: { children: ReactNode; title?: string }) {
+  if(backendConfig.mode==="cloudflare")return <Card className="p-6 text-center"><h3 className="font-semibold">{title}</h3><p className="text-sm text-muted-foreground">Operações premium ainda não habilitadas neste ambiente de migração.</p></Card>;
+  return <LegacyPremiumGate title={title}>{children}</LegacyPremiumGate>;
+}
+function LegacyPremiumGate({children,title}:{children:ReactNode;title:string}){
   const { data, isLoading } = useSubscription();
   if (isLoading) return <>{children}</>;
   

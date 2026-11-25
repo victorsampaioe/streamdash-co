@@ -134,8 +134,10 @@ export function createAuth({ store, secret, now = () => Date.now(), allowedEmail
 
     /** Internal recovery preparation only. Caller must persist/deliver _deliver privately; never expose it over HTTP. */
     async requestRecovery(emailIn) {
-      const user = await store.getUserByEmail(normalizeEmail(emailIn));
-      if (!user) return { ok: true };
+      const email = normalizeEmail(emailIn);
+      if (!validEmail(email) || !allowed(email)) return { ok: true };
+      const user = await store.getUserByEmail(email);
+      if (!user || user.disabled) return { ok: true };
       const token = randomToken();
       await store.insertRecovery({ id: await sha256(token), user_id: user.id, expires_at: now() + RECOVERY_TTL_MS, used_at: null });
       return { ok: true, _deliver: { userId: user.id, token } };
@@ -145,6 +147,8 @@ export function createAuth({ store, secret, now = () => Date.now(), allowedEmail
       if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) return { ok: false, error: "invalid_token" };
       const r = await store.getRecovery(await sha256(String(token)));
       if (!r || r.used_at !== null || now() >= r.expires_at) return { ok: false, error: "invalid_token" };
+      const user = await store.getUserById(r.user_id);
+      if (!user || user.disabled || !allowed(user.email)) return { ok: false, error: "invalid_token" };
       // Consume, change password and revoke sessions atomically; a failure cannot burn the recovery token alone.
       if (!await store.completeRecovery(r.id, await hashPassword(newPassword), now())) return { ok: false, error: "invalid_token" };
       return { ok: true };
