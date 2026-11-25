@@ -54,7 +54,7 @@ function AuthPage() {
 function CloudflareAuthPage({ apiBase }: { apiBase: string }) {
   const navigate = useNavigate();
   const { redirect } = useSearch({ from: "/auth" });
-  const destination = redirect && /^\\/app(?:\\/|$)/.test(redirect) ? redirect : "/app";
+  const destination = redirect && /^\/app(?:\/|$)/.test(redirect) ? redirect : "/app";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
