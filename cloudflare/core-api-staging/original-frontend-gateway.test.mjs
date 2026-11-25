@@ -1,0 +1,30 @@
+import {describe,it,expect,vi} from "vitest";
+import worker from "./original-frontend-gateway.mjs";
+const origin="https://staging.streammonitor.site";
+const id="11111111-2222-4333-8444-555555555555";
+const request=(suffix="",init={})=>new Request(origin+"/cf-api/v1/alert-channels"+suffix,init);
+describe("native alert channels",()=>{
+ it("rejects anonymous requests before any DB access",async()=>{
+  const prepare=vi.fn();
+  const r=await worker.fetch(request(),{CORE:{fetch:async()=>new Response(null,{status:401})},MIGRATION_DB:{prepare}});
+  expect(r.status).toBe(401);expect(prepare).not.toHaveBeenCalled();
+ });
+ it("rejects caller-supplied tenant IDs and writes",async()=>{
+  const env={CORE:{fetch:vi.fn()}};
+  expect((await worker.fetch(request("?owner_id=other"),env)).status).toBe(400);
+  expect((await worker.fetch(request("",{method:"POST"}),env)).status).toBe(405);
+  expect(env.CORE.fetch).not.toHaveBeenCalled();
+ });
+ it("uses only session scope and strips secret fields",async()=>{
+  const bind=vi.fn(()=>({all:async()=>({success:true,results:[{channel_id:"c",name:"Telegram",enabled:1,target_ciphertext:"not-public",owner_id:id}]})}));
+  const prepare=vi.fn(sql=>sql.includes("migration_module_audit")?{first:async()=>({last_checked_at:"2026-11-25 06:15:00"})}:{bind});
+  const r=await worker.fetch(request(),{CORE:{fetch:async()=>Response.json({user:{id}})},MIGRATION_DB:{prepare}});
+  expect(r.status).toBe(200);expect(bind).toHaveBeenCalledWith(id);
+  expect(prepare.mock.calls[1][0]).toContain("owner_id=?");
+  expect(await r.json()).toEqual({ok:true,mode:"STAGING_READ_ONLY",synced_at:"2026-11-25 06:15:00",channels:[{channel_id:"c",name:"Telegram",enabled:1}]});
+ });
+ it("fails closed when synchronization is stale",async()=>{
+  const r=await worker.fetch(request(),{CORE:{fetch:async()=>Response.json({user:{id}})},MIGRATION_DB:{prepare:()=>({first:async()=>null})}});
+  expect(r.status).toBe(503);
+ });
+});

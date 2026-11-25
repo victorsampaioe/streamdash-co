@@ -18,10 +18,29 @@ const API = new Map([
 ]);
 const PRIVATE = {"Cache-Control":"private, no-store", "Referrer-Policy":"no-referrer", "X-Robots-Tag":"noindex, nofollow", "X-Content-Type-Options":"nosniff"};
 const fail=(status)=>Response.json({error:"unavailable"},{status,headers:PRIVATE});
+// Read only, session identity verified by the private core; never select Telegram targets.
+async function alertChannels(request,env,url){
+ if(request.method!=="GET")return fail(405);
+ if(url.search)return fail(400);
+ const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers:{cookie:request.headers.get("cookie")||"",Accept:"application/json"}}));
+ if(!auth.ok)return fail(auth.status===401?401:503);
+ const s=await auth.json();
+ const id=s?.user?.id;
+ if(typeof id!=="string"||!/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(id))return fail(401);
+ const db=env.MIGRATION_DB;
+ if(!db)return fail(503);
+ const sync=await db.prepare("SELECT last_checked_at FROM migration_module_audit WHERE module='auto_shadow_alert_channels' AND status='metadata_synced' AND julianday(last_checked_at) BETWEEN julianday('now','-30 minutes') AND julianday('now','+1 minute')").first();
+ if(!sync)return fail(503);
+ const result=await db.prepare("SELECT channel_id,name,enabled FROM migration_alert_channels_stage a WHERE owner_id=? AND kind='telegram' AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='alert_channels' AND t.source_id=a.channel_id) ORDER BY channel_id LIMIT 201").bind(id).all();
+ if(!result.success||!Array.isArray(result.results)||result.results.length>200)return fail(503);
+ return Response.json({ok:true,mode:"STAGING_READ_ONLY",synced_at:sync.last_checked_at,channels:result.results.map(({channel_id,name,enabled})=>({channel_id,name,enabled}))},{headers:PRIVATE});
+}
+
 export default {
  async fetch(request, env) {
    const url=new URL(request.url);
    if(url.protocol!=="https:" || url.hostname!=="staging.streammonitor.site" || request.headers.has("authorization"))return fail(404);
+   if(url.pathname==="/cf-api/v1/alert-channels"){try{return await alertChannels(request,env,url);}catch{return fail(503);}}
    const route=API.get(url.pathname);
    const confirmation=url.pathname==="/auth/consume" && ["GET","POST"].includes(request.method);
    const welcome=url.pathname==="/auth/welcome" && request.method==="GET";
