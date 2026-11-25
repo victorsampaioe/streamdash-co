@@ -84,20 +84,59 @@ function withSecurityHeaders(response: Response): Response {
   });
 }
 
+// Preview hosts are not production landing pages; keep their copies out of search.
+function isCloudflareHostingPreview(request: Request): boolean {
+  const hostname = new URL(request.url).hostname.toLowerCase();
+  return hostname === "staging.streammonitor.site" ||
+    hostname === "streammonitor-cloudflare-preview.pages.dev" ||
+    hostname.endsWith(".streammonitor-cloudflare-preview.pages.dev");
+}
+
+function withPreviewHeaders(request: Request, response: Response): Response {
+  if (!isCloudflareHostingPreview(request)) return response;
+  const headers = new Headers(response.headers);
+  headers.set("X-Robots-Tag", "noindex, nofollow");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+// This is only a configuration preflight, not a live authentication/payment test.
+// Never return names or values of secrets and never perform financial writes.
+function hostingPreflight(): Response {
+  const authConfigured = Boolean(process.env.SUPABASE_URL &&
+    process.env.SUPABASE_PUBLISHABLE_KEY &&
+    process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const financeConfigured = Boolean(process.env.MERCADOPAGO_ACCESS_TOKEN &&
+    process.env.MERCADOPAGO_WEBHOOK_SECRET);
+  const ready = authConfigured && financeConfigured;
+  return new Response(JSON.stringify({ ready, check: "configuration_only" }), {
+    status: ready ? 200 : 503,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    if (isCloudflareHostingPreview(request) &&
+      new URL(request.url).pathname === "/_hosting-preflight" &&
+      request.method === "GET") {
+      return withPreviewHeaders(request, withSecurityHeaders(hostingPreflight()));
+    }
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return withSecurityHeaders(await normalizeCatastrophicSsrResponse(response));
+      return withPreviewHeaders(request, withSecurityHeaders(await normalizeCatastrophicSsrResponse(response)));
     } catch (error) {
       console.error(error);
-      return withSecurityHeaders(
+      return withPreviewHeaders(request, withSecurityHeaders(
         new Response(renderErrorPage(), {
           status: 500,
           headers: { "content-type": "text/html; charset=utf-8" },
         }),
-      );
+      ));
     }
   },
 };
