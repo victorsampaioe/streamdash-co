@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -144,6 +144,14 @@ async function readResource(resource: Resource, page: number) {
     return { records, has_more: records.length === PAGE_SIZE, total_count: null };
   }
 
+  if (resource === "public_dns_directory") {
+    if (page !== 0) throw new Error("directory_page_invalid");
+    // Explicit publication permission. No owner, DNS address, credentials or private metadata.
+    const {data,count,error:directoryError}=await supabaseAdmin.from("servers")
+      .select("name,current_status,last_checked_at",{count:"exact"}).eq("is_public",true).order("name").limit(1000);
+    if(directoryError||!Array.isArray(data)||count!==data.length)throw new Error("directory_incomplete");
+    return {records:data,has_more:false,total_count:count};
+  }
   const spec = TABLES[resource];
   const start = page * PAGE_SIZE;
   // Supabase's generic query types do not cover this deliberately narrow multi-table accessor.
