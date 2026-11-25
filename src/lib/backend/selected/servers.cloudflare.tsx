@@ -1,3 +1,4 @@
+import {Link} from "@tanstack/react-router";
 import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {ServerIcon} from "lucide-react";
@@ -21,7 +22,7 @@ function NativeServersList({ apiBase }: { apiBase: string }) {
     <Input value={q} onChange={e=>setQ(e.target.value)} placeholder="Buscar servidor ou DNS..." aria-label="Buscar servidor ou DNS"/>
     {inventory.isPending ? <p role="status">Carregando servidores...</p> :
      inventory.isError ? <Card className="p-4"><p role="alert">Não foi possível consultar a lista atual.</p><Button variant="outline" onClick={()=>void inventory.refetch()}>Tentar novamente</Button></Card> :
-     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{rows.map(s=><Card key={s.server_id} className="p-4 space-y-2"><div className="flex items-center gap-2"><ServerIcon className="h-5 w-5 text-primary"/><h2 className="font-semibold break-all">{s.name??"Servidor"}</h2></div><p className="text-sm text-muted-foreground break-all">{s.host??"DNS não informado"}</p><p className="text-sm">Último estado espelhado: {s.current_status??"Não verificado"}</p><p className="text-sm">DNS: {s.dns_status??"Não verificado"}</p></Card>)}{!rows.length&&<p>Nenhum servidor encontrado.</p>}</div>}
+     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{rows.map(s=><Card key={s.server_id} className="p-4 space-y-2"><div className="flex items-center gap-2"><ServerIcon className="h-5 w-5 text-primary"/><h2 className="font-semibold break-all"><Link to="/app/servers/$id" params={{id:s.server_id}}>{s.name??"Servidor"}</Link></h2></div><p className="text-sm text-muted-foreground break-all">{s.host??"DNS não informado"}</p><p className="text-sm">Último estado espelhado: {s.current_status??"Não verificado"}</p><p className="text-sm">DNS: {s.dns_status??"Não verificado"}</p></Card>)}{!rows.length&&<p>Nenhum servidor encontrado.</p>}</div>}
   </div>;
 }
 

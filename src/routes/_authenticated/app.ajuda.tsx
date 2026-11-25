@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SearchInput } from "@/components/app-shell";
+import { SearchInput } from "@/components/ui/search-input";
 import { cn } from "@/lib/utils";
 import {
   Rocket, ServerIcon, ShieldCheck, Gauge, Globe, Zap, Tv, Trophy, Bell, Send, Activity,
