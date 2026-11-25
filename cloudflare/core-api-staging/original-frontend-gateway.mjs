@@ -36,11 +36,30 @@ async function alertChannels(request,env,url){
  return Response.json({ok:true,mode:"STAGING_READ_ONLY",synced_at:sync.last_checked_at,channels:result.results.map(({channel_id,name,enabled})=>({channel_id,name,enabled}))},{headers:PRIVATE});
 }
 
+// Administrative read model: authorize through the private core before D1 access.
+async function telegramOutbox(request,env,url){
+ if(request.method!=="GET")return fail(405);
+ if(url.search)return fail(400);
+ const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers:{cookie:request.headers.get("cookie")||"",Accept:"application/json"}}));
+ if(!auth.ok)return fail(auth.status===401?401:503);
+ const s=await auth.json();
+ if(!s?.user?.id||!Array.isArray(s.roles)||!s.roles.includes("admin"))return fail(403);
+ const db=env.MIGRATION_DB;
+ if(!db)return fail(503);
+ const sync=await db.prepare("SELECT last_checked_at FROM migration_module_audit WHERE module='auto_shadow_telegram_outbox' AND status='metadata_synced' AND julianday(last_checked_at) BETWEEN julianday('now','-30 minutes') AND julianday('now','+1 minute')").first();
+ if(!sync)return fail(503);
+ const active=" WHERE NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='telegram_outbox' AND t.source_id=o.outbox_id)";
+ const [counts,recent]=await db.batch([db.prepare("SELECT status,count(*) total FROM migration_telegram_outbox_stage o"+active+" GROUP BY status ORDER BY status"),db.prepare("SELECT outbox_id,status,source,attempts,created_at,delivered_at FROM migration_telegram_outbox_stage o"+active+" ORDER BY created_at DESC LIMIT 100")]);
+ if(!counts.success||!recent.success||!Array.isArray(counts.results)||!Array.isArray(recent.results))return fail(503);
+ return Response.json({ok:true,mode:"STAGING_READ_ONLY",synced_at:sync.last_checked_at,counts:counts.results.map(({status,total})=>({status,total})),recent:recent.results.map(({outbox_id,status,source,attempts,created_at,delivered_at})=>({outbox_id,status,source,attempts,created_at,delivered_at}))},{headers:PRIVATE});
+}
+
 export default {
  async fetch(request, env) {
    const url=new URL(request.url);
    if(url.protocol!=="https:" || url.hostname!=="staging.streammonitor.site" || request.headers.has("authorization"))return fail(404);
    if(url.pathname==="/cf-api/v1/alert-channels"){try{return await alertChannels(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/admin/telegram-outbox"){try{return await telegramOutbox(request,env,url);}catch{return fail(503);}}
    const route=API.get(url.pathname);
    const confirmation=url.pathname==="/auth/consume" && ["GET","POST"].includes(request.method);
    const welcome=url.pathname==="/auth/welcome" && request.method==="GET";

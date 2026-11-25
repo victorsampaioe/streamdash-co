@@ -28,3 +28,18 @@ describe("native alert channels",()=>{
   expect(r.status).toBe(503);
  });
 });
+
+describe("native admin outbox",()=>{
+ const req=new Request(origin+"/cf-api/v1/admin/telegram-outbox");
+ it("rejects non-admin before D1 access",async()=>{
+  const prepare=vi.fn();
+  const r=await worker.fetch(req,{CORE:{fetch:async()=>Response.json({user:{id},roles:["customer"]})},MIGRATION_DB:{prepare}});
+  expect(r.status).toBe(403);expect(prepare).not.toHaveBeenCalled();
+ });
+ it("projects only delivery metadata and omits sensitive fields",async()=>{
+  const prepare=vi.fn(sql=>({sql,first:async()=>({last_checked_at:"2026-11-25 06:15:00"})}));
+  const batch=vi.fn(async()=>[{success:true,results:[{status:"sent",total:1}]},{success:true,results:[{outbox_id:"o",status:"sent",source:"test",attempts:1,created_at:"2026-11-25",delivered_at:null,text_ciphertext:"private",target_ciphertext:"private"}]}]);
+  const r=await worker.fetch(req,{CORE:{fetch:async()=>Response.json({user:{id},roles:["admin"]})},MIGRATION_DB:{prepare,batch}});
+  expect(r.status).toBe(200);expect(await r.json()).toEqual({ok:true,mode:"STAGING_READ_ONLY",synced_at:"2026-11-25 06:15:00",counts:[{status:"sent",total:1}],recent:[{outbox_id:"o",status:"sent",source:"test",attempts:1,created_at:"2026-11-25",delivered_at:null}]});
+ });
+});
