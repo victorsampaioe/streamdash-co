@@ -81,3 +81,25 @@ export async function cloudflareApi<T>(
 export async function cloudflareLogout(base: string, fetchImpl: Fetch = fetch): Promise<void> {
   await cloudflareApi(base, "/auth/logout", { method: "POST" }, fetchImpl);
 }
+
+/** Pre-session authentication: cookies are issued exclusively by the Worker. */
+export async function cloudflarePasswordLogin(base: string, email: string, password: string, fetchImpl: Fetch = fetch): Promise<void> {
+  const response = await fetchImpl(joinPath(base, "/auth/password"), {
+    method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+  });
+  if (!response.ok) throw new CloudflareApiError(response.status, await errorCode(response));
+  const session = await fetchCloudflareSession(base, fetchImpl);
+  if (!session) throw new CloudflareApiError(401, "authentication_required");
+}
+
+/** Generic success protects account enumeration; it is not proof of delivery. */
+export async function requestCloudflareLoginLink(base: string, email: string, fetchImpl: Fetch = fetch): Promise<void> {
+  const response = await fetchImpl(joinPath(base, "/auth/request"), {
+    method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  });
+  if (!response.ok) throw new CloudflareApiError(response.status, await errorCode(response));
+}
