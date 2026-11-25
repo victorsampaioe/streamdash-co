@@ -10,7 +10,7 @@
  */
 import { recordSample } from "./monitor-store.mjs";
 import { targetLanes } from "./monitor-state.mjs";
-import { readMirrorTargets, readCachedDnsTargets } from "./mirror-fallback.mjs";
+
 import { mirrorHttpReport } from "./edge-http-sample-mirror.mjs";
 
 const MAX_TARGETS = 30;
@@ -48,27 +48,14 @@ async function jsonOrFail(res) {
 }
 
 async function getTargets(env) {
-  try {
-    const message = "targets";
-    const response = await jsonOrFail(await fetch(`${env.ENDPOINT_BASE}/api/public/regions/targets`, {
-      headers: await signatureHeaders(env, message),
-      signal: AbortSignal.timeout(TIMEOUT),
-    }));
-    if (!Array.isArray(response.targets) || response.targets.length > 3000)
-      throw new Error("invalid_http_inventory");
-    return response.targets;
-  } catch (error) {
-    // A recent, signed origin inventory was already mirrored to D1.
-    // During a temporary origin outage keep probing, never issue customer alerts.
-    const stored = await readMirrorTargets(env.DNS_DB);
-    const fallback = stored.map(t => ({
-      server_id: t.server_id, host: t.host,
-      last_checked_at: t.checked_at_ms ? new Date(Number(t.checked_at_ms)).toISOString() : null,
-    }));
-    Object.defineProperty(fallback, "isCloudflareMirror", {value:true});
-    console.warn("edge_http_local_fallback", String(error?.message ?? error).slice(0,100));
-    return fallback;
-  }
+  // Subscription eligibility must be confirmed for each cycle, including queued jobs.
+  const response = await jsonOrFail(await fetch(`${env.ENDPOINT_BASE}/api/public/regions/targets`, {
+    headers: await signatureHeaders(env, "targets"), cache:"no-store",
+    signal: AbortSignal.timeout(TIMEOUT),
+  }));
+  if (!Array.isArray(response.targets) || response.targets.length > 3000 || response.count !== response.targets.length)
+    throw new Error("invalid_http_inventory");
+  return response.targets;
 }
 
 function safeUrl(host) {
@@ -297,60 +284,30 @@ async function sha256(text){
   return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,"0")).join("");
 }
 async function inventory(env){
-  let refreshed=false,fetchError=null;
-  try{
-    const response=await api(env,"/api/public/edge-dns/targets");
-    const source=response.targets;
-    if(!Array.isArray(source)||source.length>3000||source.length===0)throw new Error("invalid_inventory");
-    const dedup=new Map();
-    for(const t of source){
-      const h=hostName(t.host);
-      if(!h||!/^[-a-f0-9]{36}$/i.test(String(t.server_id)))continue;
-      dedup.set(t.server_id,{server_id:t.server_id,host:t.host,
-        status:["online","unstable","offline"].includes(t.dns_status)?t.dns_status:"unknown"});
-    }
-    if(!dedup.size)throw new Error("empty_valid_inventory");
-    const targets=[...dedup.values()].sort((a,b)=>a.server_id.localeCompare(b.server_id));
-    // Reject unexpectedly truncated inventories; do not de-register monitored DNS on a partial origin response.
-    const previous=await env.DNS_DB.prepare("SELECT COUNT(*) AS n FROM dns_targets WHERE active=1").first();
-    if(Number(previous?.n||0)>=40 && targets.length<Number(previous.n)*0.5)
-      throw new Error("suspicious_inventory_shrink");
-    const digest=await sha256(targets.map(t=>[t.server_id,t.host,t.status].join("|")).join("\n"));
-    if(digest!==await readMeta(env,"inventory_hash")){
-      const ms=Date.now();
-      const stmts=targets.map(t=>env.DNS_DB.prepare(
-        "INSERT INTO dns_targets(server_id,host,source_status,updated_at_ms,active) VALUES(?,?,?,?,1) ON CONFLICT(server_id) DO UPDATE SET host=excluded.host,source_status=excluded.source_status,updated_at_ms=excluded.updated_at_ms,active=1"
-      ).bind(t.server_id,t.host,t.status,ms));
-      stmts.push(env.DNS_DB.prepare("UPDATE dns_targets SET active=0 WHERE updated_at_ms < ? AND active=1").bind(ms));
-      // D1 batches are atomic; skip a partial inventory on transient failures.
-      await env.DNS_DB.batch(stmts);
-      await putMeta(env,"inventory_hash",digest);
-    }
-    await putMeta(env,"last_inventory_success",Date.now());
-    refreshed=true;
-  }catch(e){fetchError=String(e?.message??e).slice(0,100);}
-  if(fetchError) {
-    try {
-      const cached=await readCachedDnsTargets(env.DNS_DB);
-      return {targets:cached,refreshed:false,fetchError,inventorySource:"cloudflare_dns_cache"};
-    } catch(error) {
-      console.warn("edge_dns_cache_unavailable",String(error?.message??error).slice(0,100));
-    }
-    try {
-      const mirror = await readMirrorTargets(env.DNS_DB);
-      return {targets:mirror,refreshed:false,fetchError,inventorySource:"cloudflare_http_mirror"};
-    } catch(error) {
-      console.warn("edge_dns_mirror_fallback_unavailable",String(error?.message??error).slice(0,100));
-    }
+  // Never use a stale cached/mirrored list to probe accounts whose license may have expired.
+  const response=await api(env,"/api/public/edge-dns/targets");
+  const source=response.targets;
+  if(!Array.isArray(source)||source.length>3000||response.count!==source.length)throw Error("invalid_inventory");
+  const dedup=new Map();
+  for(const t of source){
+    if(!hostName(t.host)||!/^[-a-f0-9]{36}$/i.test(String(t.server_id)))continue;
+    dedup.set(t.server_id,{server_id:t.server_id,host:t.host,status:["online","unstable","offline"].includes(t.dns_status)?t.dns_status:"unknown"});
   }
-  const freshAt=Number(await readMeta(env,"last_inventory_success")||0);
-  if(!freshAt||Date.now()-freshAt>6*3600000)
-    throw new Error("Inventory unavailable; stale targets refused: "+(fetchError??"unknown"));
-  const rows=await env.DNS_DB.prepare(
-    "SELECT t.server_id,t.host,t.source_status,c.checked_at_ms,c.status AS last_status FROM dns_targets t LEFT JOIN dns_current c ON c.server_id=t.server_id WHERE t.active=1"
-  ).all();
-  return {targets:rows.results??[],refreshed,fetchError,inventorySource:refreshed?"signed_origin":"cached_origin"};
+  const targets=[...dedup.values()].sort((a,b)=>a.server_id.localeCompare(b.server_id));
+  const digest=await sha256(targets.map(t=>[t.server_id,t.host,t.status].join("|")).join("\n"));
+  const ms=Date.now();
+  // One atomic replacement of eligibility flags; preserve all historical rows.
+  await env.DNS_DB.batch([
+    env.DNS_DB.prepare("INSERT INTO dns_targets(server_id,host,source_status,updated_at_ms,active) SELECT json_extract(value,'$.server_id'),json_extract(value,'$.host'),json_extract(value,'$.status'),?,1 FROM json_each(?) WHERE true ON CONFLICT(server_id) DO UPDATE SET host=excluded.host,source_status=excluded.source_status,updated_at_ms=excluded.updated_at_ms,active=1").bind(ms,JSON.stringify(targets)),
+    env.DNS_DB.prepare("UPDATE dns_targets SET active=0 WHERE active=1 AND server_id NOT IN (SELECT json_extract(value,'$.server_id') FROM json_each(?))").bind(JSON.stringify(targets))
+  ]);
+  await putMeta(env,"inventory_hash",digest);
+  await putMeta(env,"last_inventory_success",ms);
+  const rows=await env.DNS_DB.prepare("SELECT t.server_id,t.host,t.source_status,c.checked_at_ms,c.status AS last_status FROM dns_targets t LEFT JOIN dns_current c ON c.server_id=t.server_id WHERE t.active=1").all();
+  if(!rows.success||!Array.isArray(rows.results)||rows.results.length!==targets.length)throw Error("inventory_incomplete");
+  return {targets:rows.results,refreshed:true,fetchError:null,inventorySource:"signed_origin"};
 }
+
 async function resolveA(domain,resolver){
   const started=Date.now();
   const url=resolver.base+"?name="+encodeURIComponent(domain)+"&type=A";
@@ -486,7 +443,7 @@ async function runCycle(env){
   if(!env.DNS_DB||!(env.REGION_WORKER_SECRET||env.SIGNING_KEY_JWK))
     throw new Error("Missing D1 or DNS bridge secret");
   const {targets,refreshed,fetchError,inventorySource}=await inventory(env);
-  if(!targets.length)throw new Error("No active DNS targets");
+  if(!targets.length){await putMeta(env,"last_cycle",JSON.stringify({timestamp:new Date().toISOString(),selected:0,inventory:0,inventory_refreshed:true,inventory_source:"signed_origin",reported:0,delivery_errors:0}));return {processed:0,delivered:{sent:0,failed:0}};}
   const localOnly=!!fetchError;
   const selected=chooseTargets(targets);
   const results=await gather(selected);

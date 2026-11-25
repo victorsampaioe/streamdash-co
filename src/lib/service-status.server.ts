@@ -26,13 +26,14 @@ export async function getActiveOwnerIds(ownerIds: string[]): Promise<Set<string>
   const active = new Set<string>();
   if (!ids.length) return active;
 
-  const [{ data: roles }, { data: profiles }, { data: wallets }, { data: subs }] = await Promise.all([
+  const [{ data: roles, error: roleError }, { data: profiles, error: profileError }, { data: wallets, error: walletError }, { data: subs, error: subscriptionError }] = await Promise.all([
     supabaseAdmin.from("user_roles").select("user_id").eq("role", "admin").in("user_id", ids),
     supabaseAdmin.from("profiles").select("id, is_reseller, credits, referred_by").in("id", ids),
     supabaseAdmin.from("reseller_wallet").select("reseller_id, credits").in("reseller_id", ids),
     supabaseAdmin.from("subscriptions").select("user_id, plan, status, started_at, expires_at").in("user_id", ids),
   ]);
 
+  if(roleError||profileError||walletError||subscriptionError) throw new Error("monitoring_entitlement_unavailable");
   const adminSet = new Set((roles ?? []).map((r: any) => r.user_id));
   const profileMap = new Map((profiles ?? []).map((p: any) => [p.id, p]));
   const walletMap = new Map((wallets ?? []).map((w: any) => [w.reseller_id, w.credits ?? 0]));
