@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
   Smartphone, Search, ShieldCheck, Clock3, ArrowRight, AlertTriangle,
-  CheckCircle2, RefreshCw, History, CreditCard, Tv2, LockKeyhole, Zap, TrendingUp, Sparkles, Layers3
+  CheckCircle2, RefreshCw, History, CreditCard, Tv2, LockKeyhole, Zap, TrendingUp, Sparkles, Layers3, X
 } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
@@ -390,7 +390,7 @@ function AppActivationPage() {
     </section>}
     {selected && canActivate && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label="Confirmar ativação">
       <Card className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[26px] border border-blue-400/25 p-6 shadow-2xl sm:p-8">
-        <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-500/15"><Smartphone size={24} className="text-blue-400"/></div>
+        <div className="mb-5 flex items-start justify-between gap-3"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-500/15"><Smartphone size={24} className="text-blue-400"/></div><Button type="button" variant="ghost" size="icon" aria-label="Fechar confirmação de ativação" title="Fechar" onClick={() => {setSelected(null);setReviewing(false);}} disabled={sending} className="h-11 w-11 shrink-0 rounded-xl border border-blue-400/30 bg-blue-500/10 text-foreground hover:bg-blue-500/20"><X size={22}/></Button></div>
         <h2 className="text-2xl font-extrabold">{live ? "Confirmar ativação" : "Prévia da ativação"}</h2>
         <p className="mt-2 text-sm text-muted-foreground">Aplicativo: <strong className="text-foreground">{selected.name}</strong></p>
         <div className="mt-5 space-y-2">
