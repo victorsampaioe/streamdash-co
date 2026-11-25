@@ -9,7 +9,7 @@ import {useSubscription} from "@/hooks/use-subscription";
 type App={name:string;module:string|null;logoUrl:string|null;priceCents:number};
 const money=(c:number)=>(c/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 async function loadCatalog():Promise<App[]>{
- const response=await fetch("/api/public/activation-catalog",{headers:{Accept:"application/json"},cache:"no-store",credentials:"omit"});
+ const response=await fetch("https://staging.streammonitor.site/api/public/activation-catalog",{headers:{Accept:"application/json"},cache:"no-store",credentials:"omit"});
  if(!response.ok)throw Error("Catálogo indisponível");
  const data=await response.json();
  if(!Array.isArray(data.items)||data.items.length>300||data.items.some((a:App)=>!a||typeof a.name!=="string"||!Number.isSafeInteger(a.priceCents)||a.priceCents<100))throw Error("Catálogo indisponível");

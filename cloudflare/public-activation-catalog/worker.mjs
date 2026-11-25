@@ -1,5 +1,5 @@
 // Public sale catalogue only. No customer, wholesale, supplier or activation operations.
-const headers={"cache-control":"no-store","x-content-type-options":"nosniff"};
+const headers={"cache-control":"no-store","x-content-type-options":"nosniff","access-control-allow-origin":"*"};
 const reply=(v,status=200)=>Response.json(v,{status,headers});
 function logo(value){try{const u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password?u.href:null}catch{return null}}
 export default {async fetch(request,env){
