@@ -344,9 +344,9 @@ function safeJson(value: unknown, fallback: string) {
   }
 }
 
-export const requireAdmin = async ({ context }) => {
+export const requireAdmin = async ({ context }: { context: { user?: { id?: string } } }) => {
     // Apenas admin tem acesso
-    const userId = (context as any)?.user?.id;
+    const userId = context.user?.id;
     if (!userId) throw redirect({ to: "/auth" });
     const { data: isAdmin } = await supabase.rpc("has_role", {
       _user_id: userId,
