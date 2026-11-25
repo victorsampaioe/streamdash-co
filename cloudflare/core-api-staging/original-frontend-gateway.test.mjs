@@ -75,3 +75,14 @@ describe("native current monitoring",()=>{
   expect(r.status).toBe(200);expect(bind).toHaveBeenCalledWith(id);expect((await r.json()).rows[0]).toMatchObject({status:"stale",latency_ms:null});expect(edgeBind.mock.calls[0][0]).toContain("private.invalid");
  });
 });
+
+describe("native admin monitoring",()=>{
+ const req=new Request(origin+"/cf-api/v1/admin/monitoring");
+ it("denies non-admin before accessing monitoring data",async()=>{const prepare=vi.fn();const r=await worker.fetch(req,{CORE:{fetch:async()=>Response.json({user:{id},roles:["customer"]})},MIGRATION_DB:{prepare}});expect(r.status).toBe(403);expect(prepare).not.toHaveBeenCalled()});
+ it("returns only aggregates, excluding blocker and raw details",async()=>{
+ const row={module:"auto_shadow_profiles",status:"metadata_synced",source_count:1,edge_count:1,last_checked_at:new Date().toISOString().slice(0,19).replace("T"," "),blocker:"private"};
+ const db={prepare:()=>({all:async()=>({success:true,results:[row]})})};
+ const edge={prepare:()=>({bind:()=>({})}),batch:async()=>[{success:true,results:[{status:"ok",total:2,latest_ms:Date.now(),host:"private"}]},{success:true,results:[]},{success:true,results:[{total:2}]}]};
+ const r=await worker.fetch(req,{CORE:{fetch:async()=>Response.json({user:{id},roles:["admin"]})},MIGRATION_DB:db,DNS_DB:edge});expect(r.status).toBe(200);const a=await r.json();expect(a.modules[0].verified).toBe(true);expect(a.modules[0]).not.toHaveProperty("blocker");expect(a.dns[0]).not.toHaveProperty("host");
+ });
+});

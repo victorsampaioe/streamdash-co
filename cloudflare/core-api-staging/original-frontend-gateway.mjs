@@ -114,6 +114,32 @@ async function currentMonitoring(request,env,url){
  return Response.json({ok:true,mode:"STAGING_READ_ONLY",scope:admin?"admin":"owner",synced_at:sync.last_checked_at,rows},{headers:PRIVATE});
 }
 
+// Aggregate administrative measurements, deliberately excludes settings, secrets and raw payloads.
+async function adminMonitor(request,env,url){
+ if(request.method!=="GET")return fail(405);
+ if(url.search)return fail(400);
+ const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers:{cookie:request.headers.get("cookie")||"",Accept:"application/json"}}));
+ if(!auth.ok)return fail(auth.status===401?401:503);
+ const s=await auth.json();
+ if(!s?.user?.id||!Array.isArray(s.roles)||!s.roles.includes("admin"))return fail(403);
+ const db=env.MIGRATION_DB,edge=env.DNS_DB;
+ if(!db||!edge)return fail(503);
+ const now=Date.now(),since=now-15*60000;
+ const [audit,dns]=await Promise.all([
+ db.prepare("SELECT module,status,source_count,edge_count,last_checked_at FROM migration_module_audit WHERE module LIKE 'auto_shadow_%' ORDER BY module LIMIT 100").all(),
+ edge.batch([
+ edge.prepare("SELECT status,count(*) total,max(checked_at_ms) latest_ms FROM dns_current WHERE checked_at_ms BETWEEN ? AND ? GROUP BY status").bind(since,now),
+ edge.prepare("SELECT region_code,status,count(*) total,max(checked_at_ms) latest_ms FROM edge_http_samples WHERE checked_at_ms BETWEEN ? AND ? GROUP BY region_code,status ORDER BY region_code,status").bind(since,now),
+ edge.prepare("SELECT count(*) total FROM dns_targets WHERE active=1")
+ ])]);
+ if(!audit.success||!Array.isArray(audit.results)||dns.length!==3||dns.some(r=>!r.success||!Array.isArray(r.results)))return fail(503);
+ const modules=audit.results.map(({module,status,source_count,edge_count,last_checked_at})=>{
+ const age=now-Date.parse(last_checked_at.replace(" ","T")+"Z");
+ return {module,status,source_count,edge_count,last_checked_at,verified:status==="metadata_synced"&&Number.isSafeInteger(source_count)&&source_count===edge_count&&Number.isFinite(age)&&age>=-60000&&age<=1800000};
+ });
+ return Response.json({ok:true,mode:"STAGING_READ_ONLY",as_of_ms:now,window_minutes:15,modules,dns:dns[0].results.map(({status,total,latest_ms})=>({status,total,latest_ms})),http:dns[1].results.map(({region_code,status,total,latest_ms})=>({region_code,status,total,latest_ms})),active_targets:dns[2].results[0]?.total??null},{headers:PRIVATE});
+}
+
 export default {
  async fetch(request, env) {
    const url=new URL(request.url);
@@ -122,6 +148,7 @@ export default {
    if(url.pathname==="/cf-api/v1/admin/telegram-outbox"){try{return await telegramOutbox(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/dns-history"){try{return await dnsHistory(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/monitoring-current"){try{return await currentMonitoring(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/admin/monitoring"){try{return await adminMonitor(request,env,url);}catch{return fail(503);}}
    const route=API.get(url.pathname);
    const confirmation=url.pathname==="/auth/consume" && ["GET","POST"].includes(request.method);
    const welcome=url.pathname==="/auth/welcome" && request.method==="GET";
