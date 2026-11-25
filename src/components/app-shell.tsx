@@ -17,13 +17,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSubscription } from "@/hooks/use-subscription";
 import { cn } from "@/lib/utils";
 import { isAdminMaster } from "@/lib/permissions";
-import { backendConfig } from "@/lib/backend/mode";
-import { fetchCloudflareSession, cloudflareLogout } from "@/lib/backend/cloudflare-client";
-import { clearVideoJobOnSignOut } from "@/lib/vitrine-video-background-job";
-import { toast } from "sonner";
 
 async function fetchNavigationAdminAccess() {
-  if (backendConfig.mode === "cloudflare" && backendConfig.apiBase) return (await fetchCloudflareSession(backendConfig.apiBase))?.roles.includes("admin") === true;
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return false;
   if (isAdminMaster(user.email)) return true;
@@ -65,7 +60,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       {desktop && <Sidebar />}
       <div className="sm-app-body flex-1 flex flex-col min-w-0">
         <Topbar />
-        {backendConfig.mode!=="cloudflare" && <><SubscriptionBanner /><TelegramBanner /><ConversionReminders /></>}
+        <SubscriptionBanner />
+        <TelegramBanner />
+        <ConversionReminders />
         <main id="main-content" className="sm-command-content flex-1 min-w-0 px-4 py-5 sm:px-6 sm:py-7 xl:px-10 xl:py-9 max-w-[1720px] w-full mx-auto">{children}</main>
       </div>
       
@@ -80,7 +77,6 @@ function GatedOutlet() {
   const {data:roles=[],isLoading:rolesLoading}=useQuery({
     queryKey:["user-roles"],
     queryFn:async()=>{
-      if (backendConfig.mode === "cloudflare" && backendConfig.apiBase) return (await fetchCloudflareSession(backendConfig.apiBase))?.roles ?? [];
       const {data:{user}}=await supabase.auth.getUser();
       if(!user)return [];
       const {data:rows,error}=await supabase.from("user_roles").select("role").eq("user_id",user.id);
@@ -106,17 +102,16 @@ function GatedOutlet() {
   return <UnpaidPreview/>;
 }
 export function AppOutletShell() {
-  return <AppShell>{backendConfig.mode==="cloudflare" ? <Outlet/> : <GatedOutlet />}</AppShell>;
+  return <AppShell><GatedOutlet /></AppShell>;
 }
 
 
-function useLegacyNavItems() {
+function useNavItems() {
   const { data: subData } = useSubscription();
   
   const { data: userRoles } = useQuery({
     queryKey: ["user-roles"],
     queryFn: async () => {
-      if (backendConfig.mode === "cloudflare" && backendConfig.apiBase) return (await fetchCloudflareSession(backendConfig.apiBase))?.roles ?? [];
       const { data: user } = await supabase.auth.getUser();
       if (!user.user) return [];
       const { data } = await supabase.from("user_roles").select("role").eq("user_id", user.user.id);
@@ -136,8 +131,6 @@ function useLegacyNavItems() {
   const {data:isAppPartner=false}=useQuery({
     queryKey:["app-partner-is-member"],
     queryFn:async()=>{
-      // Partner membership has not been migrated: do not assert entitlement.
-      if (backendConfig.mode === "cloudflare") return false;
       const {data:{user}}=await supabase.auth.getUser();
       if(!user)return false;
       const {data}=await supabase.from("app_partner_members" as any).select("partner_id").eq("user_id",user.id).limit(1);
@@ -235,21 +228,9 @@ const NAV_GROUPS = [
  {name:"Ajuda e suporte",labels:["Central de Ajuda","Ajuda para Clientes"]},
  {name:"Administração e configurações",labels:["Admin ·","Auditoria Visual"]},
 ] as const;
-type NavItem={to:string;label:string;icon:typeof LayoutDashboard;exact?:boolean};
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
- if(backendConfig.mode==="cloudflare")return <NavItemsList onNavigate={onNavigate} items={[
-  {to:"/app",label:"Dashboard",icon:LayoutDashboard,exact:true},
-  {to:"/app/servers",label:"Servidores",icon:ServerIcon},
-  {to:"/app/subscription",label:"Minha Assinatura",icon:CreditCard},
- ]}/>;
- return <LegacyNavList onNavigate={onNavigate}/>;
-}
-function LegacyNavList({onNavigate}:{onNavigate?:()=>void}){
- const items=useLegacyNavItems();
- return <NavItemsList onNavigate={onNavigate} items={items}/>;
-}
-function NavItemsList({onNavigate,items}:{onNavigate?:()=>void;items:NavItem[]}) {
  const pathname = useRouterState({ select: r => r.location.pathname });
+ const items = useNavItems();
  const groups = NAV_GROUPS.map(group=>({...group,items:items.filter(it=>group.labels.some(label=>it.label===label||it.label.startsWith(label+" ·")||it.label.startsWith(label+" ")))}));
  const used=new Set(groups.flatMap(g=>g.items.map(i=>i.to)));
  const other=items.filter(i=>!used.has(i.to));
@@ -269,8 +250,8 @@ function Sidebar() {
   return (
     <aside className="sm-command-sidebar hidden lg:flex w-[272px] xl:w-[290px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="p-6 flex items-center gap-3 border-b border-sidebar-border">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 ring-1 ring-primary/20"><Activity className="h-5 w-5 text-primary" /></div>
-        <div className="leading-tight"><div className="font-extrabold tracking-tight">stream<span className="text-primary">monitor</span></div><div className="text-[10px] uppercase tracking-[.2em] text-sidebar-foreground/45">BLUE EDITION</div></div>
+        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 ring-1 ring-primary/30"><Activity className="h-5 w-5 text-primary" /></div>
+        <div className="leading-tight"><div className="font-extrabold tracking-tight">stream<span className="text-primary">monitor</span></div><div className="text-[10px] uppercase tracking-[.2em] text-sky-300/80">BLUE EDITION</div></div>
       </div>
       <div className="flex-1 overflow-y-auto custom-scrollbar">
         <NavList />
@@ -343,17 +324,17 @@ function Topbar() {
       <div className="hidden lg:flex flex-1 items-center gap-2 text-xs font-medium text-muted-foreground"><span className="h-2 w-2 rounded-full bg-primary" /> Centro de operações <span className="mx-2 text-border">/</span> Stream Monitor</div>
       <div className="flex-1 lg:hidden" />
       <div className="flex items-center gap-1 sm:gap-2">
-        {backendConfig.mode!=="cloudflare" && canOpenAdmin && <Link to="/app/admin" aria-label="Abrir painel administrativo">
+        {canOpenAdmin && <Link to="/app/admin" aria-label="Abrir painel administrativo">
           <Button size="sm" variant="outline" className="h-10 gap-1.5 rounded-xl border-sky-400/25 bg-sky-400/[0.06] text-sky-300 hover:bg-sky-400/15">
             <ShieldAlert className="h-4 w-4" /><span className="hidden sm:inline">Admin</span>
           </Button>
         </Link>}
-        {backendConfig.mode!=="cloudflare" && <Link to="/app/servers/new">
+        <Link to="/app/servers/new">
           <Button size="sm" className="h-10 rounded-xl border border-sky-300/30 bg-gradient-to-br from-blue-500 to-blue-700 px-2.5 text-white shadow-[0_7px_25px_-10px_rgba(37,99,235,.85)] hover:from-blue-400 hover:to-blue-600 sm:px-3">
             <Plus className="h-4 w-4 sm:mr-1" />
             <span className="hidden sm:inline">Novo servidor</span>
           </Button>
-        </Link>}
+        </Link>
         <Button variant="ghost" size="icon" onClick={toggle} aria-label="Alternar tema" className="h-10 w-10 rounded-xl border border-sky-400/15 bg-sky-400/[0.04] text-slate-300 hover:bg-sky-400/15">
           {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </Button>
@@ -368,17 +349,8 @@ function SignOutButton() {
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
-    try {
-      if (backendConfig.mode === "cloudflare" && backendConfig.apiBase) {
-        await cloudflareLogout(backendConfig.apiBase);
-        clearVideoJobOnSignOut();
-      } else {
-        await supabase.auth.signOut();
-      }
-      navigate({ to: "/auth", replace: true });
-    } catch {
-      toast.error("Não foi possível encerrar a sessão. Tente novamente.");
-    }
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
   }
   return (
     <Button variant="ghost" className="w-full justify-start" onClick={signOut}>
@@ -388,4 +360,16 @@ function SignOutButton() {
 }
 
 // Small helper so pages don't reimplement search input
-export {SearchInput} from "@/components/ui/search-input";
+export function SearchInput({ value, onChange, placeholder = "Buscar..." }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <div className="relative">
+      <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="pl-9 pr-3 h-9 rounded-md bg-input border border-border w-full sm:w-64 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+      />
+    </div>
+  );
+}

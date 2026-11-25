@@ -598,3 +598,33 @@ aside a[aria-current="page"],aside a[data-active="true"],[data-sidebar="menu-but
     animation: none !important;
   }
 }
+
+/* Blue Edition — shared visual skin. Scoped to authenticated interfaces; light mode remains available. */
+:root:not(.light) .sm-app-shell {
+  --background: #04101f; --foreground: #f3f7ff; --card: #0b1d33; --card-foreground: #f3f7ff;
+  --muted: #10243b; --muted-foreground: #a5b8d2; --primary: #10b5f5; --primary-foreground: #04101f;
+  --border: #203d5d; --input: #25486b; --ring: #21bfff; --sidebar: #041325;
+  --sidebar-border: #183757; --sidebar-foreground: #e5effe; --sidebar-accent: #0d2948;
+  --sidebar-accent-foreground: #f3f7ff; --accent: #102f50; --accent-foreground: #f3f7ff;
+  background: radial-gradient(ellipse 70% 36% at 85% 0%,#09284b 0%,transparent 75%), #04101f;
+}
+:root:not(.light) .sm-command-sidebar { background: radial-gradient(ellipse at 0% 100%,#073d80 0%,transparent 34%),linear-gradient(160deg,#06182d,#031020 58%,#061d3b); border-right:1px solid #164477; }
+:root:not(.light) .sm-command-sidebar > div:first-child { background:linear-gradient(110deg,#09213d,#061426); }
+:root:not(.light) .sm-command-nav-item { border:1px solid transparent; border-radius:12px; }
+:root:not(.light) .sm-command-nav-item[aria-current="page"] { background:linear-gradient(105deg,#0758b9 0%,#092e63 58%,#0a2348); border-color:#1865b6; box-shadow:inset 3px 0 #22d3ee,0 0 14px #0e7ded22; color:#fff; }
+:root:not(.light) .sm-command-topbar { background:#061629f5; border-color:#193955; }
+.sm-blue-activation { max-width: 100%; }
+.sm-blue-hero { position:relative; isolation:isolate; overflow:hidden; background:radial-gradient(ellipse at 74% 20%,#0a4e834d,transparent 55%),linear-gradient(115deg,#061325,#092e55 68%,#06182c) !important; border:1px solid #1765a4 !important; box-shadow:inset 0 1px #77caff15,0 12px 32px #0003; }
+.sm-blue-hero::before { content:"";position:absolute;z-index:-1;pointer-events:none;inset:36% -15% -35% 38%;border-radius:50%;border-top:1px solid #09b8f66b;transform:rotate(-13deg);background:linear-gradient(160deg,#0e6cb526,transparent 45%); }
+.sm-blue-card { --sm-glow:#00b7fa; isolation:isolate; position:relative; overflow:hidden; border:1px solid color-mix(in srgb,var(--sm-glow) 45%,#16314c) !important; background:radial-gradient(ellipse at 9% 0%,color-mix(in srgb,var(--sm-glow) 18%,transparent),transparent 68%),linear-gradient(145deg,#102941,#081b2e 57%,#071422) !important; color:#f4f8ff; box-shadow:inset 0 1px #ffffff0a,0 8px 20px #0003; }
+.sm-blue-card:nth-child(4n+2) { --sm-glow:#9470ff; }
+.sm-blue-card:nth-child(4n+3) { --sm-glow:#f4b73d; }
+.sm-blue-card:nth-child(4n+4) { --sm-glow:#ff575b; }
+.sm-blue-card::before { content:"";position:absolute;z-index:-1;pointer-events:none;right:-20%;top:25%;width:95%;height:45%;border-radius:50%;border-top:1px solid color-mix(in srgb,var(--sm-glow) 50%,transparent);transform:rotate(-17deg);background:linear-gradient(170deg,color-mix(in srgb,var(--sm-glow) 15%,transparent),transparent 65%); }
+.sm-blue-card:hover { border-color:var(--sm-glow) !important; }
+.sm-blue-card-logo { border:1px solid var(--sm-glow,#10b5f5) !important; box-shadow:0 0 18px color-mix(in srgb,var(--sm-glow,#10b5f5) 23%,transparent); }
+.sm-blue-cta { background:linear-gradient(175deg,#20c9fa 0%,#0879f4 48%,#005adf 100%) !important; border:1px solid #43b9ff8c !important;color:white !important;box-shadow:inset 0 1px #ffffff33,0 3px 12px #0878ff2b; }
+.sm-blue-cta:disabled { opacity:.5; }
+.sm-blue-activation :focus-visible, .sm-blue-nav :focus-visible { outline:2px solid #39ccff;outline-offset:3px; }
+@media(min-width:1024px){.sm-blue-native-shell{display:flex;flex-direction:row;}.sm-blue-native-shell .sm-blue-nav{width:272px;flex:none;position:sticky;top:0;height:100dvh;overflow:auto;}.sm-blue-native-shell .sm-blue-body{flex:1;min-width:0;}.sm-blue-native-shell .sm-blue-nav nav{display:flex;flex-direction:column;gap:.3rem;}.sm-blue-native-shell .sm-blue-nav nav a{min-height:42px;}}
+@media(max-width:639px){.sm-blue-hero{padding:1.15rem!important;}.sm-blue-card{border-radius:16px!important;}.sm-blue-native-shell .sm-blue-nav nav{max-height:11rem;overflow:auto;}}
