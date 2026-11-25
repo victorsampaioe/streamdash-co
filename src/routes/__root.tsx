@@ -13,7 +13,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { supabase } from "@/integrations/supabase/client";
+import { subscribeAuthEvents } from "@/lib/backend/legacy-session";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import { installChunkRecovery } from "@/lib/chunk-recovery";
@@ -226,13 +226,12 @@ function RootComponent() {
   }, [pathname]);
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+    return subscribeAuthEvents((event) => {
+      if (event === "OTHER") return;
       if(event==="SIGNED_OUT")clearVideoJobOnSignOut();
       router.invalidate();
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
     });
-    return () => sub.subscription.unsubscribe();
   }, [router, queryClient]);
 
 

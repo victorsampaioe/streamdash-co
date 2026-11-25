@@ -15,6 +15,9 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AlertasTelegramRouteImport } from './routes/alertas-telegram'
 import { Route as AplicativosRouteImport } from './routes/aplicativos'
+import { Route as AtivacaoAplicativosTelegramRouteImport } from './routes/ativacao-aplicativos-telegram'
+import { Route as AtivacaoDeAplicativosRouteImport } from './routes/ativacao-de-aplicativos'
+import { Route as AtivarIboPlayerRouteImport } from './routes/ativar-ibo-player'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as BlogRouteImport } from './routes/blog'
 import { Route as DevelopersRouteImport } from './routes/developers'
@@ -177,6 +180,22 @@ const AlertasTelegramRoute = AlertasTelegramRouteImport.update({
 const AplicativosRoute = AplicativosRouteImport.update({
   id: '/aplicativos',
   path: '/aplicativos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AtivacaoAplicativosTelegramRoute =
+  AtivacaoAplicativosTelegramRouteImport.update({
+    id: '/ativacao-aplicativos-telegram',
+    path: '/ativacao-aplicativos-telegram',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const AtivacaoDeAplicativosRoute = AtivacaoDeAplicativosRouteImport.update({
+  id: '/ativacao-de-aplicativos',
+  path: '/ativacao-de-aplicativos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AtivarIboPlayerRoute = AtivarIboPlayerRouteImport.update({
+  id: '/ativar-ibo-player',
+  path: '/ativar-ibo-player',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -922,6 +941,9 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRoute
   '/alertas-telegram': typeof AlertasTelegramRoute
   '/aplicativos': typeof AplicativosRoute
+  '/ativacao-aplicativos-telegram': typeof AtivacaoAplicativosTelegramRoute
+  '/ativacao-de-aplicativos': typeof AtivacaoDeAplicativosRoute
+  '/ativar-ibo-player': typeof AtivarIboPlayerRoute
   '/auth': typeof AuthRoute
   '/blog': typeof BlogRouteWithChildren
   '/developers': typeof DevelopersRouteWithChildren
@@ -1063,6 +1085,9 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRoute
   '/alertas-telegram': typeof AlertasTelegramRoute
   '/aplicativos': typeof AplicativosRoute
+  '/ativacao-aplicativos-telegram': typeof AtivacaoAplicativosTelegramRoute
+  '/ativacao-de-aplicativos': typeof AtivacaoDeAplicativosRoute
+  '/ativar-ibo-player': typeof AtivarIboPlayerRoute
   '/auth': typeof AuthRoute
   '/blog': typeof BlogRouteWithChildren
   '/developers': typeof DevelopersRouteWithChildren
@@ -1205,6 +1230,9 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/alertas-telegram': typeof AlertasTelegramRoute
   '/aplicativos': typeof AplicativosRoute
+  '/ativacao-aplicativos-telegram': typeof AtivacaoAplicativosTelegramRoute
+  '/ativacao-de-aplicativos': typeof AtivacaoDeAplicativosRoute
+  '/ativar-ibo-player': typeof AtivarIboPlayerRoute
   '/auth': typeof AuthRoute
   '/blog': typeof BlogRouteWithChildren
   '/developers': typeof DevelopersRouteWithChildren
@@ -1348,6 +1376,9 @@ export interface FileRouteTypes {
     | '/admin'
     | '/alertas-telegram'
     | '/aplicativos'
+    | '/ativacao-aplicativos-telegram'
+    | '/ativacao-de-aplicativos'
+    | '/ativar-ibo-player'
     | '/auth'
     | '/blog'
     | '/developers'
@@ -1489,6 +1520,9 @@ export interface FileRouteTypes {
     | '/admin'
     | '/alertas-telegram'
     | '/aplicativos'
+    | '/ativacao-aplicativos-telegram'
+    | '/ativacao-de-aplicativos'
+    | '/ativar-ibo-player'
     | '/auth'
     | '/blog'
     | '/developers'
@@ -1630,6 +1664,9 @@ export interface FileRouteTypes {
     | '/admin'
     | '/alertas-telegram'
     | '/aplicativos'
+    | '/ativacao-aplicativos-telegram'
+    | '/ativacao-de-aplicativos'
+    | '/ativar-ibo-player'
     | '/auth'
     | '/blog'
     | '/developers'
@@ -1773,6 +1810,9 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   AlertasTelegramRoute: typeof AlertasTelegramRoute
   AplicativosRoute: typeof AplicativosRoute
+  AtivacaoAplicativosTelegramRoute: typeof AtivacaoAplicativosTelegramRoute
+  AtivacaoDeAplicativosRoute: typeof AtivacaoDeAplicativosRoute
+  AtivarIboPlayerRoute: typeof AtivarIboPlayerRoute
   AuthRoute: typeof AuthRoute
   BlogRoute: typeof BlogRouteWithChildren
   DevelopersRoute: typeof DevelopersRouteWithChildren
@@ -1895,6 +1935,27 @@ declare module '@tanstack/react-router' {
       path: '/aplicativos'
       fullPath: '/aplicativos'
       preLoaderRoute: typeof AplicativosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ativacao-aplicativos-telegram': {
+      id: '/ativacao-aplicativos-telegram'
+      path: '/ativacao-aplicativos-telegram'
+      fullPath: '/ativacao-aplicativos-telegram'
+      preLoaderRoute: typeof AtivacaoAplicativosTelegramRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ativacao-de-aplicativos': {
+      id: '/ativacao-de-aplicativos'
+      path: '/ativacao-de-aplicativos'
+      fullPath: '/ativacao-de-aplicativos'
+      preLoaderRoute: typeof AtivacaoDeAplicativosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ativar-ibo-player': {
+      id: '/ativar-ibo-player'
+      path: '/ativar-ibo-player'
+      fullPath: '/ativar-ibo-player'
+      preLoaderRoute: typeof AtivarIboPlayerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth': {
@@ -3023,6 +3084,9 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   AlertasTelegramRoute: AlertasTelegramRoute,
   AplicativosRoute: AplicativosRoute,
+  AtivacaoAplicativosTelegramRoute: AtivacaoAplicativosTelegramRoute,
+  AtivacaoDeAplicativosRoute: AtivacaoDeAplicativosRoute,
+  AtivarIboPlayerRoute: AtivarIboPlayerRoute,
   AuthRoute: AuthRoute,
   BlogRoute: BlogRouteWithChildren,
   DevelopersRoute: DevelopersRouteWithChildren,

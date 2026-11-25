@@ -2,7 +2,12 @@ import { createStart, createMiddleware } from "@tanstack/react-start";
 
 import { renderErrorPage } from "./lib/error-page";
 import { toSafeError } from "./lib/safe-error";
-import { attachSupabaseAuth } from "@/integrations/supabase/auth-attacher";
+import { legacyBearerHeaders } from "@/lib/backend/legacy-session";
+
+// Legacy bearer attach, loaded lazily so Cloudflare mode never loads the old SDK.
+const attachSessionAuth = createMiddleware({ type: "function" }).client(async ({ next }) =>
+  next({ headers: await legacyBearerHeaders() }),
+);
 
 const errorMiddleware = createMiddleware().server(async ({ next }) => {
   try {
@@ -32,7 +37,7 @@ const safeErrorMiddleware = createMiddleware({ type: "function" }).server(async 
 });
 
 export const startInstance = createStart(() => ({
-  functionMiddleware: [attachSupabaseAuth, safeErrorMiddleware],
+  functionMiddleware: [attachSessionAuth, safeErrorMiddleware],
   requestMiddleware: [errorMiddleware],
 }));
 
