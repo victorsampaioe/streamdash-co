@@ -1,4 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
+import { backendConfig } from "@/lib/backend/mode";
+import { fetchCloudflareSession } from "@/lib/backend/cloudflare-client";
 
 /**
  * MASTER ADMIN account constant.
@@ -17,6 +19,10 @@ export const isAdminMaster = (email: string | null | undefined): boolean => {
  * Returns true if the user is an admin OR is the ADMIN MASTER.
  */
 export async function checkFullAccess(): Promise<boolean> {
+  if (backendConfig.mode === "cloudflare" && backendConfig.apiBase) {
+    const session = await fetchCloudflareSession(backendConfig.apiBase);
+    return session?.roles.includes("admin") === true;
+  }
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return false;
   
