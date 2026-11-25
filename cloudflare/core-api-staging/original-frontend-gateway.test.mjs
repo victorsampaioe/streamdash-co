@@ -86,3 +86,16 @@ describe("native admin monitoring",()=>{
  const r=await worker.fetch(req,{CORE:{fetch:async()=>Response.json({user:{id},roles:["admin"]})},MIGRATION_DB:db,DNS_DB:edge});expect(r.status).toBe(200);const a=await r.json();expect(a.modules[0].verified).toBe(true);expect(a.modules[0]).not.toHaveProperty("blocker");expect(a.dns[0]).not.toHaveProperty("host");
  });
 });
+describe("native activation catalog",()=>{
+ const req=new Request(origin+"/cf-api/v1/activation-catalog");
+ it("rejects unauthenticated access and never accepts caller scope",async()=>{
+ const prepare=vi.fn(),env={CORE:{fetch:async()=>new Response(null,{status:401})},ACTIVATION_DB:{prepare}};
+ expect((await worker.fetch(req,env)).status).toBe(401);expect((await worker.fetch(new Request(req.url+"?owner_id=other"),env)).status).toBe(400);expect(prepare).not.toHaveBeenCalled();
+ });
+ it("filters order history by session user and strips confidential fields",async()=>{
+ const bind=vi.fn(()=>({all:async()=>({success:true,results:[{request_id:"r",app_name:"App",sale_price_cents:1000,status:"activated",created_at_ms:1,updated_at_ms:2,mac:"private"}]})}));
+ const prepare=vi.fn(sql=>sql.includes("app_catalog")?{all:async()=>({success:true,results:[{app_id:"a",name:"App",module:null,sale_price_cents:1000,is_active:1,updated_at_ms:1,provider_cost_cents:10}]})}:{bind});
+ const env={CORE:{fetch:async()=>Response.json({user:{id},roles:["customer"]})},ACTIVATION_DB:{prepare}};
+ const r=await worker.fetch(req,env);expect(r.status).toBe(200);expect(bind).toHaveBeenCalledWith(id);const a=await r.json();expect(a.items[0]).not.toHaveProperty("provider_cost_cents");expect(a.orders[0]).not.toHaveProperty("mac");expect((await worker.fetch(new Request(origin+"/cf-api/v1/admin/activation-catalog"),env)).status).toBe(403);
+ });
+});
