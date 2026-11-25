@@ -17,8 +17,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSubscription } from "@/hooks/use-subscription";
 import { cn } from "@/lib/utils";
 import { isAdminMaster } from "@/lib/permissions";
+import { backendConfig } from "@/lib/backend/mode";
+import { fetchCloudflareSession, cloudflareLogout } from "@/lib/backend/cloudflare-client";
+import { clearVideoJobOnSignOut } from "@/lib/vitrine-video-background-job";
+import { toast } from "sonner";
 
 async function fetchNavigationAdminAccess() {
+  if (backendConfig.mode === "cloudflare" && backendConfig.apiBase) return (await fetchCloudflareSession(backendConfig.apiBase))?.roles.includes("admin") === true;
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return false;
   if (isAdminMaster(user.email)) return true;
@@ -77,6 +82,7 @@ function GatedOutlet() {
   const {data:roles=[],isLoading:rolesLoading}=useQuery({
     queryKey:["user-roles"],
     queryFn:async()=>{
+      if (backendConfig.mode === "cloudflare" && backendConfig.apiBase) return (await fetchCloudflareSession(backendConfig.apiBase))?.roles ?? [];
       const {data:{user}}=await supabase.auth.getUser();
       if(!user)return [];
       const {data:rows,error}=await supabase.from("user_roles").select("role").eq("user_id",user.id);
@@ -112,6 +118,7 @@ function useNavItems() {
   const { data: userRoles } = useQuery({
     queryKey: ["user-roles"],
     queryFn: async () => {
+      if (backendConfig.mode === "cloudflare" && backendConfig.apiBase) return (await fetchCloudflareSession(backendConfig.apiBase))?.roles ?? [];
       const { data: user } = await supabase.auth.getUser();
       if (!user.user) return [];
       const { data } = await supabase.from("user_roles").select("role").eq("user_id", user.user.id);
@@ -131,6 +138,8 @@ function useNavItems() {
   const {data:isAppPartner=false}=useQuery({
     queryKey:["app-partner-is-member"],
     queryFn:async()=>{
+      // Partner membership has not been migrated: do not assert entitlement.
+      if (backendConfig.mode === "cloudflare") return false;
       const {data:{user}}=await supabase.auth.getUser();
       if(!user)return false;
       const {data}=await supabase.from("app_partner_members" as any).select("partner_id").eq("user_id",user.id).limit(1);
@@ -349,8 +358,17 @@ function SignOutButton() {
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
-    await supabase.auth.signOut();
-    navigate({ to: "/auth", replace: true });
+    try {
+      if (backendConfig.mode === "cloudflare" && backendConfig.apiBase) {
+        await cloudflareLogout(backendConfig.apiBase);
+        clearVideoJobOnSignOut();
+      } else {
+        await supabase.auth.signOut();
+      }
+      navigate({ to: "/auth", replace: true });
+    } catch {
+      toast.error("Não foi possível encerrar a sessão. Tente novamente.");
+    }
   }
   return (
     <Button variant="ghost" className="w-full justify-start" onClick={signOut}>
