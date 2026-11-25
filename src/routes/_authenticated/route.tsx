@@ -48,6 +48,14 @@ export const Route = createFileRoute("/_authenticated")({
 /** Only subscription purchase/management remains available without a paid plan. */
 function AuthenticatedOutlet(){
   const pathname=useRouterState({select:state=>state.location.pathname});
+  if (backendConfig.mode === "cloudflare") {
+    // Only these existing screens have a native read model. Do not mount
+    // legacy premium actions with a Cloudflare session or treat an incomplete
+    // entitlement snapshot as authority for writes.
+    const path=pathname.replace(/\/$/,"");
+    if (path==="/app"||path==="/app/servers"||path==="/app/subscription")return <Outlet/>;
+    return <main className="mx-auto max-w-xl p-6"><h1 className="text-xl font-bold">Ferramenta ainda em migração</h1><p className="mt-2 text-muted-foreground">Esta função ainda não está disponível no ambiente Cloudflare.</p><a href="/app" className="mt-4 inline-block text-primary">Voltar ao painel</a></main>;
+  }
   const checkout=pathname==="/app/subscription"||pathname.startsWith("/app/subscription/");
   // Unpaid customers can browse real public app prices and help articles.
   // Payment creation / license activation is authorized separately by the
