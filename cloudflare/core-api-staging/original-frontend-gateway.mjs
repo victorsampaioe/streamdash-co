@@ -161,6 +161,20 @@ async function activationRead(request,env,url){
  return Response.json({ok:true,mode:"STAGING_READ_ONLY",items,orders},{headers:PRIVATE});
 }
 
+// Only production-order metadata. No payment payload, code ciphertext or delivery.
+async function tvplusRead(request,env,url){
+ if(request.method!=="GET")return fail(405);
+ if(url.search)return fail(400);
+ const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers:{cookie:request.headers.get("cookie")||"",Accept:"application/json"}}));
+ if(!auth.ok)return fail(auth.status===401?401:503);
+ const s=await auth.json(),id=s?.user?.id;
+ if(typeof id!=="string"||!/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(id))return fail(401);
+ const db=env.TVPLUS_DB;if(!db)return fail(503);
+ const result=await db.prepare("SELECT order_id,status,amount_cents,period_index,created_at_ms,updated_at_ms FROM tvplus_orders WHERE owner_user_id=? AND asaas_environment='production' ORDER BY created_at_ms DESC LIMIT 100").bind(id).all();
+ if(!result.success||!Array.isArray(result.results))return fail(503);
+ return Response.json({ok:true,mode:"STAGING_READ_ONLY",items:result.results.map(({order_id,status,amount_cents,period_index,created_at_ms,updated_at_ms})=>({order_id,status,amount_cents,period_index,created_at_ms,updated_at_ms}))},{headers:PRIVATE});
+}
+
 export default {
  async fetch(request, env) {
    const url=new URL(request.url);
@@ -171,6 +185,7 @@ export default {
    if(url.pathname==="/cf-api/v1/monitoring-current"){try{return await currentMonitoring(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/admin/monitoring"){try{return await adminMonitor(request,env,url);}catch{return fail(503);}}
    if(["/cf-api/v1/activation-catalog","/cf-api/v1/admin/activation-catalog"].includes(url.pathname)){try{return await activationRead(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/tvplus/orders"){try{return await tvplusRead(request,env,url);}catch{return fail(503);}}
    const route=API.get(url.pathname);
    const confirmation=url.pathname==="/auth/consume" && ["GET","POST"].includes(request.method);
    const welcome=url.pathname==="/auth/welcome" && request.method==="GET";

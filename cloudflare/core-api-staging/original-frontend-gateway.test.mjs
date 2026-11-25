@@ -99,3 +99,14 @@ describe("native activation catalog",()=>{
  const r=await worker.fetch(req,env);expect(r.status).toBe(200);expect(bind).toHaveBeenCalledWith(id);const a=await r.json();expect(a.items[0]).not.toHaveProperty("provider_cost_cents");expect(a.orders[0]).not.toHaveProperty("mac");expect((await worker.fetch(new Request(origin+"/cf-api/v1/admin/activation-catalog"),env)).status).toBe(403);
  });
 });
+
+describe("native TVPlus order history",()=>{
+ const req=new Request(origin+"/cf-api/v1/tvplus/orders");
+ it("requires a session before database access and rejects arbitrary scope",async()=>{const prepare=vi.fn(),env={CORE:{fetch:async()=>new Response(null,{status:401})},TVPLUS_DB:{prepare}};expect((await worker.fetch(req,env)).status).toBe(401);expect((await worker.fetch(new Request(req.url+"?owner_id=other"),env)).status).toBe(400);expect(prepare).not.toHaveBeenCalled()});
+ it("reads only production orders of session owner and removes secrets",async()=>{
+ const bind=vi.fn(()=>({all:async()=>({success:true,results:[{order_id:"order",status:"delivered",amount_cents:1000,period_index:1,created_at_ms:1,updated_at_ms:2,code_ciphertext:"private",asaas_qr_payload:"private"}]})}));
+ const prepare=vi.fn(()=>({bind}));
+ const r=await worker.fetch(req,{CORE:{fetch:async()=>Response.json({user:{id},roles:["customer"]})},TVPLUS_DB:{prepare}});
+ expect(r.status).toBe(200);expect(bind).toHaveBeenCalledWith(id);expect(prepare.mock.calls[0][0]).toContain("asaas_environment='production'");const a=await r.json();expect(a.items[0]).not.toHaveProperty("code_ciphertext");expect(a.items[0]).not.toHaveProperty("asaas_qr_payload");
+ });
+});
