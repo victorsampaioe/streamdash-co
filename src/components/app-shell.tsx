@@ -110,15 +110,6 @@ export function AppOutletShell() {
 }
 
 
-function useNavItems() {
-  // Native read-only navigation has no entitlement or legacy RPC dependencies.
-  if (backendConfig.mode==="cloudflare") return [
-    {to:"/app",label:"Dashboard",icon:LayoutDashboard,exact:true},
-    {to:"/app/servers",label:"Servidores",icon:ServerIcon},
-    {to:"/app/subscription",label:"Minha Assinatura",icon:CreditCard},
-  ];
-  return useLegacyNavItems();
-}
 function useLegacyNavItems() {
   const { data: subData } = useSubscription();
   
@@ -244,9 +235,21 @@ const NAV_GROUPS = [
  {name:"Ajuda e suporte",labels:["Central de Ajuda","Ajuda para Clientes"]},
  {name:"Administração e configurações",labels:["Admin ·","Auditoria Visual"]},
 ] as const;
+type NavItem={to:string;label:string;icon:typeof LayoutDashboard;exact?:boolean};
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
+ if(backendConfig.mode==="cloudflare")return <NavItemsList onNavigate={onNavigate} items={[
+  {to:"/app",label:"Dashboard",icon:LayoutDashboard,exact:true},
+  {to:"/app/servers",label:"Servidores",icon:ServerIcon},
+  {to:"/app/subscription",label:"Minha Assinatura",icon:CreditCard},
+ ]}/>;
+ return <LegacyNavList onNavigate={onNavigate}/>;
+}
+function LegacyNavList({onNavigate}:{onNavigate?:()=>void}){
+ const items=useLegacyNavItems();
+ return <NavItemsList onNavigate={onNavigate} items={items}/>;
+}
+function NavItemsList({onNavigate,items}:{onNavigate?:()=>void;items:NavItem[]}) {
  const pathname = useRouterState({ select: r => r.location.pathname });
- const items = useNavItems();
  const groups = NAV_GROUPS.map(group=>({...group,items:items.filter(it=>group.labels.some(label=>it.label===label||it.label.startsWith(label+" ·")||it.label.startsWith(label+" ")))}));
  const used=new Set(groups.flatMap(g=>g.items.map(i=>i.to)));
  const other=items.filter(i=>!used.has(i.to));
