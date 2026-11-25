@@ -58,3 +58,20 @@ describe("native DNS history",()=>{
   expect(r.status).toBe(200);expect(db.prepare.mock.calls[1][0]).toContain("owner_id=?");expect(edge.prepare.mock.calls[0][0]).toContain("t.updated_at_ms");expect(bind.mock.calls[0].slice(0,2)).toEqual([id,"private.invalid"]);expect((await r.json()).rows[0]).not.toHaveProperty("host");
  });
 });
+
+describe("native current monitoring",()=>{
+ const req=new Request(origin+"/cf-api/v1/monitoring-current");
+ it("rejects anonymous and arbitrary scope before any database read",async()=>{
+  const prepare=vi.fn();const core={fetch:vi.fn(async()=>new Response(null,{status:401}))};
+  expect((await worker.fetch(req,{CORE:core,MIGRATION_DB:{prepare}})).status).toBe(401);
+  expect((await worker.fetch(new Request(req.url+"?owner_id=other"),{CORE:core})).status).toBe(400);
+  expect(prepare).not.toHaveBeenCalled();
+ });
+ it("uses owner scope and prevents stale data from appearing online",async()=>{
+  const bind=vi.fn(()=>({all:async()=>({success:true,results:[{server_id:id,name:"Mine",host:"private.invalid",monitoring_paused:0}]})}));
+  const db={prepare:vi.fn(sql=>sql.includes("module_audit")?{first:async()=>({last_checked_at:"2026-11-25 10:45:00"})}:{bind})};
+  const edgeBind=vi.fn(()=>({all:async()=>({success:true,results:[{server_id:id,checked_at_ms:Date.now()-16*60000,status:"ok",avg_response_ms:30}]})}));
+  const r=await worker.fetch(req,{CORE:{fetch:async()=>Response.json({user:{id},roles:["customer"]})},MIGRATION_DB:db,DNS_DB:{prepare:()=>({bind:edgeBind})}});
+  expect(r.status).toBe(200);expect(bind).toHaveBeenCalledWith(id);expect((await r.json()).rows[0]).toMatchObject({status:"stale",latency_ms:null});expect(edgeBind.mock.calls[0][0]).toContain("private.invalid");
+ });
+});

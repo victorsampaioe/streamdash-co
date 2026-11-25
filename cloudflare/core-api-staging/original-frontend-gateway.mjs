@@ -81,6 +81,39 @@ async function dnsHistory(request,env,url){
  return Response.json({ok:true,mode:"STAGING_READ_ONLY",synced_at:sync.last_checked_at,period_days:7,rows},{headers:PRIVATE});
 }
 
+// Current DNS measurements from the production monitoring database, not the origin's status.
+async function currentMonitoring(request,env,url){
+ if(request.method!=="GET")return fail(405);
+ if(url.search)return fail(400);
+ const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers:{cookie:request.headers.get("cookie")||"",Accept:"application/json"}}));
+ if(!auth.ok)return fail(auth.status===401?401:503);
+ const s=await auth.json(),id=s?.user?.id;
+ if(typeof id!=="string"||!/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(id))return fail(401);
+ const db=env.MIGRATION_DB,edge=env.DNS_DB;
+ if(!db||!edge)return fail(503);
+ const sync=await db.prepare("SELECT last_checked_at FROM migration_module_audit WHERE module='auto_shadow_servers' AND status='metadata_synced' AND source_count=edge_count AND julianday(last_checked_at) BETWEEN julianday('now','-30 minutes') AND julianday('now','+1 minute')").first();
+ if(!sync)return fail(503);
+ const admin=Array.isArray(s.roles)&&s.roles.includes("admin");
+ const active="NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='servers' AND t.source_id=s.server_id)";
+ const query=db.prepare("SELECT server_id,name,host,monitoring_paused FROM migration_servers_stage s WHERE "+(admin?"":"owner_id=? AND ")+active+" ORDER BY server_id LIMIT 1001");
+ const list=await (admin?query:query.bind(id)).all();
+ if(!list.success||!Array.isArray(list.results)||list.results.length>1000)return fail(503);
+ const now=Date.now(),rows=[];
+ for(let i=0;i<list.results.length;i+=50){
+  const batch=list.results.slice(i,i+50);
+  const result=await edge.prepare("SELECT c.server_id,c.checked_at_ms,c.status,c.avg_response_ms FROM dns_current c JOIN dns_targets t ON t.server_id=c.server_id JOIN json_each(?) j ON c.server_id=json_extract(j.value,'$.server_id') AND t.host=json_extract(j.value,'$.host') WHERE t.active=1 AND c.checked_at_ms>=t.updated_at_ms AND c.checked_at_ms<=?").bind(JSON.stringify(batch.map(({server_id,host})=>({server_id,host}))),now).all();
+  if(!result.success||!Array.isArray(result.results))return fail(503);
+  const map=new Map(result.results.map(r=>[r.server_id,r]));
+  for(const x of batch){
+   const r=map.get(x.server_id),paused=x.monitoring_paused===1;
+   const fresh=r&&Number.isSafeInteger(r.checked_at_ms)&&r.checked_at_ms>0&&now-r.checked_at_ms<=15*60000;
+   const status=paused?"paused":!r?"unknown":!fresh?"stale":r.status==="ok"?"ok":r.status==="down"?"down":"unknown";
+   rows.push({server_id:x.server_id,name:x.name,status,checked_at_ms:r?.checked_at_ms??null,latency_ms:fresh&&!paused&&Number.isFinite(r.avg_response_ms)&&r.avg_response_ms>=0?r.avg_response_ms:null});
+  }
+ }
+ return Response.json({ok:true,mode:"STAGING_READ_ONLY",scope:admin?"admin":"owner",synced_at:sync.last_checked_at,rows},{headers:PRIVATE});
+}
+
 export default {
  async fetch(request, env) {
    const url=new URL(request.url);
@@ -88,6 +121,7 @@ export default {
    if(url.pathname==="/cf-api/v1/alert-channels"){try{return await alertChannels(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/admin/telegram-outbox"){try{return await telegramOutbox(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/dns-history"){try{return await dnsHistory(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/monitoring-current"){try{return await currentMonitoring(request,env,url);}catch{return fail(503);}}
    const route=API.get(url.pathname);
    const confirmation=url.pathname==="/auth/consume" && ["GET","POST"].includes(request.method);
    const welcome=url.pathname==="/auth/welcome" && request.method==="GET";
