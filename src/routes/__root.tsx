@@ -14,6 +14,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { supabase } from "@/integrations/supabase/client";
+import { backendConfig } from "@/lib/backend/mode";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import { installChunkRecovery } from "@/lib/chunk-recovery";
@@ -226,6 +227,8 @@ function RootComponent() {
   }, [pathname]);
 
   useEffect(() => {
+    // Native sessions are HttpOnly and are not managed by the legacy SDK.
+    if (backendConfig.mode === "cloudflare") return;
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       if(event==="SIGNED_OUT")clearVideoJobOnSignOut();
