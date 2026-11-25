@@ -20,15 +20,15 @@ async function token(payload={}){
  const signature=await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(h+"."+p));
  return h+"."+p+"."+Buffer.from(signature).toString("base64url");
 }
-function db({sessionHash="",disabled=0,expired=false,enabled=1}={}){
+function db({sessionHash="",disabled=0,expired=false,enabled=1,allowlisted=true,fresh=true,confirmed=true}={}){
  const queries=[];
  const obj={queries,prepare(sql){
   const op={bind(...args){queries.push({sql,args});return{
     first:async()=>sql.includes("migration_cutover_control")?{enabled:0}
        :sql.includes("migration_auth_sessions_stage")?
-        (sql.includes("refresh_token_hash")&&args[0]!==sessionHash?null:{user_id:id,expires_at:new Date(now+(expired?-600_000:600_000)).toISOString(),revoked_at:null,disabled})
+        (sql.includes("refresh_token_hash")&&(args[0]!==sessionHash||!allowlisted||!fresh||!confirmed)?null:{user_id:id,expires_at:new Date(now+(expired?-600_000:600_000)).toISOString(),revoked_at:null,disabled})
        :sql.includes("migration_users_stage")?{user_id:id,username:"test"}:null,
-    all:async()=>({results:[]})
+    all:async()=>({success:true,results:[]})
   }}};
   return {...op,first:async()=>({enabled:sql.includes("migration_auth_staging_control")?enabled:0})};
  }};
@@ -78,6 +78,16 @@ describe("private staging edge API",()=>{
   expect(lookup.args[0]).toBe(id);
   expect(lookup.sql).toContain("owner_id=?");
   expect(lookup.sql).toContain("migration_shadow_tombstones");
+  const session=instance.queries.find(q=>q.sql.includes("refresh_token_hash"));
+  expect(session.sql).toContain("migration_auth_pilot_allowlist");
+  expect(session.sql).toContain("a.email_confirmed=1");
+  expect(session.sql).toContain("auto_shadow_roles");
+ });
+ it("denies removed allowlist, stale identity snapshots and unconfirmed accounts",async()=>{
+  for(const options of [{allowlisted:false},{fresh:false},{confirmed:false}]){
+   const r=await worker.fetch(new Request(url+"/v1/servers",{headers:{cookie}}),{MIGRATION_DB:db({sessionHash:await digest(),...options})});
+   expect(r.status).toBe(401);
+  }
  });
  it("blocks unapproved staging writes",async()=>{
   const r=await worker.fetch(new Request(url+"/v1/payments",{method:"POST"}),{MIGRATION_DB:db()});

@@ -1,4 +1,8 @@
+import { handleAccessRead } from "./access-read.mjs";
+import {financePage} from "./finance-page.mjs";
+import { handleFinanceRead } from "./finance-read.mjs";
 import { handleStageAuth, verifyOpaqueSession, pruneStageAuth } from "./auth-stage.mjs";
+import { readAccount, accountPage } from "./account-stage.mjs";
 /**
  * Stream Monitor — Cloudflare staging API for tenant-scoped metadata.
  *
@@ -77,66 +81,4 @@ export async function verifyStageSession(request,env,now=Date.now()){
 
 export default {
   async scheduled(_event,env,ctx){
-    if(env.MIGRATION_DB)ctx.waitUntil(pruneStageAuth(env.MIGRATION_DB).catch(()=>{}));
-  },
-  async fetch(request,env){
-    const url=new URL(request.url);
-    const path=url.pathname;
-    const authResponse=await handleStageAuth(request,env,url);
-    if(authResponse)return authResponse;
-    if(request.method==="GET"&&path==="/health")
-      return json({ok:true,environment:"private_staging",cutover:false,
-        production_authoritative:false,login_enabled:false});
-    if(!path.startsWith("/v1/"))return json({error:"not_found"},404);
-    if(request.method!=="GET")return json({error:"method_not_allowed"},405);
-    if(!env.MIGRATION_DB)return json({error:"database_unavailable"},503);
-    try{
-      const gate=await env.MIGRATION_DB.prepare(
-        "SELECT enabled FROM migration_cutover_control WHERE id=1"
-      ).first();
-      if(!gate||gate.enabled!==0)return json({error:"staging_gate_locked"},503);
-      const auth=await verifyOpaqueSession(request,env);
-      if(!auth)return json({error:"authentication_required"},401);
-      const userId=auth.userId;
-      const db=env.MIGRATION_DB;
-      if(path==="/v1/profile"){
-        const profile=await db.prepare(
-          "SELECT user_id,username,email,display_name,credits FROM migration_users_stage WHERE user_id=?"
-        ).bind(userId).first();
-        if(!profile)return json({error:"not_found"},404);
-        return json({ok:true,mode:"STAGING_READ_ONLY",profile});
-      }
-      if(path==="/v1/servers"){
-        const u=new URL(request.url);
-        const limit=Math.min(50,Math.max(1,Number(u.searchParams.get("limit"))||25));
-        const after=u.searchParams.get("after")||"";
-        if(after&&!UUID.test(after))return json({error:"invalid_cursor"},400);
-        const result=await db.prepare(
-          "SELECT server_id,name,host,current_status,dns_status,health_score " +
-          "FROM migration_servers_stage s WHERE owner_id=? AND server_id>? " +
-          "AND NOT EXISTS (SELECT 1 FROM migration_shadow_tombstones x " +
-          "WHERE x.source_table='servers' AND x.source_id=s.server_id) " +
-          "ORDER BY server_id LIMIT ?"
-        ).bind(userId,after,limit).all();
-        return json({ok:true,mode:"STAGING_READ_ONLY",servers:result.results||[]});
-      }
-      if(path==="/v1/subscriptions"){
-        const result=await db.prepare(
-          "SELECT subscription_id,plan,status,started_at,expires_at FROM migration_subscriptions_stage " +
-          "WHERE user_id=? ORDER BY source_updated_at DESC LIMIT 25"
-        ).bind(userId).all();
-        return json({ok:true,mode:"STAGING_READ_ONLY",subscriptions:result.results||[]});
-      }
-      if(path==="/v1/payments"){
-        const result=await db.prepare(
-          "SELECT payment_id,status,amount_cents,paid_at FROM migration_payments_stage " +
-          "WHERE user_id=? ORDER BY source_updated_at DESC LIMIT 25"
-        ).bind(userId).all();
-        return json({ok:true,mode:"STAGING_READ_ONLY",payments:result.results||[]});
-      }
-      return json({error:"not_found"},404);
-    }catch{
-      return json({error:"staging_backend_unavailable"},503);
-    }
-  }
-};
+    if(env.MIGRATION_DB)ctx.waitUntil(pruneStageAut --- TRUNCATED --- 9,268 chars
