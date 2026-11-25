@@ -545,8 +545,8 @@ export default {
         const sync = await refreshCatalog(env);
         const q = String(url.searchParams.get("q") || "").trim().slice(0,80).toLowerCase();
         const rows = await env.APP_DB.prepare(
-          "SELECT app_id AS id,name,module,COALESCE(custom_logo_url,logo_url) AS logoUrl,provider_store_price_cents AS priceCents " +
-          "FROM app_catalog WHERE is_active=1 AND provider_store_price_cents>=100 AND lower(name) LIKE ? ORDER BY name LIMIT 300"
+          "SELECT a.app_id AS id,a.name,a.module,COALESCE(a.custom_logo_url,a.logo_url) AS logoUrl,a.sale_price_cents AS priceCents,COALESCE(r.n,0) AS activationCount " +
+          "FROM app_catalog a LEFT JOIN (SELECT app_id,COUNT(*) n FROM activation_requests WHERE status='activated' AND provider_id IS NOT NULL AND length(provider_id)>0 GROUP BY app_id) r ON r.app_id=a.app_id WHERE a.is_active=1 AND a.sale_price_cents>=100 AND lower(a.name) LIKE ? ORDER BY a.name LIMIT 300"
         ).bind("%" + q.replace(/[%_]/g, "") + "%").all();
         return respond({ items: rows.results || [], configured: sync.configured === true,
           live: enabled, canary:canaryReady, requiresPayment: true, supplierUnavailable: !!sync.supplierUnavailable }, 200, origin);
