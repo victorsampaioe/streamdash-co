@@ -134,6 +134,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   if (md >= 0 && args[md + 1]) writeFileSync(args[md + 1], markdown(report));
   console.log(JSON.stringify(report.totals));
   if (args.includes("--check-cloudflare") && (report.totals.browserSdk > 0 || report.globalBrowserSdk.length > 0)) {
+    for(const r of report.routes.filter(r=>r.browserSdk))console.error("Legacy route:",r.route,"via",r.browserSdkVia.join(", "));
+    console.error("Legacy global entries:",report.globalBrowserSdk.join(", "));
     console.error(`Cloudflare mode blocked: ${report.totals.browserSdk} routes and ${report.globalBrowserSdk.length} global entries still load the legacy browser SDK.`);
     process.exit(1);
   }
