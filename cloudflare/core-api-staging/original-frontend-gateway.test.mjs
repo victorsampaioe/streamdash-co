@@ -43,3 +43,18 @@ describe("native admin outbox",()=>{
   expect(r.status).toBe(200);expect(await r.json()).toEqual({ok:true,mode:"STAGING_READ_ONLY",synced_at:"2026-11-25 06:15:00",counts:[{status:"sent",total:1}],recent:[{outbox_id:"o",status:"sent",source:"test",attempts:1,created_at:"2026-11-25",delivered_at:null}]});
  });
 });
+
+describe("native DNS history",()=>{
+ const req=new Request(origin+"/cf-api/v1/dns-history");
+ it("denies anonymous access before reading monitoring data",async()=>{
+  const prepare=vi.fn();const r=await worker.fetch(req,{CORE:{fetch:async()=>new Response(null,{status:401})},DNS_DB:{prepare},MIGRATION_DB:{prepare}});
+  expect(r.status).toBe(401);expect(prepare).not.toHaveBeenCalled();
+ });
+ it("uses current ownership, host and target-change boundary",async()=>{
+  const db={prepare:vi.fn(sql=>sql.includes("module_audit")?{first:async()=>({last_checked_at:"2026-11-25 06:30:00"})}:{bind:vi.fn(()=>({all:async()=>({success:true,results:[{server_id:id,name:"My server",host:"private.invalid"}]})}))})};
+  const bind=vi.fn(()=>({statement:true}));
+  const edge={prepare:vi.fn(()=>({bind})),batch:vi.fn(async()=>[{success:true,results:[{total:3,downs:1,ups:2,latest_ms:Date.now(),earliest_ms:Date.now()-1000}]}])};
+  const r=await worker.fetch(req,{CORE:{fetch:async()=>Response.json({user:{id}})},MIGRATION_DB:db,DNS_DB:edge});
+  expect(r.status).toBe(200);expect(db.prepare.mock.calls[1][0]).toContain("owner_id=?");expect(edge.prepare.mock.calls[0][0]).toContain("t.updated_at_ms");expect(bind.mock.calls[0].slice(0,2)).toEqual([id,"private.invalid"]);expect((await r.json()).rows[0]).not.toHaveProperty("host");
+ });
+});

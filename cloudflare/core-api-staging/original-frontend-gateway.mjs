@@ -54,12 +54,40 @@ async function telegramOutbox(request,env,url){
  return Response.json({ok:true,mode:"STAGING_READ_ONLY",synced_at:sync.last_checked_at,counts:counts.results.map(({status,total})=>({status,total})),recent:recent.results.map(({outbox_id,status,source,attempts,created_at,delivered_at})=>({outbox_id,status,source,attempts,created_at,delivered_at}))},{headers:PRIVATE});
 }
 
+// Real regional measurements, not synthetic pilot rows. Current ownership is resolved in
+// the fresh private account mirror; the caller cannot choose a tenant or arbitrary server.
+async function dnsHistory(request,env,url){
+ if(request.method!=="GET")return fail(405);
+ if(url.search)return fail(400);
+ const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers:{cookie:request.headers.get("cookie")||"",Accept:"application/json"}}));
+ if(!auth.ok)return fail(auth.status===401?401:503);
+ const s=await auth.json(),id=s?.user?.id;
+ if(typeof id!=="string"||!/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(id))return fail(401);
+ const db=env.MIGRATION_DB,edge=env.DNS_DB;
+ if(!db||!edge)return fail(503);
+ const sync=await db.prepare("SELECT last_checked_at FROM migration_module_audit WHERE module='auto_shadow_servers' AND status='metadata_synced' AND julianday(last_checked_at) BETWEEN julianday('now','-30 minutes') AND julianday('now','+1 minute')").first();
+ if(!sync)return fail(503);
+ const list=await db.prepare("SELECT server_id,name,host FROM migration_servers_stage s WHERE owner_id=? AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='servers' AND t.source_id=s.server_id) ORDER BY server_id LIMIT 201").bind(id).all();
+ if(!list.success||!Array.isArray(list.results)||list.results.length>200)return fail(503);
+ const now=Date.now(),since=now-7*86400000,rows=[];
+ // Match the current host as well as ID; never disclose hosts, resolver details or raw payloads.
+ // Do not attribute samples predating the target's last recorded change to the current host.
+ for(let i=0;i<list.results.length;i+=20){
+   const batch=list.results.slice(i,i+20);
+   const results=await edge.batch(batch.map(x=>edge.prepare("SELECT count(*) total,coalesce(sum(CASE WHEN d.status='down' THEN 1 ELSE 0 END),0) downs,coalesce(sum(CASE WHEN d.status='ok' THEN 1 ELSE 0 END),0) ups,max(d.checked_at_ms) latest_ms,min(d.checked_at_ms) earliest_ms FROM dns_samples d JOIN dns_targets t ON t.server_id=d.server_id WHERE d.server_id=? AND t.host=? AND t.active=1 AND d.checked_at_ms>=? AND d.checked_at_ms<=? AND d.checked_at_ms>=t.updated_at_ms").bind(x.server_id,x.host,since,now)));
+   if(results.length!==batch.length||results.some(r=>!r.success||r.results?.length!==1))return fail(503);
+   for(let j=0;j<batch.length;j++){const x=batch[j],r=results[j].results[0];rows.push({server_id:x.server_id,name:x.name,total:r.total,downs:r.downs,ups:r.ups,latest_ms:r.latest_ms,earliest_ms:r.earliest_ms});}
+ }
+ return Response.json({ok:true,mode:"STAGING_READ_ONLY",synced_at:sync.last_checked_at,period_days:7,rows},{headers:PRIVATE});
+}
+
 export default {
  async fetch(request, env) {
    const url=new URL(request.url);
    if(url.protocol!=="https:" || url.hostname!=="staging.streammonitor.site" || request.headers.has("authorization"))return fail(404);
    if(url.pathname==="/cf-api/v1/alert-channels"){try{return await alertChannels(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/admin/telegram-outbox"){try{return await telegramOutbox(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/dns-history"){try{return await dnsHistory(request,env,url);}catch{return fail(503);}}
    const route=API.get(url.pathname);
    const confirmation=url.pathname==="/auth/consume" && ["GET","POST"].includes(request.method);
    const welcome=url.pathname==="/auth/welcome" && request.method==="GET";
