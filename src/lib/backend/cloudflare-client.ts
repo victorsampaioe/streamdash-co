@@ -103,3 +103,32 @@ export async function requestCloudflareLoginLink(base: string, email: string, fe
   });
   if (!response.ok) throw new CloudflareApiError(response.status, await errorCode(response));
 }
+
+async function prePost(base: string, path: string, body: Record<string, unknown>, fetchImpl: Fetch): Promise<void> {
+  const response = await fetchImpl(joinPath(base, path), {
+    method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new CloudflareApiError(response.status, await errorCode(response));
+}
+
+const RECOVERY_TOKEN = /^[A-Za-z0-9_-]{32,128}$/;
+/** Reads the one-time token from the URL fragment (never sent to servers or logs). */
+export function readFragmentToken(hash: string): string | null {
+  const token = new URLSearchParams(hash.replace(/^#/, "")).get("token");
+  return token && RECOVERY_TOKEN.test(token) ? token : null;
+}
+
+/** Generic answer by design: never reveals whether the e-mail has an account. */
+export function requestCloudflareRecovery(base: string, email: string, fetchImpl: Fetch = fetch): Promise<void> {
+  return prePost(base, "/auth/recover", { email: email.trim().toLowerCase() }, fetchImpl);
+}
+export function completeCloudflareRecovery(base: string, token: string, password: string, fetchImpl: Fetch = fetch): Promise<void> {
+  if (!RECOVERY_TOKEN.test(token)) return Promise.reject(new CloudflareApiError(400, "invalid_token"));
+  return prePost(base, "/auth/recover/complete", { token, password }, fetchImpl);
+}
+/** Signup always starts with a mailed confirmation; no account exists before it is completed. */
+export function requestCloudflareSignup(base: string, email: string, fetchImpl: Fetch = fetch): Promise<void> {
+  return prePost(base, "/auth/signup/request", { email: email.trim().toLowerCase() }, fetchImpl);
+}
