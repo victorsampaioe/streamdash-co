@@ -106,8 +106,8 @@ function Landing() {
           </div>
           <div className="mt-8 flex flex-col items-center justify-center gap-4 text-center">
             <div className="flex w-full flex-col items-center justify-center gap-3 sm:flex-row">
-              <Link to="/app/ativacao-aplicativos" className="inline-flex min-h-12 w-full max-w-xs items-center justify-center gap-2 rounded-xl bg-blue-500 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-500/20 transition-colors hover:bg-blue-400 sm:w-auto">
-                Ativar pelo site <ArrowRight size={18} />
+              <Link to="/ativacao-de-aplicativos" hash="catalogo" className="inline-flex min-h-12 w-full max-w-xs items-center justify-center gap-2 rounded-xl bg-blue-500 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-500/20 transition-colors hover:bg-blue-400 sm:w-auto">
+                Ver aplicativos e preços <ArrowRight size={18} />
               </Link>
               <a href="https://t.me/MonitordeFluxoBot" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 w-full max-w-xs items-center justify-center gap-2 rounded-xl border border-blue-300/35 bg-blue-500/10 px-6 py-3 text-sm font-extrabold text-white transition-colors hover:bg-blue-500/20 sm:w-auto">
                 <Send size={18}/> Ativar pelo Telegram

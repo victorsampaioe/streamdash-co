@@ -1,0 +1,34 @@
+import {useState} from "react";
+import {Link,useNavigate} from "@tanstack/react-router";
+import {useQuery} from "@tanstack/react-query";
+import {Search,Smartphone,ShieldCheck,RefreshCw,ArrowRight,LockKeyhole} from "lucide-react";
+import {Button} from "@/components/ui/button";
+import {Input} from "@/components/ui/input";
+import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
+import {useSubscription} from "@/hooks/use-subscription";
+type App={name:string;module:string|null;logoUrl:string|null;priceCents:number};
+const money=(c:number)=>(c/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+async function loadCatalog():Promise<App[]>{
+ const response=await fetch("/api/public/activation-catalog",{headers:{Accept:"application/json"},cache:"no-store",credentials:"omit"});
+ if(!response.ok)throw Error("Catálogo indisponível");
+ const data=await response.json();
+ if(!Array.isArray(data.items)||data.items.length>300||data.items.some((a:App)=>!a||typeof a.name!=="string"||!Number.isSafeInteger(a.priceCents)||a.priceCents<100))throw Error("Catálogo indisponível");
+ return data.items;
+}
+export function PublicActivationCatalog(){
+ const [term,setTerm]=useState(""),[selected,setSelected]=useState<App|null>(null);
+ const navigate=useNavigate();
+ const access=useSubscription();
+ const q=useQuery({queryKey:["public-activation-catalog"],queryFn:loadCatalog,enabled:typeof window!=="undefined",staleTime:30000,retry:1});
+ const profile=access.data?.profile,sub=access.data?.subscription;
+ const eligible=access.isSuccess&&(profile?.role==="admin"||(["reseller","sub_reseller"].includes(profile?.role??"")&&Number(profile?.credits??0)>0)||(sub?.status==="active"&&["monthly","yearly","basic","reseller"].includes(sub.plan)&&Date.parse(sub.expires_at)>Date.now()));
+ const rows=q.data??[],filtered=rows.filter(a=>(a.name+" "+(a.module??"")).toLocaleLowerCase("pt-BR").includes(term.trim().toLocaleLowerCase("pt-BR")));
+ const destination=selected?"/app/ativacao-aplicativos?app="+encodeURIComponent(selected.name):"/app/ativacao-aplicativos";
+ function select(app:App){if(eligible){void navigate({to:"/app/ativacao-aplicativos",search:{app:app.name}});return;}setSelected(app);}
+ return <section id="catalogo" className="sm-blue-activation mt-8 scroll-mt-6 space-y-5" aria-labelledby="catalogo-titulo">
+  <div className="sm-blue-hero rounded-3xl p-6 text-white"><p className="text-xs font-bold uppercase tracking-widest text-cyan-300">Catálogo público · Blue Edition</p><h2 id="catalogo-titulo" className="mt-2 text-3xl font-extrabold">Escolha seu aplicativo</h2><p className="mt-3 max-w-3xl text-sm leading-6 text-blue-100">Consulte todos os preços sem cadastro. Para solicitar uma licença, é necessário possuir assinatura ativa do Stream Monitor ou créditos válidos de revenda.</p><p className="mt-3 flex items-center gap-2 text-sm font-semibold text-cyan-200"><ShieldCheck size={18}/> Mensalidade R$ 25,00 · licenças cobradas separadamente.</p></div>
+  <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-muted-foreground">{q.isSuccess?rows.length+" aplicativos com preço cadastrado":"Consulte as licenças disponíveis"}</p><div className="flex w-full gap-2 sm:w-auto"><div className="relative flex-1 sm:w-80"><Search size={17} className="absolute left-3 top-3 text-muted-foreground"/><Input aria-label="Buscar aplicativo" placeholder="Buscar aplicativo..." value={term} onChange={e=>setTerm(e.target.value)} className="pl-9"/></div><Button type="button" variant="outline" size="icon" aria-label="Atualizar catálogo" disabled={q.isFetching} onClick={()=>void q.refetch()}><RefreshCw size={17}/></Button></div></div>
+  {q.isPending?<p role="status" className="py-6 text-muted-foreground">Carregando preços dos aplicativos...</p>:q.isError?<div role="alert" className="rounded-xl border p-5">Não foi possível consultar os preços agora. <Button variant="outline" onClick={()=>void q.refetch()}>Tentar novamente</Button></div>:filtered.length===0?<p className="py-6 text-muted-foreground">Nenhum aplicativo encontrado.</p>:<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{filtered.map((a,i)=><article key={a.name+"-"+i} className="sm-blue-card rounded-2xl p-4 flex flex-col gap-4"><div className="flex items-center gap-3"><div className="sm-blue-card-logo flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-[#071221] p-1.5">{a.logoUrl?<img src={a.logoUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full rounded-lg object-contain" onError={e=>{e.currentTarget.style.display="none"}}/>:<Smartphone className="text-cyan-300" size={28}/>}</div><div className="min-w-0"><span className="text-[10px] font-semibold text-emerald-300">Licença de aplicativo</span><h3 className="break-words font-extrabold">{a.name}</h3><p className="text-xs text-slate-300">{a.module??"Aplicativo"}</p></div></div><div className="mt-auto flex items-center justify-between gap-2 border-t border-blue-300/20 pt-3"><div><p className="text-[10px] text-blue-200">VALOR DA ATIVAÇÃO</p><p className="text-xl font-black">{money(a.priceCents)}</p></div><Button type="button" className="sm-blue-cta" onClick={()=>select(a)}>Ativar <ArrowRight size={16}/></Button></div></article>)}</div>}
+  <Dialog open={selected!==null} onOpenChange={open=>{if(!open)setSelected(null)}}><DialogContent className="max-w-md border-blue-500/40"><DialogHeader><DialogTitle className="flex items-center gap-2 pr-5"><LockKeyhole size={20} className="text-primary"/> Ativação exclusiva para assinantes</DialogTitle><DialogDescription>Para solicitar a ativação de {selected?.name}, você precisa ter uma assinatura ativa do Stream Monitor ou créditos válidos de revenda.</DialogDescription></DialogHeader><div className="rounded-xl border border-primary/30 bg-primary/5 p-4"><p className="text-sm text-muted-foreground">Plano mensal Stream Monitor</p><p className="text-3xl font-bold">R$ 25,00<span className="text-sm font-normal"> / mês</span></p><p className="mt-2 text-xs text-muted-foreground">A licença de {selected?.name} custa {selected?money(selected.priceCents):""} e é paga separadamente. Nenhum pedido foi criado.</p></div><div className="grid gap-2">{profile?<Link to="/app/subscription" className="sm-blue-cta inline-flex items-center justify-center rounded-xl px-4 py-3 font-bold">Ver planos e assinar</Link>:<Link to="/auth" search={{tab:"signup",redirect:"/app/ativacao-aplicativos"}} className="sm-blue-cta inline-flex items-center justify-center rounded-xl px-4 py-3 font-bold">Criar cadastro gratuito</Link>}<a href={destination} className="inline-flex items-center justify-center rounded-xl border px-4 py-3 font-semibold">{profile?"Continuar no painel":"Já sou assinante · entrar"}</a><Button variant="ghost" onClick={()=>setSelected(null)}>Continuar vendo os preços</Button></div></DialogContent></Dialog>
+ </section>;
+}

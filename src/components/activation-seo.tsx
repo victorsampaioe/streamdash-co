@@ -1,3 +1,4 @@
+import {PublicActivationCatalog} from "@/components/public-activation-catalog";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, CreditCard, ShieldCheck, Smartphone, Send } from "lucide-react";
 export type ActivationSeoPage = {path:string;title:string;description:string;heading:string;intro:string;sections:[string,string][];faq?:[string,string][]};
@@ -16,11 +17,12 @@ export function ActivationSeo({page}:{page:ActivationSeoPage}){
     <p className="mt-5 max-w-2xl text-base leading-7 text-slate-300">{page.intro}</p>
     <div className="mt-6 flex items-start gap-3 rounded-xl border border-blue-400/30 bg-blue-500/10 p-4 text-sm"><ShieldCheck className="mt-0.5 shrink-0 text-cyan-300" size={20}/><p><strong>Exclusivo para clientes ativos.</strong> A consulta é gratuita; gerar Pix de ativação e solicitar licenças exige assinatura paga vigente ou créditos válidos de revenda.</p></div>
     <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-      <Link to="/auth" search={{tab:"signup"}} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-bold hover:bg-blue-500">Criar conta e conhecer <ArrowRight size={18}/></Link>
+      <Link to="/ativacao-de-aplicativos" hash="catalogo" className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-bold hover:bg-blue-500">Ver aplicativos e preços <ArrowRight size={18}/></Link>
       <Link to="/app/ativacao-aplicativos" className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-400/40 px-5 py-3 font-semibold hover:bg-blue-500/10"><CreditCard size={18}/> Já sou cliente</Link>
       <a href="https://t.me/MonitordeFluxoBot" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-400/40 px-5 py-3 font-semibold hover:bg-blue-500/10"><Send size={18}/> Abrir Telegram</a>
     </div>
    </section>
+   {page.path==="/ativacao-de-aplicativos"&&<PublicActivationCatalog/>}
    <div className="mt-10 grid gap-4">{page.sections.map(([heading,body])=><section key={heading} className="rounded-2xl border border-border/70 bg-card/60 p-6"><h2 className="text-xl font-bold">{heading}</h2><p className="mt-3 leading-7 text-muted-foreground">{body}</p></section>)}</div>
    {page.faq?.length?<section className="mt-8 space-y-3"><h2 className="text-2xl font-bold">Perguntas frequentes sobre ativação de aplicativos</h2>{page.faq.map(([question,answer])=><details key={question} className="rounded-xl border border-border bg-card/60 p-4"><summary className="cursor-pointer font-semibold">{question}</summary><p className="mt-3 leading-7 text-muted-foreground">{answer}</p></details>)}</section>:null}
    <section className="mt-8 rounded-2xl border border-primary/20 bg-primary/5 p-6"><h2 className="text-xl font-bold">O que está incluído?</h2><p className="mt-3 leading-7 text-muted-foreground">A solicitação é de licença do aplicativo reprodutor, conforme o produto selecionado. Não inclui canais, filmes, séries, listas ou assinatura de conteúdo. Stream Monitor é uma plataforma independente; os nomes dos aplicativos identificam os produtos do catálogo.</p></section>

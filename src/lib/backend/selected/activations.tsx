@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link,useSearch } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -130,7 +130,8 @@ export default function AppActivationPage() {
   // Backend verification runs independently on every checkout request.
   const canActivate=entitlement.data?.allowed===true;
   const [tab, setTab] = useState<"catalogo" | "historico">("catalogo");
-  const [search, setSearch] = useState("");
+  const selectedApp=useSearch({from:"/_authenticated/app/ativacao-aplicativos"}).app;
+  const [search, setSearch] = useState(selectedApp??"");
   const [selected, setSelected] = useState<CatalogApp | null>(null);
   const [mac, setMac] = useState("");
   const [ack, setAck] = useState(false);

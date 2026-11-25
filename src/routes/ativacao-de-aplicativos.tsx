@@ -9,7 +9,7 @@ const page:ActivationSeoPage={
   "sections": [
     [
       "Quais aplicativos posso ativar?",
-      "O catálogo inclui aplicativos como IBO Player, BOB Player, SmartOne IPTV, 9Xtream 4K Player e A Plus Player. Os preços e a disponibilidade são exibidos no painel. Confirme o nome e a versão do aplicativo antes de pagar."
+      "O catálogo inclui aplicativos como IBO Player, BOB Player, SmartOne IPTV, 9Xtream 4K Player e A Plus Player. Os preços atuais podem ser consultados gratuitamente no catálogo desta página. Confirme o nome e a versão do aplicativo antes de pagar."
     ],
     [
       "Como ativar um aplicativo pelo MAC?",
@@ -17,7 +17,7 @@ const page:ActivationSeoPage={
     ],
     [
       "Quanto custa a ativação de aplicativos?",
-      "O preço depende do aplicativo e da licença selecionada. Consulte o valor atualizado no catálogo antes de gerar o Pix. A assinatura do Stream Monitor é separada da compra da licença. Clientes podem criar uma conta gratuita, confirmar o e-mail e consultar as ferramentas e os preços; a compra exige acesso elegível."
+      "O preço depende do aplicativo e da licença selecionada. Consulte o valor atualizado no catálogo antes de gerar o Pix. A assinatura do Stream Monitor é separada da compra da licença. A consulta ao catálogo não exige cadastro. A compra exige acesso elegível."
     ],
     [
       "Ativação de TV+ Express por código",
@@ -47,7 +47,7 @@ const page:ActivationSeoPage={
     ],
     [
       "Posso consultar preços antes de assinar?",
-      "Sim. Crie uma conta gratuita, confirme o e-mail e consulte o catálogo. Para gerar Pix de ativação, é necessário acesso elegível."
+      "Sim. Consulte todos os preços nesta página sem cadastro. Para gerar Pix de ativação, é necessário acesso elegível."
     ],
     [
       "O que acontece se eu digitar um MAC errado?",
