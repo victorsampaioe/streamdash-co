@@ -214,10 +214,25 @@ async function radarRead(request,env,url){
  return Response.json({ok:true,mode:"STAGING_READ_ONLY",verifiedOwnership:true,lastUpdatedAt,servers},{headers:PRIVATE});
 }
 
+
+// Public directory: only the explicitly published snapshot; never read private server rows.
+// Fail closed on stale or incomplete permission snapshots.
+async function publicDnsDirectory(request,env,url){
+ if(request.method!=="GET")return fail(405);
+ if(url.search)return fail(400);
+ if(!env.MIGRATION_DB)return fail(503);
+ const row=await env.MIGRATION_DB.prepare("SELECT rows_json,source_time_ms FROM migration_public_dns_directory WHERE id=1 AND source_time_ms BETWEEN ? AND ?").bind(Date.now()-90000,Date.now()+5000).first();
+ if(!row||typeof row.rows_json!=="string"||row.rows_json.length>200000)return fail(503);
+ const rows=JSON.parse(row.rows_json);
+ if(!Array.isArray(rows)||rows.length>1000||rows.some(r=>!r||typeof r.name!=="string"||r.name.length>500||!["up","down","degraded","unknown"].includes(r.current_status)||(r.last_checked_at!==null&&typeof r.last_checked_at!=="string")))return fail(503);
+ return Response.json({ok:true,mode:"STAGING_READ_ONLY",rows:rows.map(({name,current_status,last_checked_at})=>({name,current_status,last_checked_at}))},{headers:PRIVATE});
+}
+
 export default {
  async fetch(request, env) {
    const url=new URL(request.url);
    if(url.protocol!=="https:" || url.hostname!=="staging.streammonitor.site" || request.headers.has("authorization"))return fail(404);
+   if(url.pathname==="/cf-api/v1/public/dns-directory"){try{return await publicDnsDirectory(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/alert-channels"){try{return await alertChannels(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/admin/telegram-outbox"){try{return await telegramOutbox(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/dns-history"){try{return await dnsHistory(request,env,url);}catch{return fail(503);}}

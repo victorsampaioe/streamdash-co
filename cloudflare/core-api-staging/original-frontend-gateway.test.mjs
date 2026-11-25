@@ -121,3 +121,18 @@ describe("native private DNS radar",()=>{
  const r=await worker.fetch(req,env);expect(r.status).toBe(200);expect(bind).toHaveBeenCalledWith(id);expect(dnsBind).toHaveBeenCalledWith(id,JSON.stringify(["s1","s2"]));const a=await r.json();expect(a.servers.map(x=>x.status)).toEqual(["normal","unknown"]);expect(a.servers[0]).not.toHaveProperty("technical_json");expect(a.servers[1].lastCheckedAt).toBeNull();
  });
 });
+
+describe("native public DNS directory",()=>{
+ const url=origin+"/cf-api/v1/public/dns-directory";
+ it("rejects caller parameters, writes and unavailable permission snapshots",async()=>{
+  const first=vi.fn(async()=>null),db={prepare:()=>({bind:()=>({first})})};
+  expect((await worker.fetch(new Request(url+"?owner_id=x"),{MIGRATION_DB:db})).status).toBe(400);
+  expect((await worker.fetch(new Request(url,{method:"POST"}),{MIGRATION_DB:db})).status).toBe(405);
+  expect((await worker.fetch(new Request(url),{MIGRATION_DB:db})).status).toBe(503);
+ });
+ it("returns only published fields, never private hosts or identities",async()=>{
+  const bind=vi.fn(()=>({first:async()=>({rows_json:JSON.stringify([{name:"Public server",current_status:"up",last_checked_at:null,host:"private.example",owner_id:id}]),source_time_ms:Date.now()})}));
+  const r=await worker.fetch(new Request(url),{MIGRATION_DB:{prepare:()=>({bind})}});
+  expect(r.status).toBe(200);expect(await r.json()).toEqual({ok:true,mode:"STAGING_READ_ONLY",rows:[{name:"Public server",current_status:"up",last_checked_at:null}]});
+ });
+});
