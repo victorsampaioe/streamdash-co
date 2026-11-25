@@ -23,8 +23,19 @@ const cookieValue=request=>{
 const allowedOrigin=request=>{
  const origin=request.headers.get("origin");
  const target=new URL(request.url);
- return !origin || origin===target.origin;
+ // Same-origin navigation can carry Origin: null under a no-referrer policy.
+ const site=request.headers.get("sec-fetch-site");
+ if(site==="cross-site"||site==="same-site")return false;
+ if(origin===target.origin)return true;
+ return (!origin||origin==="null")&&site==="same-origin";
 };
+async function readLimited(request,limit){
+ const reader=request.body?.getReader();if(!reader)return "";
+ const decoder=new TextDecoder();let raw="",size=0;
+ while(true){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;
+ if(size>limit){await reader.cancel();return null;}raw+=decoder.decode(value,{stream:true});}
+ return raw+decoder.decode();
+}
 async function staged(env){
  if(!env.MIGRATION_DB)return false;
  const [auth,cutover]=await Promise.all([
@@ -41,9 +52,10 @@ export async function verifyOpaqueSession(request,env,now=Date.now()){
  const session=await env.MIGRATION_DB.prepare(
   "SELECT s.user_id,s.expires_at,a.disabled FROM migration_auth_sessions_stage s "+
   "JOIN migration_auth_accounts_stage a ON a.user_id=s.user_id "+
+  "JOIN migration_auth_pilot_allowlist l ON l.user_id=a.user_id "+
   "WHERE s.refresh_token_hash=? AND s.revoked_at IS NULL"
  ).bind(key).first();
- if(!session||session.disabled!==0||Date.parse(session.expires_at)<=now)return null;
+ if(!session||session.disabled!==0||!Number.isFinite(Date.parse(session.expires_at))||Date.parse(session.expires_at)<=now)return null;
  return {userId:session.user_id};
 }
 async function rateLimit(db,key,now,max){
@@ -59,7 +71,7 @@ async function sendMagicLink(request,env){
  if(!allowedOrigin(request))return reply(403,{error:"forbidden"});
  const type=(request.headers.get("content-type")||"").split(";")[0].trim();
  if(type!=="application/json"&&type!=="application/x-www-form-urlencoded")return reply(415,{error:"invalid_content_type"});
- const raw=await request.text();if(raw.length>512)return reply(413,{error:"payload_too_large"});
+ const raw=await readLimited(request,512);if(raw===null)return reply(413,{error:"payload_too_large"});
  let value;
  try{value=type==="application/json"?JSON.parse(raw):{email:new URLSearchParams(raw).get("email")}}catch{return reply(400,{error:"invalid_request"})}
  const form=type==="application/x-www-form-urlencoded";
@@ -74,7 +86,7 @@ async function sendMagicLink(request,env){
  const generic={ok:true,message:"Se o endereço estiver habilitado, enviaremos um link de acesso."};
  if(!emailAllowed||!ipAllowed)return done(generic);
  const account=await env.MIGRATION_DB.prepare(
-  "SELECT user_id,email FROM migration_auth_accounts_stage WHERE email=? COLLATE NOCASE AND disabled=0"
+  "SELECT a.user_id,a.email FROM migration_auth_accounts_stage a JOIN migration_auth_pilot_allowlist l ON l.user_id=a.user_id WHERE a.email=? COLLATE NOCASE AND a.disabled=0"
  ).bind(email).first();
  if(!account)return done(generic);
  const token=randomToken(),digest=await hash(token);
@@ -118,22 +130,26 @@ async function consume(request,env){
  if(!allowedOrigin(request))return reply(403,{error:"forbidden"});
  const contentType=(request.headers.get("content-type")||"").split(";")[0];
  if(contentType!=="application/x-www-form-urlencoded")return reply(415,{error:"invalid_content_type"});
- const raw=await request.text();
- if(raw.length>180)return reply(413,{error:"payload_too_large"});
+ const raw=await readLimited(request,180);if(raw===null)return reply(413,{error:"payload_too_large"});
  const token=new URLSearchParams(raw).get("token")||"";
  if(!/^[A-Za-z0-9_-]{43}$/.test(token))return reply(400,{error:"invalid_link"});
  const digest=await hash(token),now=Date.now();
- const match=await env.MIGRATION_DB.prepare(
-  "UPDATE migration_auth_challenges_stage SET consumed_at_ms=? "+
-  "WHERE token_hash=? AND consumed_at_ms IS NULL AND send_status='sent' "+
-  "AND expires_at_ms>? RETURNING user_id"
- ).bind(now,digest,now).first();
- if(!match)return reply(401,{error:"expired_or_used_link"});
  const sessionToken=randomToken(),sessionHash=await hash(sessionToken);
  const sessionId=crypto.randomUUID(),expiresAt=new Date(now+TTL_SESSION_MS).toISOString();
- await env.MIGRATION_DB.prepare(
-  "INSERT INTO migration_auth_sessions_stage(session_id,user_id,refresh_token_hash,created_at,expires_at,rotation_counter) VALUES(?,?,?,?,?,0)"
- ).bind(sessionId,match.user_id,sessionHash,new Date(now).toISOString(),expiresAt).run();
+ // D1 batch is atomic. Create only from an unused, delivered challenge for a currently allowed account.
+ const results=await env.MIGRATION_DB.batch([
+  env.MIGRATION_DB.prepare(
+   "INSERT INTO migration_auth_sessions_stage(session_id,user_id,refresh_token_hash,created_at,expires_at,rotation_counter) "+
+   "SELECT ?,c.user_id,?,?,?,0 FROM migration_auth_challenges_stage c "+
+   "JOIN migration_auth_accounts_stage a ON a.user_id=c.user_id JOIN migration_auth_pilot_allowlist l ON l.user_id=a.user_id "+
+   "WHERE c.token_hash=? AND c.consumed_at_ms IS NULL AND c.send_status='sent' AND c.expires_at_ms>? AND a.disabled=0"
+  ).bind(sessionId,sessionHash,new Date(now).toISOString(),expiresAt,digest,now),
+  env.MIGRATION_DB.prepare(
+   "UPDATE migration_auth_challenges_stage SET consumed_at_ms=? WHERE token_hash=? AND consumed_at_ms IS NULL "+
+   "AND EXISTS (SELECT 1 FROM migration_auth_sessions_stage s WHERE s.session_id=? AND s.user_id=migration_auth_challenges_stage.user_id)"
+  ).bind(now,digest,sessionId)
+ ]);
+ if(results[0]?.meta?.changes!==1||results[1]?.meta?.changes!==1)return reply(401,{error:"expired_or_used_link"});
  return new Response(null,{status:303,headers:{
    ...H,
    location:new URL("/auth/welcome",request.url).toString(),
@@ -158,7 +174,7 @@ function loginPage(){
 }
 export async function handleStageAuth(request,env,url){
  const path=url.pathname,method=request.method;
- if(!["/auth/login","/auth/request","/auth/consume","/auth/me","/auth/logout","/auth/welcome"].includes(path))return null;
+ if(!["/auth/login","/auth/request","/auth/consume","/auth/me","/auth/csrf","/auth/logout","/auth/welcome"].includes(path))return null;
  if(!await staged(env))return reply(503,{error:"staging_auth_disabled"});
  try{
   if(path==="/auth/login"&&method==="GET")return loginPage();
@@ -171,9 +187,26 @@ export async function handleStageAuth(request,env,url){
    const profile=await env.MIGRATION_DB.prepare(
     "SELECT user_id,username,email,display_name FROM migration_users_stage WHERE user_id=?"
    ).bind(s.userId).first();
-   return reply(200,{ok:true,staging:true,profile});
+   if(!profile)return reply(401,{error:"authentication_required"});
+   const roles=await env.MIGRATION_DB.prepare("SELECT role FROM migration_roles_stage WHERE user_id=? ORDER BY role").bind(s.userId).all();
+   if(roles.success!==true)return reply(503,{error:"roles_unavailable"});
+   return reply(200,{ok:true,staging:true,profile,user:{id:s.userId,email:profile.email},roles:(roles.results||[]).map(r=>r.role).filter(r=>typeof r==="string")});
   }
-  if(path==="/auth/logout"&&method==="POST")return await logout(request,env);
+  if(path==="/auth/csrf"&&method==="GET"){
+   const s=await verifyOpaqueSession(request,env),t=cookieValue(request);
+   if(!s||!t)return reply(401,{error:"authentication_required"});
+   return reply(200,{ok:true,csrf:await hash("streammonitor:staging:csrf:v1:"+t)});
+  }
+  if(path==="/auth/logout"&&method==="POST"){
+   if((request.headers.get("content-type")||"").split(";")[0]==="application/json"){
+    const t=cookieValue(request),provided=request.headers.get("x-csrf-token")||"";
+    if(!t||!await verifyOpaqueSession(request,env)||!/^[a-f0-9]{64}$/.test(provided))return reply(403,{error:"csrf_invalid"});
+    const expected=await hash("streammonitor:staging:csrf:v1:"+t);
+    let diff=0;for(let i=0;i<64;i++)diff|=expected.charCodeAt(i)^provided.charCodeAt(i);
+    if(diff!==0)return reply(403,{error:"csrf_invalid"});
+   }
+   return await logout(request,env);
+  }
   if(path==="/auth/welcome"&&method==="GET"){
    const s=await verifyOpaqueSession(request,env);
    return new Response(s?"Sessão de testes Cloudflare ativa.":"Sessão não autenticada.",{status:s?200:401,headers:{"content-type":"text/plain; charset=utf-8",...H}});
