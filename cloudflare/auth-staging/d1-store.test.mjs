@@ -107,3 +107,18 @@ describe("isolated D1 authentication and real Worker HTTP flow", () => {
     expect(SESSION_ABSOLUTE_MS).toBe(7 * 24 * 60 * 60 * 1000);
   });
 });
+describe("D1 multiple recovery links",()=>{
+ it("invalidates all outstanding links atomically",async()=>{
+  const mf=new Miniflare({modules:true,scriptPath:new URL("./worker.mjs",import.meta.url).pathname,d1Databases:{AUTH_DB:"recovery-links-test"}});
+  try{
+   const db=await mf.getD1Database("AUTH_DB"),schema=await readFile(new URL("./schema.sql",import.meta.url),"utf8");
+   for(const sql of schema.replace(/--[^\n]*/g,"").split(";").filter(x=>x.trim()))await db.prepare(sql).run();
+   const auth=createAuth({store:d1Store(db),secret:"synthetic-test-only-secret-".repeat(3)});
+   await auth.register("test@example.test","synthetic-password");
+   const a=await auth.requestRecovery("test@example.test"),b=await auth.requestRecovery("test@example.test");
+   const results=await Promise.all([auth.completeRecovery(a._deliver.token,"synthetic-new-password-a"),auth.completeRecovery(b._deliver.token,"synthetic-new-password-b")]);
+   expect(results.filter(x=>x.ok)).toHaveLength(1);
+   expect((await db.prepare("SELECT count(*) n FROM auth_recovery_tokens WHERE used_at IS NULL").first()).n).toBe(0);
+  }finally{await mf.dispose()}
+ });
+});

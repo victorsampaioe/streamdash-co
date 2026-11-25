@@ -141,3 +141,20 @@ describe("auth staging", () => {
     expect(await verifyPassword("senha-forte", hash.replace("$1000$", "$999999999$"))).toBe(false);
   });
 });
+
+describe("recovery hardening",()=>{
+ it("does not issue recovery links for disabled or non-allowlisted users",async()=>{
+  const {auth,store}=setup({allowedEmails:["blocked@example.test","allowed@example.test"]});
+  await store.insertUser({id:"blocked",email:"blocked@example.test",disabled:1});
+  await store.insertUser({id:"other",email:"other@example.test",disabled:0});
+  expect(await auth.requestRecovery("blocked@example.test")).toEqual({ok:true});
+  expect(await auth.requestRecovery("other@example.test")).toEqual({ok:true});
+ });
+ it("invalidates every previously issued recovery link on password reset",async()=>{
+  const {auth}=setup();
+  await auth.register("a@example.test","synthetic-password");
+  const one=await auth.requestRecovery("a@example.test"),two=await auth.requestRecovery("a@example.test");
+  expect((await auth.completeRecovery(one._deliver.token,"synthetic-password-new")).ok).toBe(true);
+  expect((await auth.completeRecovery(two._deliver.token,"synthetic-password-other")).ok).toBe(false);
+ });
+});

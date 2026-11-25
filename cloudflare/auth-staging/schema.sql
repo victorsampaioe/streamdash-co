@@ -7,3 +7,7 @@ CREATE INDEX IF NOT EXISTS auth_sessions_family ON auth_sessions(family);
 CREATE TABLE IF NOT EXISTS auth_login_failures (email TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS auth_login_failures_email ON auth_login_failures(email, at);
 CREATE TABLE IF NOT EXISTS auth_recovery_tokens (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER);
+
+-- Recovery delivery limits are independent of login lockouts.
+CREATE TABLE IF NOT EXISTS auth_recovery_attempts(bucket_key TEXT NOT NULL, window_ms INTEGER NOT NULL, attempts INTEGER NOT NULL CHECK(attempts>0), PRIMARY KEY(bucket_key,window_ms));
+CREATE INDEX IF NOT EXISTS auth_recovery_attempts_window ON auth_recovery_attempts(window_ms);

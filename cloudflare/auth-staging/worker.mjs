@@ -1,6 +1,7 @@
 // STAGING ONLY. Not routed to streammonitor.site. Requires AUTH_SECRET, ALLOWED_ORIGINS, STAGING_ALLOWED_EMAILS.
 import { createAuth, checkCsrf, randomToken, csrfFor, SESSION_COOKIE, CSRF_COOKIE, SESSION_ABSOLUTE_MS } from "./auth-core.mjs";
 import { d1Store } from "./d1-store.mjs";
+import {recoveryEnabled,sendRecovery,recoveryForm} from "./recovery-delivery.mjs";
 
 const json = (b, s = 200, h = {}) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store", ...h } });
 const cookies = (req) => Object.fromEntries((req.headers.get("cookie") ?? "").split(/;\s*/).filter(Boolean).map((c) => { const i = c.indexOf("="); return [c.slice(0, i), c.slice(i + 1)]; }));
@@ -24,6 +25,7 @@ export default {
   async fetch(req, env) {
     if (env.AUTH_STAGING_ENABLED !== "true") return json({ error: "disabled" }, 503);
     const url = new URL(req.url), c = cookies(req), allowedOrigins = list(env.ALLOWED_ORIGINS);
+    if(url.pathname==="/auth/recover/form"&&req.method==="GET")return recoveryEnabled(env,url.origin)&&!url.search?recoveryForm():json({error:"recovery_delivery_not_configured"},503);
     const store = d1Store(env.AUTH_DB);
     const auth = createAuth({ store, secret: env.AUTH_SECRET, allowedEmails: list(env.STAGING_ALLOWED_EMAILS), sourceVerifier: sourceVerifier(env) });
     const current = c[SESSION_COOKIE] ? await auth.authenticate(c[SESSION_COOKIE]) : null;
@@ -57,9 +59,11 @@ export default {
       case "POST /auth/refresh": { const r = await auth.authenticate(c[SESSION_COOKIE], { rotate: true }); if (!r) return json({ error: "unauthenticated" }, 401); return new Response(JSON.stringify({ ok: true, csrf: r.rotated.csrf }), { headers: sessionHeaders(r.rotated) }); }
       case "POST /auth/logout": await auth.logout(c[SESSION_COOKIE]); return json({ ok: true }, 200, { "set-cookie": setCookie(SESSION_COOKIE, "", 0) });
       case "POST /auth/logout-all": if (!current) return json({ error: "unauthenticated" }, 401); await auth.logoutAll(current.user.id); return json({ ok: true }, 200, { "set-cookie": setCookie(SESSION_COOKIE, "", 0) });
-      // No delivery is configured in this isolated Worker. Do not claim a reset email was sent or discard its token.
-      case "POST /auth/recover": return json({ error: "recovery_delivery_not_configured" }, 503);
-      case "POST /auth/recover/complete": { const r = await auth.completeRecovery(body.token, body.password); return json(r, r.ok ? 200 : 400); }
+      case "POST /auth/recover": {
+        try{const r=await sendRecovery({auth,store,env,email:body.email,ip:req.headers.get("cf-connecting-ip"),origin:url.origin});return json(r.body,r.status);}
+        catch{return json({error:"recovery_unavailable"},503);}
+      }
+      case "POST /auth/recover/complete": { if(!recoveryEnabled(env,url.origin))return json({error:"recovery_delivery_not_configured"},503); const r = await auth.completeRecovery(body.token, body.password); return json(r, r.ok ? 200 : 400); }
       default: return json({ error: "not_found" }, 404);
     }
   },
