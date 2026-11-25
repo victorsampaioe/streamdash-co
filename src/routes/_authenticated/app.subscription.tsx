@@ -1,5 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { backendConfig } from "@/lib/backend/mode";
+import { fetchNativeAccountSnapshot } from "@/lib/backend/native-account-snapshot";
 import { CalendarDays, CheckCircle2, Clock, CreditCard, Zap, Package, Rocket, Coins, MessageCircle } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -34,6 +36,24 @@ export const Route = createFileRoute("/_authenticated/app/subscription")({
 });
 
 function SubscriptionPage() {
+  if (backendConfig.mode === "cloudflare" && backendConfig.apiBase) return <NativeSubscriptionPage apiBase={backendConfig.apiBase}/>;
+  return <LegacySubscriptionPage/>;
+}
+
+function NativeSubscriptionPage({apiBase}:{apiBase:string}) {
+  const account=useQuery({queryKey:["native-account-snapshot",apiBase],queryFn:()=>fetchNativeAccountSnapshot(apiBase),staleTime:30_000,retry:1});
+  const formatDate=(v:string|null)=>v?new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeZone:"America/Fortaleza"}).format(new Date(v)):"—";
+  if(account.isPending)return <Card className="p-6" role="status">Consultando assinatura...</Card>;
+  if(account.isError||!account.data)return <Card className="p-6 space-y-3"><p role="alert">Não foi possível consultar sua assinatura. Isso não significa que ela expirou.</p><Button variant="outline" onClick={()=>void account.refetch()}>Tentar novamente</Button></Card>;
+  const data=account.data;
+  return <div className="space-y-6"><h1 className="text-2xl font-bold">Minha assinatura</h1>
+   <Card className="p-4 text-sm text-muted-foreground">Consulta de dados sincronizados na Cloudflare. Compra e renovação por Pix ainda não estão habilitadas neste ambiente.</Card>
+   <Card className="p-5 space-y-3"><h2 className="font-semibold">Assinaturas registradas</h2>{data.subscriptions.length?data.subscriptions.map(s=><div key={s.subscription_id} className="flex flex-wrap justify-between gap-2 border-b pb-2"><span>{planLabel(s.plan)} · {s.status}</span><span>Vencimento: {formatDate(s.expires_at)}</span></div>):<p>Nenhum registro de assinatura.</p>}{data.wallet_credits!==null&&<p>Saldo registrado da revenda: {data.wallet_credits} créditos</p>}</Card>
+   <Card className="p-5 space-y-3"><h2 className="font-semibold">Pagamentos recentes</h2>{data.payments.length?data.payments.map(p=><div key={p.payment_id} className="flex flex-wrap justify-between gap-2 border-b pb-2"><span>{formatBRL(p.amount_cents)} · {p.status}</span><span>{formatDate(p.paid_at)}</span></div>):<p>Nenhum registro de pagamento.</p>}</Card>
+  </div>;
+}
+
+function LegacySubscriptionPage() {
   const { data, isLoading, refetch } = useSubscription();
   const navigate = useNavigate();
 
