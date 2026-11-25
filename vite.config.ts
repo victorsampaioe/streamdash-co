@@ -6,6 +6,9 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/tanstack/vite";
+import {fileURLToPath} from "node:url";
+import {backendEntryAliases} from "./scripts/migration/backend-entry-aliases.mjs";
+const aliases=Object.entries(backendEntryAliases(process.env.VITE_BACKEND_MODE)).map(([find,path])=>({find:new RegExp("^"+find+"$"),replacement:fileURLToPath(new URL("./"+path,import.meta.url))}));
 
 export default defineConfig({
   tanstackStart: {
@@ -14,7 +17,8 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
-    plugins: [mcpPlugin()],
+    plugins: process.env.VITE_BACKEND_MODE === "cloudflare" ? [] : [mcpPlugin()],
+    resolve: {alias:aliases},
     build: {
       // Nunca publicar sourcemaps: evita expor o código-fonte original no navegador
       sourcemap: false,

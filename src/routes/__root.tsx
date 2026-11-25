@@ -13,7 +13,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { supabase } from "@/integrations/supabase/client";
+import {useBackendSessionLifecycle} from "@/lib/backend/selected/root-session";
 import { backendConfig } from "@/lib/backend/mode";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -25,7 +25,6 @@ import {trackAcquisitionPage} from "@/lib/acquisition-page";
 import { onConsentChange, readChoice } from "@/lib/consent";
 import { AdvertisingConsentBanner } from "@/components/advertising-consent-banner";
 import {VideoExportDock} from "@/components/vitrine/video-export-dock";
-import {clearVideoJobOnSignOut} from "@/lib/vitrine-video-background-job";
 
 
 function NotFoundComponent() {
@@ -196,7 +195,7 @@ function RootComponent() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   useEffect(() => {
     const attribution = captureAttribution();
-    if (attribution && !isPrivatePath(window.location.pathname)) {
+    if (backendConfig.mode !== "cloudflare" && attribution && !isPrivatePath(window.location.pathname)) {
       window.__lovableEvents?.track?.("project.ad_landing", {
         source: attribution.source,
         utm_campaign: attribution.utm_campaign ?? "",
@@ -226,17 +225,7 @@ function RootComponent() {
     return onConsentChange(() => { void trackPosthogPage(window.location.pathname); });
   }, [pathname]);
 
-  useEffect(() => {
-    // Native sessions are HttpOnly and are not managed by the legacy SDK.
-    if (backendConfig.mode === "cloudflare") return;
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      if(event==="SIGNED_OUT")clearVideoJobOnSignOut();
-      router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
-    });
-    return () => sub.subscription.unsubscribe();
-  }, [router, queryClient]);
+  useBackendSessionLifecycle(router,queryClient);
 
 
   return (

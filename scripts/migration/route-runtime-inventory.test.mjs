@@ -11,6 +11,18 @@ function project(files) {
 }
 
 describe("route runtime inventory", () => {
+  it("uses the same explicit native alias as the build, but never hides another route's SDK",()=>{
+    const root=project({
+      "src/integrations/supabase/client.ts":"export const sdk=1;",
+      "src/lib/backend/selected/rpc-middleware.ts":'import "@/integrations/supabase/client";',
+      "src/lib/backend/selected/rpc-middleware.cloudflare.ts":"export const backendRpcMiddleware=[];",
+      "src/routes/a.tsx":'import "@/lib/backend/selected/rpc-middleware";',
+      "src/routes/b.tsx":'export const load=()=>import("@/integrations/supabase/client");',
+    });
+    expect(analyzeRoute(root,join(root,"src/routes/a.tsx"),"legacy").browserSdk).toBe(true);
+    expect(analyzeRoute(root,join(root,"src/routes/a.tsx"),"cloudflare").browserSdk).toBe(false);
+    expect(analyzeRoute(root,join(root,"src/routes/b.tsx"),"cloudflare").browserSdk).toBe(true);
+  });
   it("ignores type-only imports", () => {
     expect(importsOf('import type { X } from "@/a"; import { y } from "@/b";', "f.ts").map((x) => x.spec)).toEqual(["@/b"]);
   });
