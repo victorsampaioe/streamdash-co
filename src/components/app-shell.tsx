@@ -250,8 +250,8 @@ function Sidebar() {
   return (
     <aside className="sm-command-sidebar hidden lg:flex w-[272px] xl:w-[290px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="p-6 flex items-center gap-3 border-b border-sidebar-border">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 ring-1 ring-primary/20"><Activity className="h-5 w-5 text-primary" /></div>
-        <div className="leading-tight"><div className="font-extrabold tracking-tight">stream<span className="text-primary">monitor</span></div><div className="text-[10px] uppercase tracking-[.2em] text-sidebar-foreground/45">BLUE EDITION</div></div>
+        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 ring-1 ring-primary/30"><Activity className="h-5 w-5 text-primary" /></div>
+        <div className="leading-tight"><div className="font-extrabold tracking-tight">stream<span className="text-primary">monitor</span></div><div className="text-[10px] uppercase tracking-[.2em] text-sky-300/80">BLUE EDITION</div></div>
       </div>
       <div className="flex-1 overflow-y-auto custom-scrollbar">
         <NavList />

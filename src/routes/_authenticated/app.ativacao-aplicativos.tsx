@@ -219,17 +219,17 @@ function AppActivationPage() {
   const term=search.trim().toLowerCase();
   const filtered = list.filter(a => [a.name,a.module??""].some(v=>v.toLowerCase().includes(term)));
   const totalCompleted = list.reduce((sum,a)=>sum+count(a),0);
-  const renderApp = (app:CatalogApp, rank?:number) => <Card key={app.id} className={"group relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-gradient-to-br from-[#10223b] via-[#0b182c] to-[#08111f] p-4 text-slate-100 shadow-lg transition-colors hover:border-cyan-400/60 "+(rank!==undefined?"border-cyan-400/35":"border-blue-400/15")}>
+  const renderApp = (app:CatalogApp, rank?:number) => <Card key={app.id} className={"sm-blue-card group relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-gradient-to-br from-[#10223b] via-[#0b182c] to-[#08111f] p-4 text-slate-100 shadow-lg transition-colors hover:border-cyan-400/60 "+(rank!==undefined?"border-cyan-400/35":"border-blue-400/15")}>
     <div className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full bg-cyan-500/10 blur-3xl" aria-hidden="true"/>
     <div className="relative flex min-w-0 items-center gap-3">
-      <div className="flex h-[76px] w-[76px] shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-blue-300/20 bg-[#071221] text-xl font-black shadow-[0_0_24px_rgba(56,189,248,0.10)]">
+      <div className="sm-blue-card-logo flex h-[76px] w-[76px] shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-blue-300/20 bg-[#071221] text-xl font-black shadow-[0_0_24px_rgba(56,189,248,0.10)]">
         {app.logoUrl?<img src={app.logoUrl} alt="" className="h-full w-full object-contain" loading="lazy"/>:app.name.slice(0,2)}
       </div>
       <div className="min-w-0 flex-1"><div className="mb-1.5 flex flex-wrap gap-1"><span className={"rounded-full px-2 py-0.5 text-[10px] font-bold "+(rank!==undefined?"bg-cyan-400/15 text-cyan-200":"bg-emerald-500/10 text-emerald-300")}>{rank!==undefined?"#"+rank+" · Mais ativado":"Licença de app"}</span></div><h3 className="break-words text-sm font-extrabold leading-snug">{app.name}</h3><p className="mt-1 truncate text-xs text-slate-400" title={app.module??""}>{app.module||"Reprodutor de mídia"}</p></div>
     </div>
     <div className="relative mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-blue-300/10 pt-4">
       <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Valor da ativação</p><p className="mt-1 text-xl font-black tracking-tight text-white">{money(app.priceCents)}</p>{rank!==undefined&&<p className="mt-1 text-[11px] text-cyan-200">{count(app)} {count(app)===1?"ativação concluída":"ativações concluídas"}</p>}</div>
-      <Button type="button" disabled={!app.priceCents||entitlement.isLoading||entitlement.isError||!canActivate} className="min-h-10 flex-1 gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 font-bold text-white shadow-[0_5px_18px_rgba(37,99,235,.22)] hover:from-blue-500 hover:to-cyan-400"
+      <Button type="button" disabled={!app.priceCents||entitlement.isLoading||entitlement.isError||!canActivate} className="sm-blue-cta min-h-10 flex-1 gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 font-bold text-white shadow-[0_5px_18px_rgba(37,99,235,.22)] hover:from-blue-500 hover:to-cyan-400"
         onClick={()=>{if(!canActivate)return;setSelected(app);setMac("");setAck(false);setReviewing(false);setPixOrder(null);setPurchaseId("");}}>
         {canActivate?<Zap size={16}/>:<LockKeyhole size={16}/>}
         {canActivate?(live?"Selecionar":"Conferir MAC (prévia)"):"Somente assinantes"}
@@ -263,8 +263,8 @@ function AppActivationPage() {
       toast.info("Nenhuma mudança até agora. O acompanhamento automático continua ativo.");
     }
   }
-  return <div className="mx-auto max-w-7xl space-y-7 pb-16">
-    <header className="relative isolate overflow-hidden rounded-[26px] border border-cyan-400/20 bg-gradient-to-br from-[#061326] via-[#0b2345] to-[#0d1938] px-6 py-7 text-white shadow-xl sm:px-8 sm:py-9">
+  return <div className="sm-blue-activation mx-auto max-w-[1600px] space-y-5 pb-16">
+    <header className="sm-blue-hero relative isolate overflow-hidden rounded-[26px] border border-cyan-400/20 bg-gradient-to-br from-[#061326] via-[#0b2345] to-[#0d1938] px-6 py-7 text-white shadow-xl sm:px-8 sm:py-9">
       <div className="pointer-events-none absolute -right-16 -top-24 h-96 w-96 rounded-full bg-cyan-500/15 blur-3xl" aria-hidden="true"/>
       <div className="relative grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_190px_220px]">
         <div>
@@ -284,8 +284,8 @@ function AppActivationPage() {
         </div>
       </div>
     </header>
-    <div className="grid gap-3 md:grid-cols-3">
-      <div className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4 md:col-span-2">
+    <div className="grid gap-3 md:grid-cols-2">
+      <div className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
         <p className="flex items-center gap-2 text-sm font-extrabold text-amber-500"><AlertTriangle size={18}/> Confira o MAC antes de ativar</p>
         <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
           Digite exatamente o MAC exibido no aplicativo da TV. Ativações enviadas com MAC incorreto não têm estorno. Revise também o nome do aplicativo antes da confirmação.
@@ -351,10 +351,10 @@ function AppActivationPage() {
       {isLoading && <p className="text-sm text-muted-foreground">Carregando catálogo da Cloudflare...</p>}
       {!term && popular.length>0 && <section className="space-y-3">
         <div className="flex items-center gap-3"><div className="rounded-xl border border-cyan-400/20 bg-cyan-500/10 p-2 text-cyan-400"><TrendingUp size={22}/></div><div><h2 className="text-xl font-extrabold tracking-tight">Mais ativados</h2><p className="text-xs text-muted-foreground">Ranking por ativações concluídas no Stream Monitor.</p></div></div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{popular.map((app,index)=>renderApp(app,index+1))}</div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{popular.map((app,index)=>renderApp(app,index+1))}</div>
       </section>}
       <div className="flex items-center justify-between gap-2"><div><h2 className="text-xl font-bold tracking-tight">{term?"Resultados da busca":"Todos os aplicativos"}</h2><p className="text-xs text-muted-foreground">{filtered.length} {filtered.length===1?"aplicativo":"aplicativos"} disponíveis</p></div></div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{filtered.filter(a=>term||!popularIds.has(a.id)).map(app=>renderApp(app))}</div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{filtered.filter(a=>term||!popularIds.has(a.id)).map(app=>renderApp(app))}</div>
       {!filtered.length && <div className="rounded-2xl border border-dashed p-12 text-center text-sm text-muted-foreground">Nenhum aplicativo liberado com preço definido. Outros aplicativos aparecerão aqui quando o administrador cadastrar seus valores.</div>}
     </> : <section className="space-y-4">
       <div><h2 className="text-xl font-bold">Histórico de ativações</h2><p className="mt-1 text-xs text-muted-foreground">Resultados da sua conta, sem mostrar ativações de outros usuários.</p></div>
