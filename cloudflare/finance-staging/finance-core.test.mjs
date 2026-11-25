@@ -1,4 +1,5 @@
-import { test } from "node:test"; import assert from "node:assert/strict";
+// Support both the standalone Node test command and the project Vitest suite.
+const { test } = process.env.VITEST ? await import("vitest") : await import("node:test"); import assert from "node:assert/strict";
 import { processPaymentEvent, memoryFinanceStore } from "./finance-core.mjs";
 const P = { id: "p1", user_id: "u1", amount_cents: 2500, status: "pending", provider_charge_id: "c1", external_reference: "ref-p1" };
 const ev = (o = {}) => ({ eventId: "e1", paymentId: "p1", status: "approved", amountCents: 2500, externalReference: "ref-p1", chargeId: "c1", ...o });
