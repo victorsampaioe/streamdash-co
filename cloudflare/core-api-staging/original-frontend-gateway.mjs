@@ -175,6 +175,45 @@ async function tvplusRead(request,env,url){
  return Response.json({ok:true,mode:"STAGING_READ_ONLY",items:result.results.map(({order_id,status,amount_cents,period_index,created_at_ms,updated_at_ms})=>({order_id,status,amount_cents,period_index,created_at_ms,updated_at_ms}))},{headers:PRIVATE});
 }
 
+// Tenant-scoped DNS status, preserving the existing intelligence assessment.
+// Source evidence and raw provider data are never projected to this reseller route.
+async function radarRead(request,env,url){
+ if(request.method!=="GET")return fail(405);
+ if(url.search)return fail(400);
+ const headers={cookie:request.headers.get("cookie")||"",Accept:"application/json"};
+ const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers}));
+ if(!auth.ok)return fail(auth.status===401?401:503);
+ const s=await auth.json(),id=s?.user?.id;
+ if(typeof id!=="string"||!/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(id))return fail(401);
+ const access=await env.CORE.fetch(new Request(new URL("/v1/account/access",url.origin),{headers}));
+ if(!access.ok)return fail(access.status===401?401:503);
+ const a=await access.json();
+ if(a.ok!==true||a.mode!=="STAGING_READ_ONLY"||a.authoritative!==false)return fail(503);
+ if(!["admin","reseller_credits","subscription_active"].includes(a.state))return fail(403);
+ const db=env.MIGRATION_DB,dns=env.DNS_DB;if(!db||!dns)return fail(503);
+ const sync=await db.prepare("SELECT last_checked_at FROM migration_module_audit WHERE module='auto_shadow_servers' AND status='metadata_synced' AND source_count=edge_count AND julianday(last_checked_at) BETWEEN julianday('now','-30 minutes') AND julianday('now','+1 minute')").first();
+ if(!sync)return fail(503);
+ const source=await db.prepare("SELECT server_id,name,host,monitoring_paused FROM migration_servers_stage s WHERE owner_id=? AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='servers' AND t.source_id=s.server_id) ORDER BY server_id LIMIT 401").bind(id).all();
+ if(!source.success||!Array.isArray(source.results)||source.results.length>400)return fail(503);
+ const states=new Map(),now=Date.now();
+ for(let i=0;i<source.results.length;i+=50){
+ const ids=source.results.slice(i,i+50).map(x=>x.server_id);
+ const r=await dns.prepare("SELECT server_id,owner_id,host,status,confidence,first_identified_ms,last_checked_ms FROM radar_states WHERE owner_id=? AND server_id IN (SELECT value FROM json_each(?))").bind(id,JSON.stringify(ids)).all();
+ if(!r.success||!Array.isArray(r.results))return fail(503);
+ for(const x of r.results)if(x.owner_id===id)states.set(x.server_id,x);
+ }
+ const labels={unknown:"Ainda não há evidências suficientes.",normal:"A última análise não identificou sinais suficientes de bloqueio.",possible:"A análise identificou sinais que precisam de confirmação.",confirmed:"A última análise registrou bloqueio confirmado.",risk:"A análise registrou um sinal de risco.",normalized:"A última análise registrou normalização."};
+ const iso=v=>Number.isSafeInteger(v)&&v>0&&v<=now?new Date(v).toISOString():null;
+ const servers=source.results.map(x=>{
+ const r=states.get(x.server_id);
+ const fresh=!!r&&r.host===x.host&&x.monitoring_paused!==1&&Number.isSafeInteger(r.last_checked_ms)&&r.last_checked_ms<=now&&r.last_checked_ms>=now-1200000&&Object.hasOwn(labels,r.status)&&["low","medium","high"].includes(r.confidence);
+ const status=fresh?r.status:"unknown";
+ return {id:x.server_id,name:x.name||"Servidor",host:x.host,status,confidence:fresh?r.confidence:"low",identifiedAt:fresh?iso(r.first_identified_ms):null,lastCheckedAt:fresh?iso(r.last_checked_ms):null,regions:[],technicalSummary:fresh?labels[status]:"Sem análise recente atribuível ao alvo atual.",history:[]};
+ });
+ const lastUpdatedAt=servers.map(s=>s.lastCheckedAt).filter(Boolean).sort().at(-1)||null;
+ return Response.json({ok:true,mode:"STAGING_READ_ONLY",verifiedOwnership:true,lastUpdatedAt,servers},{headers:PRIVATE});
+}
+
 export default {
  async fetch(request, env) {
    const url=new URL(request.url);
@@ -186,6 +225,7 @@ export default {
    if(url.pathname==="/cf-api/v1/admin/monitoring"){try{return await adminMonitor(request,env,url);}catch{return fail(503);}}
    if(["/cf-api/v1/activation-catalog","/cf-api/v1/admin/activation-catalog"].includes(url.pathname)){try{return await activationRead(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/tvplus/orders"){try{return await tvplusRead(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/radar/mine"){try{return await radarRead(request,env,url);}catch{return fail(503);}}
    const route=API.get(url.pathname);
    const confirmation=url.pathname==="/auth/consume" && ["GET","POST"].includes(request.method);
    const welcome=url.pathname==="/auth/welcome" && request.method==="GET";

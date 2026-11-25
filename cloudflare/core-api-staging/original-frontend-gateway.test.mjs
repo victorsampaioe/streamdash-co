@@ -110,3 +110,14 @@ describe("native TVPlus order history",()=>{
  expect(r.status).toBe(200);expect(bind).toHaveBeenCalledWith(id);expect(prepare.mock.calls[0][0]).toContain("asaas_environment='production'");const a=await r.json();expect(a.items[0]).not.toHaveProperty("code_ciphertext");expect(a.items[0]).not.toHaveProperty("asaas_qr_payload");
  });
 });
+
+describe("native private DNS radar",()=>{
+ const req=new Request(origin+"/cf-api/v1/radar/mine");
+ it("blocks unpaid access before touching databases",async()=>{const prepare=vi.fn();const env={CORE:{fetch:async r=>new URL(r.url).pathname==="/auth/me"?Response.json({user:{id}}):Response.json({ok:true,mode:"STAGING_READ_ONLY",authoritative:false,state:"inactive"})},MIGRATION_DB:{prepare}};expect((await worker.fetch(req,env)).status).toBe(403);expect(prepare).not.toHaveBeenCalled()});
+ it("projects owned fresh matching observations only, never raw source data",async()=>{
+ const now=Date.now(),bind=vi.fn(()=>({all:async()=>({success:true,results:[{server_id:"s1",name:"Owned",host:"owned.example",monitoring_paused:0},{server_id:"s2",name:"Changed",host:"new.example",monitoring_paused:0}]})}));
+ const dnsBind=vi.fn(()=>({all:async()=>({success:true,results:[{server_id:"s1",owner_id:id,host:"owned.example",status:"normal",confidence:"medium",last_checked_ms:now-1000,first_identified_ms:now-2000,technical_json:"secret"},{server_id:"s2",owner_id:id,host:"old.example",status:"confirmed",confidence:"high",last_checked_ms:now-1000}]})}));
+ const env={CORE:{fetch:async r=>new URL(r.url).pathname==="/auth/me"?Response.json({user:{id}}):Response.json({ok:true,mode:"STAGING_READ_ONLY",authoritative:false,state:"subscription_active"})},MIGRATION_DB:{prepare:sql=>sql.includes("migration_module_audit")?{first:async()=>({last_checked_at:"fresh"})}:{bind}},DNS_DB:{prepare:()=>({bind:dnsBind})}};
+ const r=await worker.fetch(req,env);expect(r.status).toBe(200);expect(bind).toHaveBeenCalledWith(id);expect(dnsBind).toHaveBeenCalledWith(id,JSON.stringify(["s1","s2"]));const a=await r.json();expect(a.servers.map(x=>x.status)).toEqual(["normal","unknown"]);expect(a.servers[0]).not.toHaveProperty("technical_json");expect(a.servers[1].lastCheckedAt).toBeNull();
+ });
+});
