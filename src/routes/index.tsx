@@ -113,6 +113,8 @@ function Landing() {
                 <Send size={18}/> Ativar pelo Telegram
               </a>
             </div>
+            <p className="text-sm font-semibold text-cyan-200">Ativação exclusiva para clientes com assinatura ativa ou créditos válidos de revenda.</p>
+            <Link to="/ativacao-de-aplicativos" className="text-sm font-semibold text-cyan-300 underline underline-offset-4">Conheça a central de ativação de aplicativos</Link>
             <p className="max-w-2xl text-xs leading-5 text-slate-400">Mais aplicativos com preços configurados estão disponíveis na central de ativações. Licenças dos reprodutores não incluem canais, filmes, séries ou assinatura de conteúdo. Confira o valor vigente no painel.</p>
           </div>
         </div>
@@ -522,6 +524,7 @@ function Landing() {
               <Link to="/monitoramento-iptv" className="w-fit hover:text-blue-400">Monitoramento IPTV</Link>
               <Link to="/monitoramento-dns" className="w-fit hover:text-blue-400">Monitoramento DNS</Link>
               <Link to="/alertas-telegram" className="w-fit hover:text-blue-400">Alertas</Link>
+              <Link to="/ativacao-de-aplicativos" className="w-fit hover:text-blue-400">Ativação de aplicativos</Link>
             </nav>
           </div>
           <div>
