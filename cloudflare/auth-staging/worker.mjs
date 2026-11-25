@@ -2,6 +2,7 @@
 import { createAuth, checkCsrf, randomToken, csrfFor, SESSION_COOKIE, CSRF_COOKIE, SESSION_ABSOLUTE_MS } from "./auth-core.mjs";
 import { d1Store } from "./d1-store.mjs";
 import {recoveryEnabled,sendRecovery,recoveryForm} from "./recovery-delivery.mjs";
+import {signupEnabled,requestSignup,completeSignup,signupForm} from "./signup.mjs";
 
 const json = (b, s = 200, h = {}) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store", ...h } });
 const cookies = (req) => Object.fromEntries((req.headers.get("cookie") ?? "").split(/;\s*/).filter(Boolean).map((c) => { const i = c.indexOf("="); return [c.slice(0, i), c.slice(i + 1)]; }));
@@ -26,6 +27,7 @@ export default {
     if (env.AUTH_STAGING_ENABLED !== "true") return json({ error: "disabled" }, 503);
     const url = new URL(req.url), c = cookies(req), allowedOrigins = list(env.ALLOWED_ORIGINS);
     if(url.pathname==="/auth/recover/form"&&req.method==="GET")return recoveryEnabled(env,url.origin)&&!url.search?recoveryForm():json({error:"recovery_delivery_not_configured"},503);
+    if(url.pathname==="/auth/signup/form"&&req.method==="GET")return signupEnabled(env,url.origin)&&!url.search?signupForm():json({error:"signup_disabled"},503);
     const store = d1Store(env.AUTH_DB);
     const auth = createAuth({ store, secret: env.AUTH_SECRET, allowedEmails: list(env.STAGING_ALLOWED_EMAILS), sourceVerifier: sourceVerifier(env) });
     const current = c[SESSION_COOKIE] ? await auth.authenticate(c[SESSION_COOKIE]) : null;
@@ -54,6 +56,8 @@ export default {
     }
     const sessionHeaders = (s) => { const h = new Headers({ "content-type": "application/json", "cache-control": "no-store" }); h.append("set-cookie", setCookie(SESSION_COOKIE, s.token, SESSION_ABSOLUTE_MS / 1000)); h.append("set-cookie", setCookie(CSRF_COOKIE, s.csrf, SESSION_ABSOLUTE_MS / 1000, false)); return h; };
     switch (`${req.method} ${url.pathname}`) {
+      case "POST /auth/signup/request": {try{const r=await requestSignup({env,store,origin:url.origin,email:body.email,ip:req.headers.get("cf-connecting-ip")});return json(r.body,r.status);}catch{return json({error:"signup_unavailable"},503);}}
+      case "POST /auth/signup/complete": {try{const r=await completeSignup({env,store,origin:url.origin,token:body.token,password:body.password});return json(r.body,r.status);}catch{return json({error:"signup_unavailable"},503);}}
       case "POST /auth/login": { const r = await auth.login(body.email, body.password); if (!r.ok) return json({ error: r.error }, r.error === "locked" ? 429 : 401); return new Response(JSON.stringify({ ok: true, csrf: r.csrf }), { headers: sessionHeaders(r) }); }
       case "GET /auth/me": return current ? json({ user: current.user, roles: current.roles }) : json({ error: "unauthenticated" }, 401);
       case "POST /auth/refresh": { const r = await auth.authenticate(c[SESSION_COOKIE], { rotate: true }); if (!r) return json({ error: "unauthenticated" }, 401); return new Response(JSON.stringify({ ok: true, csrf: r.rotated.csrf }), { headers: sessionHeaders(r.rotated) }); }

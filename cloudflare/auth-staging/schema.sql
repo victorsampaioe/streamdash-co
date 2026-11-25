@@ -11,3 +11,7 @@ CREATE TABLE IF NOT EXISTS auth_recovery_tokens (id TEXT PRIMARY KEY, user_id TE
 -- Recovery delivery limits are independent of login lockouts.
 CREATE TABLE IF NOT EXISTS auth_recovery_attempts(bucket_key TEXT NOT NULL, window_ms INTEGER NOT NULL, attempts INTEGER NOT NULL CHECK(attempts>0), PRIMARY KEY(bucket_key,window_ms));
 CREATE INDEX IF NOT EXISTS auth_recovery_attempts_window ON auth_recovery_attempts(window_ms);
+
+-- Verified signup only in a dedicated isolated test database, never a production account import.
+CREATE TABLE IF NOT EXISTS auth_signup_tokens(id TEXT PRIMARY KEY,email TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL,used_at INTEGER);
+CREATE INDEX IF NOT EXISTS auth_signup_email ON auth_signup_tokens(email);
