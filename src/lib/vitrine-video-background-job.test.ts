@@ -34,7 +34,9 @@ beforeEach(()=>{
   });
 });
 afterEach(()=>{
-  if(!isVideoJobRunning())dismissVideoJob();
+  // Always reset document-owned jobs, even if a test assertion failed.
+  clearVideoJobOnSignOut();
+  dismissVideoJob();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   players.length=0;
@@ -67,12 +69,13 @@ describe("MP4 persistente na navegação",()=>{
     attachVideoJobPreviewHost(previewHost);
     expect(previewHost.appendChild).toHaveBeenCalledWith(players[0]);
     expect(vi.mocked(players[0].remove)).not.toHaveBeenCalled();
+    await vi.waitFor(()=>expect(finish).toBeTypeOf("function"));
     finish(new Blob([new Uint8Array(8192)],{type:"video/mp4"}));
     await vi.waitFor(()=>expect(getVideoJobSnapshot().status).toBe("ready"));
     expect(getVideoJobSnapshot().percent).toBe(100);
     expect(getVideoJobSnapshot().filename).toBe("stream-monitor-novidade.mp4");
     expect(updates).toContain("preparing");
-    expect(vi.mocked(players[0].remove)).toHaveBeenCalledTimes(1);
+    await vi.waitFor(()=>expect(vi.mocked(players[0].remove)).toHaveBeenCalledTimes(1));
     expect(downloadVideoJob).toBeTypeOf("function");
   });
   it("cancela a geração na saída da conta sem expor o MP4 ao próximo login",async()=>{
@@ -81,9 +84,12 @@ describe("MP4 persistente na navegação",()=>{
     prepareVideoJobSource(args.modelId,args.url);
     startVideoExportInDocument(args);
     expect(getVideoJobSnapshot().status).toBe("preparing");
+    // Let the lazily imported encoder begin before exercising cancellation.
+    await vi.waitFor(()=>expect(finish).toBeTypeOf("function"));
     clearVideoJobOnSignOut();
     expect(getVideoJobSnapshot().status).toBe("idle");
     expect(isVideoJobRunning()).toBe(false);
+    await vi.waitFor(()=>expect(finish).toBeTypeOf("function"));
     finish(new Blob([new Uint8Array(8192)],{type:"video/mp4"}));
     await new Promise(resolve=>setTimeout(resolve,0));
     expect(getVideoJobSnapshot().status).toBe("idle");
@@ -96,6 +102,7 @@ describe("MP4 persistente na navegação",()=>{
     startVideoExportInDocument(args);
     expect(()=>startVideoExportInDocument({...args,ownerId:"different"}))
       .toThrow(/Já existe um MP4/);
+    await vi.waitFor(()=>expect(finish).toBeTypeOf("function"));
     finish(new Blob([new Uint8Array(8192)],{type:"video/mp4"}));
     await vi.waitFor(()=>expect(getVideoJobSnapshot().status).toBe("ready"));
   });

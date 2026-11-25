@@ -29,11 +29,25 @@ export function d1Store(db) {
     clearFailures: (e) => run("DELETE FROM auth_login_failures WHERE email=?", e),
     insertRecovery: (r) => run("INSERT INTO auth_recovery_tokens(id,user_id,expires_at) VALUES(?,?,?)", r.id, r.user_id, r.expires_at),
     getRecovery: (id) => one("SELECT * FROM auth_recovery_tokens WHERE id=?", id),
+    invalidateRecovery: (id,t) => run("UPDATE auth_recovery_tokens SET used_at=? WHERE id=? AND used_at IS NULL",t,id),
+    recoveryRate: async (key,window) => (await one("INSERT INTO auth_recovery_attempts(bucket_key,window_ms,attempts) VALUES(?,?,1) ON CONFLICT(bucket_key,window_ms) DO UPDATE SET attempts=attempts+1 RETURNING attempts",key,window))?.attempts ?? Number.MAX_SAFE_INTEGER,
+    insertSignup: (r) => run("INSERT INTO auth_signup_tokens(id,email,created_at,expires_at) VALUES(?,?,?,?)",r.id,r.email,r.created_at,r.expires_at),
+    getSignup: (id) => one("SELECT * FROM auth_signup_tokens WHERE id=?",id),
+    invalidateSignup: (id,t) => run("UPDATE auth_signup_tokens SET used_at=? WHERE id=? AND used_at IS NULL",t,id),
+    completeSignup: async (id,userId,passwordHash,t) => {
+      const results=await db.batch([
+       db.prepare("INSERT INTO auth_users(id,email,password_hash,source,parent_id,created_at) SELECT ?,s.email,?,'local',NULL,? FROM auth_signup_tokens s WHERE s.id=? AND s.used_at IS NULL AND s.expires_at>? AND NOT EXISTS(SELECT 1 FROM auth_users u WHERE u.email=s.email COLLATE NOCASE)").bind(userId,passwordHash,t,id,t),
+       db.prepare("INSERT INTO auth_user_roles(user_id,role) SELECT id,'customer' FROM auth_users WHERE id=? AND password_hash=?").bind(userId,passwordHash),
+       db.prepare("UPDATE auth_signup_tokens SET used_at=? WHERE used_at IS NULL AND email=(SELECT email FROM auth_users WHERE id=? AND password_hash=?)").bind(t,userId,passwordHash),
+      ]);
+      return results[0]?.meta?.changes===1&&results[1]?.meta?.changes===1&&results[2]?.meta?.changes>=1;
+    },
     completeRecovery: async (id, passwordHash, t) => {
       const results = await db.batch([
         db.prepare("UPDATE auth_users SET password_hash=?,source='local' WHERE disabled=0 AND id=(SELECT user_id FROM auth_recovery_tokens WHERE id=? AND used_at IS NULL AND expires_at>?)").bind(passwordHash, id, t),
         db.prepare("UPDATE auth_sessions SET revoked_at=? WHERE revoked_at IS NULL AND user_id=(SELECT r.user_id FROM auth_recovery_tokens r JOIN auth_users u ON u.id=r.user_id WHERE r.id=? AND r.used_at IS NULL AND r.expires_at>? AND u.disabled=0 AND u.password_hash=?)").bind(t, id, t, passwordHash),
         db.prepare("UPDATE auth_recovery_tokens SET used_at=? WHERE id=? AND used_at IS NULL AND expires_at>? AND EXISTS(SELECT 1 FROM auth_users WHERE id=auth_recovery_tokens.user_id AND disabled=0 AND password_hash=?)").bind(t, id, t, passwordHash),
+        db.prepare("UPDATE auth_recovery_tokens SET used_at=? WHERE used_at IS NULL AND user_id=(SELECT r.user_id FROM auth_recovery_tokens r JOIN auth_users u ON u.id=r.user_id WHERE r.id=? AND r.used_at=? AND u.disabled=0 AND u.password_hash=?)").bind(t,id,t,passwordHash),
       ]);
       return results[0]?.meta?.changes === 1 && results[2]?.meta?.changes === 1;
     },

@@ -1,0 +1,9 @@
+import {useQuery} from "@tanstack/react-query";
+import {Card} from "@/components/ui/card";
+import {Button} from "@/components/ui/button";
+import {fetchAdminMonitoring,requireNativeAdmin} from "@/lib/backend/native-admin-monitoring";
+export const requireAdmin=requireNativeAdmin;
+export default function ObservabilidadePage(){
+ const q=useQuery({queryKey:["native-admin-monitoring"],queryFn:fetchAdminMonitoring,refetchInterval:30000,retry:false});
+ return <div className="space-y-5"><h1 className="text-2xl font-bold">Observabilidade Cloudflare</h1><p className="text-muted-foreground">Medições reais dos últimos 15 minutos. Contagem HTTP é de verificações, não de servidores distintos. DNS não comprova reprodução audiovisual.</p><Button variant="outline" onClick={()=>void q.refetch()} disabled={q.isFetching}>Atualizar</Button>{q.isPending?<p>Consultando...</p>:q.isError?<p role="alert">Dados indisponíveis. Não foi possível confirmar a saúde.</p>:<><Card className="p-4"><p>Alvos ativos cadastrados</p><p className="text-3xl font-bold">{q.data.active_targets}</p></Card><Card className="p-4 space-y-2"><h2 className="font-semibold">Último estado DNS recente</h2>{q.data.dns.map(r=><p key={r.status}>{r.status==="ok"?"Respondendo":r.status==="down"?"Sem resposta":"Não confirmado"}: {r.total}</p>)}{!q.data.dns.length&&<p>Sem medições recentes.</p>}</Card><Card className="p-4 space-y-2"><h2 className="font-semibold">Verificações HTTP</h2>{q.data.http.map(r=><p key={r.region_code+":"+r.status}>{r.region_code} · {r.status}: {r.total}</p>)}{!q.data.http.length&&<p>Sem medições recentes.</p>}</Card><Card className="p-4"><h2 className="font-semibold">Sincronização</h2><p>{q.data.modules.filter(r=>r.verified).length} de {q.data.modules.length} módulos com espelho recente e contagem correspondente.</p></Card></>}<p className="text-xs text-muted-foreground">Configuração e testes de envio PostHog/Grafana ainda permanecem no ambiente anterior.</p></div>;
+}

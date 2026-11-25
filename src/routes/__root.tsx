@@ -13,7 +13,8 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { subscribeAuthEvents } from "@/lib/backend/legacy-session";
+import {useBackendSessionLifecycle} from "@/lib/backend/selected/root-session";
+import { backendConfig } from "@/lib/backend/mode";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import { installChunkRecovery } from "@/lib/chunk-recovery";
@@ -24,7 +25,6 @@ import {trackAcquisitionPage} from "@/lib/acquisition-page";
 import { onConsentChange, readChoice } from "@/lib/consent";
 import { AdvertisingConsentBanner } from "@/components/advertising-consent-banner";
 import {VideoExportDock} from "@/components/vitrine/video-export-dock";
-import {clearVideoJobOnSignOut} from "@/lib/vitrine-video-background-job";
 
 
 function NotFoundComponent() {
@@ -195,7 +195,7 @@ function RootComponent() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   useEffect(() => {
     const attribution = captureAttribution();
-    if (attribution && !isPrivatePath(window.location.pathname)) {
+    if (backendConfig.mode !== "cloudflare" && attribution && !isPrivatePath(window.location.pathname)) {
       window.__lovableEvents?.track?.("project.ad_landing", {
         source: attribution.source,
         utm_campaign: attribution.utm_campaign ?? "",
@@ -225,14 +225,7 @@ function RootComponent() {
     return onConsentChange(() => { void trackPosthogPage(window.location.pathname); });
   }, [pathname]);
 
-  useEffect(() => {
-    return subscribeAuthEvents((event) => {
-      if (event === "OTHER") return;
-      if(event==="SIGNED_OUT")clearVideoJobOnSignOut();
-      router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
-    });
-  }, [router, queryClient]);
+  useBackendSessionLifecycle(router,queryClient);
 
 
   return (

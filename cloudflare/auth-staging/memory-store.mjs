@@ -1,6 +1,6 @@
 // In-memory store with the same contract as d1-store.mjs (used by tests).
 export function memoryStore() {
-  const users = new Map(), roles = [], sessions = new Map(), failures = [], recov = new Map();
+  const users = new Map(), roles = [], sessions = new Map(), failures = [], recov = new Map(), recoveryAttempts=new Map();
   return {
     users, sessions,
     async getUserByEmail(e) { return [...users.values()].find((u) => u.email === e) ?? null; },
@@ -27,10 +27,13 @@ export function memoryStore() {
     async clearFailures(e) { for (let i = failures.length - 1; i >= 0; i--) if (failures[i].email === e) failures.splice(i, 1); },
     async insertRecovery(r) { recov.set(r.id, { ...r }); },
     async getRecovery(id) { return recov.get(id) ?? null; },
+    async invalidateRecovery(id,t) {const r=recov.get(id);if(r&&r.used_at===null)r.used_at=t;},
+    async recoveryRate(key,window){const k=key+":"+window,n=(recoveryAttempts.get(k)??0)+1;recoveryAttempts.set(k,n);return n;},
     async completeRecovery(id, h, t) {
       const r = recov.get(id), u = r ? users.get(r.user_id) : null;
       if (!r || r.used_at !== null || r.expires_at <= t || !u || u.disabled) return false;
-      u.password_hash = h; u.source = "local"; r.used_at = t;
+      u.password_hash = h; u.source = "local";
+      for(const other of recov.values())if(other.user_id===u.id&&other.used_at===null)other.used_at=t;
       for (const s of sessions.values()) if (s.user_id === u.id && s.revoked_at === null) s.revoked_at = t;
       return true;
     },

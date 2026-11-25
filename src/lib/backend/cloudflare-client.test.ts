@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CloudflareApiError, cloudflareApi, cloudflareLogout, fetchCloudflareSession } from "./cloudflare-client";
+import { CloudflareApiError, cloudflareApi, cloudflareLogout, fetchCloudflareSession, cloudflarePasswordLogin, requestCloudflareLoginLink } from "./cloudflare-client";
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -31,5 +31,23 @@ describe("Cloudflare panel client", () => {
     const call = f.mock.calls.find((c) => String(c[0]).endsWith("/auth/logout")) as unknown as [string, RequestInit];
     expect((call[1].headers as Record<string, string>)["X-CSRF-Token"]).toBe("tok");
     expect(call[1].method).toBe("POST");
+  });
+});
+
+describe("Cloudflare pre-session authentication", () => {
+  it("requires a verified session after password login and does not request CSRF before authentication", async () => {
+    const f = vi.fn(async (url: string) => url.endsWith("/auth/password") ? json(200, { ok: true }) : json(200, { user: { id: "u1" }, roles: [] }));
+    await cloudflarePasswordLogin("/cf-api", " ADMIN@example.com ", "synthetic-only", f as unknown as typeof fetch);
+    expect(f.mock.calls.map(c=>c[0])).toEqual(["/cf-api/auth/password", "/cf-api/auth/me"]);
+    expect(f).toHaveBeenCalledWith("/cf-api/auth/password", expect.objectContaining({method:"POST", credentials:"same-origin", body: JSON.stringify({email:"admin@example.com",password:"synthetic-only"})}));
+  });
+  it("rejects success without a session", async () => {
+    const f = vi.fn(async (url: string) => url.endsWith("/auth/password") ? json(200,{ok:true}) : json(401,{}));
+    await expect(cloudflarePasswordLogin("/cf-api","a@b.co","synthetic-only",f as unknown as typeof fetch)).rejects.toMatchObject({status:401});
+  });
+  it("sends a generic email request without session credentials in the payload", async () => {
+    const f = vi.fn(async () => json(202,{ok:true}));
+    await requestCloudflareLoginLink("/cf-api"," A@B.CO ",f as unknown as typeof fetch);
+    expect(f).toHaveBeenCalledWith("/cf-api/auth/request",expect.objectContaining({method:"POST",body:JSON.stringify({email:"a@b.co"})}));
   });
 });

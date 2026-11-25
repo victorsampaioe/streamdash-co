@@ -8,6 +8,7 @@ import ts from "typescript";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { backendEntryAliases } from "./backend-entry-aliases.mjs";
 
 const BROWSER_SDK = "src/integrations/supabase/client.ts";
 const SERVER_ADMIN = "src/integrations/supabase/client.server.ts";
@@ -30,7 +31,12 @@ export function importsOf(source, file) {
   return out;
 }
 
-function resolveSpec(root, from, spec) {
+function resolveSpec(root, from, spec, aliases = {}) {
+  if (Object.hasOwn(aliases,spec)) {
+    const target=resolve(root,aliases[spec]);
+    if(!existsSync(target)||!statSync(target).isFile())throw Error("Missing selected backend entry: "+aliases[spec]);
+    return target;
+  }
   let base;
   if (spec.startsWith("@/")) base = resolve(root, "src", spec.slice(2));
   else if (spec.startsWith(".")) base = resolve(dirname(from), spec);
@@ -40,19 +46,20 @@ function resolveSpec(root, from, spec) {
   return null;
 }
 
-/** Server-only modules: `.server.*` files and dynamic imports inside handlers are excluded from the browser graph. */
+/** Only explicit server-only modules are excluded; lazy browser imports still count. */
 const serverOnly = (file) => /\.server\.(t|j)sx?$/.test(file);
 
-export function analyzeRoute(root, routeFile) {
+export function analyzeRoute(root, routeFile, mode="legacy") {
+  const aliases=backendEntryAliases(mode);
   const browser = new Set(), server = new Set();
   const walk = (file, set, browserSide) => {
     if (set.has(file)) return;
     set.add(file);
     for (const { spec, dynamic } of importsOf(readFileSync(file, "utf8"), file)) {
-      const target = resolveSpec(root, file, spec);
+      const target = resolveSpec(root, file, spec, aliases);
       if (!target) continue;
       const rel = relative(root, target);
-      if (browserSide && (dynamic || serverOnly(rel))) walk(target, server, false);
+      if (browserSide && serverOnly(rel)) walk(target, server, false);
       else walk(target, set, browserSide);
     }
   };
@@ -65,13 +72,13 @@ export function analyzeRoute(root, routeFile) {
     serverHandlers: /server:\s*\{[\s\S]*handlers/.test(source),
     browserSdk: b.includes(BROWSER_SDK),
     browserSdkVia: b.filter((f) => f !== BROWSER_SDK && importsOf(readFileSync(resolve(root, f), "utf8"), f)
-      .some(({ spec, dynamic }) => !dynamic && resolveSpec(root, resolve(root, f), spec) === resolve(root, BROWSER_SDK))).sort(),
+      .some(({ spec }) => resolveSpec(root, resolve(root, f), spec, aliases) === resolve(root, BROWSER_SDK))).sort(),
     serverAdmin: b.includes(SERVER_ADMIN) || s.includes(SERVER_ADMIN),
     authMiddleware: b.includes(AUTH_MW) || s.includes(AUTH_MW),
   };
 }
 
-export function inventory(root) {
+export function inventory(root,mode="legacy") {
   const routesDir = resolve(root, "src/routes");
   const files = [];
   const scan = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) {
@@ -79,10 +86,10 @@ export function inventory(root) {
     if (e.isDirectory()) scan(p); else if (/\.(tsx?)$/.test(e.name) && !/\.test\./.test(e.name)) files.push(p);
   } };
   scan(routesDir);
-  const routes = files.sort().map((f) => analyzeRoute(root, f));
+  const routes = files.sort().map((f) => analyzeRoute(root, f,mode));
   // Entries loaded on every page: if any reaches the SDK, every page does in the browser.
   const globalEntries = ["src/start.ts", "src/router.tsx", "src/routes/__root.tsx"]
-    .filter((f) => existsSync(resolve(root, f))).map((f) => analyzeRoute(root, resolve(root, f)));
+    .filter((f) => existsSync(resolve(root, f))).map((f) => analyzeRoute(root, resolve(root, f),mode));
   return {
     globalBrowserSdk: globalEntries.filter((e) => e.browserSdk).map((e) => e.route),
     generatedAt: new Date().toISOString(),
@@ -121,12 +128,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const args = process.argv.slice(2);
   const out = args[0];
   if (!out || out.startsWith("--")) throw new Error("Provide a JSON destination inside the project");
-  const report = inventory(process.cwd());
+  const report = inventory(process.cwd(),args.includes("--check-cloudflare")?"cloudflare":"legacy");
   writeFileSync(out, JSON.stringify(report, null, 2) + "\n");
   const md = args.indexOf("--md");
   if (md >= 0 && args[md + 1]) writeFileSync(args[md + 1], markdown(report));
   console.log(JSON.stringify(report.totals));
   if (args.includes("--check-cloudflare") && (report.totals.browserSdk > 0 || report.globalBrowserSdk.length > 0)) {
+    for(const r of report.routes.filter(r=>r.browserSdk))console.error("Legacy route:",r.route,"via",r.browserSdkVia.join(", "));
+    console.error("Legacy global entries:",report.globalBrowserSdk.join(", "));
     console.error(`Cloudflare mode blocked: ${report.totals.browserSdk} routes and ${report.globalBrowserSdk.length} global entries still load the legacy browser SDK.`);
     process.exit(1);
   }
