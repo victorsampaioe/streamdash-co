@@ -65,9 +65,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {desktop && <Sidebar />}
       <div className="sm-app-body flex-1 flex flex-col min-w-0">
         <Topbar />
-        <SubscriptionBanner />
-        <TelegramBanner />
-        <ConversionReminders />
+        {backendConfig.mode!=="cloudflare" && <><SubscriptionBanner /><TelegramBanner /><ConversionReminders /></>}
         <main id="main-content" className="sm-command-content flex-1 min-w-0 px-4 py-5 sm:px-6 sm:py-7 xl:px-10 xl:py-9 max-w-[1720px] w-full mx-auto">{children}</main>
       </div>
       
@@ -108,11 +106,20 @@ function GatedOutlet() {
   return <UnpaidPreview/>;
 }
 export function AppOutletShell() {
-  return <AppShell><GatedOutlet /></AppShell>;
+  return <AppShell>{backendConfig.mode==="cloudflare" ? <Outlet/> : <GatedOutlet />}</AppShell>;
 }
 
 
 function useNavItems() {
+  // Native read-only navigation has no entitlement or legacy RPC dependencies.
+  if (backendConfig.mode==="cloudflare") return [
+    {to:"/app",label:"Dashboard",icon:LayoutDashboard,exact:true},
+    {to:"/app/servers",label:"Servidores",icon:ServerIcon},
+    {to:"/app/subscription",label:"Minha Assinatura",icon:CreditCard},
+  ];
+  return useLegacyNavItems();
+}
+function useLegacyNavItems() {
   const { data: subData } = useSubscription();
   
   const { data: userRoles } = useQuery({
@@ -333,17 +340,17 @@ function Topbar() {
       <div className="hidden lg:flex flex-1 items-center gap-2 text-xs font-medium text-muted-foreground"><span className="h-2 w-2 rounded-full bg-primary" /> Centro de operações <span className="mx-2 text-border">/</span> Stream Monitor</div>
       <div className="flex-1 lg:hidden" />
       <div className="flex items-center gap-1 sm:gap-2">
-        {canOpenAdmin && <Link to="/app/admin" aria-label="Abrir painel administrativo">
+        {backendConfig.mode!=="cloudflare" && canOpenAdmin && <Link to="/app/admin" aria-label="Abrir painel administrativo">
           <Button size="sm" variant="outline" className="h-10 gap-1.5 rounded-xl border-sky-400/25 bg-sky-400/[0.06] text-sky-300 hover:bg-sky-400/15">
             <ShieldAlert className="h-4 w-4" /><span className="hidden sm:inline">Admin</span>
           </Button>
         </Link>}
-        <Link to="/app/servers/new">
+        {backendConfig.mode!=="cloudflare" && <Link to="/app/servers/new">
           <Button size="sm" className="h-10 rounded-xl border border-sky-300/30 bg-gradient-to-br from-blue-500 to-blue-700 px-2.5 text-white shadow-[0_7px_25px_-10px_rgba(37,99,235,.85)] hover:from-blue-400 hover:to-blue-600 sm:px-3">
             <Plus className="h-4 w-4 sm:mr-1" />
             <span className="hidden sm:inline">Novo servidor</span>
           </Button>
-        </Link>
+        </Link>}
         <Button variant="ghost" size="icon" onClick={toggle} aria-label="Alternar tema" className="h-10 w-10 rounded-xl border border-sky-400/15 bg-sky-400/[0.04] text-slate-300 hover:bg-sky-400/15">
           {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </Button>
