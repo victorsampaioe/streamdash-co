@@ -16,7 +16,7 @@ const features=[
  {href:"/vitrine-ai",title:"Vitrine IA",group:"Divulgação",description:"Crie artes para filmes e séries com sua identidade.",icon:Sparkles},
  {href:"/vitrine-banner",title:"Vitrine Banner",group:"Divulgação",description:"Monte banners de filmes e séries com logo e contato.",icon:Film},
  {href:"/vitrine-video-modelos",title:"Vitrine Vídeos",group:"Divulgação",description:"Personalize vídeos MP4 com narração, logo e WhatsApp.",icon:Video},
- {href:"/app/ativacao-aplicativos",title:"Ativação de Aplicativos",group:"Ativação de Aplicativos",description:"Veja o catálogo real, modelos de aplicativos e preços. A ativação é liberada somente após assinar.",icon:Smartphone},
+ {href:"/app/ativacao-aplicativos",title:"Ativação de Aplicativos",group:"Ativação de Aplicativos",description:"Veja o catálogo e os preços. Novos cadastros elegíveis podem comprar ativações durante as primeiras 24 horas.",icon:Smartphone},
  {href:"/app/subscription",title:"Planos e Assinatura",group:"Assinatura e créditos",description:"Compare os planos e escolha como ativar sua conta via Pix.",icon:CreditCard},
  {href:"/app/reseller",title:"Painel Revendedor",group:"Revenda",description:"Conheça os créditos, clientes, sub-revendas e o gerenciamento de planos.",icon:CreditCard},
  {href:"/app/pagina",title:"Minha Página",group:"Revenda",description:"Descubra como personalizar a sua página de revenda.",icon:Globe},
@@ -46,8 +46,9 @@ export function UnpaidPreview(){
     <Link to="/app/subscription" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-500 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-400"><CreditCard size={17}/> Escolher plano e pagar por Pix <ArrowRight size={17}/></Link>
     <a href="#recursos-disponiveis" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-blue-400/30 px-5 py-3 text-sm font-semibold text-blue-200 transition hover:bg-blue-500/10">Ver recursos disponíveis <ArrowRight size={16}/></a>
    </div>
-   <p className="mt-3 flex items-center gap-2 text-xs text-slate-400"><Lock size={14}/> Você pode conhecer as categorias e ver aplicativos. Monitoramento, criação, exportação, Pix de aplicativos e ativação exigem uma conta ativa.</p>
+   <p className="mt-3 flex items-center gap-2 text-xs text-slate-400"><Lock size={14}/> As demais ferramentas são apenas demonstrações até ativar o Stream Monitor. O teste de 24 horas é exclusivo para ativação de aplicativos e não inclui licenças grátis.</p>
   </div>
+  <Link to="/app/ativacao-aplicativos" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-5"><div><p className="text-sm font-extrabold text-emerald-500">Novos cadastros: teste exclusivo de 24 horas</p><p className="mt-1 text-xs text-muted-foreground">Consulte seu tempo restante e compre licenças de aplicativos pelo Pix. Após o teste, assine para continuar.</p></div><span className="flex items-center gap-2 text-sm font-bold text-emerald-500">Ver meu acesso <ArrowRight size={16}/></span></Link>
   <div className="grid gap-3 md:grid-cols-2">
     <Link to="/app/subscription" className="rounded-2xl border border-blue-500/45 bg-blue-500/10 p-5 transition hover:bg-blue-500/15">
       <div className="text-xs font-bold uppercase tracking-wider text-blue-300">Quero monitorar</div>
@@ -81,7 +82,7 @@ export function UnpaidPreview(){
    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
     {features.map(item=><Link to={item.href} key={item.href} className={"group rounded-2xl border p-4 transition-colors hover:border-blue-400/60 hover:bg-blue-500/[.07] "+(pathname===item.href?"border-blue-500/55 bg-blue-500/10":"border-border/70 bg-card/45")}>
      <div className="flex items-start gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400"><item.icon size={20}/></span>
-      <div className="min-w-0 flex-1"><div className="text-[10px] font-bold uppercase tracking-wide text-blue-400">{item.group}</div><h3 className="mt-0.5 font-bold">{item.title}</h3><p className="mt-2 text-xs leading-5 text-muted-foreground">{item.description}</p></div><Lock className="h-4 w-4 text-muted-foreground"/>
+      <div className="min-w-0 flex-1"><div className="text-[10px] font-bold uppercase tracking-wide text-blue-400">{item.group}</div><h3 className="mt-0.5 font-bold">{item.title}</h3><p className="mt-2 text-xs leading-5 text-muted-foreground">{item.description}</p></div>{item.href==="/app/ativacao-aplicativos"?<ArrowRight className="h-4 w-4 text-emerald-500"/>:<Lock className="h-4 w-4 text-muted-foreground"/>}
      </div></Link>)}
    </div>
   </section>
