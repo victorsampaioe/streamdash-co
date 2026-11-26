@@ -1,6 +1,29 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { createHmac } from "node:crypto";
 
 export type AlertEvent = "OFFLINE" | "ONLINE" | "UNSTABLE";
+
+// Supplemental evidence only; failure or an old sample never delays or changes an incident.
+async function recentPingFooter(data:AlertData):Promise<string>{
+ const secret=process.env.CRON_SECRET;
+ if(!secret)return "";
+ try{
+  const body=JSON.stringify({kind:"alert",event:data.event,category:data.kind??"server",context:"icmp_context_v1",dedupeKey:"ping_"+data.serverId,serverId:data.serverId});
+  const stamp=String(Date.now());
+  const signature=createHmac("sha256",secret).update(stamp+"."+body).digest("hex");
+  const response=await fetch("https://streammonitor-doctor-ai.victorsampaio133.workers.dev/alert-ping-context",{method:"POST",headers:{"content-type":"application/json","x-guardian-timestamp":stamp,"x-guardian-signature":signature},body,signal:AbortSignal.timeout(3000)});
+  if(!response.ok)return "";
+  const {sample:s}=await response.json();
+  if(!s||!["reachable","packet_loss","no_reply"].includes(s.status)||!Number.isFinite(Date.parse(s.checkedAt))||Date.now()-Date.parse(s.checkedAt)>20*60000||Date.parse(s.checkedAt)>Date.now())return "";
+  const time=new Date(s.checkedAt).toLocaleTimeString("pt-BR",{timeZone:"America/Fortaleza",hour:"2-digit",minute:"2-digit"});
+  const metric=(v:unknown,max:number)=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=max?v.toFixed(1).replace(".",","):null;
+  const latency=metric(s.avgMs,120000),loss=metric(s.lossPct,100);
+  const label=s.status==="reachable"?"Respondendo":s.status==="packet_loss"?"Perda de pacotes":"Sem resposta ICMP";
+  return "\n\n<b>Conectividade de rede (medição às "+time+"):</b> "+label+
+    (latency!==null?" · "+latency+" ms":"")+(loss!==null?" · "+loss+"% de perda":"")+
+    ". Indicador complementar; não confirma sozinho disponibilidade ou queda.";
+ }catch{return "";}
+}
 
 export interface AlertData {
   serverId: string;
@@ -75,6 +98,7 @@ export async function processTelegramAlert(data: AlertData) {
     || (!data.suppressAdminCopy && !adminDelivered);
   let message = baseMessage;
   if (pendingRecipients) {
+    message += await recentPingFooter(data);
     try {
       const { explainTelegramAlert, guardianAlertFooter } = await import("./telegram-guardian.server");
       const explanation = await explainTelegramAlert({
