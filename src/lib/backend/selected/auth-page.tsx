@@ -13,7 +13,6 @@ import { Card } from "@/components/ui/card";
 import { NewUserTelegramSupport } from "@/components/subscription/new-user-telegram-support";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { trackMetaCompleteRegistration } from "@/lib/meta-pixel";
 import { trackPosthogEvent } from "@/lib/posthog-analytics";
 import { readAttribution, readAttributionPlatform, readAttributionSource } from "@/lib/ad-attribution";
 import {trackAcquisitionPage} from "@/lib/acquisition-page";
@@ -167,11 +166,8 @@ export default function AuthPage() {
         if (result.code === "password_weak") setShowPassword(true);
         throw new Error(result.error ?? "Não conseguimos criar sua conta agora. Tente novamente em alguns segundos.");
       }
-      // Conta criada pelo servidor: único ponto que conta como cadastro concluído.
-      if (readChoice("advertising")==="granted")
-        window.__lovableEvents?.track?.("project.signup_completed", { source: readAttributionSource(), platform: readAttributionPlatform(), pending_activation: Boolean(result.needsEmailConfirmation) });
-      if (result.ok && result.registrationEventId) void trackMetaCompleteRegistration(result.registrationEventId);
-      void trackPosthogEvent("sm_signup_completed");
+      // Cadastro iniciado: a conversão só é confirmada no painel autenticado.
+      void trackPosthogEvent("sm_signup_account_created");
       if (result.needsEmailConfirmation) {
         toast.success("Conta criada! Confira seu e-mail para confirmar o acesso.");
         // Both registration modes must confirm email before entering the panel.
