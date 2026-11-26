@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import * as sec from "./signup-security.server";
 import * as v from "./signup-validation";
-import { notifyAdminSignup } from "./admin-telegram.server";
+import { rateLimit } from "./api-security.server";
 import { sanitizeAttributionInput } from "./ad-attribution";
 import {sendSignupPaymentEmail} from "./signup-payment-email.server";
 
@@ -101,6 +101,17 @@ export async function handleSignup(input: SignupInput, headers: Headers): Promis
     const id = await sec.openAttempt({ ipHash, ipMasked, userAgent, identityHash, category: "rate_limited", riskScore: 1 });
     await sec.closeAttempt(id, "rejected", rl.reason ?? "rate_limit_exceeded", null, "rate_limited", "adaptive rate limit reached");
     return { status: 429, body: { error: "Muitas tentativas foram realizadas. Aguarde alguns minutos." } };
+  }
+
+  // Limit abuse by a single network even when usernames keep changing.
+  // Gmail dots and plus tags identify the same mailbox for anti-abuse, not login.
+  const [mailLocal,mailDomain]=email.split("@");
+  const canonicalMailbox=(mailDomain==="gmail.com"||mailDomain==="googlemail.com")
+    ? mailLocal.split("+")[0].replace(/\./g,"")+"@gmail.com" : email;
+  const mailboxLimit=await rateLimit({bucket:"signup-mailbox-v2",limit:5,windowSeconds:3600},canonicalMailbox);
+  const networkLimit=ip==="unknown"?{allowed:true}:await rateLimit({bucket:"signup-network-v2",limit:12,windowSeconds:3600},ip);
+  if(!mailboxLimit.allowed||!networkLimit.allowed){
+    return {status:429,body:{error:"Muitas tentativas. Tente novamente mais tarde."}};
   }
 
   // 4. Idempotência: mesmo POST repetido não cria duas contas
@@ -298,22 +309,10 @@ export async function handleSignup(input: SignupInput, headers: Headers): Promis
     await recordRegistrationAttribution({userId,profileCreatedAt:new Date().toISOString(),
       attribution:input.attribution,referralApplied:!!referralCode});
   }catch(e){sec.log("acquisition record failed",{reason:e instanceof Error?e.name:"unknown"});}
-  await sec.closeAttempt(attemptId, "created", null, userId, "created");
+  await sec.closeAttempt(attemptId, "created", null, userId, "created", "awaiting_first_access_v2");
   sec.log("account created", { ip: ipMasked, userId });
 
-  // 9. Telegram apenas para cadastro válido e uma única vez por usuário
-  if (await sec.claimSignupNotification(userId)) {
-    try {
-      await notifyAdminSignup({
-        email,
-        name: displayName,
-        phone: phone?.ok ? phone.value : "Não informado",
-        referralCode: referralCode ?? undefined,
-      });
-    } catch (e) {
-      sec.log("telegram notify failed", { message: (e as Error).message });
-    }
-  }
+  // Telegram and conversion are reconciled on the first authenticated panel access.
 
   // 10. Cloudflare transactional onboarding email to unpaid registrants.
   // Uses a private, unique database claim; never sends without a server-side
@@ -334,7 +333,7 @@ export async function handleSignup(input: SignupInput, headers: Headers): Promis
       appPartnerApplied,
       email,
       username,
-      registrationEventId:userId,
+      registrationEventId:undefined,
     },
   };
 }
