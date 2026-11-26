@@ -1,7 +1,7 @@
 import {useEffect} from "react";
 import {useServerFn} from "@tanstack/react-start";
-import {getRecentConfirmedPurchases} from "@/lib/meta-conversions.functions";
-import {trackMetaPurchase} from "@/lib/meta-pixel";
+import {getRecentConfirmedPurchases,completeVerifiedRegistration} from "@/lib/meta-conversions.functions";
+import {trackMetaPurchase,trackMetaCompleteRegistration} from "@/lib/meta-pixel";
 import {readChoice,onConsentChange} from "@/lib/consent";
 
 /** Browser receives no payment amount until authenticated server confirms it.
@@ -9,6 +9,25 @@ import {readChoice,onConsentChange} from "@/lib/consent";
  */
 export function VerifiedPurchasePixel(){
   const verified=useServerFn(getRecentConfirmedPurchases);
+  const completeRegistration=useServerFn(completeVerifiedRegistration);
+  useEffect(()=>{
+    let mounted=true,busy=false;
+    const check=async()=>{
+      if(!mounted||busy)return;
+      busy=true;
+      try{
+        const result=await completeRegistration();
+        if(mounted&&result?.id&&readChoice("advertising")==="granted"){
+          await trackMetaCompleteRegistration(result.id);
+        }
+      }catch{/* Registration reconciliation must not block the panel. */}
+      finally{busy=false;}
+    };
+    void check();
+    const stop=onConsentChange(()=>void check());
+    window.addEventListener("focus",check);
+    return ()=>{mounted=false;stop();window.removeEventListener("focus",check);};
+  },[completeRegistration]);
   useEffect(()=>{
     let mounted=true;
     let busy=false;
