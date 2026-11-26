@@ -181,6 +181,8 @@ export function CreateResellerDialog({ open, onOpenChange, onDone, isReseller = 
                 <div className="space-y-2">
                   <Label>Senha (Opcional)</Label>
                   <Input
+                    type="password"
+                    autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Deixe em branco para gerar automaticamente"
