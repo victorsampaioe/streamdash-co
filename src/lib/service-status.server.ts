@@ -16,7 +16,7 @@ export async function isServiceActive(userId: string): Promise<boolean> {
  * Regras (mesmas de isServiceActive):
  *  - Admin: sempre ativo.
  *  - Revendedor: depende SOMENTE de créditos > 0 (carteira ou perfil).
- *  - Cliente: assinatura paga ativa; teste promocional de indicação de 48h permanece válido.
+ *  - Cliente: assinatura paga ativa; teste promocional de indicação de 48h concedido antes de 25/11 permanece válido.
  *
  * Usado por todos os jobs automáticos para nunca buscar/checar DNS,
  * Xtream, conteúdos ou alertas de contas com teste expirado.
@@ -56,11 +56,11 @@ export async function getActiveOwnerIds(ownerIds: string[]): Promise<Set<string>
     const started = Date.parse(String(sub?.started_at || ""));
     const paid = sub?.status === "active" &&
       ["monthly","yearly","basic","reseller"].includes(sub?.plan);
-    // Existing 48h referral promotions remain valid as separately promised.
+    // Preserve only referral promotions granted before the activation-only policy.
     // The automatic one-hour registration trial grants NO operational access,
     // even if the old database trigger has not yet been replaced.
     const referredTrial = sub?.plan === "trial" && sub?.status === "trial" &&
-      !!profile?.referred_by && Number.isFinite(started) && expiry - started >= 36*3600_000;
+      !!profile?.referred_by && Number.isFinite(started) && started < Date.parse("2026-11-25T03:00:00Z") && expiry - started >= 36*3600_000;
     if(Number.isFinite(expiry) && expiry > now && (paid || referredTrial))active.add(id);
   }
 
