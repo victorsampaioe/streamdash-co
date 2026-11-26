@@ -11,8 +11,7 @@ import {
   CheckCircle2, RefreshCw, History, CreditCard, Tv2, LockKeyhole, Zap, TrendingUp, Sparkles, Layers3, X
 } from "lucide-react";
 import { toast } from "sonner";
-import { useServerFn } from "@tanstack/react-start";
-import { checkPremiumFeature } from "@/lib/premium-feature-access";
+type ActivationAccess = {allowed:boolean;kind:"paid"|"trial"|"inactive"|"email_unconfirmed"|"verification_required";expiresAt:string|null;serverTime:string};
 import { isNormalizedActivationMac } from "@/lib/activation-mac";
 
 
@@ -118,17 +117,22 @@ function PixLiveProgress({order, refreshing, hasError}: {
 }
 export default function AppActivationPage() {
   const cache = useQueryClient();
-  const checkAccess = useServerFn(checkPremiumFeature);
   const entitlement = useQuery({
-    queryKey:["activation-paid-access"],
-    queryFn:()=>checkAccess(),
+    queryKey:["activation-tool-access"],
+    queryFn:()=>edge<ActivationAccess>("/v1/pix/access",undefined,PAYMENTS_API),
     staleTime:15_000,
+    refetchInterval:30_000,
     refetchOnWindowFocus:true,
     retry:1,
   });
-  // Catalog is visible to everyone logged in, but Pix/activation is paid-only.
-  // Backend verification runs independently on every checkout request.
-  const canActivate=entitlement.data?.allowed===true;
+  const [clock,setClock]=useState(Date.now());
+  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),1000);return ()=>clearInterval(timer);},[]);
+  const access=entitlement.data;
+  const offset=access?.serverTime?Date.parse(access.serverTime)-entitlement.dataUpdatedAt:0;
+  const remaining=access?.kind==="trial"&&access.expiresAt?Math.max(0,Date.parse(access.expiresAt)-(clock+offset)):0;
+  const trialActive=access?.kind==="trial"&&access.allowed&&remaining>0;
+  const canActivate=access?.allowed===true&&(access.kind==="paid"||trialActive);
+  const countdown=[Math.floor(remaining/3600000),Math.floor(remaining/60000)%60,Math.floor(remaining/1000)%60].map(v=>String(v).padStart(2,"0")).join(":");
   const [tab, setTab] = useState<"catalogo" | "historico">("catalogo");
   const selectedApp=useSearch({from:"/_authenticated/app/ativacao-aplicativos"}).app;
   const [search, setSearch] = useState(selectedApp??"");
@@ -224,7 +228,7 @@ export default function AppActivationPage() {
       <Button type="button" disabled={!app.priceCents||entitlement.isLoading||entitlement.isError||!canActivate} className="sm-blue-cta min-h-10 flex-1 gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 font-bold text-white shadow-[0_5px_18px_rgba(37,99,235,.22)] hover:from-blue-500 hover:to-cyan-400"
         onClick={()=>{if(!canActivate)return;setSelected(app);setMac("");setAck(false);setReviewing(false);setPixOrder(null);setPurchaseId("");}}>
         {canActivate?<Zap size={16}/>:<LockKeyhole size={16}/>}
-        {canActivate?(live?"Selecionar":"Conferir MAC (prévia)"):"Somente assinantes"}
+        {canActivate?(live?"Selecionar":"Conferir MAC (prévia)"):"Ativar assinatura"}
       </Button>
     </div>
   </Card>;
@@ -290,6 +294,7 @@ export default function AppActivationPage() {
         </p>
       </div>
     </div>
+    {trialActive && <section role="status" className="rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-2 text-base font-extrabold text-emerald-500"><Clock3 size={19}/> Teste de 24 horas liberado!</h2><p className="mt-1 text-sm text-muted-foreground">Acesso exclusivo à ativação de aplicativos. As licenças são pagas normalmente pelo Pix. As outras ferramentas exigem acesso válido ao Stream Monitor.</p></div><div className="rounded-xl border border-emerald-500/25 px-4 py-2"><p className="text-xs text-muted-foreground">Tempo restante</p><p className="text-2xl font-black tabular-nums text-emerald-500">{countdown}</p></div></div><p className="mt-2 text-xs text-muted-foreground">Após o teste, ative sua assinatura para continuar.</p><Link to="/app/subscription" className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-blue-400">Ver planos <ArrowRight size={15}/></Link></section>}
     {entitlement.isError && <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">Não foi possível confirmar sua assinatura. A ativação está temporariamente bloqueada, mas você pode consultar o catálogo.</p>}
     {!canActivate && !entitlement.isLoading && <section role="status" className="rounded-2xl border border-sky-400/30 bg-gradient-to-r from-blue-500/10 to-slate-900/80 p-4 sm:p-5">
       <div className="flex items-start gap-3">
@@ -297,8 +302,7 @@ export default function AppActivationPage() {
         <div className="space-y-2">
           <h2 className="text-base font-bold">Conheça os aplicativos antes de assinar</h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Você pode consultar todos os aplicativos e preços. Para gerar Pix, solicitar uma licença
-            ou ativar um aplicativo, é necessário ter assinatura paga ativa ou créditos válidos de revenda.
+            {access?.kind==="email_unconfirmed"?"Confirme seu e-mail para aproveitar o período de 24 horas contado desde o cadastro.":access?.kind==="verification_required"?"Não foi possível liberar o teste por segurança. Entre em contato com o suporte ou ative sua assinatura.":"O teste de 24 horas não está disponível ou já terminou. Você pode consultar os aplicativos e preços; para comprar uma licença, ative o Stream Monitor ou utilize créditos válidos de revenda."}
           </p>
           <Link to="/app/subscription" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-500">
             <CreditCard size={16}/> Ver planos e liberar ativações <ArrowRight size={15}/>
