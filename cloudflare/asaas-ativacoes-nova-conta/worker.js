@@ -115,7 +115,7 @@ function checkoutReply(body,status,origin){
   for(const [k,v] of Object.entries(financialHeaders(origin)))response.headers.set(k,v);
   return response;
 }
-async function authenticatedOwner(request){
+async function authenticatedAccount(request){
   const jwt=request.headers.get("authorization")||"";
   const key=request.headers.get("x-sm-public-key")||"";
   if(!/^Bearer [A-Za-z0-9._-]{30,8192}$/.test(jwt)||
@@ -124,8 +124,9 @@ async function authenticatedOwner(request){
     signal:AbortSignal.timeout(7000),cf:{cacheTtl:0,cacheEverything:false}});
   if(!res.ok)return null;
   const account=await res.json().catch(()=>null);
-  return /^[a-f0-9-]{36}$/i.test(account?.id||"")?account.id:null;
+  return /^[a-f0-9-]{36}$/i.test(account?.id||"")?account:null;
 }
+async function authenticatedOwner(request){return (await authenticatedAccount(request))?.id??null;}
 function uuid(value){return typeof value==="string"&&/^[a-f0-9-]{36}$/i.test(value);}
 function macAddress(value){
   if(typeof value!=="string"||value.length>64)return null;
@@ -209,6 +210,58 @@ async function hasPaidAppEntitlement(request,userId){
   const wallet=await get("reseller_wallet?select=credits&reseller_id=eq."+encodeURIComponent(userId));
   return Array.isArray(wallet)&&wallet.some(w=>Number(w.credits)>0);
 }
+
+const APP_TRIAL_START=Date.parse("2026-11-25T03:00:00Z");
+const APP_TRIAL_DURATION=86400000;
+function canonicalTrialEmail(email){
+ const v=String(email||"").trim().toLowerCase(),i=v.lastIndexOf("@");
+ if(i<1||v.length>254)return null;
+ let name=v.slice(0,i),domain=v.slice(i+1);
+ if(domain==="gmail.com"||domain==="googlemail.com"){name=name.split("+")[0].replaceAll(".","");domain="gmail.com";}
+ return name&&domain?name+"@"+domain:null;
+}
+async function trialHash(env,kind,value){
+ const secret=env.SM_TELEGRAM_PIX_BRIDGE_SECRET;
+ if(typeof secret!=="string"||secret.length<16)throw Error("trial_hash_unavailable");
+ const enc=new TextEncoder();
+ const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ return [...new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode("activation-trial-v1:"+kind+":"+value)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+
+const TRIAL_APP_LIMIT=3;
+// Reserve a slot for every issued or uncertain Pix; do not release a potentially
+// payable order merely because a local clock elapsed. Only confirmed cancellations
+// without a payment or supplier submission release a slot.
+const TRIAL_ORDER_FILTER="owner_user_id=? AND created_at_ms>=? AND created_at_ms<? AND NOT (status='cancelled' AND paid_at_ms IS NULL AND asaas_payment_id IS NULL AND supplier_state='not_submitted')";
+async function trialQuota(env,account,access){
+ if(access.kind!=="trial")return access;
+ const start=Date.parse(account.created_at),end=Date.parse(access.expiresAt);
+ const count=await env.NEW_ASAAS_DB.prepare("SELECT COUNT(*) AS n FROM pix_orders WHERE "+TRIAL_ORDER_FILTER).bind(account.id,start,end).first();
+ const used=Math.max(0,Number(count?.n||0)),remaining=Math.max(0,TRIAL_APP_LIMIT-used);
+ return {...access,allowed:remaining>0,kind:remaining>0?"trial":"trial_limit",trialLimit:TRIAL_APP_LIMIT,trialUsed:used,trialRemaining:remaining,trialStartMs:start};
+}
+
+async function activationEntitlement(request,env,account,admin=false){
+ if(admin||await hasPaidAppEntitlement(request,account.id))return {allowed:true,kind:"paid",expiresAt:null};
+ const now=Date.now(),created=Date.parse(account.created_at),verified=Date.parse(account.email_confirmed_at);
+ const expires=created+APP_TRIAL_DURATION;
+ if(!Number.isFinite(created)||created<APP_TRIAL_START||created>now||now>=expires)
+   return {allowed:false,kind:"inactive",expiresAt:null};
+ if(!Number.isFinite(verified)||verified>now)return {allowed:false,kind:"email_unconfirmed",expiresAt:new Date(expires).toISOString()};
+ const email=canonicalTrialEmail(account.email);
+ if(!email)return {allowed:false,kind:"verification_required",expiresAt:null};
+ const identity=await trialHash(env,"email",email);
+ let claim=await env.NEW_ASAAS_DB.prepare("SELECT identity_hash,expires_at_ms FROM activation_trial_claims WHERE user_id=?").bind(account.id).first();
+ if(claim)return claim.identity_hash===identity&&Number(claim.expires_at_ms)===expires&&now<expires?{allowed:true,kind:"trial",expiresAt:new Date(expires).toISOString()}:{allowed:false,kind:"verification_required",expiresAt:null};
+ const ip=request.headers.get("CF-Connecting-IP");
+ if(!ip||ip.length>64)return {allowed:false,kind:"verification_required",expiresAt:null};
+ const network=await trialHash(env,"ip",ip);
+ // Atomic single grant per normalized verified mailbox and a conservative shared-network quota.
+ await env.NEW_ASAAS_DB.prepare("INSERT OR IGNORE INTO activation_trial_claims(user_id,identity_hash,network_hash,created_at_ms,expires_at_ms,claimed_at_ms) SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM activation_trial_claims WHERE network_hash=? AND claimed_at_ms>?)<3").bind(account.id,identity,network,created,expires,now,network,now-APP_TRIAL_DURATION).run();
+ claim=await env.NEW_ASAAS_DB.prepare("SELECT identity_hash,expires_at_ms FROM activation_trial_claims WHERE user_id=?").bind(account.id).first();
+ return claim&&claim.identity_hash===identity&&Number(claim.expires_at_ms)===expires?{allowed:true,kind:"trial",expiresAt:new Date(expires).toISOString()}:{allowed:false,kind:"verification_required",expiresAt:null};
+}
+
 async function merchantReady(env,adminCanary=false){
   if(!env.NEW_ASAAS_DB||!env.APP_DB||!env.ASAAS_ATIVACOES_NOVA_API_KEY||
      !env.ACTIVATION_SERVICE)return false;
@@ -239,7 +292,7 @@ function dueDate(){
   const part=k=>fields.find(p=>p.type===k)?.value||"";
   return part("year")+"-"+part("month")+"-"+part("day");
 }
-async function createCheckout(env,userId,input,adminCanary=false){
+async function createCheckout(env,userId,input,adminCanary=false,trial=null){
   if(!await merchantReady(env,adminCanary))return{status:503,body:{error:"checkout_indisponivel",charged:false}};
   const appId=typeof input?.appId==="string"&&/^[A-Za-z0-9_-]{5,90}$/.test(input.appId)?
     input.appId:null;
@@ -291,19 +344,30 @@ async function createCheckout(env,userId,input,adminCanary=false){
   if(!activePixKey)return {status:503,body:{error:"A conta Asaas ainda não possui chave Pix ativa para emitir o QR Code. Nenhuma cobrança foi criada.",charged:false}};
   const orderId=crypto.randomUUID(),now=Date.now();
   const environment=asaasHost(env).includes("sandbox")?"sandbox":"production";
-  const write=await db.prepare(
-    "INSERT OR IGNORE INTO pix_orders(order_id,activation_request_id,owner_user_id,app_id,"+
+  const baseInsert="INSERT OR IGNORE INTO pix_orders(order_id,activation_request_id,owner_user_id,app_id,"+
     "mac_normalized,amount_cents,asaas_environment,merchant_fingerprint,external_reference,"+
-    "status,created_at_ms,updated_at_ms,idempotency_token) "+
-    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)"
-  ).bind(orderId,orderId,userId,appId,mac,app.cents,environment,
-    fingerprint,orderId,"prepared",now,now,token).run();
+    "status,created_at_ms,updated_at_ms,idempotency_token) ";
+  const args=[orderId,orderId,userId,appId,mac,app.cents,environment,fingerprint,orderId,"prepared",now,now,token];
+  let write;
+  if(trial){
+    const start=Number(trial.trialStartMs),end=Date.parse(trial.expiresAt);
+    if(!Number.isFinite(start)||!Number.isFinite(end)||now<start||now>=end)
+      return {status:403,body:{error:"Seu teste terminou. Ative a assinatura para continuar.",charged:false,requiresSubscription:true}};
+    // D1 executes the count and insert as one atomic SQL statement, including concurrent requests.
+    write=await db.prepare(baseInsert+"SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM pix_orders WHERE "+TRIAL_ORDER_FILTER+") < ?")
+      .bind(...args,userId,start,end,TRIAL_APP_LIMIT).run();
+    if(!write.meta?.changes){
+      const same=await db.prepare("SELECT * FROM pix_orders WHERE owner_user_id=? AND idempotency_token=?").bind(userId,token).first();
+      if(same&&same.app_id===appId&&same.mac_normalized===mac)return {status:200,body:await summarizeOrder(env,same,true)};
+      return {status:403,body:{error:"Limite de 3 ativações do teste atingido. Ative sua assinatura para continuar. Pedidos Pix em aberto reservam uma vaga.",charged:false,requiresSubscription:true,trialLimit:3}};
+    }
+  }else write=await db.prepare(baseInsert+"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(...args).run();
   if(!write.meta?.changes)return{status:409,body:{error:"Pedido em andamento.",charged:false}};
   try{
     await db.prepare("UPDATE pix_orders SET status='creating_payment',updated_at_ms=? WHERE order_id=? AND status='prepared'")
       .bind(Date.now(),orderId).run();
     const qr=await paymentCall(env,"/pix/qrCodes/static",{method:"POST",body:{
-      addressKey:activePixKey,description:"Licença de aplicativo - "+app.name.slice(0,55),
+      addressKey:activePixKey,description:"Ativação",
       value:app.cents/100,format:"ALL",expirationSeconds:1800,allowsMultiplePayments:false,
       externalReference:orderId
     }});
@@ -537,9 +601,13 @@ export default {
       return response;
     }
     if(url.pathname.startsWith("/v1/pix/")){
-      let userId;
-      try{userId=await authenticatedOwner(request)}catch{return checkoutReply({error:"auth_unavailable"},503,origin)}
-      if(!userId)return checkoutReply({error:"Entre novamente na sua conta."},401,origin);
+      let account;
+      try{account=await authenticatedAccount(request)}catch{return checkoutReply({error:"auth_unavailable"},503,origin)}
+      if(!account)return checkoutReply({error:"Entre novamente na sua conta."},401,origin);
+      const userId=account.id;
+      if(request.method==="GET"&&url.pathname==="/v1/pix/access"){
+        try{const a=await trialQuota(env,account,await activationEntitlement(request,env,account,await isAuthorizedAdmin(request,userId)));const {trialStartMs,...publicAccess}=a;return checkoutReply({...publicAccess,serverTime:new Date().toISOString()},200,origin);}catch{return checkoutReply({error:"Não foi possível validar seu acesso."},503,origin);}
+      }
       if(request.method==="GET"&&url.pathname==="/v1/pix/ready"){
         const admin=await isAuthorizedAdmin(request,userId);
         return checkoutReply({ready:await merchantReady(env,admin),canary:admin},200,origin);
@@ -549,14 +617,16 @@ export default {
         // Reject unpaid accounts BEFORE parsing payload, writing a payment
         // ledger entry or contacting the payment provider. Admin canary is
         // separately protected by a verified server-side role check.
+        let trial=null;
         if(!adminCanary){
-          let paid=false;
-          try{paid=await hasPaidAppEntitlement(request,userId);}
-          catch{return checkoutReply({error:"Não foi possível validar sua assinatura agora. Tente novamente.",charged:false},503,origin);}
-          if(!paid)return checkoutReply({error:"Assinatura ativa necessária para ativar aplicativos. Acesse Minha Assinatura para escolher um plano.",charged:false,requiresSubscription:true},403,origin);
+          let access;
+          try{access=await trialQuota(env,account,await activationEntitlement(request,env,account));}
+          catch{return checkoutReply({error:"Não foi possível validar seu acesso agora. Tente novamente.",charged:false},503,origin);}
+          if(!access.allowed&&access.kind!=="trial_limit")return checkoutReply({error:access.kind==="email_unconfirmed"?"Confirme seu e-mail para usar o teste de 24 horas.":access.kind==="verification_required"?"Teste indisponível por segurança. Entre em contato com o suporte ou ative sua assinatura.":"Seu teste não está disponível ou terminou. Ative o Stream Monitor para continuar.",charged:false,requiresSubscription:true},403,origin);
+          if(access.kind==="trial"||access.kind==="trial_limit")trial=access;
         }
         const data=await request.json().catch(()=>null);
-        const result=await createCheckout(env,userId,data,adminCanary);
+        const result=await createCheckout(env,userId,data,adminCanary,trial);
         return checkoutReply(result.body,result.status,origin);
       }
       if(request.method==="GET"&&url.pathname==="/v1/pix/orders"){
@@ -639,11 +709,12 @@ export default {
         return json({error:"invalid_event"},400);
       // Only TV+ events use the new D1. A temporary TV+ issue must never
       // interrupt the EXISTING app-activation webhook path.
-      if(typeof reference==="string" && reference.startsWith("tvplus-")){
+      const tvplusQrMatch=qrId&&env.TVPLUS_DB?await env.TVPLUS_DB.prepare("SELECT order_id FROM tvplus_orders WHERE static_qr_id=?").bind(qrId).first().catch(()=>null):null;
+      if((typeof reference==="string" && reference.startsWith("tvplus-"))||tvplusQrMatch){
         if(!env.TVPLUS_DB)return json({error:"tvplus_webhook_unavailable"},503);
         try{
           const matched=await handleTvplusWebhook(env,{
-            eventId,eventType,paymentId,reference,status
+            eventId,eventType,paymentId,reference,status,qrId
           },ctx,tvplusDependencies(env));
           if(!matched)return json({error:"tvplus_order_unmatched"},503);
           return json({received:true});
