@@ -7,7 +7,7 @@ import { UnpaidPreview } from "@/components/subscription/unpaid-preview";
 
 
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode, type MouseEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode, createContext, useContext } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -17,31 +17,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSubscription } from "@/hooks/use-subscription";
 import { cn } from "@/lib/utils";
 import { isAdminMaster } from "@/lib/permissions";
-
-async function openDesignerAdminLab(event: MouseEvent<HTMLAnchorElement>, onNavigate?: () => void) {
-  event.preventDefault();
-  const { data: { session }, error } = await supabase.auth.getSession();
-  if (error || !session?.access_token || !isAdminMaster(session.user.email)) {
-    window.alert("Não foi possível validar sua sessão administrativa. Entre novamente no Stream Monitor.");
-    return;
-  }
-  const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-  if (!key) { window.alert("Autenticação indisponível."); return; }
-  const form = document.createElement("form");
-  form.method = "POST";
-  form.action = "https://streammonitor.site/admin/designer-lab/session";
-  form.style.display = "none";
-  for (const [name, value] of [["access_token", session.access_token], ["apikey", key]]) {
-    const input = document.createElement("input");
-    input.type = "hidden";
-    input.name = name;
-    input.value = value;
-    form.appendChild(input);
-  }
-  document.body.appendChild(form);
-  onNavigate?.();
-  form.submit();
-}
+import {DesignerAdminDialog} from "@/components/admin/designer-admin-dialog";
+const DesignerOpenContext=createContext<()=>void>(()=>{});
 
 async function fetchNavigationAdminAccess() {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -80,8 +57,9 @@ function desktopSnapshot() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const desktop = useSyncExternalStore(subscribeDesktop, desktopSnapshot, () => false);
+  const [designerOpen,setDesignerOpen]=useState(false);
   return (
-    <div className="sm-app-shell min-h-dvh flex min-w-0 bg-background text-foreground">
+    <DesignerOpenContext.Provider value={()=>setDesignerOpen(true)}><div className="sm-app-shell min-h-dvh flex min-w-0 bg-background text-foreground">
       {desktop && <Sidebar />}
       <div className="sm-app-body flex-1 flex flex-col min-w-0">
         <Topbar />
@@ -90,8 +68,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <ConversionReminders />
         <main id="main-content" className="sm-command-content flex-1 min-w-0 px-4 py-5 sm:px-6 sm:py-7 xl:px-10 xl:py-9 max-w-[1720px] w-full mx-auto">{children}</main>
       </div>
-      
-    </div>
+      {designerOpen&&<DesignerAdminDialog open={designerOpen} onOpenChange={setDesignerOpen}/>}
+    </div></DesignerOpenContext.Provider>
   );
 }
 
@@ -266,6 +244,7 @@ const NAV_GROUPS = [
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
  const pathname = useRouterState({ select: r => r.location.pathname });
  const items = useNavItems();
+ const openDesigner=useContext(DesignerOpenContext);
  const groups = NAV_GROUPS.map(group=>({...group,items:items.filter(it=>group.labels.some(label=>it.label===label||it.label.startsWith(label+" ·")||it.label.startsWith(label+" ")))}));
  const used=new Set(groups.flatMap(g=>g.items.map(i=>i.to)));
  const other=items.filter(i=>!used.has(i.to));
@@ -277,7 +256,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
  {groups.filter(g=>g.items.length).map(group=><div key={group.name} className="rounded-lg">
  <button type="button" aria-expanded={open.includes(group.name)} onClick={()=>setOpen(v=>v.includes(group.name)?v.filter(x=>x!==group.name):[...v,group.name])} className="w-full flex items-center justify-between rounded-lg px-3 py-2 text-xs font-bold text-sidebar-foreground/75 hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-primary">
  <span>{group.name}</span>{open.includes(group.name)?<ChevronDown size={15}/>:<ChevronRight size={15}/>}</button>
- {open.includes(group.name)&&<div className="space-y-0.5 pl-1">{group.items.map(it=>{const active=it.to==="/app"?pathname==="/app":pathname===it.to||pathname.startsWith(it.to+"/");if(it.to==="https://streammonitor.site/admin/designer-lab")return <a key={it.to} href={it.to} onClick={event=>void openDesignerAdminLab(event,onNavigate)} className="sm-command-nav-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-primary hover:bg-sidebar-accent/65"><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></a>;return <Link key={it.to} to={it.to} aria-current={active?"page":undefined} onClick={onNavigate} className={cn("sm-command-nav-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",active?"bg-primary/15 text-primary font-semibold":"text-sidebar-foreground/65 hover:bg-sidebar-accent/65 hover:text-sidebar-foreground")}><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></Link>})}</div>}
+ {open.includes(group.name)&&<div className="space-y-0.5 pl-1">{group.items.map(it=>{const active=it.to==="/app"?pathname==="/app":pathname===it.to||pathname.startsWith(it.to+"/");if(it.to==="https://streammonitor.site/admin/designer-lab")return <button type="button" key={it.to} onClick={()=>{onNavigate?.();openDesigner();}} className="sm-command-nav-item group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-semibold text-primary hover:bg-sidebar-accent/65"><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></button>;return <Link key={it.to} to={it.to} aria-current={active?"page":undefined} onClick={onNavigate} className={cn("sm-command-nav-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",active?"bg-primary/15 text-primary font-semibold":"text-sidebar-foreground/65 hover:bg-sidebar-accent/65 hover:text-sidebar-foreground")}><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></Link>})}</div>}
  </div>)}</nav>;
 }
 
