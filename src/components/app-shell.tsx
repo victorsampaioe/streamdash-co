@@ -128,6 +128,15 @@ function useNavItems() {
     retry: 1,
     refetchOnWindowFocus: false,
   });
+  const { data: navIsMaster = false } = useQuery({
+    queryKey: ["navigation-designer-master-access"],
+    queryFn: async () => {
+      const { data: { user }, error } = await supabase.auth.getUser();
+      return !error && !!user && isAdminMaster(user.email);
+    },
+    staleTime: 20_000,
+    retry: false,
+  });
   const {data:isAppPartner=false}=useQuery({
     queryKey:["app-partner-is-member"],
     queryFn:async()=>{
@@ -158,6 +167,7 @@ function useNavItems() {
     ...(navIsAdmin ? [{ to: "/app/admin/ativacoes", label: "Admin · Preços de Ativação", icon: Wallet }] : []),
     ...(navIsAdmin ? [{ to: "/app/admin/radar-bloqueios", label: "Admin · Inteligência DNS", icon: ShieldAlert }] : []),
 
+    ...(navIsAdmin && navIsMaster ? [{ to: "https://staging.streammonitor.site/admin/designer-lab", label: "Designer IA Pro · Beta", icon: Sparkles }] : []),
     ...(navIsAdmin ? [{ to: "/vitrine-video", label: "Admin · Vitrine Vídeo MP4", icon: Sparkles }] : []),
     ...(navIsAdmin ? [{ to: "/app/admin/modelos-video", label: "Admin · Biblioteca de Vídeos", icon: Sparkles }] : []),
     { to: "/app", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -222,7 +232,7 @@ const NAV_GROUPS = [
  {name:"Servidores e monitoramento",labels:["Servidores","Radar de Falhas","Radar Inteligente DNS","Alertas","Diagnóstico","Ranking","Performance","Status dos Aplicativos","Biblioteca de Evidências","Evidências"]},
  {name:"Ativação de Aplicativos",labels:["Ativação de Aplicativos","TV+ Express"]},
  {name:"Inteligência e conteúdo",labels:["Central Inteligente","Radar Brasil","Inteligência de Conteúdo","Conteúdo do Servidor"]},
- {name:"Vitrine e artes",labels:["Vitrine IA Futebol","Vitrine Banner","Vitrine IA","Vitrine Vídeos","Admin · Vitrine Vídeo MP4","Admin · Biblioteca de Vídeos"]},
+ {name:"Vitrine e artes",labels:["Designer IA Pro","Vitrine IA Futebol","Vitrine Banner","Vitrine IA","Vitrine Vídeos","Admin · Vitrine Vídeo MP4","Admin · Biblioteca de Vídeos"]},
  {name:"Revenda",labels:["Painel Revendedor","Minha Página","Indique e Ganhe","Conquistas","Portal de Parceiros","Portal do Aplicativo"]},
  {name:"Assinatura e créditos",labels:["Minha Assinatura"]},
  {name:"Ajuda e suporte",labels:["Central de Ajuda","Ajuda para Clientes"]},
@@ -242,7 +252,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
  {groups.filter(g=>g.items.length).map(group=><div key={group.name} className="rounded-lg">
  <button type="button" aria-expanded={open.includes(group.name)} onClick={()=>setOpen(v=>v.includes(group.name)?v.filter(x=>x!==group.name):[...v,group.name])} className="w-full flex items-center justify-between rounded-lg px-3 py-2 text-xs font-bold text-sidebar-foreground/75 hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-primary">
  <span>{group.name}</span>{open.includes(group.name)?<ChevronDown size={15}/>:<ChevronRight size={15}/>}</button>
- {open.includes(group.name)&&<div className="space-y-0.5 pl-1">{group.items.map(it=>{const active=it.to==="/app"?pathname==="/app":pathname===it.to||pathname.startsWith(it.to+"/");return <Link key={it.to} to={it.to} aria-current={active?"page":undefined} onClick={onNavigate} className={cn("sm-command-nav-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",active?"bg-primary/15 text-primary font-semibold":"text-sidebar-foreground/65 hover:bg-sidebar-accent/65 hover:text-sidebar-foreground")}><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></Link>})}</div>}
+ {open.includes(group.name)&&<div className="space-y-0.5 pl-1">{group.items.map(it=>{const active=it.to==="/app"?pathname==="/app":pathname===it.to||pathname.startsWith(it.to+"/");if(it.to==="https://staging.streammonitor.site/admin/designer-lab")return <a key={it.to} href={it.to} target="_blank" rel="noopener noreferrer" onClick={onNavigate} className="sm-command-nav-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-primary hover:bg-sidebar-accent/65"><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></a>;return <Link key={it.to} to={it.to} aria-current={active?"page":undefined} onClick={onNavigate} className={cn("sm-command-nav-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",active?"bg-primary/15 text-primary font-semibold":"text-sidebar-foreground/65 hover:bg-sidebar-accent/65 hover:text-sidebar-foreground")}><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></Link>})}</div>}
  </div>)}</nav>;
 }
 
