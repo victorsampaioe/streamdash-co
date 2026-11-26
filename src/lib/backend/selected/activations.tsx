@@ -11,6 +11,7 @@ import {
   CheckCircle2, RefreshCw, History, CreditCard, Tv2, LockKeyhole, Zap, TrendingUp, Sparkles, Layers3, X
 } from "lucide-react";
 import { toast } from "sonner";
+import { NewUserTelegramSupport } from "@/components/subscription/new-user-telegram-support";
 type ActivationAccess = {allowed:boolean;kind:"paid"|"trial"|"trial_limit"|"inactive"|"email_unconfirmed"|"verification_required";expiresAt:string|null;serverTime:string;trialLimit?:number;trialUsed?:number;trialRemaining?:number};
 import { isNormalizedActivationMac } from "@/lib/activation-mac";
 
@@ -296,6 +297,7 @@ export default function AppActivationPage() {
       </div>
     </div>
     {trialActive && <section role="status" className="rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-2 text-base font-extrabold text-emerald-500"><Clock3 size={19}/> Teste de 24 horas liberado!</h2><p className="mt-1 text-sm text-muted-foreground">Acesso exclusivo à ativação de aplicativos. As licenças são pagas normalmente pelo Pix. As outras ferramentas exigem acesso válido ao Stream Monitor.</p></div><div className="rounded-xl border border-emerald-500/25 px-4 py-2"><p className="text-xs text-muted-foreground">Tempo restante</p><p className="text-2xl font-black tabular-nums text-emerald-500">{countdown}</p></div></div><p className="mt-2 text-xs text-muted-foreground"><strong>{access?.trialRemaining??0} de 3 ativações disponíveis neste teste.</strong> Cada Pix em aberto reserva uma vaga. Ao atingir 3 pedidos ou completar 24 horas, ative sua assinatura para continuar.</p><Link to="/app/subscription" className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-blue-400">Ver planos <ArrowRight size={15}/></Link></section>}
+    <NewUserTelegramSupport compact />
     {entitlement.isError && <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">Não foi possível confirmar sua assinatura. A ativação está temporariamente bloqueada, mas você pode consultar o catálogo.</p>}
     {!canActivate && !entitlement.isLoading && <section role="status" className="rounded-2xl border border-sky-400/30 bg-gradient-to-r from-blue-500/10 to-slate-900/80 p-4 sm:p-5">
       <div className="flex items-start gap-3">
