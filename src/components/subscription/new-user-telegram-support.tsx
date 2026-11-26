@@ -38,9 +38,9 @@ export function NewUserTelegramSupport({compact=false}:{compact?:boolean}){
         <Users size={19}/>
        </span>
        <div>
-        <p className="text-sm font-bold text-foreground">Quer acompanhar nossas novidades?</p>
+        <p className="text-sm font-bold text-foreground">Entre na comunidade oficial do Telegram</p>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">
-         Entre no canal oficial do Stream Monitor para receber notícias, atualizações
+         Entre na comunidade oficial do Stream Monitor para receber notícias, atualizações
          e novidades sobre monitoramento, parceiros e ferramentas.
          A participação é opcional e não substitui os alertas individuais do seu painel.
         </p>
@@ -48,7 +48,7 @@ export function NewUserTelegramSupport({compact=false}:{compact?:boolean}){
       </div>
       <a href={STREAM_MONITOR_COMMUNITY_TELEGRAM} target="_blank" rel="noopener noreferrer"
        className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-blue-400/35 bg-blue-500/15 px-4 py-2.5 text-sm font-semibold text-blue-300 transition hover:bg-blue-500/25 sm:w-auto">
-       <Send size={16}/> Entrar no canal <ExternalLink size={14}/>
+       <Send size={16}/> Entrar no grupo do Telegram <ExternalLink size={14}/>
       </a>
      </div>
     </div>
