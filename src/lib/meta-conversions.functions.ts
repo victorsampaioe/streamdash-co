@@ -26,3 +26,25 @@ export const getRecentConfirmedPurchases=createServerFn({method:"GET"})
       &&x.currency==="BRL"&&!!x.paid_at)
     .map(x=>({id:x.id,amountCents:x.amount_cents,currency:"BRL" as const}));
 });
+
+/** Only new, server-created accounts that have reached an authenticated panel. */
+export const completeVerifiedRegistration=createServerFn({method:"POST"})
+.middleware([requireSupabaseAuth])
+.handler(async({context})=>{
+ const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+ const {claimSignupNotification}=await import("./signup-security.server");
+ const {notifyAdminSignup}=await import("./admin-telegram.server");
+ const db=supabaseAdmin as any;
+ const {data:attempt,error}=await db.from("signup_attempts").select("id,full_name,phone_norm")
+   .eq("user_id",context.userId).eq("status","created")
+   .eq("technical_detail","awaiting_first_access_v2").limit(1).maybeSingle();
+ if(error||!attempt)return null;
+ const {data:auth,error:authError}=await supabaseAdmin.auth.admin.getUserById(context.userId);
+ const user=auth?.user;
+ if(authError||!user?.email||!user.last_sign_in_at)return null;
+ if(await claimSignupNotification(user.id)){
+   try{await notifyAdminSignup({email:user.email,name:attempt.full_name||"Cliente",phone:attempt.phone_norm||"Não informado"});}
+   catch{console.warn("[registration] telegram delivery failed");}
+ }
+ return {id:user.id};
+});
