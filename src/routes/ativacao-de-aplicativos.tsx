@@ -29,7 +29,7 @@ const page:ActivationSeoPage={
     ],
     [
       "Ativação de aplicativos para revendedores",
-      "Revendedores podem utilizar a central para consultar os aplicativos e organizar solicitações dos clientes. Confira o MAC e a licença escolhida com cada cliente. A solicitação requer assinatura paga vigente ou créditos válidos de revenda."
+      "Revendedores podem utilizar a central para consultar os aplicativos e organizar solicitações dos clientes. Confira o MAC e a licença escolhida com cada cliente. Novos revendedores elegíveis têm 24 horas de teste no painel, com até três ativações pagas pelo Pix. Depois, a solicitação requer assinatura paga vigente ou créditos válidos de revenda."
     ]
   ],
   "faq": [
