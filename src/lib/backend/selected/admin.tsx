@@ -106,6 +106,7 @@ type StatsRow = {
   new_users_7d: number;
   new_users_30d: number;
   signups_today: number;
+  signups_pending_today?: number;
   new_paid_today: number;
   trial_active: number;
   paid_active: number;
@@ -337,8 +338,8 @@ export default function AdminPage() {
           <span className="text-[11px] text-muted-foreground">Atualização automática a cada 30 segundos</span>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Kpi icon={UserPlus} label="Cadastros hoje" value={s?.signups_today} tone="primary"
-            sub="Novas contas criadas hoje, de qualquer origem" />
+          <Kpi icon={UserPlus} label="Cadastros concluídos hoje" value={s?.signups_today} tone="primary"
+            sub={s ? `${s.signups_pending_today ?? 0} novos cadastros sem primeiro acesso` : "Contas novas com login realizado"} />
           <Kpi icon={BadgeCheck} label="Novos pagantes hoje" value={s?.new_paid_today} tone="success"
             sub="Primeira assinatura ou compra de pacote de revenda aprovada hoje · sem renovações" />
         </div>
