@@ -72,7 +72,7 @@ export const createTestClient = createServerFn({ method: "POST" })
       throw new Error(`Saldo insuficiente. Plano ${cfg.label} custa ${cost} crédito(s) e você tem ${creator.credits}.`);
     }
 
-    const email = data.email || `cliente_${Math.random().toString(36).substring(2, 9)}@streammonitor.site`;
+    const email = data.email?.trim().toLowerCase() || `cliente_${Math.random().toString(36).substring(2, 9)}@streammonitor.site`;
     const password = data.password || randomPassword();
 
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
@@ -81,7 +81,14 @@ export const createTestClient = createServerFn({ method: "POST" })
       email_confirm: true,
       user_metadata: { full_name: data.fullName },
     });
-    if (authError) throw new Error(`Erro ao criar acesso: ${authError.message}`);
+    if (authError) {
+      const code = authError.code ?? "";
+      if (["email_exists", "user_already_exists", "email_address_already_registered"].includes(code) ||
+          /already (?:been )?registered|already exists/i.test(authError.message)) {
+        throw new Error("Este e-mail já possui cadastro no Stream Monitor. A pessoa deve acessar a conta existente ou recuperar a senha. Não é possível criar outro acesso com o mesmo e-mail. Para vincular uma conta existente à sua revenda, fale com o suporte.");
+      }
+      throw new Error("Não foi possível criar o acesso agora. Confira os dados e tente novamente.");
+    }
     const newUserId = authData.user.id;
 
     const expires = new Date(Date.now() + cfg.days * 24 * 60 * 60 * 1000).toISOString();
@@ -158,12 +165,19 @@ export const createSubReseller = createServerFn({ method: "POST" })
 
     const password = randomPassword();
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-      email: data.email,
+      email: data.email.trim().toLowerCase(),
       password,
       email_confirm: true,
       user_metadata: { full_name: data.fullName },
     });
-    if (authError) throw new Error(`Erro ao criar acesso: ${authError.message}`);
+    if (authError) {
+      const code = authError.code ?? "";
+      if (["email_exists", "user_already_exists", "email_address_already_registered"].includes(code) ||
+          /already (?:been )?registered|already exists/i.test(authError.message)) {
+        throw new Error("Este e-mail já possui cadastro no Stream Monitor. A pessoa deve acessar a conta existente ou recuperar a senha. Não é possível criar outro acesso com o mesmo e-mail. Para vincular uma conta existente à sua revenda, fale com o suporte.");
+      }
+      throw new Error("Não foi possível criar o acesso agora. Confira os dados e tente novamente.");
+    }
     const newUserId = authData.user.id;
 
     // Role: sub_reseller only (the signup trigger adds a default "user" role)
