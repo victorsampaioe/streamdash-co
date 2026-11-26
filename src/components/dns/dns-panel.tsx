@@ -16,6 +16,33 @@ import { runDnsCheckNow, acknowledgeDnsAlert } from "@/lib/dns.functions";
 import {dnsDisplayState} from "@/lib/dns-state";
 import { RadarInteligenteDns } from "@/components/dns/radar-inteligente-dns";
 
+type PingSample = {checkedAt:string;status:"reachable"|"packet_loss"|"no_reply"|"unknown";avgMs:number|null;minMs:number|null;maxMs:number|null;lossPct:number|null;sent:number|null;received:number|null};
+type PingHistory = {state:"available"|"stale"|"pending"|"paused";items:PingSample[]};
+async function getPingHistory(serverId:string):Promise<PingHistory>{
+ const {data:{session},error}=await supabase.auth.getSession();
+ const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+ if(error||!session?.access_token||!key)throw Error("Sessão expirada");
+ const response=await fetch("https://streammonitor-dns-history.victorsampaio133.workers.dev/v1/history/ping?serverId="+encodeURIComponent(serverId),{headers:{Authorization:"Bearer "+session.access_token,"x-sm-public-key":key},cache:"no-store",signal:AbortSignal.timeout(12000)});
+ if(!response.ok)throw Error("Consulta indisponível");
+ const result=await response.json();
+ if(!["available","stale","pending","paused"].includes(result?.state)||!Array.isArray(result?.items))throw Error("Resposta inválida");
+ return result as PingHistory;
+}
+function PingPanel({serverId}:{serverId:string}){
+ const q=useQuery({queryKey:["icmp-ping-history",serverId],queryFn:()=>getPingHistory(serverId),staleTime:60000,refetchInterval:60000,retry:1});
+ const sample=q.data?.items[0];
+ const state=q.data?.state;
+ const fresh=state==="available"&&sample&&sample.status!=="unknown";
+ const label=q.isPending?"Consultando":q.isError?"Consulta indisponível":state==="paused"?"Monitoramento pausado":state==="stale"?"Medição desatualizada":!fresh?"Aguardando medição válida":sample.status==="reachable"?"Respondendo ao ping":sample.status==="packet_loss"?"Perda de pacotes detectada":"Sem resposta ICMP";
+ const metric=(v:number|null|undefined,unit:string)=>typeof v==="number"&&Number.isFinite(v)?v.toLocaleString("pt-BR",{maximumFractionDigits:1})+" "+unit:"—";
+ return <Card className="space-y-3 p-4">
+  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-semibold"><Activity size={18}/> Conectividade de rede · Ping ICMP</h3><Badge variant="outline" className={fresh&&sample.status==="reachable"?"text-emerald-500":"text-amber-500"}>{label}</Badge></div>
+  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[["Latência média",metric(fresh?sample.avgMs:null,"ms")],["Mínima",metric(fresh?sample.minMs:null,"ms")],["Máxima",metric(fresh?sample.maxMs:null,"ms")],["Perda de pacotes",metric(fresh?sample.lossPct:null,"%")]].map(([name,value])=><div key={name} className="rounded-xl border bg-background/40 p-3"><p className="text-xs text-muted-foreground">{name}</p><p className="mt-1 text-lg font-bold tabular-nums">{value}</p></div>)}</div>
+  {sample&&state!=="paused"&&<p className="text-xs text-muted-foreground">Última medição: {new Date(sample.checkedAt).toLocaleString("pt-BR")} · {fresh&&sample.sent!==null?sample.received+"/"+sample.sent+" pacotes recebidos":"Sem resultado recente conclusivo"}</p>}
+  <p className="text-xs text-muted-foreground">Sondagens realizadas em rotação no Brasil. A falta de resposta ICMP, isoladamente, não confirma queda do serviço. DNS e HTTP são verificados separadamente.</p>
+ </Card>;
+}
+
 type ResolverResult = {
   code: string; name: string; country: string; ok: boolean;
   ips: string[]; response_ms: number | null; ttl: number | null; error: string | null;
@@ -153,6 +180,7 @@ export function DnsPanel({ serverId }: { serverId: string }) {
             : "Ainda sem checagem"}
         </span>
       </div>
+      <PingPanel serverId={serverId} />
       <RadarInteligenteDns serverId={serverId} />
 
       {dnsLive?.dns_enabled !== false && !dnsLive?.monitoring_paused &&
