@@ -60,6 +60,30 @@ export async function processTelegramAlert(data: AlertData) {
   if (pErr) console.warn("[TelegramAlert] Perfil opcional não encontrado", pErr.code);
   const serverView = { ...server, profiles: profile ?? null };
 
+  const {isServiceActive}=await import("./service-status.server");
+  if(!await isServiceActive(server.owner_id))return;
+  // An orphan recovery is not a new customer-facing incident. Only recipients
+  // who received the matching OFFLINE message can receive its recovery.
+  let recoveryRecipients:Set<string>|null=null;
+  if(event==="ONLINE"&&incidentId){
+    const {data:incident,error:incidentError}=await supabaseAdmin.from("incidents")
+      .select("id,server_id,started_at,ended_at,incident_type").eq("id",incidentId).maybeSingle();
+    if(incidentError)throw new Error("Cannot verify recovery incident");
+    if(!incident||incident.server_id!==serverId||!incident.ended_at)return;
+    const recovered=Date.parse(incident.ended_at);
+    if(!Number.isFinite(recovered)||Date.now()-recovered>60*60_000)return;
+    const {data:latest,error:latestError}=await supabaseAdmin.from("incidents")
+      .select("id").eq("server_id",serverId).eq("incident_type",data.kind??"server")
+      .order("started_at",{ascending:false}).limit(1).maybeSingle();
+    if(latestError)throw new Error("Cannot verify current incident");
+    if(latest?.id!==incidentId)return;
+    const {data:offline,error:offlineError}=await supabaseAdmin.from("notifications_log")
+      .select("channel_id").eq("incident_id",incidentId)
+      .eq("event",`tg_${data.kind??"server"}_offline`).eq("ok",true);
+    if(offlineError)throw new Error("Cannot verify matching offline delivery");
+    recoveryRecipients=new Set((offline??[]).map(row=>row.channel_id??"admin"));
+    if(!recoveryRecipients.size)return;
+  }
   const baseMessage = formatAlertMessage(serverView, data);
   // UNSTABLE não possui incidente offline (UUID). Deduplique por servidor,
   // destinatário e janela de 2h usando o log, sem inventar incident_id.
@@ -94,8 +118,10 @@ export async function processTelegramAlert(data: AlertData) {
 
   // Keep every original alert immediate even when the model/quota is unavailable.
   // Skip LLM when every destination has already received this event.
-  const pendingRecipients = (channels ?? []).some(c => !delivered.has(c.id))
-    || (!data.suppressAdminCopy && !adminDelivered);
+  const eligibleChannels=(channels??[]).filter(c=>recoveryRecipients===null||recoveryRecipients.has(c.id));
+  const adminEligible=!data.suppressAdminCopy&&(recoveryRecipients===null||recoveryRecipients.has("admin"));
+  const pendingRecipients = eligibleChannels.some(c => !delivered.has(c.id))
+    || (adminEligible && !adminDelivered);
   let message = baseMessage;
   if (pendingRecipients) {
     message += await recentPingFooter(data);
@@ -112,7 +138,7 @@ export async function processTelegramAlert(data: AlertData) {
   }
 
 
-  for (const channel of channels ?? []) {
+  for (const channel of eligibleChannels) {
     if (delivered.has(channel.id)) continue;
     let ok = false;
     let response = "telegram_ok";
@@ -141,7 +167,7 @@ export async function processTelegramAlert(data: AlertData) {
     if (stateError) console.error("[TelegramAlert] Não foi possível marcar entrega", stateError);
   }
 
-  if (!data.suppressAdminCopy && !adminDelivered) {
+  if (adminEligible && !adminDelivered) {
     const ok = await notifyAdminAlert(serverView, data, message);
     if (trackDelivery) {
       const { error: logError } = await supabaseAdmin.from("notifications_log")
