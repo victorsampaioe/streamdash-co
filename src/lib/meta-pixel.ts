@@ -135,7 +135,7 @@ export async function trackMetaCompleteRegistration(eventId: string) {
     "CompleteRegistration",
     { content_name: "Stream Monitor" },
     eventId,
-    false,
+    true,
   );
 }
 
