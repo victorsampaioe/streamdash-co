@@ -11,7 +11,7 @@ import {
   CheckCircle2, RefreshCw, History, CreditCard, Tv2, LockKeyhole, Zap, TrendingUp, Sparkles, Layers3, X
 } from "lucide-react";
 import { toast } from "sonner";
-type ActivationAccess = {allowed:boolean;kind:"paid"|"trial"|"inactive"|"email_unconfirmed"|"verification_required";expiresAt:string|null;serverTime:string};
+type ActivationAccess = {allowed:boolean;kind:"paid"|"trial"|"trial_limit"|"inactive"|"email_unconfirmed"|"verification_required";expiresAt:string|null;serverTime:string;trialLimit?:number;trialUsed?:number;trialRemaining?:number};
 import { isNormalizedActivationMac } from "@/lib/activation-mac";
 
 
@@ -130,7 +130,7 @@ export default function AppActivationPage() {
   const access=entitlement.data;
   const offset=access?.serverTime?Date.parse(access.serverTime)-entitlement.dataUpdatedAt:0;
   const remaining=access?.kind==="trial"&&access.expiresAt?Math.max(0,Date.parse(access.expiresAt)-(clock+offset)):0;
-  const trialActive=access?.kind==="trial"&&access.allowed&&remaining>0;
+  const trialActive=access?.kind==="trial"&&access.allowed&&remaining>0&&(access.trialRemaining??0)>0;
   const canActivate=access?.allowed===true&&(access.kind==="paid"||trialActive);
   const countdown=[Math.floor(remaining/3600000),Math.floor(remaining/60000)%60,Math.floor(remaining/1000)%60].map(v=>String(v).padStart(2,"0")).join(":");
   const [tab, setTab] = useState<"catalogo" | "historico">("catalogo");
@@ -246,9 +246,10 @@ export default function AppActivationPage() {
       lastNotifiedStatus.current = [data.orderId, data.status, data.supplierState ?? ""].join(":");
       setPixOrder(data);
       toast.success("Pix gerado. A verificação automática está ativa.");
+      void cache.invalidateQueries({queryKey:["activation-tool-access"]});
     }catch(error){
       toast.error(error instanceof Error?error.message:"Não foi possível confirmar o Pix. Confira Meus pedidos antes de tentar novamente.");
-    }finally{setSending(false);}
+    }finally{setSending(false);void cache.invalidateQueries({queryKey:["activation-tool-access"]});}
   }
   async function verifyPix() {
     if (!pixOrder || checkingPix) return;
@@ -294,7 +295,7 @@ export default function AppActivationPage() {
         </p>
       </div>
     </div>
-    {trialActive && <section role="status" className="rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-2 text-base font-extrabold text-emerald-500"><Clock3 size={19}/> Teste de 24 horas liberado!</h2><p className="mt-1 text-sm text-muted-foreground">Acesso exclusivo à ativação de aplicativos. As licenças são pagas normalmente pelo Pix. As outras ferramentas exigem acesso válido ao Stream Monitor.</p></div><div className="rounded-xl border border-emerald-500/25 px-4 py-2"><p className="text-xs text-muted-foreground">Tempo restante</p><p className="text-2xl font-black tabular-nums text-emerald-500">{countdown}</p></div></div><p className="mt-2 text-xs text-muted-foreground">Após o teste, ative sua assinatura para continuar.</p><Link to="/app/subscription" className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-blue-400">Ver planos <ArrowRight size={15}/></Link></section>}
+    {trialActive && <section role="status" className="rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-2 text-base font-extrabold text-emerald-500"><Clock3 size={19}/> Teste de 24 horas liberado!</h2><p className="mt-1 text-sm text-muted-foreground">Acesso exclusivo à ativação de aplicativos. As licenças são pagas normalmente pelo Pix. As outras ferramentas exigem acesso válido ao Stream Monitor.</p></div><div className="rounded-xl border border-emerald-500/25 px-4 py-2"><p className="text-xs text-muted-foreground">Tempo restante</p><p className="text-2xl font-black tabular-nums text-emerald-500">{countdown}</p></div></div><p className="mt-2 text-xs text-muted-foreground"><strong>{access?.trialRemaining??0} de 3 ativações disponíveis neste teste.</strong> Cada Pix em aberto reserva uma vaga. Ao atingir 3 pedidos ou completar 24 horas, ative sua assinatura para continuar.</p><Link to="/app/subscription" className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-blue-400">Ver planos <ArrowRight size={15}/></Link></section>}
     {entitlement.isError && <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">Não foi possível confirmar sua assinatura. A ativação está temporariamente bloqueada, mas você pode consultar o catálogo.</p>}
     {!canActivate && !entitlement.isLoading && <section role="status" className="rounded-2xl border border-sky-400/30 bg-gradient-to-r from-blue-500/10 to-slate-900/80 p-4 sm:p-5">
       <div className="flex items-start gap-3">
@@ -302,7 +303,7 @@ export default function AppActivationPage() {
         <div className="space-y-2">
           <h2 className="text-base font-bold">Conheça os aplicativos antes de assinar</h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            {access?.kind==="email_unconfirmed"?"Confirme seu e-mail para aproveitar o período de 24 horas contado desde o cadastro.":access?.kind==="verification_required"?"Não foi possível liberar o teste por segurança. Entre em contato com o suporte ou ative sua assinatura.":"O teste de 24 horas não está disponível ou já terminou. Você pode consultar os aplicativos e preços; para comprar uma licença, ative o Stream Monitor ou utilize créditos válidos de revenda."}
+            {access?.kind==="email_unconfirmed"?"Confirme seu e-mail para aproveitar o período de 24 horas contado desde o cadastro.":access?.kind==="verification_required"?"Não foi possível liberar o teste por segurança. Entre em contato com o suporte ou ative sua assinatura.":access?.kind==="trial_limit"?"Você atingiu o limite de 3 ativações ou pedidos Pix reservados do seu teste. Ative sua assinatura para continuar. Seus pedidos existentes continuam disponíveis no histórico.":"O teste de 24 horas não está disponível ou já terminou. Você pode consultar os aplicativos e preços; para comprar uma licença, ative o Stream Monitor ou utilize créditos válidos de revenda."}
           </p>
           <Link to="/app/subscription" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-500">
             <CreditCard size={16}/> Ver planos e liberar ativações <ArrowRight size={15}/>
@@ -384,7 +385,7 @@ export default function AppActivationPage() {
           <Badge variant="outline">{statusLabel(item.status)}</Badge>
         </Card>)}</div>}
     </section>}
-    {selected && canActivate && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label="Confirmar ativação">
+    {selected && (canActivate || !!pixOrder) && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label="Confirmar ativação">
       <Card className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[26px] border border-blue-400/25 p-6 shadow-2xl sm:p-8">
         <div className="mb-5 flex items-start justify-between gap-3"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-500/15"><Smartphone size={24} className="text-blue-400"/></div><Button type="button" variant="ghost" size="icon" aria-label="Fechar confirmação de ativação" title="Fechar" onClick={() => {setSelected(null);setReviewing(false);}} disabled={sending} className="h-11 w-11 shrink-0 rounded-xl border border-blue-400/30 bg-blue-500/10 text-foreground hover:bg-blue-500/20"><X size={22}/></Button></div>
         <h2 className="text-2xl font-extrabold">{live ? "Confirmar ativação" : "Prévia da ativação"}</h2>
