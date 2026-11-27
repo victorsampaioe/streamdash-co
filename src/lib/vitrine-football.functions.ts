@@ -44,7 +44,7 @@ type RemoteMatch = {
   competition?: string; competition_logo?: string;
   time?: string; status?: string;
 };
-type RemotePlayer = { name?: string; slug?: string; logo?: string; url?: string; team?: string | { name?: string }; club?: string | { name?: string }; team_name?: string };
+type RemotePlayer = { name?: string; slug?: string; logo?: string; url?: string; image?: string; photo?: string; photo_url?: string; image_url?: string; position?: string; team?: string | { name?: string }; club?: string | { name?: string }; team_name?: string };
 const cache = new Map<string, { at: number; events: FootballMatch[] }>();
 
 export type FootballMatch = {
@@ -73,6 +73,7 @@ export type FootballPlayer = {
   position: string;
   image: string;
   creativeCommons: boolean;
+  team?: string;
 };
 
 async function requireFootballAdmin(context: {
@@ -361,57 +362,73 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
       missingKickoff:matches.filter(m=>!/^\d{2}:\d{2}$/.test(m.time)).length};
   });
 
+/** Resolve only known public image hosts. Do not turn the feature into a URL proxy. */
+function playerImageUrl(raw:unknown):string{
+ if(typeof raw!=="string"||!raw.trim())return "";
+ try{
+  const u=new URL(raw,"https://sportscore.com");
+  if(u.protocol!=="https:"||u.username||u.password||u.port)return "";
+  const host=u.hostname.toLowerCase();
+  if(host==="img.thesports.com"&&/^\/(?:football\/)?(?:player|players)\/[a-z0-9_./-]+\.(?:png|jpe?g|webp)$/i.test(u.pathname))return u.href;
+  if((host==="sportscore.com"||host==="www.sportscore.com")&&/^\/(?:media|static|images|uploads|assets)\/[a-z0-9_./-]+\.(?:png|jpe?g|webp)$/i.test(u.pathname))return u.href;
+  if(host==="media.api-sports.io"&&/^\/football\/players\/\d+\.png$/i.test(u.pathname))return u.href;
+  if(host==="a.espncdn.com"&&/^\/i\/headshots\/soccer\/players\/full\/\d+\.png$/i.test(u.pathname))return u.href;
+  return "";
+ }catch{return "";}
+}
+function playerTeam(p:RemotePlayer){return teamName(p.team)||teamName(p.club)||p.team_name||"";}
 /** Player images from other providers may require permission for commercial use. */
 export const getVitrineFootballPlayers = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({
-    query: z.string().trim().min(2).max(70),
-  }).parse(input))
-  .handler(async ({ data, context }) => {
-    await requireFootballAdmin(context);
-    const p = new URLSearchParams({ q: data.query, sport: "football", limit: "20" });
-    const remote = await getJson<{ players?: RemotePlayer[] }>(`/search/?${p}`);
-    const players: FootballPlayer[] = (remote.players || []).filter((x) => !!x.name)
-      .map((x) => ({
-        id: x.url || x.logo || x.slug || x.name!,
-        name: x.name!,
-        position: "",
-        image: x.logo || "",
-        creativeCommons: false, // The API does not sublicense image/likeness rights.
-      }));
-    return { players, source: "SportScore", rightsVerificationRequired: true };
-  });
-
-/**
- * Images from remote sources are never treated as automatically licensed for
- * commercial artwork. Admin must affirm rights before requesting image bytes.
- */
-export const getVitrineFootballImage = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({
-    url: z.string().url().max(1024),
-    rightsConfirmed: z.literal(true),
-  }).parse(input))
-  .handler(async ({ data, context }) => {
-    await requireFootballAdmin(context);
-    const u = new URL(data.url);
-    if (u.protocol !== "https:" || u.port || u.username || u.password ||
-      u.hostname !== "img.thesports.com" ||
-      !/^\/football\/(?:team|player|competition)\/[0-9a-f]{32}\.(?:png|jpg|jpeg|webp)$/i.test(u.pathname)) {
-      throw new Error("Origem da imagem não autorizada.");
-    }
-    const res = await fetch(u.toString(), {
-      redirect: "error", signal: AbortSignal.timeout(10000),
-    });
-    if (!res.ok) throw new Error("Imagem não disponível na fonte.");
-    const type = res.headers.get("content-type")?.split(";")[0];
-    if (!["image/png", "image/jpeg", "image/webp"].includes(type || "")) {
-      throw new Error("Formato de imagem não suportado.");
-    }
-    if (Number(res.headers.get("content-length") || 0) > 2_500_000) {
-      throw new Error("Imagem maior que 2,5 MB.");
-    }
-    const bytes = await res.arrayBuffer();
-    if (bytes.byteLength > 2_500_000) throw new Error("Imagem maior que 2,5 MB.");
-    return { dataUrl: `data:${type};base64,${Buffer.from(bytes).toString("base64")}` };
-  });
+ .middleware([requireSupabaseAuth])
+ .inputValidator((input:unknown)=>z.object({query:z.string().trim().min(2).max(70),team:z.string().trim().max(100).optional()}).parse(input))
+ .handler(async({data,context})=>{
+  await requireFootballAdmin(context);
+  const q=new URLSearchParams({q:data.query,sport:"football",limit:"20"});
+  const remote=await getJson<{players?:RemotePlayer[]}>(`/search/?${q}`);
+  const wanted=simplify(data.team||"");
+  const unique=new Map<string,FootballPlayer>();
+  for(const x of remote.players||[]){
+   if(!x.name)continue;
+   const image=[x.photo,x.photo_url,x.image,x.image_url,x.logo].map(playerImageUrl).find(Boolean)||"";
+   if(!image)continue;
+   const team=playerTeam(x);
+   const actual=simplify(team);
+   if(wanted&&actual&&!(wanted===actual||actual.includes(wanted)||wanted.includes(actual)))continue;
+   const player:FootballPlayer={id:x.slug||x.url||image,name:x.name,position:typeof x.position==="string"?x.position:"",image,team,creativeCommons:false};
+   if(!unique.has(image))unique.set(image,player);
+  }
+  const players=[...unique.values()].sort((a,b)=>Number(!!b.team)-Number(!!a.team)||Number(simplify(b.name)===simplify(data.query))-Number(simplify(a.name)===simplify(data.query))).slice(0,12);
+  return {players,source:"SportScore",rightsVerificationRequired:true};
+ });
+/** Only an authenticated admin may download an explicitly authorized photo. */
+export const getVitrineFootballImage=createServerFn({method:"POST"})
+ .middleware([requireSupabaseAuth])
+ .inputValidator((input:unknown)=>z.object({url:z.string().url().max(2048),rightsConfirmed:z.literal(true)}).parse(input))
+ .handler(async({data,context})=>{
+  await requireFootballAdmin(context);
+  try{
+   let url=playerImageUrl(data.url);
+   if(!url)return {dataUrl:"",error:"A fonte não forneceu uma foto válida do jogador."};
+   let res:Response|null=null;
+   for(let i=0;i<=2;i++){
+    res=await fetch(url,{redirect:"manual",signal:AbortSignal.timeout(12000),headers:{Accept:"image/png,image/jpeg,image/webp","User-Agent":"StreamMonitor/1.0",Referer:"https://sportscore.com/"}});
+    if(res.status>=300&&res.status<400){
+     const location=res.headers.get("location");
+     await res.body?.cancel();
+     url=location?playerImageUrl(new URL(location,url).href):"";
+     if(!url)return {dataUrl:"",error:"O provedor redirecionou a foto para uma origem não autorizada."};
+     res=null;continue;
+    }break;
+   }
+   if(!res?.ok)return {dataUrl:"",error:"Foto indisponível no provedor"+(res?" (HTTP "+res.status+")":"")+". Selecione outra ou envie um arquivo."};
+   const limit=5*1024*1024;
+   if(Number(res.headers.get("content-length")||0)>limit)return {dataUrl:"",error:"Foto acima de 5 MB."};
+   const reader=res.body?.getReader();if(!reader)return {dataUrl:"",error:"O provedor retornou uma imagem vazia."};
+   const chunks:Uint8Array[]=[];let length=0;
+   try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>limit){await reader.cancel();return {dataUrl:"",error:"Foto acima de 5 MB."};}chunks.push(value);}}finally{reader.releaseLock();}
+   const bytes=Buffer.concat(chunks.map(c=>Buffer.from(c)),length);
+   const type=bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?"image/png":bytes[0]===255&&bytes[1]===216&&bytes[2]===255?"image/jpeg":bytes.toString("ascii",0,4)==="RIFF"&&bytes.toString("ascii",8,12)==="WEBP"?"image/webp":"";
+   if(!type)return {dataUrl:"",error:"O endereço não retornou uma foto PNG, JPEG ou WebP."};
+   return {dataUrl:`data:${type};base64,${bytes.toString("base64")}`,error:""};
+  }catch{return {dataUrl:"",error:"Não foi possível baixar a foto do provedor. Tente outra foto ou envie um arquivo autorizado."};}
+ });
