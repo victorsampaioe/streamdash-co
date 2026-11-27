@@ -2,10 +2,13 @@
  * Remove only dark, opaque pixels connected to the image's outer edge.
  * This preserves dark details enclosed by the logo itself.
  */
-export function clearOpaqueBlackEdges(rgba: Uint8ClampedArray, width: number, height: number): boolean {
+export function clearOpaqueBlackEdges(rgba: Uint8ClampedArray, width: number, height: number, allowWhite = false): boolean {
   if (width < 2 || height < 2 || rgba.length < width * height * 4) return false;
   const corners = [0, width - 1, (height - 1) * width, height * width - 1];
+  const white = (i: number) => {const j=i*4;return rgba[j+3]>240&&rgba[j]>=245&&rgba[j+1]>=245&&rgba[j+2]>=245;};
+  const useWhite=allowWhite&&corners.every(white);
   const isBlack = (i: number) => {
+    if(useWhite)return white(i);
     const j = i * 4;
     return rgba[j + 3] > 240 && rgba[j] <= 74 && rgba[j + 1] <= 74 && rgba[j + 2] <= 74;
   };
@@ -39,7 +42,7 @@ export function clearOpaqueBlackEdges(rgba: Uint8ClampedArray, width: number, he
   return changed;
 }
 
-export async function prepareTransparentLogo(src: string, enabled = true): Promise<string> {
+export async function prepareTransparentLogo(src: string, enabled = true, allowWhite = false): Promise<string> {
   if (!src || !enabled) return src;
   return new Promise((resolve) => {
     const img = new Image();
@@ -54,7 +57,7 @@ export async function prepareTransparentLogo(src: string, enabled = true): Promi
         if (!ctx) return resolve(src);
         ctx.drawImage(img, 0, 0);
         const pixels = ctx.getImageData(0, 0, width, height);
-        if (!clearOpaqueBlackEdges(pixels.data, width, height)) return resolve(src);
+        if (!clearOpaqueBlackEdges(pixels.data, width, height, allowWhite)) return resolve(src);
         ctx.putImageData(pixels, 0, 0);
         resolve(canvas.toDataURL("image/png"));
       } catch { resolve(src); }
