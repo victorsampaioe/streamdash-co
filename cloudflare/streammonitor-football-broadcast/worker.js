@@ -1,4 +1,4 @@
-import {tropaFixtures} from "./tropa-football.mjs";
+import {tropaFixtures,validateTropaFeeds} from "./tropa-football.mjs";
 import { readSportsBroadcasts, readEpgBroadcasts } from "./sports-event-broadcast-matcher.mjs";
 // Cloudflare Workers AI: channel research from verifiable news search headlines.
 // The publicly accessible RSS search feeds are an interim fallback because the
@@ -424,6 +424,7 @@ async function authorized(request){
   }catch{return false;}
 }
 export default {
+ scheduled(event,env,ctx){ctx.waitUntil(validateTropaFeeds(env));},
 async fetch(request,env){
 const url=new URL(request.url);
 if(request.method==="GET"&&url.pathname==="/health")
