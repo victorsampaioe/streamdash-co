@@ -198,9 +198,12 @@ async function refreshSignedProfiles(env) {
     if(!data.has_more)break;
     if(page===99)throw Error("shadow_page_limit");
   }
-  const state=await env.MIGRATION_DB.prepare(
-    "SELECT COUNT(*) AS n FROM migration_users_stage"
-  ).first();
+  // Only tombstone after successful complete signed scan, never delete profile rows.
+  await env.MIGRATION_DB.batch([
+    env.MIGRATION_DB.prepare("INSERT INTO migration_shadow_tombstones(source_table,source_id,first_seen_missing_at,last_verified_at,source_snapshot_id) SELECT 'profiles',user_id,datetime('now'),datetime('now'),? FROM migration_users_stage WHERE source_snapshot_id IS NOT ? ON CONFLICT(source_table,source_id) DO UPDATE SET last_verified_at=excluded.last_verified_at,source_snapshot_id=excluded.source_snapshot_id").bind(snapshot,snapshot),
+    env.MIGRATION_DB.prepare("DELETE FROM migration_shadow_tombstones WHERE source_table='profiles' AND source_id IN (SELECT user_id FROM migration_users_stage WHERE source_snapshot_id=?)").bind(snapshot)
+  ]);
+  const state=await env.MIGRATION_DB.prepare("SELECT COUNT(*) AS n FROM migration_users_stage WHERE user_id NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table='profiles')").first();
   if(Number(state?.n)!==seen.size)throw Error("shadow_profiles_count_drift");
   await env.MIGRATION_DB.prepare(
     "INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) "+
@@ -216,7 +219,7 @@ async function refreshSignedProfiles(env) {
 
 /** Signed read-only staging mirror for non-secret metadata. Never touches production. */
 const SHADOW_METADATA_RESOURCES = [
-  "auth_users","roles","servers","subscriptions","payments","alert_channels","telegram_outbox"
+  "auth_users","roles","servers","subscriptions","payments","alert_channels","telegram_outbox","reseller_wallet","reseller_credit_history","credit_history","payment_finance","telegram_registry"
 ];
 const SHADOW_METADATA_SPEC = {
   auth_users:{table:"migration_auth_accounts_stage",columns:["user_id","email","email_confirmed","disabled"],pk:["user_id"],id:"user_id",extras:{imported_at:"datetime('now')"}},
@@ -224,6 +227,11 @@ const SHADOW_METADATA_SPEC = {
   servers:{table:"migration_servers_stage",columns:["server_id","owner_id","name","host","category","current_status","dns_status","monitoring_paused","interval_seconds","failure_threshold","health_score","created_at","updated_at","credentials_present"],pk:["server_id"],id:"server_id",extras:{credentials_migrated:"0"},preserve:["credentials_migrated"]},
   subscriptions:{table:"migration_subscriptions_stage",columns:["subscription_id","user_id","plan","status","started_at","expires_at","cancelled_at","source_updated_at"],pk:["subscription_id"],id:"subscription_id"},
   payments:{table:"migration_payments_stage",columns:["payment_id","user_id","subscription_id","provider","provider_payment_id","status","amount_cents","paid_at","source_updated_at"],pk:["payment_id"],id:"payment_id"},
+  reseller_wallet:{table:"migration_reseller_wallet_stage",columns:["wallet_id","reseller_id","credits","updated_at"],pk:["wallet_id"],id:"wallet_id"},
+  reseller_credit_history:{table:"migration_reseller_credit_history_stage",columns:["transaction_id","user_id","amount","type","created_at"],pk:["transaction_id"],id:"transaction_id"},
+  credit_history:{table:"migration_credit_history_stage",columns:["transaction_id","user_id","amount","type","created_at"],pk:["transaction_id"],id:"transaction_id"},
+  payment_finance:{table:"migration_payment_finance_stage",columns:["payment_id","user_id","plan","payment_type","method","currency","gross_amount_cents","referral_discount_cents","api_plan_id","store_product_id","source_updated_at"],pk:["payment_id"],id:"payment_id"},
+  telegram_registry:{table:"migration_telegram_registry_stage",columns:["channel_id","owner_id","chat_id","enabled"],pk:["channel_id"],id:"channel_id"},
   alert_channels:{table:"migration_alert_channels_stage",columns:["channel_id","owner_id","name","kind","enabled"],pk:["channel_id"],id:"channel_id",extras:{imported_at:"datetime('now')"}},
   telegram_outbox:{table:"migration_telegram_outbox_stage",columns:["outbox_id","idempotency_key","source","status","attempts","created_at","delivered_at","server_id","incident_id","channel_id","alert_event"],pk:["outbox_id"],id:"outbox_id"}
 };
@@ -374,19 +382,19 @@ async function refreshSignedMetadata(env){
 async function stageCounts(db){
  const q=await db.prepare(
   "SELECT "+
-  "(SELECT COUNT(*) FROM migration_users_stage) AS profiles,"+
-  "(SELECT COUNT(*) FROM migration_auth_accounts_stage) AS auth_users,"+
-  "(SELECT COUNT(*) FROM migration_roles_stage) AS roles,"+
+  "(SELECT COUNT(*) FROM migration_users_stage WHERE (user_id) NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table='profiles')) AS profiles,"+
+  "(SELECT COUNT(*) FROM migration_auth_accounts_stage WHERE (user_id) NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table='auth_users')) AS auth_users,"+
+  "(SELECT COUNT(*) FROM migration_roles_stage WHERE (user_id||':'||role) NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table='roles')) AS roles,"+
   "(SELECT COUNT(*) FROM migration_servers_stage WHERE server_id NOT IN "+
   "(SELECT source_id FROM migration_shadow_tombstones WHERE source_table='servers')) AS servers,"+
-  "(SELECT COUNT(*) FROM migration_subscriptions_stage) AS subscriptions,"+
-  "(SELECT COUNT(*) FROM migration_payments_stage) AS payments,"+
-  "(SELECT COUNT(*) FROM migration_alert_channels_stage) AS alert_channels,"+
-  "(SELECT COUNT(*) FROM migration_telegram_outbox_stage) AS telegram_outbox,"+
+  "(SELECT COUNT(*) FROM migration_subscriptions_stage WHERE (subscription_id) NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table='subscriptions')) AS subscriptions,"+
+  "(SELECT COUNT(*) FROM migration_payments_stage WHERE (payment_id) NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table='payments')) AS payments,"+
+  "(SELECT COUNT(*) FROM migration_alert_channels_stage WHERE (channel_id) NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table='alert_channels')) AS alert_channels,"+
+  "(SELECT COUNT(*) FROM migration_telegram_outbox_stage WHERE (outbox_id) NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table='telegram_outbox')) AS telegram_outbox,"+
   "(SELECT COUNT(*) FROM migration_servers_stage WHERE credentials_present=1 AND server_id NOT IN "+
   "(SELECT source_id FROM migration_shadow_tombstones WHERE source_table='servers')) AS credentialed_servers,"+
-  "(SELECT COUNT(*) FROM migration_auth_secret_envelopes) AS auth_secrets,"+
-  "(SELECT COUNT(*) FROM migration_server_credentials_encrypted_stage) AS encrypted_server_credentials"
+  "(SELECT COUNT(*) FROM migration_auth_accounts_stage a WHERE a.user_id NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table='auth_users') AND (EXISTS(SELECT 1 FROM migration_auth_rsa_stage r WHERE r.user_id=a.user_id AND r.verification_status='verified') OR EXISTS(SELECT 1 FROM migration_auth_secret_envelopes e WHERE e.user_id=a.user_id))) AS auth_secrets,"+
+  "(SELECT COUNT(*) FROM migration_rsa_export_stage r JOIN migration_servers_stage s ON s.server_id=r.server_id WHERE r.verification_status='verified' AND s.credentials_present=1 AND s.server_id NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table='servers')) AS encrypted_server_credentials"
  ).first();
  if(!q)throw Error("staging_unavailable");
  return q;
@@ -427,8 +435,100 @@ async function internalGateScan(env){
   "DELETE FROM migration_internal_gate_snapshots WHERE checked_at_ms<?"
  ).bind(Date.now()-30*86400_000).run();
 }
+// One bounded, signed shadow export. Never sends or stores plaintext.
+const RSA_EXPORT_PATH="/api/public/migration/incremental-export";
+const RSA_EXPORT_UUID=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+const RSA_EXPORT_TS=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:\+00:00|Z)$/;
+const RSA_EXPORT_B64=/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+function checkRsaField(x){
+ if(x===null)return null;
+ if(!x||Object.keys(x).sort().join(",")!=="ciphertext_b64,iv_b64"||typeof x.iv_b64!=="string"||typeof x.ciphertext_b64!=="string"||x.iv_b64.length!==16||!RSA_EXPORT_B64.test(x.iv_b64)||x.ciphertext_b64.length<24||x.ciphertext_b64.length>16384||!RSA_EXPORT_B64.test(x.ciphertext_b64))throw Error("sealed_field_invalid");
+ return {iv_b64:x.iv_b64,ciphertext_b64:x.ciphertext_b64};
+}
+async function pullRsaCredentialExport(env){
+ const db=env.MIGRATION_DB;
+ if(!db)return;
+ const control=await db.prepare("SELECT (SELECT enabled FROM migration_rsa_export_control WHERE id=1) enabled,(SELECT enabled FROM migration_cutover_control WHERE id=1) cutover").first();
+ if(control?.enabled!==1||control?.cutover!==0)return;
+ const previous=await db.prepare("SELECT status,checked_at FROM migration_rsa_export_runs ORDER BY checked_at DESC LIMIT 1").first();
+ if(previous?.status==="complete"&&Date.now()-Date.parse(previous.checked_at)<900000||previous?.status==="running"&&Date.now()-Date.parse(previous.checked_at)<180000||previous?.status==="failed"&&Date.now()-Date.parse(previous.checked_at)<120000)return;
+ const id=crypto.randomUUID(),at=new Date().toISOString();
+ await db.prepare("INSERT INTO migration_rsa_export_runs(id,checked_at,status) VALUES(?,?,'running')").bind(id,at).run();
+ let n=0,pages=0;
+ try{
+  const recipient=await db.prepare("SELECT key_id FROM migration_rsa_recipient_readiness ORDER BY key_id LIMIT 1").first();
+  if(!recipient?.key_id)throw Error("recipient_not_registered");
+  const jwk=JSON.parse(env.MIGRATION_SNAPSHOT_SIGNING_JWK||"{}");
+  if(jwk.kty!=="EC"||jwk.crv!=="P-256"||jwk.x!=="DLVOgguEOh3SHzTZJhJye_J8bj1ajUJIlGSlZjC8n_4"||jwk.y!=="GOVjeYwpDcwXAi9dA8pfZ-mpSsrT78YhDoSL4TyVoo0")throw Error("signer_invalid");
+  const signer=await crypto.subtle.importKey("jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+  let cursor="",seen=new Map(),complete=false;
+  for(let page=0;page<12;page++){
+   const time=String(Date.now()),message=["streammonitor-incremental-export-v1",time,"GET",RSA_EXPORT_PATH,"credentials","servers",cursor].join("\n");
+   const signature=[...new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},signer,new TextEncoder().encode(message)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+   const url=new URL("https://streammonitor.site"+RSA_EXPORT_PATH);url.searchParams.set("kind","credentials");url.searchParams.set("resource","servers");if(cursor)url.searchParams.set("cursor",cursor);
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+   let response,body;
+   try{
+    response=await fetch(url,{method:"GET",redirect:"manual",cache:"no-store",headers:{accept:"application/json","x-sm-migration-time":time,"x-sm-migration-signature":signature},signal:controller.signal});
+    if(!response.ok)throw Error("source_http_"+response.status);
+    if(!String(response.headers.get("content-type")).includes("application/json"))throw Error("source_content_type");
+    const text=await response.text();if(text.length>2000000)throw Error("source_size");
+    body=JSON.parse(text);
+   }finally{clearTimeout(timer)}
+   if(body?.ok!==true||body.schema_version!==1||body.mode!=="SHADOW_ONLY"||body.kind!=="credentials"||body.resource!=="servers"||!Array.isArray(body.records)||body.records.length>50||typeof body.has_more!=="boolean"||typeof body.next_cursor!=="string"||body.next_cursor.length>200||!/^[A-Za-z0-9_-]*$/.test(body.next_cursor)||!Number.isSafeInteger(body.source_time_ms)||Math.abs(Date.now()-body.source_time_ms)>120000)throw Error("source_schema_invalid");
+   const statements=[];
+   for(const row of body.records){
+    if(!row||Object.keys(row).sort().join(",")!=="algorithm,password,server_id,source_updated_at,username,wrapped_key_b64")throw Error("sealed_envelope_shape");
+    if(row.algorithm!=="RSA-OAEP-256+A256GCM")throw Error("sealed_envelope_algorithm");
+    if(typeof row.server_id!=="string"||!RSA_EXPORT_UUID.test(row.server_id))throw Error("sealed_envelope_identity");
+    if(typeof row.source_updated_at!=="string"||!RSA_EXPORT_TS.test(row.source_updated_at)||!Number.isFinite(Date.parse(row.source_updated_at)))throw Error("sealed_envelope_timestamp");
+    if(typeof row.wrapped_key_b64!=="string"||row.wrapped_key_b64.length!==344||!RSA_EXPORT_B64.test(row.wrapped_key_b64)||atob(row.wrapped_key_b64).length!==256)throw Error("sealed_envelope_wrapped_key");
+    const username=checkRsaField(row.username),password=checkRsaField(row.password);if(username===null&&password===null)throw Error("empty_envelope");
+    const prior=seen.get(row.server_id);
+    // The signed source uses a mutable updated_at cursor. A server can reappear while being checked. Preserve only the newest verified-format envelope, never count it twice.
+    if(prior!==undefined&&row.source_updated_at<=prior)continue;
+    seen.set(row.server_id,row.source_updated_at);
+    const envelope={server_id:row.server_id,algorithm:row.algorithm,wrapped_key_b64:row.wrapped_key_b64,username,password};
+    statements.push(db.prepare("INSERT INTO migration_rsa_export_stage(server_id,source_updated_at,recipient_key_id,sealed_json,imported_at) VALUES(?,?,?,?,?) ON CONFLICT(server_id) DO UPDATE SET source_updated_at=excluded.source_updated_at,recipient_key_id=excluded.recipient_key_id,sealed_json=excluded.sealed_json,imported_at=excluded.imported_at,verification_status='pending',verified_at=NULL WHERE excluded.source_updated_at>migration_rsa_export_stage.source_updated_at OR excluded.recipient_key_id<>migration_rsa_export_stage.recipient_key_id").bind(row.server_id,row.source_updated_at,recipient.key_id,JSON.stringify(envelope),at));
+   }
+   for(let j=0;j<statements.length;j+=20)await db.batch(statements.slice(j,j+20));
+   n=seen.size;pages++;
+   if(!body.has_more){complete=true;break;}
+   if(!body.next_cursor||body.next_cursor===cursor)throw Error("cursor_stalled");
+   cursor=body.next_cursor;
+  }
+  if(!complete)throw Error("page_limit");
+  await db.prepare("UPDATE migration_rsa_export_runs SET status='complete',imported_count=?,pages=? WHERE id=?").bind(n,pages,id).run();
+ }catch(e){
+  const m=String(e?.message||"");
+  const safe=/^(source_http_\d{3}|source_content_type|source_size|source_schema_invalid|sealed_field_invalid|sealed_envelope_invalid|sealed_envelope_shape|sealed_envelope_algorithm|sealed_envelope_identity|sealed_envelope_timestamp|sealed_envelope_wrapped_key|empty_envelope|cursor_stalled|page_limit|recipient_not_registered|signer_invalid)$/.test(m)?m:"export_transport_or_runtime_error";
+  await db.prepare("UPDATE migration_rsa_export_runs SET status='failed',imported_count=?,pages=?,error_code=? WHERE id=?").bind(n,pages,safe,id).run();
+ }
+}
+
+// Atomic permission-aware public directory snapshot. No private fields are stored.
+async function refreshPublicDnsDirectory(env,fetchImpl=fetch){
+ const db=env.MIGRATION_DB;
+ if(!db||!env.MIGRATION_SNAPSHOT_SIGNING_JWK)throw Error("directory_not_configured");
+ const flags=await db.prepare("SELECT enabled FROM migration_cutover_control WHERE id=1").first();
+ if(flags?.enabled!==0)throw Error("directory_gate_closed");
+ const keyData=JSON.parse(env.MIGRATION_SNAPSHOT_SIGNING_JWK);
+ if(keyData.kty!=="EC"||keyData.crv!=="P-256"||keyData.x!=="DLVOgguEOh3SHzTZJhJye_J8bj1ajUJIlGSlZjC8n_4"||keyData.y!=="GOVjeYwpDcwXAi9dA8pfZ-mpSsrT78YhDoSL4TyVoo0")throw Error("directory_signer_mismatch");
+ const key=await crypto.subtle.importKey("jwk",keyData,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+ const resource="public_dns_directory",path="/api/public/migration/shadow-metadata",ts=String(Date.now());
+ const sig=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key,new TextEncoder().encode(["streammonitor-shadow-metadata-v1",ts,"GET",path,resource,"0"].join("\n")));
+ const response=await fetchImpl("https://streammonitor.site"+path+"?resource="+resource+"&page=0",{method:"GET",redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(12000),headers:{accept:"application/json","x-sm-migration-time":ts,"x-sm-migration-signature":[...new Uint8Array(sig)].map(x=>x.toString(16).padStart(2,"0")).join("")}});
+ if(response.status>=300&&response.status<400)throw Error("directory_source_redirect_refused");
+ if(!response.ok)throw Error("directory_source_http_"+response.status);
+ const text=await response.text();if(text.length>200000)throw Error("directory_oversize");
+ const d=JSON.parse(text);
+ if(d.ok!==true||d.mode!=="SHADOW_ONLY"||d.resource!==resource||d.page!==0||d.has_more!==false||!Number.isSafeInteger(d.source_time_ms)||Math.abs(Date.now()-d.source_time_ms)>30000||!Array.isArray(d.records)||d.records.length>1000||d.total_count!==d.records.length||d.records.some(r=>!r||Object.keys(r).sort().join(",")!=="current_status,last_checked_at,name"||typeof r.name!=="string"||!r.name||r.name.length>500||!["up","down","degraded","unknown"].includes(r.current_status)||(r.last_checked_at!==null&&typeof r.last_checked_at!=="string")))throw Error("directory_snapshot_invalid");
+ await db.prepare("INSERT INTO migration_public_dns_directory(id,source_time_ms,rows_json) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET source_time_ms=excluded.source_time_ms,rows_json=excluded.rows_json WHERE excluded.source_time_ms>=migration_public_dns_directory.source_time_ms").bind(d.source_time_ms,JSON.stringify(d.records)).run();
+}
+
 export default {
  async scheduled(_event,env,ctx){
+  if(_event.cron==="* * * * *"){ctx.waitUntil(pullRsaCredentialExport(env));ctx.waitUntil(refreshPublicDnsDirectory(env).then(async()=>{await env.MIGRATION_DB.prepare("INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) SELECT 'auto_shadow_public_dns_directory','metadata_synced',json_array_length(rows_json),json_array_length(rows_json),'Published-only staging snapshot',datetime('now') FROM migration_public_dns_directory WHERE id=1 ON CONFLICT(module) DO UPDATE SET status=excluded.status,source_count=excluded.source_count,edge_count=excluded.edge_count,blocker=excluded.blocker,last_checked_at=excluded.last_checked_at").run()}).catch(async err=>{const reason=String(err?.message||"unknown").slice(0,100);await env.MIGRATION_DB.prepare("INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) VALUES('auto_shadow_public_dns_directory','sync_failed',0,0,?,datetime('now')) ON CONFLICT(module) DO UPDATE SET status=excluded.status,blocker=excluded.blocker,last_checked_at=excluded.last_checked_at").bind(reason).run().catch(()=>{})}));return;}
   ctx.waitUntil(internalGateScan(env).catch(()=>{}));
   if(env.MIGRATION_SHADOW_PROFILES_ENABLED==="true"){
     ctx.waitUntil(refreshSignedProfiles(env).catch(async (error)=>{
