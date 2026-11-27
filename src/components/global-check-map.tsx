@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { PingPanel } from "@/components/dns/dns-panel";
 import { WORLD_MASK, WORLD_COLS, WORLD_ROWS_TOTAL, WORLD_ROW_OFFSET } from "./world-mask";
 
 type Region = {
@@ -154,7 +155,7 @@ export function GlobalCheckMap({ serverId }: { serverId: string }) {
     queryKey: ["check_regions"],
     queryFn: async () => {
       const { data, error } = await supabase.from("check_regions")
-        .select("*").eq("enabled", true).order("longitude");
+        .select("*").eq("enabled", true).neq("code", "origin").order("longitude");
       if (error) throw error;
       return data ?? [];
     },
@@ -264,19 +265,13 @@ export function GlobalCheckMap({ serverId }: { serverId: string }) {
     "text-warning border-warning/40 bg-warning/10";
 
   const noWorkers = workersTotal > 0 && workersOnline === 0;
-  const originLatest = latestByRegion.get("origin");
-  const originOnline = !!originLatest &&
-    Date.now() - new Date(originLatest.checked_at).getTime() <= 5 * 60_000;
   const v = verdict ?? null;
-  // A sonda da origem é uma única localização. Não apresentar consenso
-  // mundial ou "ONLINE CONFIRMADO" sem nenhuma região independente.
-  // Um agente ativo não comprova que ESTE servidor recebeu duas sondas.
-  // Exigir medições independentes e recentes do servidor no próprio mapa.
-  const originSample = latestByRegion.get("origin");
-  const edgeSample = latestByRegion.get("cf-edge");
+  // Only enabled HTTP regions with recent measurements for this server qualify.
+  // ICMP is displayed separately and must never count as an HTTP vote.
   const recentForServer = (sample?: RegionCheck) => !!sample?.checked_at &&
-    Date.now() - new Date(sample.checked_at).getTime() <= 10 * 60_000;
-  const noIndependentMeasurements = !recentForServer(originSample) || !recentForServer(edgeSample);
+    Date.now() - new Date(sample.checked_at).getTime() <= 5 * 60_000 &&
+    (sample.status === "up" || sample.status === "down");
+  const noIndependentMeasurements = nonOrigin.filter(r => recentForServer(latestByRegion.get(r.code))).length < 2;
   const vui = noIndependentMeasurements
     ? VERDICT_UI.nodata
     : VERDICT_UI[v?.verdict ?? "nodata"];
@@ -284,7 +279,7 @@ export function GlobalCheckMap({ serverId }: { serverId: string }) {
   const selected = openRegion ? regions.find((r) => r.code === openRegion) ?? null : null;
 
   // Ponto âncora das linhas (origem do servidor) — usa "origin" se existir.
-  const anchor = activeRegions.find((r) => r.code === "origin") ?? nonOrigin[0] ?? null;
+  const anchor = nonOrigin[0] ?? null;
 
 
   return (
@@ -299,9 +294,7 @@ export function GlobalCheckMap({ serverId }: { serverId: string }) {
               <div className="text-xl font-semibold">{noIndependentMeasurements ? "SEM CONSENSO MULTIRREGIONAL" : vui.title}</div>
               <div className="text-sm text-muted-foreground">
                 {noIndependentMeasurements
-                  ? originOnline
-                    ? "A origem tem dados, mas este servidor ainda não tem duas medições independentes e recentes."
-                    : "Este servidor ainda não tem duas medições independentes recentes (origem e Cloudflare)."
+                  ? "Ainda não há duas medições HTTP independentes e recentes. O ping é um diagnóstico complementar."
                   : v ? verdictSubtitle(v) : "Calculando consenso regional…"}
               </div>
             </div>
@@ -316,7 +309,7 @@ export function GlobalCheckMap({ serverId }: { serverId: string }) {
         </div>
         {v && v.total > 0 && (
           <div className="mt-4 flex flex-wrap gap-2">
-            {v.regions.map((r) => (
+            {v.regions.filter(r => nonOrigin.some(active => active.code === r.code)).map((r) => (
               <button
                 key={r.code}
                 onClick={() => setOpenRegion(r.code)}
@@ -335,8 +328,7 @@ export function GlobalCheckMap({ serverId }: { serverId: string }) {
         <div className="space-y-1">
           <h3 className="text-sm font-medium">Mapa Global de Falhas</h3>
           <p className="text-xs text-muted-foreground">
-            Origem (Lovable): {originOnline ? "🟢 reportando" : "⚪ sem dados recentes"} ·
-            Regiões independentes: {workersOnline}/{workersTotal} ativas
+            Sondas HTTP: {workersOnline}/{workersTotal} ativas · Ping brasileiro em rotação
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -355,7 +347,7 @@ export function GlobalCheckMap({ serverId }: { serverId: string }) {
       )}
       {!loadingRegions && !regionsError && workersTotal === 0 && (
         <Card className="border-border/60 p-4 text-sm text-muted-foreground">
-          Nenhuma região externa está habilitada. As verificações da origem não substituem sondas independentes.
+          Nenhuma sonda HTTP regional está habilitada.
         </Card>
       )}
       {noWorkers && !regionsError && !workersError && (
@@ -463,6 +455,7 @@ export function GlobalCheckMap({ serverId }: { serverId: string }) {
         </Card>
       </div>
 
+      <PingPanel serverId={serverId} />
       <RegionStats serverId={serverId} regions={activeRegions} />
 
       <RegionDetailDialog
