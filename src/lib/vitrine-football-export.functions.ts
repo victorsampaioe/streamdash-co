@@ -113,7 +113,7 @@ export const getVitrineFootballExportImages=createServerFn({method:"POST"})
   .handler(async({data,context})=>{
     await requirePaidFeature(context);
     const {verifyFootballCrestUrl}=await import("@/lib/vitrine-football-crest-proof.server");
-    const proofKey=process.env.FTWB_API_KEY||"";
+    const proofKey=process.env.FOOTBALL_CREST_PROOF_SECRET||process.env.FTWB_API_KEY||"";
     const unique=[...new Set(data.urls)].filter(url=>
       isAllowedPosterImageUrl(url) ||
       (!!data.date&&!!data.crestProofs?.[url]&&
