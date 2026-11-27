@@ -440,7 +440,7 @@ async function basketballBackgroundV2(request,env){
   const auth=await fetch(SUPABASE+"/auth/v1/user",{headers,signal:AbortSignal.timeout(5000)});
   if(auth.ok){const user=await auth.json();if(user?.id){const role=await fetch(SUPABASE+"/rest/v1/rpc/has_role",{method:"POST",headers,body:JSON.stringify({_user_id:user.id,_role:"admin"}),signal:AbortSignal.timeout(5000)});admin=role.ok&&await role.json()===true;}}
  }catch{}
- const key="basketball/arena/original-v2";
+ const key=new URL(request.url).pathname==="/ufc-background-v2"?"ufc/octagon/original-v2":"basketball/arena/original-v2";
  if(!env.VITRINE_ASSETS)return json({error:"storage_unavailable"},503);
  if(request.method==="GET"){
   if(new URL(request.url).searchParams.get("image")==="1"){
@@ -477,7 +477,7 @@ const url=new URL(request.url);
 if(request.method==="GET"&&url.pathname==="/health")
 return Response.json({ok:true,service:"streammonitor-football-broadcast",ai:!!env.AI,search:"RSS sources"});
 
-if(url.pathname==="/basketball-background-v2")return basketballBackgroundV2(request,env);
+if(url.pathname==="/basketball-background-v2"||url.pathname==="/ufc-background-v2")return basketballBackgroundV2(request,env);
 if(url.pathname==="/basketball-background"&&(request.method==="GET"||request.method==="PUT")){
  if(!await authorized(request))return Response.json({error:"unauthorized"},{status:401});
  const headers={authorization:request.headers.get("authorization")||"",apikey:request.headers.get("apikey")||"","content-type":"application/json"};
