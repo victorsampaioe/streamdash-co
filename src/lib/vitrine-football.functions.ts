@@ -250,9 +250,9 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
       const message=payload?.error==="not_configured"?"credencial não configurada":payload?.error==="unsupported_feed_shape"?"formato de dados não reconhecido":payload?.error==="provider_unavailable"?"fornecedor indisponível":payload?.error==="unauthorized"?"acesso não autorizado":"consulta indisponível";
       throw new Error("TROPA API SPORT: "+message+" (HTTP "+response.status+"). Nenhuma fonte antiga foi consultada.");
     }
-    const feed=await response.json() as {matches?:FootballMatch[];source?:string;sport?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;providerFields?:string[]};
+    const feed=await response.json() as {matches?:FootballMatch[];source?:string;sport?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;excludedRecords?:number;providerFields?:string[]};
     if(feed.source!=="TROPA"||feed.sport!==data.sport||feed.queriedDate!==data.date||!Array.isArray(feed.matches)||!Number.isInteger(feed.providerRecords)||
-      feed.matches.length!==feed.providerRecords||
+      feed.matches.length+(data.sport==="basketball"?Number(feed.excludedRecords??0):0)!==feed.providerRecords||
       feed.matches.some(m=>!m||typeof m.home!=="string"||typeof m.away!=="string"||!m.home||!m.away||m.day!==data.date||typeof m.league!=="string"||typeof m.time!=="string"||!Array.isArray(m.broadcasts)))
       throw new Error("TROPA API SPORT: dados incompletos ou formato incompatível. Nenhuma fonte antiga foi consultada.");
     const unique=new Map<string,FootballMatch>();
@@ -273,7 +273,7 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     }
     return {matches,crestProofs,leagues:footballLeagueOptions,source:"TROPA",sport:data.sport,partial:false,sourcesSucceeded:1,
       queriedDate:data.date,checkedAt:feed.checkedAt||new Date().toISOString(),timeZone:"America/Fortaleza",
-      fixtureCount:matches.length,providerRecords:feed.providerRecords!,providerFields:feed.providerFields??[],
+      fixtureCount:matches.length,providerRecords:feed.providerRecords!,excludedRecords:feed.excludedRecords??0,providerFields:feed.providerFields??[],
       withoutBroadcast:matches.filter(m=>!m.broadcasts?.length).length,
       missingBadges:matches.filter(m=>!m.homeBadge||!m.awayBadge).length,
       missingKickoff:matches.filter(m=>!/^\d{2}:\d{2}$/.test(m.time)).length};
