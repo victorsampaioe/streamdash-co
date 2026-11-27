@@ -710,7 +710,7 @@ export async function drawFootballPngFallback(data:FootballCanvasData):Promise<F
     throw new Error("O resultado ainda não foi confirmado pela fonte de jogos.");
   const [stadium,brand,player,...badges]=await Promise.all([
     loadImage("/assets/vitrine-futebol-estadio.webp","fundo do estádio"),
-    loadImage(logo,"logo do revendedor"),
+    loadImage(logo,"logo do revendedor",false),
     loadImage(playerPhoto||"","foto opcional do jogador",!!playerPhoto),
     ...rows.flatMap(m=>[
       loadTeamBadge(m.homeBadge||"",m.home,m.league),
