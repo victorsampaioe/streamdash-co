@@ -28,7 +28,7 @@ async function getPingHistory(serverId:string):Promise<PingHistory>{
  if(!["available","stale","pending","paused"].includes(result?.state)||!Array.isArray(result?.items))throw Error("Resposta inválida");
  return result as PingHistory;
 }
-function PingPanel({serverId}:{serverId:string}){
+export function PingPanel({serverId}:{serverId:string}){
  const q=useQuery({queryKey:["icmp-ping-history",serverId],queryFn:()=>getPingHistory(serverId),staleTime:60000,refetchInterval:60000,retry:1});
  const sample=q.data?.items[0];
  const state=q.data?.state;
