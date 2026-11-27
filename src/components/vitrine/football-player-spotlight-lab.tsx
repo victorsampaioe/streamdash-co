@@ -91,7 +91,7 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
   if(pack.version!==1||!pack.themes)throw Error("Selecione o pacote oficial de quatro fundos.");
   const prepared: Array<{theme:Theme;file:File}>=[];
   for(const t of Object.keys(THEMES) as Theme[]){
-   const src=pack.themes[t];if(typeof src!=="string"||!/^data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(src))throw Error("Fundo ausente ou inválido: "+THEMES[t].label);
+   const src=pack.themes[t];if(typeof src!=="string"||!new RegExp("^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$").test(src))throw Error("Fundo ausente ou inválido: "+THEMES[t].label);
    const blob=await (await fetch(src)).blob();const img=await decode(src);
    if(blob.size>8*1024*1024||img.naturalWidth<600||Math.abs(img.naturalWidth/img.naturalHeight-.75)>.015)throw Error("Formato de fundo inválido: "+THEMES[t].label);
    prepared.push({theme:t,file:new File([blob],t+"."+blob.type.split("/")[1],{type:blob.type})});
