@@ -18,6 +18,8 @@ export function isAllowedPosterImageUrl(raw:string):boolean {
       host==="upload.wikimedia.org" || host==="res.cloudinary.com" ||
       host==="storage.googleapis.com" || host==="lh3.googleusercontent.com" ||
       host==="sportscore.com" || host==="www.sportscore.com" ||
+      (host==="streammonitor-football-broadcast.victorsampaio133.workers.dev" && /^\/brand-logo\/[a-f0-9]{64}$/.test(url.pathname)) ||
+      ["a.imagem.app","i.imagem.app","imagem.app","i.imgur.com","i.postimg.cc","i.ibb.co","ibb.co","postimg.cc"].includes(host) ||
       host==="streammonitor.site" || host==="www.streammonitor.site" ||
       host==="yiwyfiaqehhmngqngxvx.supabase.co" ||
       (host.endsWith(".supabase.co") && host.split(".").length===3);
@@ -46,9 +48,10 @@ function detectImageMime(data:Buffer):string{
  */
 async function requestBadgeImage(initial:string):Promise<Response|null>{
   let current=initial;
+  const allowlisted=isAllowedPosterImageUrl(initial);
   const {isSafeFootballCrestUrl}=await import("@/lib/vitrine-football-crest-proof.server");
   for(let redirects=0;redirects<=2;redirects++){
-    if(!isSafeFootballCrestUrl(current))return null;
+    if(!isSafeFootballCrestUrl(current)||(allowlisted&&!isAllowedPosterImageUrl(current)))return null;
     const host=new URL(current).hostname.toLowerCase();
     const headers:Record<string,string>={
       Accept:"image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml",
@@ -62,7 +65,7 @@ async function requestBadgeImage(initial:string):Promise<Response|null>{
       const location=response.headers.get("location");
       if(!location)return null;
       const target=new URL(location,current).toString();
-      if(!isSafeFootballCrestUrl(target))return null;
+      if(!isSafeFootballCrestUrl(target)||(allowlisted&&!isAllowedPosterImageUrl(target)))return null;
       current=target;
       continue;
     }
