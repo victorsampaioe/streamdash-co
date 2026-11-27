@@ -139,11 +139,12 @@ export function VitrineFootballStudio() {
   // Preserve loaded games while navigating; confirmed channels persist on the server.
   const manualTransmissionRefresh=useRef(false);
   const games = useQuery({
-    queryKey:["vitrine-football-ftwb",day,"reset-football-channels-20261121"],
+    queryKey:["vitrine-football-tropa-exclusive-v1",day],
     queryFn:async()=>{
       const refreshTransmissions=manualTransmissionRefresh.current;
       manualTransmissionRefresh.current=false;
       const response=await load({data:{date:day,refreshTransmissions}});
+      if(response.source!=="TROPA")throw new Error("Atualização da Vitrine pendente: a fonte antiga foi rejeitada.");
       return preserveFootballChannels(response,day);
     },
     // Keep searching automatically; artwork/model switches must not reset the results.
@@ -424,7 +425,7 @@ export function VitrineFootballStudio() {
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Escolha os jogos, personalize sua arte e compartilhe com seus clientes.</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-slate-300">{posterMode==="finished"?"Resultados finais confirmados":day===tomorrow()?"Jogos de amanhã":"Jogos de hoje"}</p>
+          <div className="space-y-1"><p className="text-xs text-slate-300">{posterMode==="finished"?"Resultados finais confirmados":day===tomorrow()?"Jogos de amanhã":"Jogos de hoje"}</p><p className="text-xs font-semibold text-sky-300">Fonte exclusiva: TROPA API SPORT {games.isSuccess?`· ${games.data.fixtureCount} jogos`:""}</p>{games.isSuccess&&<p className="text-xs text-slate-300">Atualizado: {new Date(games.data.checkedAt).toLocaleString("pt-BR")}</p>}</div>
           <Button type="button" variant="outline" disabled={games.isFetching}
             className="h-10 rounded-xl border-sky-400/30 bg-sky-400/10 text-sky-100 hover:bg-sky-400/20"
             onClick={()=>{ manualTransmissionRefresh.current=true; void games.refetch(); }}>
@@ -440,7 +441,7 @@ export function VitrineFootballStudio() {
               :todayLayout==="grid"
                 ?"Modelo Grade: até 10 jogos em duas colunas. A arte PNG tem 2160 × 2700 pixels."
                 :"Modelo Clássico: até 4 jogos por arte. O PNG tem 2160 × 2700 pixels."}
-            {" "}Canais confirmados podem ser recuperados por jogo e data. Toque em Atualizar eventos para procurar transmissões pendentes.
+            {" "}Jogos e canais são recebidos diretamente da nova API. Atualizar eventos consulta a fonte novamente, sem pesquisa por IA ou dados antigos.
           </p>
         </details>
         {!crestsReady&&sourceMatches.length>0&&<p className="text-xs text-sky-200" role="status">Preparando escudos reais para as artes…</p>}
@@ -516,7 +517,7 @@ export function VitrineFootballStudio() {
       </div>
       <label className="block max-w-xs text-xs font-semibold text-muted-foreground">
         Data da partida
-        <input type="date" value={day} max={today()}
+        <input type="date" value={day} min={today()} max={today()}
           onChange={event=>{setSelectedFinalId("");setDay(event.target.value||today());}}
           className="mt-1 block w-full rounded-lg border border-border bg-background p-2 text-sm text-foreground"/>
       </label>
@@ -536,7 +537,7 @@ export function VitrineFootballStudio() {
       </label>
       {!finishedMatches.length&&games.isSuccess&&<p className="text-sm text-amber-400">
         Ainda não há partidas encerradas com placar confirmado nesta data. Os resultados ficam disponíveis
-        quando a FTWB confirmar o fim do jogo e informar os dois placares.
+        quando a nova API confirmar o fim do jogo e informar os dois placares.
       </p>}
       {selectedFinal&&<p className="text-sm text-emerald-400">
         Resultado confirmado: <strong>{footballTeamNamePtBR(selectedFinal.home)} {parseFootballFinalScore(selectedFinal.scoreLabel)?.label} {footballTeamNamePtBR(selectedFinal.away)}</strong>.
