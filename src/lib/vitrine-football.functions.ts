@@ -232,7 +232,7 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     await requirePaidFeature(context);
     // Exclusive Tropa feed. Never fall back to FTWB or research broadcasters.
     const dayInFortaleza=(delta=0)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));
-    if(data.sport!=="football"&&data.date!==dayInFortaleza())throw new Error("Os eventos desta modalidade estão disponíveis para hoje.");
+    if(data.sport==="basketball"&&data.date!==dayInFortaleza())throw new Error("Os eventos desta modalidade estão disponíveis para hoje.");
     if(![dayInFortaleza(),dayInFortaleza(1)].includes(data.date))
       throw new Error("A nova API disponibiliza apenas jogos de hoje e amanhã.");
     const bearer=getRequest()?.headers.get("authorization")||"";
