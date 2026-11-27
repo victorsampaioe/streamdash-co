@@ -85,6 +85,8 @@ export function VitrineFootballStudio() {
   const [sport,setSport]=useState<"football"|"basketball">("football");
   const [athletePhoto,setAthletePhoto]=useState("");
   const [athleteRights,setAthleteRights]=useState(false);
+  const [cropReference,setCropReference]=useState(true);
+  const [basketballColor,setBasketballColor]=useState("#ff8500");
   const basketball=sport==="basketball";
   const [day, setDay] = useState(today);
   const [posterMode,setPosterMode]=useState<"today"|"finished">("today");
@@ -131,9 +133,10 @@ export function VitrineFootballStudio() {
     return ()=>{cancelled=true};
   },[brand.logo]);
 
-  const accent=basketball?"#ff8500":selectedColor||brand.accent;
+  const accent=basketball?basketballColor:selectedColor||brand.accent;
   const chooseColor=(value:string)=>{
     const color=safeColor(value);
+    if(basketball){setBasketballColor(color);return;}
     setSelectedColor(color);
     if(colorStorageKey){
       try{window.localStorage.setItem(colorStorageKey,color)}catch{/* Private browsing can block local storage. */}
@@ -148,7 +151,7 @@ export function VitrineFootballStudio() {
       const refreshTransmissions=manualTransmissionRefresh.current;
       manualTransmissionRefresh.current=false;
       const response=await load({data:{date:day,refreshTransmissions,sport}});
-      if(response.source!=="TROPA"||response.sport!==sport)throw new Error("Atualização da Vitrine pendente: a fonte antiga foi rejeitada.");
+      if(response.source!=="TROPA"||(response.sport??"football")!==sport)throw new Error("Atualização da Vitrine pendente: a fonte antiga foi rejeitada.");
       return preserveFootballChannels(response,day);
     },
     // Keep searching automatically; artwork/model switches must not reset the results.
@@ -463,6 +466,7 @@ export function VitrineFootballStudio() {
       <h2 className="font-bold text-orange-400">Modelo Arena · 3 jogos por arte</h2>
       <p className="text-sm text-muted-foreground">Quadra, iluminação laranja, cesta, escudos, canais e marca da revenda.</p>
       <label className="flex gap-2 text-sm"><input type="checkbox" checked={athleteRights} onChange={e=>{setAthleteRights(e.target.checked);if(!e.target.checked)setAthletePhoto("");}}/> Tenho autorização para usar a imagem do atleta na arte.</label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" checked={cropReference} onChange={e=>setCropReference(e.target.checked)}/> Recortar o atleta do canto superior esquerdo da arte de referência.</label>
       <label className="block text-sm">Foto do atleta (opcional) — selecione uma foto ou a arte de referência enviada.
       <input type="file" accept="image/png,image/jpeg,image/webp" disabled={!athleteRights} className="mt-2 block w-full text-xs" onChange={e=>{
         const file=e.target.files?.[0];if(!file)return;
@@ -472,7 +476,7 @@ export function VitrineFootballStudio() {
             const canvas=document.createElement("canvas");canvas.width=420;canvas.height=520;
             const ctx=canvas.getContext("2d");if(!ctx)return;
             // The supplied reference places the athlete in the upper-left.
-            const reference=image.width>800&&image.height>800&&image.width/image.height>.85&&image.width/image.height<1;
+            const reference=cropReference;
             const sw=reference?image.width*.275:image.width,sh=reference?image.height*.32:image.height;
             const scale=Math.min(420/sw,520/sh);
             ctx.drawImage(image,0,0,sw,sh,0,0,sw*scale,sh*scale);
