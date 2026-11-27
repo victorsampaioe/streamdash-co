@@ -3,11 +3,8 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requirePaidFeature } from "@/lib/premium-feature-access";
-import { isFeaturedFootballFixture } from "@/lib/vitrine-football-competitions";
 import { extractFtwbBroadcasts } from "@/lib/vitrine-ftwb-broadcasts";
-import {
-  footballBroadcastFixtureKey,cleanVerifiedBroadcasts,chooseVerifiedBroadcasts
-} from "@/lib/vitrine-football-broadcast-cache";
+import { cleanVerifiedBroadcasts } from "@/lib/vitrine-football-broadcast-cache";
 import { isFinishedFootballStatus,matchFinalScore,preferFootballFixture } from "@/lib/vitrine-football-results";
 import { ftwbTeamCrest } from "@/lib/vitrine-ftwb-crests";
 
@@ -232,298 +229,52 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({data, context}) => {
     await requirePaidFeature(context);
-    const key = process.env.FTWB_API_KEY;
-    if (!key) throw new Error("FTWB_API_KEY não configurada no ambiente do servidor.");
-    // Prefer the new metadata-only football source for its two supported days.
-    // The legacy provider remains a temporary availability fallback until the
-    // new feed is confirmed. Never research or mix channels into a valid Tropa feed.
+    // Exclusive Tropa feed. Never fall back to FTWB or research broadcasters.
     const dayInFortaleza=(delta=0)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));
-    if([dayInFortaleza(),dayInFortaleza(1)].includes(data.date)){
-      const bearer=getRequest()?.headers.get("authorization")||"";
-      const publicKey=process.env.SUPABASE_PUBLISHABLE_KEY||"";
-      if(bearer.startsWith("Bearer ")&&publicKey){
-        try{
-          const response=await fetch("https://streammonitor-football-broadcast.victorsampaio133.workers.dev/fixtures",{
-            method:"POST",headers:{authorization:bearer,apikey:publicKey,"content-type":"application/json"},
-            body:JSON.stringify({date:data.date}),cache:"no-store",signal:AbortSignal.timeout(22000)
-          });
-          if(!response.ok)throw Error("new_feed_unavailable");
-          const feed=await response.json() as {matches?:FootballMatch[];source?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;providerFields?:string[]};
-          if(feed.source!=="TROPA"||feed.queriedDate!==data.date||!Array.isArray(feed.matches)||!Number.isInteger(feed.providerRecords)||
-            !feed.matches.length||feed.matches.length!==feed.providerRecords||
-            !feed.matches.some(m=>Array.isArray(m.broadcasts)&&m.broadcasts.length>0)||
-            feed.matches.some(m=>!m||typeof m.home!=="string"||typeof m.away!=="string"||!m.home||!m.away||m.day!==data.date||typeof m.league!=="string"||typeof m.time!=="string"||!Array.isArray(m.broadcasts)))
-            throw Error("new_feed_not_validated");
-          const unique=new Map<string,FootballMatch>();
-          for(const m of feed.matches){
-            if(!isFeaturedFootballFixture(m.league,m.home,m.away))continue;
-            const match={...m,broadcasts:cleanVerifiedBroadcasts(m.broadcasts)};
-            const id=[simplify(m.home),simplify(m.away),m.day].join("|");
-            const previous=unique.get(id);
-            unique.set(id,previous?preferFootballFixture(previous,match):match);
-          }
-          const matches=[...unique.values()].sort((a,b)=>Number(!a.broadcasts?.length)-Number(!b.broadcasts?.length)||a.time.localeCompare(b.time));
-          const {signFootballCrestUrl}=await import("@/lib/vitrine-football-crest-proof.server");
-          const crestProofs:Record<string,string>={};
-          for(const match of matches)for(const url of [match.homeBadge,match.awayBadge]){
-            if(typeof url!=="string"||!url.startsWith("https://")||crestProofs[url])continue;
-            const proof=signFootballCrestUrl(url,data.date,key);
-            if(proof)crestProofs[url]=proof;
-          }
-          return {matches,crestProofs,leagues:footballLeagueOptions,source:"TROPA",partial:false,sourcesSucceeded:1,
-            queriedDate:data.date,checkedAt:feed.checkedAt||new Date().toISOString(),timeZone:"America/Fortaleza",
-            fixtureCount:matches.length,providerRecords:feed.providerRecords!,providerFields:feed.providerFields??[],
-            withoutBroadcast:matches.filter(m=>!m.broadcasts?.length).length,
-            missingBadges:matches.filter(m=>!m.homeBadge||!m.awayBadge).length,
-            missingKickoff:matches.filter(m=>!/^\d{2}:\d{2}$/.test(m.time)).length};
-        }catch{console.warn("[Vitrine Futebol] Nova fonte ainda indisponível ou incompleta; contingência temporária.");}
-      }
-    }
-    // Legacy fallback while the new feed is unavailable, or for historical dates.
-    const loadFixtures=async(status?:string):Promise<{items:unknown[];fields:string[]}>=>{
-      const url=new URL(FOOTBALL_API_URL);
-      url.searchParams.set("data",data.date);
-      if(status)url.searchParams.set("status",status);
-      const response=await fetch(url,{
-        headers:{"x-api-key":key,Accept:"application/json"},
-        signal:AbortSignal.timeout(12000),cache:"no-store"
+    if(![dayInFortaleza(),dayInFortaleza(1)].includes(data.date))
+      throw new Error("A nova API disponibiliza apenas jogos de hoje e amanhã.");
+    const bearer=getRequest()?.headers.get("authorization")||"";
+    const publicKey=process.env.SUPABASE_PUBLISHABLE_KEY||"";
+    if(!bearer.startsWith("Bearer ")||!publicKey)throw new Error("Sessão indisponível. Entre novamente.");
+    let response:Response;
+    try{
+      response=await fetch("https://streammonitor-football-broadcast.victorsampaio133.workers.dev/fixtures",{
+        method:"POST",headers:{authorization:bearer,apikey:publicKey,"content-type":"application/json"},
+        body:JSON.stringify({date:data.date}),cache:"no-store",signal:AbortSignal.timeout(22000)
       });
-      if(!response.ok)throw new Error("FTWB respondeu HTTP "+response.status);
-      const payload:unknown=await response.json();
-      const list=Array.isArray(payload)?payload:pick(payload,"jogos","data","results","partidas","events","matches");
-      const items=Array.isArray(list)?list:pick(list,"jogos","matches","data");
-      if(!Array.isArray(items))throw new Error("A resposta FTWB não contém uma lista de jogos.");
-      const first=items.find(item=>item&&typeof item==="object");
-      return {items,fields:first?Object.keys(first):[]};
-    };
-    // FTWB documents multiple statuses and combined filters; no country restriction.
-    const queries=await Promise.allSettled([
-      loadFixtures("agendado,ao_vivo,encerrado,adiado,cancelado"),
-      loadFixtures("encerrado"),
-      loadFixtures()
-    ]);
-    const successful=queries.filter((result):result is PromiseFulfilledResult<{
-      items:unknown[];fields:string[];
-    }>=>result.status==="fulfilled");
-    if(!successful.length)throw new Error("Não foi possível consultar jogos na FTWB.");
-    const records=successful.flatMap(result=>result.value.items);
-    const fields=[...new Set(successful.flatMap(result=>result.value.fields))].slice(0,60);
-    const candidates=records.map((record,index)=>apiFixture(record,index,data.date))
-      .filter((match):match is FootballMatch=>match!==null)
-      .filter(match=>match.day===data.date && isFeaturedFootballFixture(match.league,match.home,match.away));
+    }catch{throw new Error("TROPA API SPORT: falha de comunicação. Atualize os eventos.");}
+    if(!response.ok){
+      const payload=await response.json().catch(()=>null);
+      const message=payload?.error==="not_configured"?"credencial não configurada":payload?.error==="unsupported_feed_shape"?"formato de dados não reconhecido":payload?.error==="provider_unavailable"?"fornecedor indisponível":payload?.error==="unauthorized"?"acesso não autorizado":"consulta indisponível";
+      throw new Error("TROPA API SPORT: "+message+" (HTTP "+response.status+"). Nenhuma fonte antiga foi consultada.");
+    }
+    const feed=await response.json() as {matches?:FootballMatch[];source?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;providerFields?:string[]};
+    if(feed.source!=="TROPA"||feed.queriedDate!==data.date||!Array.isArray(feed.matches)||!Number.isInteger(feed.providerRecords)||
+      feed.matches.length!==feed.providerRecords||
+      feed.matches.some(m=>!m||typeof m.home!=="string"||typeof m.away!=="string"||!m.home||!m.away||m.day!==data.date||typeof m.league!=="string"||typeof m.time!=="string"||!Array.isArray(m.broadcasts)))
+      throw new Error("TROPA API SPORT: dados incompletos ou formato incompatível. Nenhuma fonte antiga foi consultada.");
     const unique=new Map<string,FootballMatch>();
-    // Preserve verified finished status and official score even if the
-    // no-status query has more broadcaster or badge metadata.
-    for(const match of candidates){
-      const id=[simplify(match.home),simplify(match.away),match.day].join("|");
-      const old=unique.get(id);
-      unique.set(id,old?preferFootballFixture(old,match):match);
+    for(const m of feed.matches){
+      const match={...m,broadcasts:cleanVerifiedBroadcasts(m.broadcasts)};
+      const id=[simplify(m.home),simplify(m.away),m.day].join("|");
+      const previous=unique.get(id);
+      unique.set(id,previous?preferFootballFixture(previous,match):match);
     }
-    const matches=[...unique.values()];
-    // Persist every positively verified transmission by date + team pair,
-    // independently of the changing FTWB fixture ID and of any Cloudflare KV
-    // cache. Once saved, a temporary provider outage MUST NOT erase channels
-    // or force new AI research each time the reseller revisits the page.
-    const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
-    const store=supabaseAdmin as any;
-    type BroadcastCacheRow={
-      fixture_key:string;channels:string[];verified_source:string;
-    };
-    const savedByFixture=new Map<string,BroadcastCacheRow>();
-    try{
-      const {data:rows,error:cacheError}=await store.from("football_broadcast_cache")
-        .select("fixture_key,channels,verified_source")
-        .eq("match_day",data.date).limit(400);
-      if(cacheError)throw cacheError;
-      for(const row of (rows||[]) as BroadcastCacheRow[])
-        savedByFixture.set(row.fixture_key,row);
-    }catch(error){
-      // Browsing fixtures must never fail solely because persistence failed.
-      console.warn("[Vitrine Futebol] broadcast cache read unavailable",
-        error instanceof Error?error.name:"unknown");
-    }
-
-    const verifiedToSave=new Map<string,{
-      match_day:string;fixture_key:string;home_name:string;away_name:string;
-      channels:string[];verified_source:"ftwb"|"cloudflare_verified";verified_at:string;updated_at:string;
-    }>();
-    const remember=(match:FootballMatch,source:"ftwb"|"cloudflare_verified")=>{
-      const channels=cleanVerifiedBroadcasts(match.broadcasts);
-      if(!channels.length)return;
-      const fixture_key=footballBroadcastFixtureKey(match);
-      const old=savedByFixture.get(fixture_key);
-      if(old && old.channels.join("|")===channels.join("|") && old.verified_source===source)return;
-      verifiedToSave.set(fixture_key,{
-        match_day:match.day,fixture_key,home_name:match.home,away_name:match.away,
-        channels,verified_source:source,verified_at:new Date().toISOString(),
-        updated_at:new Date().toISOString()
-      });
-    };
-
-    for(const match of matches){
-      // Preserve positive results during refresh; research only unresolved fixtures.
-      const saved=savedByFixture.get(footballBroadcastFixtureKey(match));
-      const fromFeed=cleanVerifiedBroadcasts(match.broadcasts);
-      if(fromFeed.length){
-        match.broadcasts=fromFeed;
-        remember(match,"ftwb");
-      }else{
-        match.broadcasts=chooseVerifiedBroadcasts([],saved?.channels);
-      }
-    }
-    // An unconfirmed game should not rerun the same expensive AI research
-    // whenever a user returns to this screen. Negative checks are temporary;
-    // once confirmed, the positive cache above is authoritative.
-    type AttemptRow={fixture_key:string;last_attempt_at:string;result:"no_channels"|"provider_unavailable"};
-    const attemptsByFixture=new Map<string,AttemptRow>();
-    try{
-      const {data:attempts,error:attemptError}=await store
-        .from("football_broadcast_lookup_attempts")
-        .select("fixture_key,last_attempt_at,result")
-        .eq("match_day",data.date).limit(400);
-      if(attemptError)throw attemptError;
-      for(const row of (attempts||[]) as AttemptRow[])attemptsByFixture.set(row.fixture_key,row);
-    }catch(error){
-      console.warn("[Vitrine Futebol] broadcast lookup cooldown unavailable",
-        error instanceof Error?error.name:"unknown");
-    }
-    const researchedRecently=(match:FootballMatch)=>{
-      if(data.refreshTransmissions===true)return false;
-      const saved=attemptsByFixture.get(footballBroadcastFixtureKey(match));
-      if(!saved)return false;
-      const minutes=saved.result==="no_channels"?5:1;
-      const age=Date.now()-Date.parse(saved.last_attempt_at);
-      return Number.isFinite(age)&&age>=0&&age<minutes*60_000;
-    };
-
-    // Research only genuinely unknown games after their cooldown. A fixture
-    // with saved confirmed channels never needs research on a normal visit.
-    const missingChannels=matches.filter(m=>!m.broadcasts?.length&&!researchedRecently(m));
-    const auth=getRequest()?.headers.get("authorization")||"";
-    const apikey=process.env.SUPABASE_PUBLISHABLE_KEY||"";
-    if(missingChannels.length && auth.startsWith("Bearer ") && apikey){
-      const requested=missingChannels;
-      // Small independent batches prevent one slow fixture or a 64-match AI call
-      // from losing the verified results for every other fixture.
-      const batches:typeof requested[]=[];
-      for(let i=0;i<requested.length;i+=3)batches.push(requested.slice(i,i+3));
-      const attemptById=new Map<string,"no_channels"|"provider_unavailable">();
-      const batchResults=await Promise.allSettled(batches.map(async batch=>{
-        const response=await fetch(
-          "https://streammonitor-football-broadcast.victorsampaio133.workers.dev/broadcasts",{
-            method:"POST",
-            headers:{authorization:auth,apikey,"content-type":"application/json"},
-            body:JSON.stringify({forceRefresh:data.refreshTransmissions===true,matches:batch.map(m=>({
-              id:m.id,home:m.home,away:m.away,date:m.day,
-              time:m.time,league:m.league
-            }))}),
-            cache:"no-store",signal:AbortSignal.timeout(45000)
-          }
-        );
-        if(!response.ok)throw new Error("Cloudflare HTTP "+response.status);
-        const payload=await response.json() as {results?:Array<{
-          id:string;channels?:string[];verified?:boolean;lookupStatus?:string
-        }>};
-        if(!Array.isArray(payload.results))throw new Error("Cloudflare invalid results");
-        return {batch,rows:payload.results};
-      }));
-      for(const result of batchResults){
-        if(result.status==="rejected"){
-          console.warn("[Vitrine Futebol] channel batch unavailable",
-            result.reason instanceof Error?result.reason.message:"unknown");
-          continue;
-        }
-        for(const row of result.value.rows){
-          if(!result.value.batch.some(m=>m.id===row.id))continue;
-          attemptById.set(row.id,row.lookupStatus==="no_channels"?"no_channels":"provider_unavailable");
-        }
-        const confirmed=new Map(result.value.rows
-          .filter(row=>row?.verified===true)
-          .map(row=>[row.id,cleanVerifiedBroadcasts(row.channels)]));
-        for(const match of result.value.batch){
-          const channels=confirmed.get(match.id);
-          if(channels?.length){
-            match.broadcasts=channels;
-            remember(match,"cloudflare_verified");
-          }
-        }
-      }
-
-      // Do not save blank broadcaster lists as verified content.
-      // Store ONLY lookup timestamps, to avoid repeated research per visit.
-      const unresolved=requested.filter(m=>!m.broadcasts?.length);
-      if(unresolved.length){
-        try{
-          const now=new Date().toISOString();
-          const {error:attemptSaveError}=await store.from("football_broadcast_lookup_attempts")
-            .upsert(unresolved.map(match=>({
-              match_day:match.day,fixture_key:footballBroadcastFixtureKey(match),
-              last_attempt_at:now,result:attemptById.get(match.id)??"provider_unavailable"
-            })),{onConflict:"match_day,fixture_key"});
-          if(attemptSaveError)throw attemptSaveError;
-        }catch(error){
-          console.warn("[Vitrine Futebol] broadcaster cooldown save unavailable",
-            error instanceof Error?error.name:"unknown");
-        }
-      }
-    }
-    if(verifiedToSave.size){
-      try{
-        const values=[...verifiedToSave.values()];
-        const {error:saveError}=await store.from("football_broadcast_cache")
-          .upsert(values,{onConflict:"match_day,fixture_key"});
-        if(saveError)throw saveError;
-      }catch(error){
-        console.warn("[Vitrine Futebol] confirmed channels could not be saved",
-          error instanceof Error?error.name:"unknown");
-      }
-    }
-    const leaguePriority=(name:string)=>{
-      const league=simplify(name);
-      if(/brasileir|copa do brasil/.test(league))return 0;
-      if(/libertadores|sul americana|sudamericana/.test(league))return 1;
-      if(/champions league|liga dos campeoes/.test(league))return 2;
-      if(/europa league|conference league|uefa/.test(league))return 3;
-      if(/nations league|liga das nacoes/.test(league))return 4;
-      if(/amistos|friendl/.test(league))return 4;
-      if(/paulista feminino|brasileirao feminino|brasileiro feminino/.test(league))return 4;
-      return 5;
-    };
-    // Senior Brazil national-team fixtures take priority even if they started
-    // earlier. Do not drop ended or live fixtures from the day's posters.
-    const isBrazilNational=(match:FootballMatch)=>{
-      const clubs=[simplify(match.home),simplify(match.away)];
-      return clubs.some(name=>/^(?:brasil|brazil|selecao brasileira)$/.test(name)) &&
-        /amistos|friendly|copa do mundo|eliminatorias/.test(simplify(match.league));
-    };
-    matches.sort((a,b)=>
-      Number(!isBrazilNational(a))-Number(!isBrazilNational(b))||
-      Number(!(a.broadcasts?.length))-Number(!(b.broadcasts?.length))||
-      leaguePriority(a.league)-leaguePriority(b.league)||
-      a.time.localeCompare(b.time));
-    // Only the teams actually participating in the requested date receive
-    // image capabilities. No hardcoded club list and no total crest limit;
-    // the browser fetches these trusted URLs in small, reusable batches.
+    const matches=[...unique.values()].sort((a,b)=>a.time.localeCompare(b.time));
     const {signFootballCrestUrl}=await import("@/lib/vitrine-football-crest-proof.server");
     const crestProofs:Record<string,string>={};
-    for(const match of matches){
-      for(const url of [match.homeBadge,match.awayBadge]){
-        if(!url||!url.startsWith("https://")||crestProofs[url])continue;
-        const proof=signFootballCrestUrl(url,data.date,key);
-        if(proof)crestProofs[url]=proof;
-      }
+    const proofKey=process.env.FOOTBALL_CREST_PROOF_SECRET||process.env.FTWB_API_KEY||"";
+    for(const match of matches)for(const url of [match.homeBadge,match.awayBadge]){
+      if(typeof url!=="string"||!url.startsWith("https://")||crestProofs[url])continue;
+      const proof=signFootballCrestUrl(url,data.date,proofKey);
+      if(proof)crestProofs[url]=proof;
     }
-    return {
-      matches,crestProofs,leagues:footballLeagueOptions,source:"FTWB",
-      partial:successful.length<queries.length,sourcesSucceeded:successful.length,
-      queriedDate:data.date,checkedAt:new Date().toISOString(),
-      timeZone:"America/Fortaleza",
-      fixtureCount:matches.length,providerRecords:records.length,
-      providerFields:fields,
+    return {matches,crestProofs,leagues:footballLeagueOptions,source:"TROPA",partial:false,sourcesSucceeded:1,
+      queriedDate:data.date,checkedAt:feed.checkedAt||new Date().toISOString(),timeZone:"America/Fortaleza",
+      fixtureCount:matches.length,providerRecords:feed.providerRecords!,providerFields:feed.providerFields??[],
       withoutBroadcast:matches.filter(m=>!m.broadcasts?.length).length,
       missingBadges:matches.filter(m=>!m.homeBadge||!m.awayBadge).length,
-      missingKickoff:matches.filter(m=>!/^\d{2}:\d{2}$/.test(m.time)).length
-    };
+      missingKickoff:matches.filter(m=>!/^\d{2}:\d{2}$/.test(m.time)).length};
   });
 
 /** Player images from other providers may require permission for commercial use. */
