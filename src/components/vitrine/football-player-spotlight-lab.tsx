@@ -43,13 +43,16 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
  const [query,setQuery]=useState(""),[players,setPlayers]=useState<FootballPlayer[]>([]);
  const [photo,setPhoto]=useState(""),[player,setPlayer]=useState(""),[headline,setHeadline]=useState("");
  const [rights,setRights]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[preview,setPreview]=useState("");
- const [theme,setTheme]=useState<Theme>("blue"),[mode,setMode]=useState<"player"|"crests">("player");
+ const [theme,setTheme]=useState<Theme>("blue"),[mode,setMode]=useState<"player"|"crests">("crests");
+ const [importStatus,setImportStatus]=useState("");
  const [backgrounds,setBackgrounds]=useState<Partial<Record<Theme,string>>>({}),[loadingBackground,setLoadingBackground]=useState(false);
  const [bodyConfirmed,setBodyConfirmed]=useState(false),[zoom,setZoom]=useState(1.15);
  const [offset,setOffset]=useState(0);
  const ordered=useMemo(()=>[...matches].sort((a,b)=>priority(b)-priority(a)||a.time.localeCompare(b.time)),[matches]);
  const match=ordered.find(m=>m.id===fixture)??ordered[0];
  const background=backgrounds[theme]||"";
+ const chooseMode=(next:"player"|"crests")=>{setError("");setPreview("");setMode(next);};
+ const chooseTheme=(next:Theme)=>{setError("");setPreview("");setTheme(next);};
  useEffect(()=>{let stopped=false;setLoadingBackground(true);
   void (async()=>{try{const h=await headers();const res=await fetch(TEMPLATE_ENDPOINT+theme,{headers:h,signal:AbortSignal.timeout(20000)});if(res.status===404)return;if(!res.ok)throw Error("Falha ao carregar o fundo.");const src=await dataUrl(await res.blob());if(!stopped)setBackgrounds(v=>({...v,[theme]:src}));}catch(e){if(!stopped)setError(e instanceof Error?e.message:"Falha no fundo.");}finally{if(!stopped)setLoadingBackground(false);}})();
   return ()=>{stopped=true};
@@ -61,6 +64,21 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
   const h=await headers(),res=await fetch(TEMPLATE_ENDPOINT+target,{method:"PUT",headers:{...h,"content-type":file.type},body:file,signal:AbortSignal.timeout(60000)});
   if(!res.ok)throw Error("Não foi possível salvar o fundo no R2.");
   setBackgrounds(v=>({...v,[target]:src}));
+ }
+ async function importBackgroundPack(file:File){
+  setImportStatus("");
+  if(file.size>45*1024*1024)throw Error("Pacote acima de 45 MB.");
+  const pack=JSON.parse(await file.text()) as {version?:number;themes?:Partial<Record<Theme,string>>};
+  if(pack.version!==1||!pack.themes)throw Error("Selecione o pacote oficial de quatro fundos.");
+  const prepared: Array<{theme:Theme;file:File}>=[];
+  for(const t of Object.keys(THEMES) as Theme[]){
+   const src=pack.themes[t];if(typeof src!=="string"||!/^data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(src))throw Error("Fundo ausente ou inválido: "+THEMES[t].label);
+   const blob=await (await fetch(src)).blob();const img=await decode(src);
+   if(blob.size>8*1024*1024||img.naturalWidth<600||Math.abs(img.naturalWidth/img.naturalHeight-.75)>.015)throw Error("Formato de fundo inválido: "+THEMES[t].label);
+   prepared.push({theme:t,file:new File([blob],t+"."+blob.type.split("/")[1],{type:blob.type})});
+  }
+  let count=0;for(const item of prepared){setImportStatus("Salvando "+THEMES[item.theme].label+" ("+(count+1)+"/4)…");await saveBackground(item.file,item.theme);count++;setImportStatus(count+"/4 fundos salvos.");}
+  setImportStatus("Os quatro fundos originais foram salvos no R2. Escolha uma cor e gere a arte.");
  }
  const team=match?.[side]??"";
  useEffect(()=>{setPhoto("");setPlayer("");setPlayers([]);setQuery("");setHeadline("");setRights(false);setBodyConfirmed(false);setPreview("");setError("");},[match?.id,side,day]);
@@ -142,8 +160,10 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
  }
  return <Card className="space-y-4 border-violet-500/40 p-4">
   <div><p className="text-xs font-bold uppercase tracking-wide text-violet-400">Somente administrador · experimental</p><h2 className="text-lg font-bold">Craque do Dia — Arte de Torcida</h2><p className="text-xs text-muted-foreground">Um confronto, foto real em destaque, cores e identidade da revenda. Confirme o atleta e os direitos da foto antes de gerar. Fotos sem transparência são processadas pela IA da Cloudflare.</p></div>
-  <div className="grid grid-cols-2 gap-2"><Button variant={mode==="player"?"default":"outline"} disabled={busy} onClick={()=>setMode("player")}>Com jogador</Button><Button variant={mode==="crests"?"default":"outline"} disabled={busy} onClick={()=>setMode("crests")}>Só escudos</Button></div>
-  <div className="grid grid-cols-4 gap-2">{(Object.keys(THEMES) as Theme[]).map(t=><button key={t} type="button" disabled={busy} onClick={()=>setTheme(t)} aria-pressed={theme===t} className="rounded-lg border p-2 text-xs font-bold" style={{borderColor:THEMES[t].color,background:theme===t?THEMES[t].color+"35":undefined}}>{THEMES[t].label}</button>)}</div>
+  <div className="grid grid-cols-2 gap-2"><Button variant={mode==="player"?"default":"outline"} disabled={busy} onClick={()=>chooseMode("player")}>Com jogador</Button><Button variant={mode==="crests"?"default":"outline"} disabled={busy} onClick={()=>chooseMode("crests")}>Só escudos</Button></div>
+  <div className="grid grid-cols-4 gap-2">{(Object.keys(THEMES) as Theme[]).map(t=><button key={t} type="button" disabled={busy} onClick={()=>chooseTheme(t)} aria-pressed={theme===t} className="rounded-lg border p-2 text-xs font-bold" style={{borderColor:THEMES[t].color,background:theme===t?THEMES[t].color+"35":undefined}}>{THEMES[t].label}</button>)}</div>
+  <label className="block rounded-lg border border-violet-500/40 p-3 text-sm font-semibold">Importar pacote oficial com os 4 fundos (uma única vez)<input type="file" accept=".json,application/json" disabled={busy} className="mt-2 block w-full text-xs" onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importBackgroundPack(file));e.target.value="";}}/></label>
+  {importStatus&&<p role="status" className="text-xs text-emerald-400">{importStatus}</p>}
   <label className="block text-xs text-muted-foreground">{loadingBackground?"Consultando fundo…":background?"Fundo oficial salvo no R2":"Cadastre o fundo original "+THEMES[theme].label.toLowerCase()+" (uma única vez)."}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className="mt-2 block w-full" onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>saveBackground(file,theme));}}/></label>
   {background&&<details><summary className="cursor-pointer text-xs">Visualizar fundo escolhido</summary><img src={background} className="mx-auto mt-2 w-28 rounded-md" alt="Fundo oficial"/></details>}
   <p className="text-xs text-muted-foreground">Sugestões da rodada: competições principais primeiro. Você pode selecionar qualquer partida.</p>
@@ -159,6 +179,8 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
   {photo&&<><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={bodyConfirmed} onChange={e=>setBodyConfirmed(e.target.checked)}/>A foto mostra o atleta com camisa e corpo visíveis, não apenas o rosto.</label><label className="block text-xs">Zoom do jogador<input type="range" min="0.8" max="1.6" step="0.05" value={zoom} onChange={e=>setZoom(Number(e.target.value))} className="block w-full"/></label><label className="block text-xs">Posição horizontal<input type="range" min="-200" max="200" step="10" value={offset} onChange={e=>setOffset(Number(e.target.value))} className="block w-full"/></label></>}
   <p className="text-xs text-muted-foreground">Busca experimental de recortes: TheSportsDB. Confirme a imagem e os direitos de uso.</p></>}
 
+  {mode==="crests"&&match&&(!crestImages[match.homeBadge]||!crestImages[match.awayBadge])&&<p className="text-xs text-muted-foreground">Aguardando os escudos oficiais. Se não carregarem, atualize os jogos.</p>}
+  {!background&&!loadingBackground&&<p className="text-xs text-amber-400">Importe o pacote dos quatro fundos ou cadastre a imagem deste tema para habilitar a geração.</p>}
   {error&&<p role="alert" className="text-sm text-amber-400">{error}</p>}
   <Button disabled={busy||!match||!background||(mode==="player"&&(!photo||!rights||!bodyConfirmed))} onClick={()=>void run(generate)}>{busy?"Processando…":"Gerar arte de teste"}</Button>
   {preview&&(mode==="crests"||rights&&bodyConfirmed)&&<div className="space-y-2"><img src={preview} alt="Arte Craque do Dia" className="mx-auto max-w-full rounded-lg sm:max-w-md"/><a href={preview} download={"stream-monitor-craque-"+day+".png"} className="inline-block rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">Baixar PNG · 2160 × 2880</a></div>}
