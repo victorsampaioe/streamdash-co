@@ -55,8 +55,8 @@ export function isBasketballFixture(row,league,home,away){
  /\b(?:lakers|celtics|knicks|warriors|nuggets|cavaliers|timberwolves|thunder|clippers|grizzlies|mavericks|76ers|pacers|pelicans|trail blazers|sacramento kings|phoenix suns|orlando magic|miami heat|chicago bulls|brooklyn nets|toronto raptors|milwaukee bucks|atlanta hawks|charlotte hornets|detroit pistons|houston rockets|utah jazz|washington wizards|san antonio spurs)\b/.test(teams);
 }
 export function normalizeTropaFeed(payload,date,sport="football"){
- let list=Array.isArray(payload)?payload:pick(payload,"jogos","partidas","matches","events","data","results",sport==="basketball"?"basquete":"futebol","nba");
- if(obj(list))list=pick(list,"jogos","partidas","matches","events","data","results");
+ let list=Array.isArray(payload)?payload:pick(payload,"jogos","partidas","matches","events","data","results",sport==="ufc"?"ufc":sport==="basketball"?"basquete":"futebol",sport==="ufc"?"lutas":"nba","eventos","fights");
+ if(obj(list))list=pick(list,"jogos","partidas","matches","events","data","results","eventos","lutas","fights");
  if(!Array.isArray(list)||list.length>500)throw Error("unsupported_feed_shape");
  const matches=[];let excludedRecords=0;
  for(const [index,row] of list.entries()){
@@ -64,24 +64,32 @@ export function normalizeTropaFeed(payload,date,sport="football"){
   const teams=pick(row,"times","equipes","teams");
   const home=pick(row,"mandante","casa","home","home_team","time1","time_1","timeA","equipe1","team1","time_casa","time_mandante")??pick(teams,"home","mandante","casa","time1")??(Array.isArray(teams)?teams[0]:undefined);
   const away=pick(row,"visitante","fora","away","away_team","time2","time_2","timeB","equipe2","team2","time_fora","time_visitante")??pick(teams,"away","visitante","fora","time2")??(Array.isArray(teams)?teams[1]:undefined);
-  const h=label(home),a=label(away);
-  if(!h||!a)continue;
+  const fighter1=pick(row,"lutador1","lutador_1","fighter1","fighter_a","red_corner","red","atleta1")??home;
+  const fighter2=pick(row,"lutador2","lutador_2","fighter2","fighter_b","blue_corner","blue","atleta2")??away;
+  const event=label(pick(row,"evento","event","event_name","titulo","title","nome","name"));
+  const h=sport==="ufc"?(label(fighter1)||event):label(home),a=sport==="ufc"?label(fighter2):label(away);
+  if(!h||(!a&&sport!=="ufc"))continue;
   const day=label(pick(row,"data","date","data_jogo","match_date","dia"),30);
   const explicit= /^\d{4}-\d{2}-\d{2}$/.test(day)?day:/^\d{2}\/\d{2}\/\d{4}$/.test(day)?day.split("/").reverse().join("-"):date;
-  if(explicit!==date)continue;
+  if(explicit!==date){if(sport==="ufc")excludedRecords++;continue;}
   const clock=label(pick(row,"horario","hora","time","inicio","start_time","horario_jogo"),35);
   const time=/^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(clock);
   const suppliedLeague=label(pick(row,"campeonato","competicao","league","competition","torneio","liga"));
   if(sport==="basketball"&&!isBasketballFixture(row,suppliedLeague,h,a)){excludedRecords++;continue;}
-  const league=suppliedLeague||(sport==="basketball"?"Basquete":"Futebol");
+  const discipline=label(pick(row,"modalidade","esporte","sport","sport_name","category","categoria"));
+  if(sport==="ufc"){
+   const evidence=[suppliedLeague,discipline,event,h].join(" ");
+   if(/\b(?:futebol|football|soccer|basquete|basketball|nba|fifa|libertadores)\b/i.test(evidence)||!/\bUFC\b/i.test(evidence)){excludedRecords++;continue;}
+  }
+  const league=suppliedLeague||(sport==="ufc"?"UFC":sport==="basketball"?"Basquete":"Futebol");
   const status=label(pick(row,"status","situacao","state"),40);
   const score=label(pick(row,"placar","score","resultado"),20);
-  const homeBadge=teamCrest(row,home,"home");
-  const awayBadge=teamCrest(row,away,"away");
+  const homeBadge=sport==="ufc"?"":teamCrest(row,home,"home");
+  const awayBadge=sport==="ufc"?"":teamCrest(row,away,"away");
   const broadcasts=channels(pick(row,"canais","canal","canais_tv","transmissao","transmissoes","onde_assistir","broadcasts","channels","tv","emissoras","plataformas"));
   matches.push({id:[date,norm(h),norm(a),index].join(":"),home:h,away:a,homeId:"",awayId:"",homeBadge,awayBadge,league,leagueId:norm(league),time:time?time[1].padStart(2,"0")+":"+time[2]:"A confirmar",iso:"",day:date,broadcasts,status,scoreLabel:/^(?:encerrad[oa]|finalizad[oa]|finished|ft|final)$/i.test(status)&&/^\d{1,2}\s*[x×:-]\s*\d{1,2}$/.test(score)?score:""});
  }
- if(list.length&&!matches.length&&!(sport==="basketball"&&excludedRecords===list.length))throw Error("unsupported_fixture_fields");
+ if(list.length&&!matches.length&&!(sport!=="football"&&excludedRecords===list.length))throw Error("unsupported_fixture_fields");
  return {matches,providerRecords:list.length,excludedRecords,providerFields:Object.keys(list.find(obj)??{}).filter(k=>!/(token|secret|password|key|url|stream|embed)/i.test(k)).slice(0,60)};
 }
 function localDay(delta=0){return new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));}
@@ -89,8 +97,8 @@ export async function tropaFixtures(request,env){
  if(!env.TROPA_SPORT_TOKEN)return Response.json({error:"not_configured"},{status:503,headers:{"cache-control":"private,no-store"}});
  let input;try{input=await request.json();}catch{return Response.json({error:"invalid_json"},{status:400});}
  const date=input?.date,sport=input?.sport??"football";
- if(!["football","basketball"].includes(sport))return Response.json({error:"unsupported_sport"},{status:400});
- const modality=sport==="basketball"?(date===localDay()?"basquete":null):date===localDay()?"futbolhoje":date===localDay(1)?"futbolamanha":null;
+ if(!["football","basketball","ufc"].includes(sport))return Response.json({error:"unsupported_sport"},{status:400});
+ const modality=sport==="ufc"?(date===localDay()?"ufc":null):sport==="basketball"?(date===localDay()?"basquete":null):date===localDay()?"futbolhoje":date===localDay(1)?"futbolamanha":null;
  if(!modality)return Response.json({error:"only_today_and_tomorrow"},{status:400});
  try{
   const url=new URL(BASE);url.searchParams.set("token",env.TROPA_SPORT_TOKEN);url.searchParams.set("modalidade",modality);
