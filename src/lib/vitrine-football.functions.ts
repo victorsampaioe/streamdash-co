@@ -243,8 +243,8 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
       if(!key)throw Error("Não foi possível consultar os eventos de basquete. Contate o suporte.");
       try{
         const url=new URL(FOOTBALL_API_URL);
+        // Exact daily basketball endpoint supplied by the provider.
         url.searchParams.set("esporte","basquete");
-        url.searchParams.set("data",data.date);
         const response=await fetch(url,{headers:{"x-api-key":key,Accept:"application/json"},redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(15000)});
         if(!response.ok)throw Error("HTTP "+response.status);
         const payload:unknown=await response.json();
