@@ -226,13 +226,13 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     date: dateSchema,
     leagues: z.array(z.string().max(70)).max(16).optional(),
     refreshTransmissions: z.boolean().optional(),
-    sport: z.enum(["football","basketball"]).optional().default("football"),
+    sport: z.enum(["football","basketball","ufc"]).optional().default("football"),
   }).parse(input))
   .handler(async ({data, context}) => {
     await requirePaidFeature(context);
     // Exclusive Tropa feed. Never fall back to FTWB or research broadcasters.
     const dayInFortaleza=(delta=0)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));
-    if(data.sport==="basketball"&&data.date!==dayInFortaleza())throw new Error("O feed de basquete está disponível para hoje.");
+    if(data.sport!=="football"&&data.date!==dayInFortaleza())throw new Error("Os eventos desta modalidade estão disponíveis para hoje.");
     if(![dayInFortaleza(),dayInFortaleza(1)].includes(data.date))
       throw new Error("A nova API disponibiliza apenas jogos de hoje e amanhã.");
     const bearer=getRequest()?.headers.get("authorization")||"";
@@ -253,8 +253,8 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     }
     const feed=await response.json() as {matches?:FootballMatch[];source?:string;sport?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;excludedRecords?:number;providerFields?:string[]};
     if(feed.source!=="TROPA"||feed.sport!==data.sport||feed.queriedDate!==data.date||!Array.isArray(feed.matches)||!Number.isInteger(feed.providerRecords)||
-      feed.matches.length+(data.sport==="basketball"?Number(feed.excludedRecords??0):0)!==feed.providerRecords||
-      feed.matches.some(m=>!m||typeof m.home!=="string"||typeof m.away!=="string"||!m.home||!m.away||m.day!==data.date||typeof m.league!=="string"||typeof m.time!=="string"||!Array.isArray(m.broadcasts)))
+      feed.matches.length+(data.sport!=="football"?Number(feed.excludedRecords??0):0)!==feed.providerRecords||
+      feed.matches.some(m=>!m||typeof m.home!=="string"||typeof m.away!=="string"||!m.home||(data.sport!=="ufc"&&!m.away)||m.day!==data.date||typeof m.league!=="string"||typeof m.time!=="string"||!Array.isArray(m.broadcasts)))
       throw new Error("A consulta retornou dados incompletos. Tente atualizar os eventos novamente.");
     const unique=new Map<string,FootballMatch>();
     for(const m of feed.matches){
