@@ -4,7 +4,45 @@ const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLo
 const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
 function pick(x,...names){if(!obj(x))return undefined;const entries=Object.entries(x);for(const name of names){const found=entries.find(([k,v])=>norm(k)===norm(name)&&v!==null&&v!==undefined&&v!=="");if(found)return found[1];}}
 function label(x,max=120){if(obj(x))x=pick(x,"nome","name","titulo","title","label","descricao");if(typeof x!=="string")return "";const s=x.trim().replace(/\s+/g," ");return s.length<=max&&!/https?:\/\/|<[^>]*>|(?:token|apikey|password)=/i.test(s)?s:"";}
-function logo(x){if(obj(x))x=pick(x,"escudo","logo","imagem","image","url","src","img");if(typeof x!=="string"||x.length>2048)return "";try{const u=new URL(x);if(u.protocol!=="https:"||u.username||u.password||u.port||!/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(u.hostname)||/\.(?:local|internal|lan|test|invalid|onion|localhost)$/i.test(u.hostname)||u.search||u.hash)return "";return u.href;}catch{return "";}}
+// Read only explicitly identified team image fields, never broadcaster logos.
+const imageFields=["escudo","logo","imagem","image","img","badge","crest","shield","foto","icon","icone","url","src","href","original","escudo_url","logo_url","image_url","img_url","url_escudo","url_logo","thumbnail"];
+function logo(x,depth=0){
+ if(depth>4)return "";
+ if(Array.isArray(x)){for(const v of x.slice(0,4)){const found=logo(v,depth+1);if(found)return found;}return "";}
+ if(obj(x)){for(const field of imageFields){const found=logo(pick(x,field),depth+1);if(found)return found;}return "";}
+ if(typeof x!=="string")return "";
+ const s=x.trim().replaceAll("&amp;","&");
+ if(/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i.test(s)&&s.length<=160000)return s;
+ if(!s||s.length>2048||!(/^(?:https?:\/\/|\/\/|\/)/i.test(s)||/^(?:img|imgs|images|imagens|assets|uploads|escudos|logos|times|teams)\//i.test(s)||/\.(?:png|jpe?g|webp|gif|svg|avif)(?:\?|$)/i.test(s)))return "";
+ try{
+  const u=new URL(s,BASE);
+  if(u.protocol==="http:")u.protocol="https:";
+  if(u.protocol!=="https:"||u.username||u.password||u.port||!/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(u.hostname)||/\.(?:local|internal|lan|test|invalid|onion|localhost|example)$/i.test(u.hostname))return "";
+  // Only harmless image transformation parameters may reach the browser.
+  for(const [key,value] of u.searchParams){
+   if(!/^(?:w|h|width|height|size|quality|q|v|ver|version|format|fm|fit|crop|dpr|s)$/i.test(key)||!/^[a-z0-9._,-]{1,35}$/i.test(value))return "";
+  }
+  u.hash="";
+  if(/\.(?:m3u8|mpd|ts|mp4|php|html?)$/i.test(u.pathname))return "";
+  return u.href;
+ }catch{return "";}
+}
+function teamCrest(row,team,side){
+ if(obj(team)){const found=logo(team);if(found)return found;}
+ const aliases=side==="home"?["mandante","casa","home","home_team","homeTeam","time1","time_1","timeA","team1","teamA","equipe1","equipeA","clube1","time_casa","time_mandante","1","a"]:["visitante","fora","away","away_team","awayTeam","time2","time_2","timeB","team2","teamB","equipe2","equipeB","clube2","time_fora","time_visitante","2","b"];
+ const kinds=["logo","escudo","imagem","image","img","badge","crest","shield","foto","icon","icone","logotipo"];
+ for(const a of aliases)for(const k of kinds){
+  for(const field of [k+"_"+a,a+"_"+k,k+"_"+a+"_url",a+"_"+k+"_url",k+"_url_"+a,"url_"+k+"_"+a]){
+   const found=logo(pick(row,field));if(found)return found;
+  }
+ }
+ for(const name of ["escudos","logos","imagens","images","badges","crests","team_logos","team_badges"]){
+  const group=pick(row,name);
+  if(Array.isArray(group)){const found=logo(group[side==="home"?0:1]);if(found)return found;}
+  else if(obj(group)){const found=logo(pick(group,...aliases));if(found)return found;}
+ }
+ return "";
+}
 function channels(x){const out=[];const scan=(v,d=0)=>{if(d>4||out.length>=3)return;if(Array.isArray(v)){v.slice(0,30).forEach(y=>scan(y,d+1));return;}if(obj(v)){scan(pick(v,"nome","name","canal","channel","emissora","titulo","label"),d+1);return;}if(typeof v!=="string")return;for(const p of v.split(/[,;|]/)){const n=label(p,75);if(n&&!/^(?:sem transmiss[aã]o|transmiss[aã]o n[aã]o (?:informada|confirmada)|a confirmar|n\/a|null|nenhum|indispon[ií]vel)$/i.test(n)&&!out.some(z=>norm(z)===norm(n)))out.push(n);if(out.length>=3)break;}};scan(x);return out;}
 export function normalizeTropaFeed(payload,date){
  let list=Array.isArray(payload)?payload:pick(payload,"jogos","partidas","matches","events","data","results","futebol");
@@ -26,8 +64,8 @@ export function normalizeTropaFeed(payload,date){
   const league=label(pick(row,"campeonato","competicao","league","competition","torneio","liga"))||"Futebol";
   const status=label(pick(row,"status","situacao","state"),40);
   const score=label(pick(row,"placar","score","resultado"),20);
-  const homeBadge=logo(pick(home,"logo","escudo","imagem","image","img"))||logo(pick(row,"home_logo","logo_mandante","escudo_mandante","logo_time1","escudo_time1","img_time1","logo_casa"));
-  const awayBadge=logo(pick(away,"logo","escudo","imagem","image","img"))||logo(pick(row,"away_logo","logo_visitante","escudo_visitante","logo_time2","escudo_time2","img_time2","logo_fora"));
+  const homeBadge=teamCrest(row,home,"home");
+  const awayBadge=teamCrest(row,away,"away");
   const broadcasts=channels(pick(row,"canais","canal","canais_tv","transmissao","transmissoes","onde_assistir","broadcasts","channels","tv","emissoras","plataformas"));
   matches.push({id:[date,norm(h),norm(a),index].join(":"),home:h,away:a,homeId:"",awayId:"",homeBadge,awayBadge,league,leagueId:norm(league),time:time?time[1].padStart(2,"0")+":"+time[2]:"A confirmar",iso:"",day:date,broadcasts,status,scoreLabel:/^(?:encerrad[oa]|finalizad[oa]|finished|ft|final)$/i.test(status)&&/^\d{1,2}\s*[x×:-]\s*\d{1,2}$/.test(score)?score:""});
  }
