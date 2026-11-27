@@ -608,10 +608,50 @@ async function basketballBroadcasts(request,env){
  return Response.json({results},{headers:{"cache-control":"private,no-store"}});
 }
 
+
+async function globalBrandLogo(request,env,url){
+ const origin=request.headers.get("Origin")||"";
+ const allowed=["https://streammonitor.site","https://www.streammonitor.site","https://staging.streammonitor.site","https://streammonitor-cloudflare-preview.pages.dev","https://streamdash-co.lovable.app","https://id-preview--53f0eb67-2e35-46bc-9ab5-dc7ffc20dcbd.lovable.app"];
+ const cors={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Vary":"Origin"};
+ const json=(data,status=200)=>Response.json(data,{status,headers:cors});
+ if(!env.VITRINE_ASSETS)return json({error:"storage_unavailable"},503);
+ const publicKey=/^\/brand-logo\/([a-f0-9]{64})$/.exec(url.pathname);
+ if(publicKey&&request.method==="GET"){
+  const object=await env.VITRINE_ASSETS.get("brand-logos/v1/"+publicKey[1]);
+  const type=object?.httpMetadata?.contentType;
+  if(!object||!["image/png","image/jpeg","image/webp"].includes(type))return json({error:"not_found"},404);
+  return new Response(object.body,{headers:{"Content-Type":type,"Content-Length":String(object.size),"Cache-Control":"public,max-age=60","Access-Control-Allow-Origin":"*","Cross-Origin-Resource-Policy":"cross-origin","X-Content-Type-Options":"nosniff"}});
+ }
+ if(url.pathname!=="/brand-logo")return json({error:"not_found"},404);
+ if(origin&&!allowed.includes(origin))return json({error:"origin_not_allowed"},403);
+ if(allowed.includes(origin))Object.assign(cors,{"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"PUT, OPTIONS","Access-Control-Allow-Headers":"authorization, apikey, content-type","Access-Control-Max-Age":"600"});
+ if(request.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
+ if(request.method!=="PUT")return json({error:"method_not_allowed"},405);
+ if(!await authorized(request))return json({error:"unauthorized"},401);
+ const auth=await fetch(SUPABASE+"/auth/v1/user",{headers:{authorization:request.headers.get("authorization"),apikey:request.headers.get("apikey")},signal:AbortSignal.timeout(5000)});
+ if(!auth.ok)return json({error:"unauthorized"},401);
+ const user=await auth.json();if(!/^[a-f0-9-]{36}$/i.test(user?.id||""))return json({error:"unauthorized"},401);
+ const limit=3*1024*1024,type=(request.headers.get("Content-Type")||"").toLowerCase().split(";")[0];
+ if(!["image/png","image/jpeg","image/webp"].includes(type))return json({error:"invalid_type"},415);
+ if(Number(request.headers.get("Content-Length")||0)>limit)return json({error:"too_large"},413);
+ const reader=request.body?.getReader();if(!reader)return json({error:"empty"},400);
+ let size=0;const chunks=[];for(;;){const x=await reader.read();if(x.done)break;size+=x.value.byteLength;if(size>limit){await reader.cancel();return json({error:"too_large"},413);}chunks.push(x.value);}
+ if(size<32)return json({error:"invalid_image"},400);
+ const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+ const str=(a,b)=>String.fromCharCode(...bytes.subarray(a,b));
+ const valid=type==="image/jpeg"?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:type==="image/png"?[137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n)&&str(12,16)==="IHDR":str(0,4)==="RIFF"&&str(8,12)==="WEBP"&&["VP8 ","VP8L","VP8X"].includes(str(12,16));
+ if(!valid)return json({error:"invalid_image"},400);
+ const id=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("streammonitor-brand-logo-v1:"+user.id)))].map(x=>x.toString(16).padStart(2,"0")).join("");
+ const key="brand-logos/v1/"+id;await env.VITRINE_ASSETS.put(key,bytes,{httpMetadata:{contentType:type}});
+ const info=await env.VITRINE_ASSETS.head(key);if(info?.size!==size)return json({error:"storage_verification_failed"},503);
+ return json({ok:true,path:"/brand-logo/"+id+"?v="+Date.now(),bytes:size});
+}
+
 export default {
  scheduled(event,env,ctx){ctx.waitUntil(validateTropaFeeds(env));},
 async fetch(request,env){
 const url=new URL(request.url);
+if(url.pathname==="/brand-logo"||url.pathname.startsWith("/brand-logo/"))return globalBrandLogo(request,env,url);
 
 if(request.method==="GET"&&(url.pathname==="/showcase/basketball-20261127.png"||url.pathname==="/showcase/ufc-20261127.png")){
  const key=url.pathname.includes("basketball")?"public-showcase/basketball-20261127.png":"public-showcase/ufc-20261127.png";
