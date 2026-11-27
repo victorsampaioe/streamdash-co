@@ -47,6 +47,7 @@ export const sendVitrineFootballToRegisteredTelegram=createServerFn({method:"POS
     pngDataUrl:z.string().min(1000).max(MAX_DATA_URL_CHARS),
     date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     posterKind:z.enum(["today","finished"]).optional().default("today"),
+    sport:z.enum(["football","basketball"]).optional().default("football"),
   }).parse(raw))
   .handler(async({data,context})=>{
     await requirePaidFeature(context);
@@ -91,11 +92,11 @@ export const sendVitrineFootballToRegisteredTelegram=createServerFn({method:"POS
     sentRecently.set(key,now);
     const body=new FormData();
     body.append("chat_id",destination.chat);
-    body.append("caption",data.posterKind==="finished"
+    body.append("caption",data.sport==="basketball"?"🏀 Jogos de basquete • Stream Monitor\nConfira os jogos, horários e transmissões.\n📅 "+data.date.split("-").reverse().join("/"):data.posterKind==="finished"
       ?"🏆 FIM DE JOGO • Stream Monitor\nResultado final confirmado.\n📅 "+data.date.split("-").reverse().join("/")
       :"⚽ Eventos de hoje • Stream Monitor\nConfira os jogos, horários e transmissões.\n📅 "+data.date.split("-").reverse().join("/"));
     body.append("document",new Blob([new Uint8Array(image)],{type:"image/png"}),
-      (data.posterKind==="finished"?"stream-monitor-fim-de-jogo-":"stream-monitor-futebol-")+
+      (data.sport==="basketball"?"stream-monitor-basquete-":data.posterKind==="finished"?"stream-monitor-fim-de-jogo-":"stream-monitor-futebol-")+
         data.date+"-2160x2700.png");
 
     try{
