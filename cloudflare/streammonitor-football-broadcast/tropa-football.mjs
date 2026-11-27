@@ -69,12 +69,15 @@ export function normalizeTropaFeed(payload,date,sport="football"){
   const event=label(pick(row,"evento","event","event_name","titulo","title","nome","name"));
   const h=sport==="ufc"?(label(fighter1)||event):label(home),a=sport==="ufc"?label(fighter2):label(away);
   if(!h||(!a&&sport!=="ufc"))continue;
-  const day=label(pick(row,"data","date","data_jogo","match_date","dia"),30);
-  const parsedDay=/^\d{4}-\d{2}-\d{2}$/.test(day)?day:/^\d{2}\/\d{2}\/\d{4}$/.test(day)?day.split("/").reverse().join("-"):"";
-  if(sport==="ufc"&&!parsedDay&&date!==localDay())throw Error("event_date_unconfirmed");
+  const eventDate=sport==="ufc"?label(pick(row,"data_evento","event_date","eventDate"),80):"";
+  const day=eventDate||label(pick(row,"data","date","data_jogo","match_date","dia"),30);
+  const isoDay=/^(\d{4}-\d{2}-\d{2})(?:[T\s,]|$)/.exec(day);
+  const brazilDay=/^(\d{2})\/(\d{2})\/(\d{4})(?:[T\s,]|$)/.exec(day);
+  const parsedDay=isoDay?isoDay[1]:brazilDay?[brazilDay[3],brazilDay[2],brazilDay[1]].join("-"):"";
+  if(sport==="ufc"&&!parsedDay)throw Error("event_date_unconfirmed");
   const explicit=parsedDay||date;
   if(explicit!==date){if(sport==="ufc")excludedRecords++;continue;}
-  const clock=label(pick(row,"horario","hora","time","inicio","start_time","horario_jogo"),35);
+  const clock=label(pick(row,"horario","hora","time","inicio","start_time","horario_jogo"),35)||(sport==="ufc"?eventDate.match(/(?:,\s*|\s)([0-2]\d:[0-5]\d)(?::[0-5]\d)?$/)?.[1]||"":"");
   const time=/^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(clock);
   const suppliedLeague=label(pick(row,"campeonato","competicao","league","competition","torneio","liga"));
   if(sport==="basketball"&&!isBasketballFixture(row,suppliedLeague,h,a)){excludedRecords++;continue;}
@@ -88,7 +91,7 @@ export function normalizeTropaFeed(payload,date,sport="football"){
   const score=label(pick(row,"placar","score","resultado"),20);
   const homeBadge=sport==="ufc"?"":teamCrest(row,home,"home");
   const awayBadge=sport==="ufc"?"":teamCrest(row,away,"away");
-  const broadcasts=channels(pick(row,"canais","canal","canais_tv","transmissao","transmissoes","onde_assistir","broadcasts","channels","tv","emissoras","plataformas"));
+  const broadcasts=channels(pick(row,"canais","canal","canais_tv","canal_transmissao","transmissao","transmissoes","onde_assistir","broadcasts","channels","tv","emissoras","plataformas"));
   matches.push({id:[date,norm(h),norm(a),index].join(":"),home:h,away:a,homeId:"",awayId:"",homeBadge,awayBadge,league,leagueId:norm(league),time:time?time[1].padStart(2,"0")+":"+time[2]:"A confirmar",iso:"",day:date,broadcasts,status,scoreLabel:/^(?:encerrad[oa]|finalizad[oa]|finished|ft|final)$/i.test(status)&&/^\d{1,2}\s*[x×:-]\s*\d{1,2}$/.test(score)?score:""});
  }
  if(list.length&&!matches.length&&!(sport!=="football"&&excludedRecords===list.length))throw Error("unsupported_fixture_fields");
