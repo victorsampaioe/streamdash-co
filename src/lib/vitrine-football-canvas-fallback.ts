@@ -259,13 +259,13 @@ function drawFinalScoreboard(ctx:CanvasRenderingContext2D,match:FootballMatch,
   textLine(ctx,"RESULTADO FINAL",540,y+588,35,"#ffffff","center",1000);
   ctx.fillStyle=accent;rounded(ctx,x+82,y+648,w-164,4,2);ctx.fill();
 }
-function validatedPng(blob:Blob):Promise<void>{
+function validatedPng(blob:Blob,width=FOOTBALL_PNG_WIDTH,height=FOOTBALL_PNG_HEIGHT):Promise<void>{
   return blob.slice(0,24).arrayBuffer().then(header=>{
     if(header.byteLength!==24)throw new Error("PNG inválido: cabeçalho incompleto.");
     const d=new DataView(header);
     if(d.getUint32(0)!==0x89504e47||d.getUint32(4)!==0x0d0a1a0a||
-      d.getUint32(16)!==FOOTBALL_PNG_WIDTH||d.getUint32(20)!==FOOTBALL_PNG_HEIGHT)
-      throw new Error("O PNG não tem os 2160 × 2700 pixels obrigatórios.");
+      d.getUint32(16)!==width||d.getUint32(20)!==height)
+      throw new Error("O PNG não tem os "+width+" × "+height+" pixels esperados.");
   });
 }
 
@@ -545,41 +545,65 @@ function drawTwoColumnGrid(ctx:CanvasRenderingContext2D,rows:FootballMatch[],
 }
 /** Native full-resolution artwork, never scaled from a mobile screenshot. */
 /** Original basketball composition: arena, orange luminous panels and hardwood. */
+/** Place the logo using its visible pixels, ignoring transparent padding. */
+function arenaLogo(ctx:CanvasRenderingContext2D,image:HTMLImageElement,x:number,y:number,w:number,h:number){
+ try{
+  const factor=Math.min(1,512/Math.max(image.naturalWidth,image.naturalHeight));
+  const sample=document.createElement("canvas");sample.width=Math.max(1,Math.round(image.naturalWidth*factor));sample.height=Math.max(1,Math.round(image.naturalHeight*factor));
+  const sc=sample.getContext("2d",{willReadFrequently:true});if(!sc)throw Error("canvas");
+  sc.drawImage(image,0,0,sample.width,sample.height);const pixels=sc.getImageData(0,0,sample.width,sample.height).data;
+  let l=sample.width,t=sample.height,r=-1,b=-1;
+  for(let j=0;j<sample.height;j++)for(let i=0;i<sample.width;i++)if(pixels[(j*sample.width+i)*4+3]>28){l=Math.min(l,i);t=Math.min(t,j);r=Math.max(r,i);b=Math.max(b,j);}
+  if(r<l||b<t)throw Error("empty");
+  const sx=l*image.naturalWidth/sample.width,sy=t*image.naturalHeight/sample.height,sw=(r-l+1)*image.naturalWidth/sample.width,sh=(b-t+1)*image.naturalHeight/sample.height;
+  const s=Math.min(w/sw,h/sh);ctx.drawImage(image,sx,sy,sw,sh,x+(w-sw*s)/2,y+(h-sh*s)/2,sw*s,sh*s);
+  sample.width=sample.height=0;
+ }catch{contain(ctx,image,x,y,w,h);}
+}
 export async function drawBasketballPng(data:FootballCanvasData):Promise<File>{
- const canvas=document.createElement("canvas");canvas.width=2160;canvas.height=2700;
+ if(typeof document!=="undefined"&&document.fonts?.ready)await document.fonts.ready;
+ const canvas=document.createElement("canvas");canvas.width=3240;canvas.height=3240;
  const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Canvas indisponível.");
- ctx.scale(2,2);
+ ctx.scale(3,3);
  const rows=data.matches.slice(0,3);
  const [background,brand,...badges]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do basquete"),loadImage(data.logo,"logo",false),...rows.flatMap(m=>[loadImage(m.homeBadge,"escudo",false),loadImage(m.awayBadge,"escudo",false)])]);
  if(!background)throw Error("O administrador precisa cadastrar o fundo oficial.");
- ctx.fillStyle="#031023";ctx.fillRect(0,0,1080,1350);
- // Keep the original aspect ratio; use the highest-quality canvas resampling.
+ ctx.fillStyle="#031023";ctx.fillRect(0,0,1080,1080);
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
  const scale=Math.min(1080/background.naturalWidth,1080/background.naturalHeight);
- const bw=background.naturalWidth*scale,bh=background.naturalHeight*scale,bx=(1080-bw)/2,by=135+(1080-bh)/2;
+ const bw=background.naturalWidth*scale,bh=background.naturalHeight*scale,bx=(1080-bw)/2,by=(1080-bh)/2;
  ctx.drawImage(background,bx,by,bw,bh);
- if(brand)contain(ctx,brand,375,15,330,100);else fitText(ctx,data.name,540,65,900,38,16,"center","#ffffff");
- // Date only in the original blank white ribbon.
- fitText(ctx,stampDate(data.day),bx+bw*.55,by+bh*.307,bw*.312,19,12,"center","#101116",900);
- const color="#ff8a00",h=151,gap=16,y0=540;
+ // All overlays live within the artwork itself. Square reference fills canvas edge to edge.
+ ctx.save();ctx.translate(bx,by);ctx.scale(bw/1080,bh/1080);
+ if(brand){ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=10;arenaLogo(ctx,brand,355,13,370,70);ctx.restore();}
+ else fitText(ctx,data.name,540,48,410,28,13,"center","#ffffff");
+ fitText(ctx,stampDate(data.day),594,332,337,19,12,"center","#101116",900);
+ const color="#ff8a00",h=142,gap=14,y0=405;
  if(!rows.length){
   ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=20;
-  textLine(ctx,"SEM EVENTOS HOJE",540,766,51,"#ffffff","center",950);ctx.restore();
+  textLine(ctx,"SEM EVENTOS HOJE",540,637,51,"#ffffff","center",950);ctx.restore();
  }else for(let i=0;i<rows.length;i++){
   const m=rows[i],y=y0+i*(h+gap);
-  ctx.save();ctx.shadowColor=color;ctx.shadowBlur=15;ctx.strokeStyle=color;ctx.lineWidth=3;ctx.fillStyle="#07101e";rounded(ctx,45,y,990,h,24);ctx.fill();ctx.stroke();ctx.restore();
+  ctx.save();ctx.shadowColor=color;ctx.shadowBlur=14;ctx.strokeStyle=color;ctx.lineWidth=3;ctx.fillStyle="#07101ef2";rounded(ctx,45,y,990,h,24);ctx.fill();ctx.stroke();ctx.restore();
   ctx.fillStyle="#111e30";rounded(ctx,389,y-8,302,31,14);ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=1.7;rounded(ctx,389,y-8,302,31,14);ctx.stroke();fitText(ctx,m.league.toUpperCase(),540,y+7,280,17,11,"center","#ffffff");
-  if(badges[i*2])contain(ctx,badges[i*2]!,66,y+26,104,83);else paintFallbackBadge(ctx,81,y+29,m.home,m.league,72);
-  if(badges[i*2+1])contain(ctx,badges[i*2+1]!,910,y+26,104,83);else paintFallbackBadge(ctx,927,y+29,m.away,m.league,72);
-  fitText(ctx,m.home.toUpperCase(),185,y+66,313,26,12,"left","#fff");fitText(ctx,m.away.toUpperCase(),895,y+66,313,26,12,"right","#fff");
-  textLine(ctx,"×",540,y+65,43,color,"center",950);
-  ctx.fillStyle="#1c293b";rounded(ctx,245,y+111,570,32,12);ctx.fill();ctx.fillStyle=color;rounded(ctx,795,y+111,217,32,12);ctx.fill();
-  fitText(ctx,(m.broadcasts||[]).slice(0,3).join(" | ")||"Transmissão não informada",520,y+127,530,18,10,"center","#fff");fitText(ctx,m.time||"A confirmar",904,y+127,200,22,12,"center","#fff");
+  if(badges[i*2])contain(ctx,badges[i*2]!,66,y+24,104,78);else paintFallbackBadge(ctx,81,y+27,m.home,m.league,72);
+  if(badges[i*2+1])contain(ctx,badges[i*2+1]!,910,y+24,104,78);else paintFallbackBadge(ctx,927,y+27,m.away,m.league,72);
+  fitText(ctx,m.home.toUpperCase(),185,y+63,313,26,12,"left","#fff");fitText(ctx,m.away.toUpperCase(),895,y+63,313,26,12,"right","#fff");
+  textLine(ctx,"×",540,y+62,43,color,"center",950);
+  ctx.fillStyle="#1c293b";rounded(ctx,245,y+105,570,30,12);ctx.fill();ctx.fillStyle=color;rounded(ctx,795,y+105,217,30,12);ctx.fill();
+  fitText(ctx,(m.broadcasts||[]).slice(0,3).join(" | ")||"Transmissão não informada",520,y+120,530,18,10,"center","#fff");fitText(ctx,m.time||"A confirmar",904,y+120,200,22,12,"center","#fff");
  }
  const phone=formatBrazilianWhatsApp(data.contact);
- if(phone){ctx.fillStyle="#063320";rounded(ctx,39,1240,443,77,27);ctx.fill();ctx.strokeStyle="#36e96b";ctx.lineWidth=3;rounded(ctx,39,1240,443,77,27);ctx.stroke();whatsappIcon(ctx,55,1254);textLine(ctx,"FALE PELO WHATSAPP",118,1262,14,"#baffd0");fitText(ctx,phone,118,1290,340,29,18,"left","#fff");}
- if(brand)contain(ctx,brand,810,1230,218,96);else fitText(ctx,data.name,910,1280,270,22,12,"center","#fff");
- const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error("PNG indisponível")),"image/png"));await validatedPng(blob);canvas.width=canvas.height=0;return new File([blob],data.filename,{type:"image/png"});
+ if(phone){
+  const x=42,y=984,w=528,h=73;
+  ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=18;ctx.fillStyle="#063320ed";rounded(ctx,x,y,w,h,26);ctx.fill();ctx.strokeStyle="#36e96b";ctx.lineWidth=3;rounded(ctx,x,y,w,h,26);ctx.stroke();ctx.restore();
+  whatsappIcon(ctx,x+16,y+14);textLine(ctx,"FALE PELO WHATSAPP",x+80,y+21,15,"#baffd0");fitText(ctx,phone,x+80,y+49,w-105,32,18,"left","#fff");
+ }
+ ctx.restore();
+ try{
+  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error("PNG indisponível")),"image/png"));
+  await validatedPng(blob,3240,3240);return new File([blob],data.filename,{type:"image/png"});
+ }finally{canvas.width=canvas.height=0;}
 }
 
 export async function drawFootballPngFallback(data:FootballCanvasData):Promise<File>{
