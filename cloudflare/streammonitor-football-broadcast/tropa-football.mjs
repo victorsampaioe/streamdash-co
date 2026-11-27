@@ -1,0 +1,53 @@
+// Metadata only. The supplier credential is a Worker secret, never sent to clients.
+const BASE="https://apisport.tropatech.com.br/user/ver_json.php";
+const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
+function pick(x,...names){if(!obj(x))return undefined;const entries=Object.entries(x);for(const name of names){const found=entries.find(([k,v])=>norm(k)===norm(name)&&v!==null&&v!==undefined&&v!=="");if(found)return found[1];}}
+function label(x,max=120){if(obj(x))x=pick(x,"nome","name","titulo","title","label","descricao");if(typeof x!=="string")return "";const s=x.trim().replace(/\s+/g," ");return s.length<=max&&!/https?:\/\/|<[^>]*>|(?:token|apikey|password)=/i.test(s)?s:"";}
+function logo(x){if(obj(x))x=pick(x,"escudo","logo","imagem","image","url","src","img");if(typeof x!=="string"||x.length>2048)return "";try{const u=new URL(x);if(u.protocol!=="https:"||u.username||u.password||u.port||!/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(u.hostname)||/\.(?:local|internal|lan|test|invalid|onion|localhost)$/i.test(u.hostname)||u.search||u.hash)return "";return u.href;}catch{return "";}}
+function channels(x){const out=[];const scan=(v,d=0)=>{if(d>4||out.length>=3)return;if(Array.isArray(v)){v.slice(0,30).forEach(y=>scan(y,d+1));return;}if(obj(v)){scan(pick(v,"nome","name","canal","channel","emissora","titulo","label"),d+1);return;}if(typeof v!=="string")return;for(const p of v.split(/[,;|]/)){const n=label(p,75);if(n&&!/^(?:sem transmiss[aã]o|transmiss[aã]o n[aã]o (?:informada|confirmada)|a confirmar|n\/a|null|nenhum|indispon[ií]vel)$/i.test(n)&&!out.some(z=>norm(z)===norm(n)))out.push(n);if(out.length>=3)break;}};scan(x);return out;}
+export function normalizeTropaFeed(payload,date){
+ let list=Array.isArray(payload)?payload:pick(payload,"jogos","partidas","matches","events","data","results","futebol");
+ if(obj(list))list=pick(list,"jogos","partidas","matches","events","data","results");
+ if(!Array.isArray(list)||list.length>500)throw Error("unsupported_feed_shape");
+ const matches=[];
+ for(const [index,row] of list.entries()){
+  if(!obj(row))continue;
+  const teams=pick(row,"times","equipes","teams");
+  const home=pick(row,"mandante","casa","home","home_team","time1","time_1","timeA","equipe1","team1","time_casa","time_mandante")??pick(teams,"home","mandante","casa","time1")??(Array.isArray(teams)?teams[0]:undefined);
+  const away=pick(row,"visitante","fora","away","away_team","time2","time_2","timeB","equipe2","team2","time_fora","time_visitante")??pick(teams,"away","visitante","fora","time2")??(Array.isArray(teams)?teams[1]:undefined);
+  const h=label(home),a=label(away);
+  if(!h||!a)continue;
+  const day=label(pick(row,"data","date","data_jogo","match_date","dia"),30);
+  const explicit= /^\d{4}-\d{2}-\d{2}$/.test(day)?day:/^\d{2}\/\d{2}\/\d{4}$/.test(day)?day.split("/").reverse().join("-"):date;
+  if(explicit!==date)continue;
+  const clock=label(pick(row,"horario","hora","time","inicio","start_time","horario_jogo"),35);
+  const time=/^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(clock);
+  const league=label(pick(row,"campeonato","competicao","league","competition","torneio","liga"))||"Futebol";
+  const status=label(pick(row,"status","situacao","state"),40);
+  const score=label(pick(row,"placar","score","resultado"),20);
+  const homeBadge=logo(pick(home,"logo","escudo","imagem","image","img"))||logo(pick(row,"home_logo","logo_mandante","escudo_mandante","logo_time1","escudo_time1","img_time1","logo_casa"));
+  const awayBadge=logo(pick(away,"logo","escudo","imagem","image","img"))||logo(pick(row,"away_logo","logo_visitante","escudo_visitante","logo_time2","escudo_time2","img_time2","logo_fora"));
+  const broadcasts=channels(pick(row,"canais","canal","canais_tv","transmissao","transmissoes","onde_assistir","broadcasts","channels","tv","emissoras","plataformas"));
+  matches.push({id:[date,norm(h),norm(a),index].join(":"),home:h,away:a,homeId:"",awayId:"",homeBadge,awayBadge,league,leagueId:norm(league),time:time?time[1].padStart(2,"0")+":"+time[2]:"A confirmar",iso:"",day:date,broadcasts,status,scoreLabel:/^(?:encerrad[oa]|finalizad[oa]|finished|ft|final)$/i.test(status)&&/^\d{1,2}\s*[x×:-]\s*\d{1,2}$/.test(score)?score:""});
+ }
+ if(list.length&&!matches.length)throw Error("unsupported_fixture_fields");
+ return {matches,providerRecords:list.length,providerFields:Object.keys(list.find(obj)??{}).filter(k=>!/(token|secret|password|key|url|stream|embed)/i.test(k)).slice(0,60)};
+}
+function localDay(delta=0){return new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));}
+export async function tropaFixtures(request,env){
+ if(!env.TROPA_SPORT_TOKEN)return Response.json({error:"not_configured"},{status:503,headers:{"cache-control":"private,no-store"}});
+ let input;try{input=await request.json();}catch{return Response.json({error:"invalid_json"},{status:400});}
+ const date=input?.date,modality=date===localDay()?"futbolhoje":date===localDay(1)?"futbolamanha":null;
+ if(!modality)return Response.json({error:"only_today_and_tomorrow"},{status:400});
+ try{
+  const url=new URL(BASE);url.searchParams.set("token",env.TROPA_SPORT_TOKEN);url.searchParams.set("modalidade",modality);
+  const r=await fetch(url,{redirect:"manual",signal:AbortSignal.timeout(12000),headers:{Accept:"application/json"},cache:"no-store"});
+  if(!r.ok)return Response.json({error:"provider_unavailable",upstreamStatus:r.status},{status:502});
+  const text=await r.text();if(text.length>2000000)throw Error("feed_too_large");
+  const payload=JSON.parse(text);
+  const result=normalizeTropaFeed(payload,date);
+  // No credential, stream address, or raw feed is returned.
+  return Response.json({...result,source:"TROPA",queriedDate:date,checkedAt:new Date().toISOString()},{headers:{"cache-control":"private,no-store"}});
+ }catch{return Response.json({error:"feed_unavailable_or_unsupported"},{status:502,headers:{"cache-control":"private,no-store"}});}
+}
