@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {useRouteContext} from "@tanstack/react-router";
-import {useQuery} from "@tanstack/react-query";
+import {useQuery,useQueryClient} from "@tanstack/react-query";
+import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
 import {useServerFn} from "@tanstack/react-start";
 import {toast} from "sonner";
 import {
@@ -78,6 +79,8 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   const [query,setQuery]=useState("");
   const [selectedId,setSelectedId]=useState<number|null>(null);
   const [format,setFormat]=useState<CinematicFormat>("portrait");
+  const qc=useQueryClient();
+  const [savingLogo,setSavingLogo]=useState(false);
   const [brandId,setBrandId]=useState("");
   const [brandOverrides,setBrandOverrides]=useState<Partial<CinematicBrand>>({});
   const [label,setLabel]=useState<string>("NOVIDADE");
@@ -132,7 +135,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   const brands=useQuery({
     queryKey:["cinematic-brand-list",mode,user.id],
     queryFn:()=>mode==="video"?getBrands():getBannerBrand(),
-    staleTime:60_000,retry:1,
+    staleTime:0,refetchOnMount:"always",refetchOnWindowFocus:true,retry:1,
   });
   const usage=useQuery({
     queryKey:["admin-vitrine-video-audit"],
@@ -409,15 +412,17 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
       toast.error("Não foi possível abrir o compartilhamento. Use o botão Baixar novamente.");
     }
   }
-  function uploadLogo(file?:File){
-    if(!file)return;
-    if(!["image/png","image/webp","image/jpeg"].includes(file.type)||file.size>3*1024*1024){
-      toast.error("Use PNG, WEBP ou JPG até 3 MB.");return;
+  async function uploadLogo(file?:File){
+    if(!file||savingLogo)return;
+    // Admin may render on behalf of other revendas; never change their global identity.
+    if(ownerId!==user.id){
+      if(!["image/png","image/webp","image/jpeg"].includes(file.type)||file.size>3*1024*1024){toast.error("Use PNG, WEBP ou JPG até 3 MB.");return;}
+      const reader=new FileReader();reader.onload=()=>setLocalLogo(String(reader.result||""));reader.onerror=()=>toast.error("Não foi possível ler a logo.");reader.readAsDataURL(file);return;
     }
-    const reader=new FileReader();
-    reader.onload=()=>setLocalLogo(String(reader.result||""));
-    reader.onerror=()=>toast.error("Não foi possível ler sua logo.");
-    reader.readAsDataURL(file);
+    setSavingLogo(true);
+    try{const logo=await saveGlobalVitrineLogo(file,user.id);setLocalLogo(logo);refreshGlobalVitrineBrand(qc);toast.success("Logo padrão salva para todas as vitrines.");}
+    catch(error){toast.error(error instanceof Error?error.message:"Falha ao salvar logo.");}
+    finally{setSavingLogo(false);}
   }
   function uploadMp4(file?:File){
     if(!file)return;
@@ -539,8 +544,8 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
                   onChange={e=>setBrandOverrides(v=>({...v,whatsapp:e.target.value.replace(/\D/g,"").slice(0,13)}))}/>
               </label>
             </div>
-            <label className="block space-y-1 text-xs text-slate-300">Logo em PNG transparente (JPG/WEBP convertidos na prévia)
-              <Input type="file" accept="image/png,image/webp,image/jpeg"
+            <label className="block space-y-1 text-xs text-slate-300">Logo padrão da sua conta (ou temporária ao selecionar outra revenda)
+              <Input disabled={savingLogo} type="file" accept="image/png,image/webp,image/jpeg"
                 className="border-blue-500/20 bg-slate-950 text-xs file:text-blue-200"
                 onChange={e=>uploadLogo(e.target.files?.[0])}/>
             </label>
