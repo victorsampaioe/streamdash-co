@@ -612,6 +612,14 @@ export default {
  scheduled(event,env,ctx){ctx.waitUntil(validateTropaFeeds(env));},
 async fetch(request,env){
 const url=new URL(request.url);
+
+if(request.method==="GET"&&(url.pathname==="/showcase/basketball-20261127.png"||url.pathname==="/showcase/ufc-20261127.png")){
+ const key=url.pathname.includes("basketball")?"public-showcase/basketball-20261127.png":"public-showcase/ufc-20261127.png";
+ const object=await env.VITRINE_ASSETS?.get(key);
+ if(!object)return new Response("Not found",{status:404});
+ return new Response(object.body,{headers:{"Content-Type":"image/png","Content-Length":String(object.size),"Cache-Control":"public, max-age=86400, immutable","X-Content-Type-Options":"nosniff","Cross-Origin-Resource-Policy":"cross-origin","ETag":object.httpEtag}});
+}
+
 if(request.method==="GET"&&url.pathname==="/health")
 return Response.json({ok:true,service:"streammonitor-football-broadcast",ai:!!env.AI,search:"RSS sources"});
 
