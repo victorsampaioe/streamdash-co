@@ -10,6 +10,19 @@ import {getVitrineFootballPlayers,getVitrineFootballImage,type FootballMatch,typ
 type Props={matches:FootballMatch[];day:string;logo:string;contact:string;brandName:string;accent:string;crestImages:Record<string,string>};
 type Theme="blue"|"red"|"black"|"purple";
 const THEMES={blue:{label:"Azul",color:"#37adff"},red:{label:"Vermelho",color:"#ff4242"},black:{label:"Preto",color:"#e7e8eb"},purple:{label:"Roxo",color:"#dc67ff"}} as const;
+type ApprovedPhoto={src:string;name:string;team:string};
+type GalleryArt={id:string;title:string;url:string;withPlayer:boolean;notice:string};
+function teamKey(t:string){return t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");}
+function fallbackBackground(ctx:CanvasRenderingContext2D,theme:Theme){
+ const color=THEMES[theme].color;
+ const bg=ctx.createLinearGradient(0,0,1080,1440);bg.addColorStop(0,"#04050b");bg.addColorStop(.55,theme==="black"?"#191919":color+"48");bg.addColorStop(1,"#030308");ctx.fillStyle="#07080e";ctx.fillRect(0,0,1080,1440);ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1440);
+ const glow=ctx.createRadialGradient(540,640,30,540,640,850);glow.addColorStop(0,color+"48");glow.addColorStop(1,color+"00");ctx.fillStyle=glow;ctx.fillRect(0,0,1080,1440);
+ for(let j=0;j<4;j++){ctx.save();ctx.strokeStyle=color;ctx.globalAlpha=.25+j*.13;ctx.shadowColor=color;ctx.shadowBlur=26;ctx.lineWidth=3+j*2;ctx.beginPath();ctx.moveTo(-100,790+j*48);ctx.bezierCurveTo(250,210+j*75,770,520+j*45,1200,310+j*150);ctx.stroke();ctx.restore();}
+ ctx.save();ctx.strokeStyle=color;ctx.globalAlpha=.25;ctx.lineWidth=3;for(let i=0;i<5;i++){ctx.strokeRect(60+i*225,-80,185,360+i%2*65);}ctx.restore();
+ ctx.fillStyle="#080b12";ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(34,1240,1012,125,22);ctx.fill();ctx.stroke();
+ ctx.font="900 30px Arial";ctx.fillStyle="#fff";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("ASSINE AGORA PELO",260,1282);ctx.fillStyle=color;ctx.font="900 37px Arial";ctx.fillText("WHATSAPP",260,1324);
+ ctx.strokeStyle="#fff8";ctx.beginPath();ctx.moveTo(455,1262);ctx.lineTo(455,1343);ctx.stroke();
+}
 const TEMPLATE_ENDPOINT="https://streammonitor-spotlight-backgrounds-lab.victorsampaio133.workers.dev/";
 function priority(m:FootballMatch){
  const league=m.league.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
@@ -48,7 +61,12 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
  const [backgrounds,setBackgrounds]=useState<Partial<Record<Theme,string>>>({}),[loadingBackground,setLoadingBackground]=useState(false);
  const [bodyConfirmed,setBodyConfirmed]=useState(false),[zoom,setZoom]=useState(1.15);
  const [offset,setOffset]=useState(0);
+ const [approved,setApproved]=useState<Record<string,ApprovedPhoto>>({});
+ const [gallery,setGallery]=useState<GalleryArt[]>([]),[autoStatus,setAutoStatus]=useState("");
+ const [galleryRefresh,setGalleryRefresh]=useState(0);
+ useEffect(()=>{setApproved({});},[day]);
  const ordered=useMemo(()=>[...matches].sort((a,b)=>priority(b)-priority(a)||a.time.localeCompare(b.time)),[matches]);
+ const featured=useMemo(()=>{const seen=new Set<string>();const valid=ordered.filter(m=>{const key=[teamKey(m.home),teamKey(m.away)].sort().join(":");if(seen.has(key)||/cancel|postpon|adiad/i.test(m.status||""))return false;seen.add(key);return true;});return valid.slice(0,Math.min(valid.length,Math.max(4,Math.min(6,valid.filter(m=>priority(m)>=80).length))));},[ordered]);
  const match=ordered.find(m=>m.id===fixture)??ordered[0];
  const background=backgrounds[theme]||"";
  const chooseMode=(next:"player"|"crests")=>{setError("");setPreview("");setMode(next);};
@@ -102,20 +120,18 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
   }
   setPhoto(prepared);setPlayer(name);setBodyConfirmed(false);setPreview("");
  }
- async function generate(){
-  if(!match||!background)throw Error("Escolha o jogo e cadastre o fundo do tema.");
-  if(mode==="player"&&(!photo||!rights||!bodyConfirmed))throw Error("Confirme a foto de corpo ou meio corpo e os direitos de uso.");
-  const bg=await decode(background);
-  const img=mode==="player"?await decode(photo):null;
+ async function renderPoster(match:FootballMatch,mode:"player"|"crests",photo:string,team:string,headline:string,scale=2){
+  const bg=background?await decode(background).catch(()=>null):null;
+  const img=mode==="player"&&photo?await decode(photo):null;
   const brand=logo?await decode(logo).catch(()=>null):null;
   const loadCrest=async(url:string)=>crestImages[url]?decode(crestImages[url]).catch(()=>null):null;
   const [home,away]=await Promise.all([loadCrest(match.homeBadge),loadCrest(match.awayBadge)]);
-  if(mode==="crests"&&(!home||!away))throw Error("Os dois escudos oficiais precisam estar disponíveis. Atualize os jogos ou escolha outro confronto.");
+  // Use the real team names while an official crest is unavailable; never invent an emblem.
   if(document.fonts?.ready)await document.fonts.ready;
-  const canvas=document.createElement("canvas");canvas.width=2160;canvas.height=2880;
+  const canvas=document.createElement("canvas");canvas.width=1080*scale;canvas.height=1440*scale;
   const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Canvas indisponível.");
   try{
-   ctx.scale(2,2);ctx.drawImage(bg,0,0,1080,1440);
+   ctx.scale(scale,scale);if(bg)ctx.drawImage(bg,0,0,1080,1440);else fallbackBackground(ctx,theme);
    const color=THEMES[theme].color;
    const write=(v:string,x:number,y:number,size:number,max:number,fill="#fff",weight=900)=>{
     ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle=fill;
@@ -140,9 +156,9 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
     lc.drawImage(trim,l,t,w,h,(1080-dw)/2+offset,325,dw,dh);lc.restore();
     lc.globalCompositeOperation="destination-in";const fade=lc.createLinearGradient(0,815,0,1030);fade.addColorStop(0,"rgba(0,0,0,1)");fade.addColorStop(1,"rgba(0,0,0,0)");lc.fillStyle=fade;lc.fillRect(0,0,1080,1440);
     ctx.drawImage(layer,0,0);layer.width=layer.height=trim.width=trim.height=0;
-   }else if(home&&away){
+   }else{
     ctx.save();ctx.shadowColor=color;ctx.shadowBlur=24;ctx.fillStyle="#030915ce";ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(50,342,980,490,40);ctx.fill();ctx.stroke();ctx.restore();
-    fit(ctx,home,100,392,330,300);fit(ctx,away,650,392,330,300);write("×",540,540,100,170,color);
+    if(home)fit(ctx,home,100,392,330,300);else write(footballTeamNamePtBR(match.home).toUpperCase(),265,525,52,340);if(away)fit(ctx,away,650,392,330,300);else write(footballTeamNamePtBR(match.away).toUpperCase(),815,525,52,340);write("×",540,540,100,170,color);
     write(footballTeamNamePtBR(match.home).toUpperCase(),265,745,37,405);write(footballTeamNamePtBR(match.away).toUpperCase(),815,745,37,405);
    }
    const top=mode==="player"?935:880;
@@ -153,19 +169,62 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
    write(day.split("-").reverse().join("/")+"  •  "+(match.time||"Horário a confirmar"),540,top+110,30,850,"#e3e9f3",800);
    write(match.broadcasts?.slice(0,3).join("  •  ")||"Sem transmissão informada",540,top+150,28,880,"#fff",700);
    // The background already has the service logos and WhatsApp icon. Only add the number in the blank right-hand slot.
-   if(contact){ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=5;write(formatBrazilianWhatsApp(contact)||contact,800,1320,48,410,"#fff");ctx.restore();}
+   if(contact){ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=5;write(formatBrazilianWhatsApp(contact)||contact,bg?800:760,bg?1320:1303,48,bg?410:520,"#fff");ctx.restore();}
    const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("Não foi possível gerar PNG.")),"image/png"));
-   setPreview(URL.createObjectURL(blob));
+   return blob;
   }finally{canvas.width=canvas.height=0;}
  }
+ async function generate(){
+  if(!match)throw Error("Escolha um confronto.");
+  if(mode==="player"&&(!photo||!rights||!bodyConfirmed))throw Error("Confirme a foto de corpo ou meio corpo e os direitos de uso.");
+  const blob=await renderPoster(match,mode,photo,team,headline);
+  setPreview(URL.createObjectURL(blob));
+ }
+ function approveForDay(){
+  if(!photo||!rights||!bodyConfirmed||!team||!player) return;
+  setApproved(v=>({...v,[teamKey(team)]:{src:photo,name:player,team}}));
+  setError("");setAutoStatus("Foto autorizada para a galeria desta data.");
+ }
+ const featuredKey=JSON.stringify(featured.map(m=>[m.id,m.home,m.away,m.time,m.league,m.broadcasts,m.status,m.homeBadge,m.awayBadge,Boolean(crestImages[m.homeBadge]),Boolean(crestImages[m.awayBadge])]));
+ useEffect(()=>{
+  if(loadingBackground)return;
+  let cancelled=false;const urls:string[]=[];
+  setGallery([]);setAutoStatus(featured.length?"Preparando automaticamente "+featured.length+" confrontos…":"Nenhum confronto disponível para esta data.");
+  void (async()=>{
+   for(const m of featured){
+    if(cancelled)break;
+    const p=approved[teamKey(m.home)]||approved[teamKey(m.away)];
+    try{
+     const chosen=mode==="player"&&p?"player":"crests";
+     const blob=await renderPoster(m,chosen,p?.src||"",p?.team||m.home,"",1);
+     if(cancelled)break;const url=URL.createObjectURL(blob);urls.push(url);
+     const notice=mode==="player"&&!p?"Sem foto de corpo autorizada — versão com escudos":!crestImages[m.homeBadge]||!crestImages[m.awayBadge]?"Escudo indisponível: exibindo nomes quando necessário":"";
+     setGallery(g=>[...g,{id:m.id,title:m.home+" × "+m.away,url,withPlayer:chosen==="player",notice}]);
+    }catch{if(!cancelled)setAutoStatus("Uma arte não pôde ser gerada; as demais continuam.");}
+   }
+   if(!cancelled)setAutoStatus("Destaques de "+day.split("-").reverse().join("/")+" · "+featured.length+" jogos selecionados.");
+  })();
+  return ()=>{cancelled=true;urls.forEach(u=>URL.revokeObjectURL(u));};
+ // The signature includes match metadata and available crest flags, avoiding repeat rendering on unrelated refreshes.
+ },[day,featuredKey,theme,mode,background,loadingBackground,logo,contact,brandName,approved,galleryRefresh]);
+ async function downloadFeatured(id:string){
+  const m=featured.find(v=>v.id===id);if(!m)return;
+  const p=approved[teamKey(m.home)]||approved[teamKey(m.away)];const chosen=mode==="player"&&p?"player":"crests";
+  const blob=await renderPoster(m,chosen,p?.src||"",p?.team||m.home,"",2);
+  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="stream-monitor-destaque-"+day+"-"+teamKey(m.home)+"-"+theme+".png";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }
  return <Card className="space-y-4 border-violet-500/40 p-4">
-  <div><p className="text-xs font-bold uppercase tracking-wide text-violet-400">Somente administrador · experimental</p><h2 className="text-lg font-bold">Craque do Dia — Arte de Torcida</h2><p className="text-xs text-muted-foreground">Um confronto, foto real em destaque, cores e identidade da revenda. Confirme o atleta e os direitos da foto antes de gerar. Fotos sem transparência são processadas pela IA da Cloudflare.</p></div>
+  <div><p className="text-xs font-bold uppercase tracking-wide text-violet-400">Somente administrador · experimental</p><h2 className="text-lg font-bold">Destaques do Dia — Galeria Automática</h2><p className="text-xs text-muted-foreground">Um confronto, foto real em destaque, cores e identidade da revenda. Confirme o atleta e os direitos da foto antes de gerar. Fotos sem transparência são processadas pela IA da Cloudflare.</p></div>
   <div className="grid grid-cols-2 gap-2"><Button variant={mode==="player"?"default":"outline"} disabled={busy} onClick={()=>chooseMode("player")}>Com jogador</Button><Button variant={mode==="crests"?"default":"outline"} disabled={busy} onClick={()=>chooseMode("crests")}>Só escudos</Button></div>
   <div className="grid grid-cols-4 gap-2">{(Object.keys(THEMES) as Theme[]).map(t=><button key={t} type="button" disabled={busy} onClick={()=>chooseTheme(t)} aria-pressed={theme===t} className="rounded-lg border p-2 text-xs font-bold" style={{borderColor:THEMES[t].color,background:theme===t?THEMES[t].color+"35":undefined}}>{THEMES[t].label}</button>)}</div>
+  <section className="space-y-3 rounded-xl border border-violet-500/30 p-3"><div className="flex items-center justify-between gap-2"><strong>Artes prontas do dia</strong><Button size="sm" variant="outline" disabled={busy} onClick={()=>setGalleryRefresh(v=>v+1)}>Atualizar</Button></div><p className="text-xs text-muted-foreground">{autoStatus}</p>{!background&&!loadingBackground&&<p className="text-xs text-amber-400">Fundo alternativo automático em uso. Importe os fundos originais abaixo quando desejar.</p>}{mode==="player"&&<p className="text-xs text-muted-foreground">Fotos aprovadas nesta data entram automaticamente. Sem foto autorizada, a partida usa escudos.</p>}<div className="grid grid-cols-2 gap-3">{gallery.map(a=><div key={a.id} className="min-w-0 space-y-2 rounded-lg border p-2"><img src={a.url} alt={a.title} className="w-full rounded-md"/><p className="text-xs font-bold">{a.title}</p>{a.notice&&<p className="text-xs text-muted-foreground">{a.notice}</p>}<Button size="sm" className="w-full" disabled={busy} onClick={()=>void run(()=>downloadFeatured(a.id))}>Baixar PNG</Button></div>)}</div></section>
+  <details className="space-y-2"><summary className="cursor-pointer text-sm font-semibold">Fundos originais · configuração opcional</summary>
   <label className="block rounded-lg border border-violet-500/40 p-3 text-sm font-semibold">Importar pacote oficial com os 4 fundos (uma única vez)<input type="file" accept=".json,application/json" disabled={busy} className="mt-2 block w-full text-xs" onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importBackgroundPack(file));e.target.value="";}}/></label>
   {importStatus&&<p role="status" className="text-xs text-emerald-400">{importStatus}</p>}
-  <label className="block text-xs text-muted-foreground">{loadingBackground?"Consultando fundo…":background?"Fundo oficial salvo no R2":"Cadastre o fundo original "+THEMES[theme].label.toLowerCase()+" (uma única vez)."}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className="mt-2 block w-full" onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>saveBackground(file,theme));}}/></label>
+  <label className="block text-xs text-muted-foreground">{loadingBackground?"Consultando fundo…":background?"Fundo oficial salvo no R2":"Fundo alternativo disponível. Você pode cadastrar o original "+THEMES[theme].label.toLowerCase()+"."}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className="mt-2 block w-full" onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>saveBackground(file,theme));}}/></label>
   {background&&<details><summary className="cursor-pointer text-xs">Visualizar fundo escolhido</summary><img src={background} className="mx-auto mt-2 w-28 rounded-md" alt="Fundo oficial"/></details>}
+  </details>
+  <p className="text-xs font-semibold">Ajustar uma arte individual (opcional)</p>
   <p className="text-xs text-muted-foreground">Sugestões da rodada: competições principais primeiro. Você pode selecionar qualquer partida.</p>
   <label className="block text-sm">Confronto<select className="mt-1 block w-full rounded-lg border bg-background p-2" value={match?.id??""} disabled={busy} onChange={e=>setFixture(e.target.value)}>{!matches.length&&<option value="">Sem jogos disponíveis</option>}{ordered.map(m=><option key={m.id} value={m.id}>{m.home} x {m.away} · {m.time}</option>)}</select></label>
   {mode==="player"&&<>
@@ -177,12 +236,13 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
   <label className="block text-sm">Ou envie uma foto autorizada (a IA recorta automaticamente)<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||!rights} className="mt-1 block w-full text-xs" onChange={e=>{const f=e.target.files?.[0];if(!f)return;void run(async()=>{if(!["image/png","image/jpeg","image/webp"].includes(f.type)||f.size>5*1024*1024)throw Error("Use PNG, JPG ou WebP de até 5 MB.");const src=await new Promise<string>((res,rej)=>{const reader=new FileReader();reader.onload=()=>res(String(reader.result));reader.onerror=()=>rej(Error("Falha na leitura."));reader.readAsDataURL(f);});await acceptPhoto(src,query.trim()||"Foto enviada");});}}/></label>
   {photo&&<div className="flex items-center gap-3"><img src={photo} alt="Foto recortada selecionada" className="h-24 w-24 object-contain"/><span className="text-sm">{player}</span></div>}
   {photo&&<><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={bodyConfirmed} onChange={e=>setBodyConfirmed(e.target.checked)}/>A foto mostra o atleta com camisa e corpo visíveis, não apenas o rosto.</label><label className="block text-xs">Zoom do jogador<input type="range" min="0.8" max="1.6" step="0.05" value={zoom} onChange={e=>setZoom(Number(e.target.value))} className="block w-full"/></label><label className="block text-xs">Posição horizontal<input type="range" min="-200" max="200" step="10" value={offset} onChange={e=>setOffset(Number(e.target.value))} className="block w-full"/></label></>}
+  {photo&&<Button variant="outline" disabled={busy||!rights||!bodyConfirmed} onClick={approveForDay}>Autorizar foto para os destaques do dia</Button>}
   <p className="text-xs text-muted-foreground">Busca experimental de recortes: TheSportsDB. Confirme a imagem e os direitos de uso.</p></>}
 
   {mode==="crests"&&match&&(!crestImages[match.homeBadge]||!crestImages[match.awayBadge])&&<p className="text-xs text-muted-foreground">Aguardando os escudos oficiais. Se não carregarem, atualize os jogos.</p>}
-  {!background&&!loadingBackground&&<p className="text-xs text-amber-400">Importe o pacote dos quatro fundos ou cadastre a imagem deste tema para habilitar a geração.</p>}
+
   {error&&<p role="alert" className="text-sm text-amber-400">{error}</p>}
-  <Button disabled={busy||!match||!background||(mode==="player"&&(!photo||!rights||!bodyConfirmed))} onClick={()=>void run(generate)}>{busy?"Processando…":"Gerar arte de teste"}</Button>
+  <Button disabled={busy||!match||(mode==="player"&&(!photo||!rights||!bodyConfirmed))} onClick={()=>void run(generate)}>{busy?"Processando…":"Gerar arte de teste"}</Button>
   {preview&&(mode==="crests"||rights&&bodyConfirmed)&&<div className="space-y-2"><img src={preview} alt="Arte Craque do Dia" className="mx-auto max-w-full rounded-lg sm:max-w-md"/><a href={preview} download={"stream-monitor-craque-"+day+".png"} className="inline-block rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">Baixar PNG · 2160 × 2880</a></div>}
  </Card>;
 }
