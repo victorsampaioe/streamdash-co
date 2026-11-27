@@ -132,12 +132,46 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
     do{ctx.font=weight+" "+size+"px Arial, sans-serif";if(ctx.measureText(v).width<=max)break;size--;}while(size>16);
     ctx.fillText(v,x,y,max);
    };
-   if(brand)fit(ctx,brand,300,24,480,154);else write(brandName,540,92,38,940);
-   const glass=(x:number,y:number,w:number,h:number,radius:number,opacity=.88)=>{ctx.save();const g=ctx.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,color+"40");g.addColorStop(.38,"rgba(3,4,12,"+opacity+")");g.addColorStop(1,color+"32");ctx.fillStyle=g;ctx.strokeStyle=color;ctx.lineWidth=4;ctx.shadowColor=color;ctx.shadowBlur=24;ctx.beginPath();ctx.roundRect(x,y,w,h,radius);ctx.fill();ctx.stroke();ctx.shadowBlur=0;ctx.strokeStyle="#ffffff80";ctx.lineWidth=1.2;ctx.stroke();ctx.restore();};
-   const title=mode==="crests"?"DESTAQUE DA RODADA":(headline.trim()||footballTeamNamePtBR(team)).toUpperCase()+"!";
-   ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=15;
-   if(mode==="player")write(day===new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())?"HOJE É DIA DE":"DIA DE JOGO",540,195,61,1000);
-   if(mode==="crests"){glass(65,215,950,114,24,.94);ctx.font="italic 900 65px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.shadowColor=color;ctx.shadowBlur=12;ctx.fillText("DESTAQUE DA RODADA",540,272,890);}else write(title,540,292,106,1000,color);ctx.restore();
+   // Keep the official R2 artwork and its built-in footer intact.
+   // The dark, feathered scrim is only for legibility over the bright stadium artwork.
+   const scrim=ctx.createLinearGradient(0,0,0,1140);
+   scrim.addColorStop(0,"#02040a22");scrim.addColorStop(.16,"#02040aaa");scrim.addColorStop(.32,"#02040a88");scrim.addColorStop(.70,"#02040a66");scrim.addColorStop(.93,"#02040abb");scrim.addColorStop(1,"#02040a00");
+   ctx.fillStyle=scrim;ctx.fillRect(0,0,1080,1140);
+   const shadowText=(v:string,x:number,y:number,size:number,max:number,fill="#fff",weight=900)=>{
+    ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=12;ctx.shadowOffsetY=3;write(v,x,y,size,max,fill,weight);ctx.restore();
+   };
+   const plate=(x:number,y:number,w:number,h:number,r:number,fill:string,stroke:string)=>{
+    ctx.save();ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();ctx.restore();
+   };
+   const rule=(y:number)=>{const g=ctx.createLinearGradient(80,y,1000,y);g.addColorStop(0,color+"00");g.addColorStop(.5,color+"dd");g.addColorStop(1,color+"00");ctx.fillStyle=g;ctx.fillRect(80,y,920,3);};
+   const halo=(x:number,y:number,r:number)=>{ctx.save();const g=ctx.createRadialGradient(x,y,25,x,y,r);g.addColorStop(0,color+"55");g.addColorStop(.45,color+"30");g.addColorStop(1,color+"00");ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);ctx.restore();};
+   const crest=(image:HTMLImageElement|null,x:number,y:number,w:number,h:number)=>{if(!image)return;ctx.save();ctx.shadowColor="#000d";ctx.shadowBlur=24;ctx.shadowOffsetY=9;fit(ctx,image,x,y,w,h);ctx.restore();};
+   if(brand)fit(ctx,brand,350,24,380,112);else shadowText(brandName,540,80,40,900);
+   shadowText("DESTAQUE DA",540,169,53,920,"#fff");
+   ctx.save();ctx.font="italic 900 116px Arial, sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.shadowColor="#000";ctx.shadowBlur=18;ctx.shadowOffsetY=5;ctx.fillStyle="#fff";ctx.fillText("RODADA",540,255,960);ctx.restore();
+   rule(321);
+   const league=match.league.toUpperCase();
+   const date=day.split("-").reverse().join("/");
+   const homeName=footballTeamNamePtBR(match.home).toUpperCase(),awayName=footballTeamNamePtBR(match.away).toUpperCase();
+   const channels=match.broadcasts?.filter(Boolean).slice(0,3)||[];
+   const drawChannels=(y:number)=>{
+    shadowText("ONDE ASSISTIR",540,y,25,920,"#fff",800);
+    if(!channels.length){shadowText("SEM TRANSMISSÃO",540,y+51,36,900);return;}
+    const gap=14,total=920,width=(total-gap*(channels.length-1))/channels.length;
+    channels.forEach((channel,i)=>{const x=80+i*(width+gap);plate(x,y+29,width,62,15,"#070910dd",color+"a0");write(channel.toUpperCase(),x+width/2,y+60,37,width-24,"#fff",900);});
+   };
+   const drawDate=(y:number)=>{
+    plate(110,y,860,88,22,"#080a13e8",color+"aa");
+    ctx.fillStyle=color+"99";ctx.fillRect(530,y+17,2,54);
+    write("DATA",320,y+22,21,375,"#dce0e9",700);
+    write(date,320,y+57,39,375);
+    write("HORÁRIO",750,y+22,21,375,"#dce0e9",700);
+    write(match.time||"A confirmar",750,y+57,47,375);
+   };
+   if(!img){
+    plate(110,343,860,58,29,"#080a13d9",color+"aa");
+    write(league,540,372,30,810);
+   }
    if(img){
     // Preserve the original photo, trim transparent padding, enlarge the body and fade only the lower edge.
     const trim=document.createElement("canvas");const scale=Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight));trim.width=Math.max(1,Math.round(img.naturalWidth*scale));trim.height=Math.max(1,Math.round(img.naturalHeight*scale));
@@ -146,33 +180,36 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
     let l=trim.width,t=trim.height,r=0,b=0;for(let y=0;y<trim.height;y++)for(let x=0;x<trim.width;x++)if(rgba[(y*trim.width+x)*4+3]>32){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}
     if(r<=l||b<=t)throw Error("Recorte vazio.");
     const w=r-l+1,h=b-t+1,layer=document.createElement("canvas");layer.width=1080;layer.height=1440;const lc=layer.getContext("2d");if(!lc)throw Error("Canvas indisponível.");
-    const k=Math.min(1000/w,810/h)*zoom, dw=w*k,dh=h*k;
-    lc.save();lc.beginPath();lc.rect(0,300,1080,730);lc.clip();lc.shadowColor="#0009";lc.shadowBlur=28;lc.shadowOffsetY=12;
-    lc.drawImage(trim,l,t,w,h,(1080-dw)/2+offset,325,dw,dh);lc.restore();
+    const k=Math.min(1000/w,700/h)*zoom, dw=w*k,dh=h*k;
+    lc.save();lc.beginPath();lc.rect(0,326,1080,704);lc.clip();lc.shadowColor="#0009";lc.shadowBlur=28;lc.shadowOffsetY=12;
+    lc.drawImage(trim,l,t,w,h,(1080-dw)/2+offset,350,dw,dh);lc.restore();
     lc.globalCompositeOperation="destination-in";const fade=lc.createLinearGradient(0,815,0,1030);fade.addColorStop(0,"rgba(0,0,0,1)");fade.addColorStop(1,"rgba(0,0,0,0)");lc.fillStyle=fade;lc.fillRect(0,0,1080,1440);
     ctx.drawImage(layer,0,0);layer.width=layer.height=trim.width=trim.height=0;
    }else{
-    glass(70,370,940,745,42,.94);
-    ctx.save();ctx.shadowColor=color;ctx.shadowBlur=15;if(home)fit(ctx,home,116,415,338,315);else write(footballTeamNamePtBR(match.home).toUpperCase(),285,550,52,320);if(away)fit(ctx,away,626,415,338,315);else write(footballTeamNamePtBR(match.away).toUpperCase(),795,550,52,320);write("×",540,566,90,155,"#fff");ctx.restore();
-    glass(100,742,390,65,14,.92);glass(590,742,390,65,14,.92);write(footballTeamNamePtBR(match.home).toUpperCase(),295,775,40,358);write(footballTeamNamePtBR(match.away).toUpperCase(),785,775,40,358);
+    // Floating crests with a soft halo instead of an opaque rectangular card.
+    halo(290,564,270);halo(790,564,270);
+    crest(home,75,420,430,307);crest(away,575,420,430,307);
+    if(!home)shadowText(homeName,290,560,47,390);
+    if(!away)shadowText(awayName,790,560,47,390);
+    ctx.save();ctx.beginPath();ctx.arc(540,570,48,0,Math.PI*2);ctx.fillStyle="#080a13dd";ctx.fill();ctx.strokeStyle=color+"a0";ctx.lineWidth=2;ctx.stroke();ctx.restore();
+    write("×",540,570,65,86);
+    plate(70,728,440,78,18,"#080a13e8",color+"88");plate(570,728,440,78,18,"#080a13e8",color+"88");
+    write(homeName,290,767,48,408);write(awayName,790,767,48,408);
    }
-   const top=mode==="player"?925:835;
-   const bottom=mode==="player"?1120:1087;
-   glass(mode==="player"?54:113,top,mode==="player"?972:854,bottom-top,26,.95);
-   if(mode==="player"&&home&&away){fit(ctx,home,73,top+43,75,75);fit(ctx,away,932,top+43,75,75);}
-   const divider=(y:number)=>{ctx.save();ctx.strokeStyle=color+"75";ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(160,y);ctx.lineTo(920,y);ctx.stroke();ctx.restore();};
-   if(mode==="crests"){
-    write(match.league.toUpperCase(),540,top+44,39,790,"#fff");
-    divider(top+81);
-    write(day.split("-").reverse().join("/")+"   |   "+(match.time||"Horário a confirmar"),540,top+118,40,770);
-    divider(top+155);
-    write("ONDE ASSISTIR",540,top+179,22,770,color,800);
-    write(match.broadcasts?.slice(0,3).join("  •  ")||"Sem transmissão informada",540,top+218,33,770,"#fff",800);
+   if(img){
+    // The player remains behind the compact match strip; its original cutout is preserved.
+    if(headline.trim())shadowText(headline.trim().toUpperCase(),540,352,36,900);
+    plate(58,827,964,134,22,"#080a13eb",color+"a0");
+    crest(home,76,864,92,78);crest(away,912,864,92,78);
+    write(league,540,853,25,850,"#dce0e9",700);
+    write(homeName+"  ×  "+awayName,540,907,38,730);
+    plate(95,974,890,48,15,"#080a13df",color+"90");
+    write(date+"   •   "+(match.time||"Horário a confirmar"),540,998,35,840);
+    drawChannels(1040);
    }else{
-    write(match.league.toUpperCase(),540,top+28,25,860,"#e3e9f3",700);
-    write(footballTeamNamePtBR(match.home).toUpperCase()+"  ×  "+footballTeamNamePtBR(match.away).toUpperCase(),540,top+67,41,780);
-    write(day.split("-").reverse().join("/")+"  •  "+(match.time||"Horário a confirmar"),540,top+110,30,850,"#e3e9f3",800);
-    write(match.broadcasts?.slice(0,3).join("  •  ")||"Sem transmissão informada",540,top+153,28,880,"#fff",700);
+    drawDate(835);
+    rule(950);
+    drawChannels(978);
    }
    // The background already has the service logos and WhatsApp icon. Only add the number in the blank right-hand slot.
    if(contact){ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=5;write(formatBrazilianWhatsApp(contact)||contact,800,1320,51,410,"#fff");ctx.restore();}
@@ -222,8 +259,8 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
  return <Card className="space-y-4 border-violet-500/40 p-4">
   <div><p className="text-xs font-bold uppercase tracking-wide text-violet-400">Somente administrador · experimental</p><h2 className="text-lg font-bold">Destaques do Dia — Galeria Automática</h2><p className="text-xs text-muted-foreground">Um confronto, foto real em destaque, cores e identidade da revenda. Confirme o atleta e os direitos da foto antes de gerar. Fotos sem transparência são processadas pela IA da Cloudflare.</p></div>
   <div className="grid grid-cols-2 gap-2"><Button variant={mode==="player"?"default":"outline"} disabled={busy} onClick={()=>chooseMode("player")}>Com jogador</Button><Button variant={mode==="crests"?"default":"outline"} disabled={busy} onClick={()=>chooseMode("crests")}>Só escudos</Button></div>
-  <div className="grid grid-cols-4 gap-2">{(Object.keys(THEMES) as Theme[]).map(t=><button key={t} type="button" disabled={busy} onClick={()=>chooseTheme(t)} aria-pressed={theme===t} className="rounded-lg border p-2 text-xs font-bold" style={{borderColor:THEMES[t].color,background:theme===t?THEMES[t].color+"35":undefined}}>{THEMES[t].label}</button>)}</div>
-  <section className="space-y-3 rounded-xl border border-violet-500/30 p-3"><div className="flex items-center justify-between gap-2"><strong>Artes prontas do dia</strong><Button size="sm" variant="outline" disabled={busy} onClick={()=>setGalleryRefresh(v=>v+1)}>Atualizar</Button></div><p className="text-xs text-muted-foreground">{autoStatus}</p>{!background&&!loadingBackground&&<p className="text-xs text-amber-400">Fundo oficial ainda indisponível. Atualize a galeria.</p>}{mode==="player"&&<p className="text-xs text-muted-foreground">Fotos aprovadas nesta data entram automaticamente. Sem foto autorizada, a partida usa escudos.</p>}<div className="grid grid-cols-2 gap-3">{gallery.map(a=><div key={a.id} className="min-w-0 space-y-2 rounded-lg border p-2"><img src={a.url} alt={a.title} className="w-full rounded-md"/><p className="text-xs font-bold">{a.title}</p>{mode==="player"&&<Button size="sm" variant="outline" className="w-full" disabled={busy} onClick={()=>{setFixture(a.id);setSide("home");setError("");}}>Escolher atleta</Button>}{a.notice&&<p className="text-xs text-muted-foreground">{a.notice}</p>}<Button size="sm" className="w-full" disabled={busy} onClick={()=>void run(()=>downloadFeatured(a.id))}>Baixar PNG</Button></div>)}</div></section>
+  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{(Object.keys(THEMES) as Theme[]).map(t=><button key={t} type="button" disabled={busy} onClick={()=>chooseTheme(t)} aria-pressed={theme===t} className="rounded-lg border p-2 text-xs font-bold" style={{borderColor:THEMES[t].color,background:theme===t?THEMES[t].color+"35":undefined}}>{THEMES[t].label}</button>)}</div>
+  <section className="space-y-3 rounded-xl border border-violet-500/30 p-3"><div className="flex items-center justify-between gap-2"><strong>Artes prontas do dia</strong><Button size="sm" variant="outline" disabled={busy} onClick={()=>setGalleryRefresh(v=>v+1)}>Atualizar</Button></div><p className="text-xs text-muted-foreground">{autoStatus}</p>{!background&&!loadingBackground&&<p className="text-xs text-amber-400">Fundo oficial ainda indisponível. Atualize a galeria.</p>}{mode==="player"&&<p className="text-xs text-muted-foreground">Fotos aprovadas nesta data entram automaticamente. Sem foto autorizada, a partida usa escudos.</p>}<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{gallery.map(a=><div key={a.id} className="min-w-0 space-y-2 rounded-lg border p-2"><img src={a.url} alt={a.title} className="w-full rounded-md"/><p className="text-xs font-bold">{a.title}</p>{mode==="player"&&<Button size="sm" variant="outline" className="w-full" disabled={busy} onClick={()=>{setFixture(a.id);setSide("home");setError("");}}>Escolher atleta</Button>}{a.notice&&<p className="text-xs text-muted-foreground">{a.notice}</p>}<Button size="sm" className="w-full" disabled={busy} onClick={()=>void run(()=>downloadFeatured(a.id))}>Baixar PNG</Button></div>)}</div></section>
   <details className="space-y-2"><summary className="cursor-pointer text-sm font-semibold">Fundos originais · configuração opcional</summary>
   <label className="block rounded-lg border border-violet-500/40 p-3 text-sm font-semibold">Importar pacote oficial com os 4 fundos (uma única vez)<input type="file" accept=".json,application/json" disabled={busy} className="mt-2 block w-full text-xs" onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importBackgroundPack(file));e.target.value="";}}/></label>
   {importStatus&&<p role="status" className="text-xs text-emerald-400">{importStatus}</p>}
