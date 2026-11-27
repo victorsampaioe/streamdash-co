@@ -4,6 +4,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { toPng } from "html-to-image";
 import { useEffect, useRef, useState } from "react";
 import { getVitrineTmdbFeed, getVitrineTmdbDetail } from "@/lib/vitrine-catalog.functions";
+import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
+import {getCinematicBannerBrand} from "@/lib/vitrine-cinematic.functions";
 import { prepareTransparentLogo } from "@/lib/vitrine-image";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
@@ -197,6 +199,7 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
   const runFeed = useServerFn(getVitrineTmdbFeed);
   const runDetail = useServerFn(getVitrineTmdbDetail);
   const qc = useQueryClient();
+  const loadGlobalBrand=useServerFn(getCinematicBannerBrand);
   const artRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const [previewWidth, setPreviewWidth] = useState(540);
@@ -249,36 +252,17 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
       if (adminError) throw adminError;
       const admin = adminAccess === true;
       setIsMainAdmin(admin);
-      // As configurações da página do revendedor são a fonte de identidade
-      // já cadastrada no painel. A Vitrine IA pode sobrescrevê-las separadamente.
-      const [{ data: promo, error: promoError }, { data: page, error: pageError }, { data: profile, error: profileError }] = await Promise.all([
-        supabase.from("promo_brand_settings" as any)
-          .select("brand_name,logo_url,whatsapp,primary_color").eq("owner_id",user.id).maybeSingle(),
-        supabase.from("reseller_pages" as any)
-          .select("display_name,logo_url,whatsapp,primary_color").eq("owner_id",user.id).maybeSingle(),
-        supabase.from("profiles")
-          .select("full_name,phone,whatsapp").eq("id",user.id).maybeSingle(),
-      ]);
-      if (promoError) throw promoError;
-      if (pageError) throw pageError;
-      if (profileError) throw profileError;
-      const saved = promo as Partial<Brand> | null;
-      const registered = page as {display_name?:string|null;logo_url?:string|null;whatsapp?:string|null;primary_color?:string|null} | null;
-      const p = profile as {full_name?:string|null;phone?:string|null;whatsapp?:string|null} | null;
-      const resolveValue = (...values:(string|null|undefined)[]) => values.find(value=>!!value?.trim()) || "";
-      const merged: Brand = {
-        brand_name: resolveValue(saved?.brand_name === defaultBrand.brand_name ? "" : saved?.brand_name,registered?.display_name,p?.full_name,saved?.brand_name,defaultBrand.brand_name),
-        logo_url: resolveValue(saved?.logo_url,registered?.logo_url),
-        whatsapp: resolveValue(saved?.whatsapp,registered?.whatsapp,p?.whatsapp,p?.phone),
-        primary_color: resolveValue(saved?.primary_color,registered?.primary_color,defaultBrand.primary_color),
-      };
-      setBrand(admin ? { ...adminBrand, logo_url: resolveValue(saved?.logo_url,registered?.logo_url).replace(/^\/?favicon\.ico$/i, "") || officialLogoUrl } : merged);
+      const result=await loadGlobalBrand();
+      const saved=result.brands[0];
+      if(!saved||saved.owner_id!==user.id)throw Error("Identidade indisponível.");
+      const merged:Brand={brand_name:saved.name,logo_url:saved.logo_url,whatsapp:saved.whatsapp,primary_color:saved.color};
+      setBrand(admin?{...adminBrand,logo_url:merged.logo_url.replace(/^\/?favicon\.ico$/i,"")||officialLogoUrl}:merged);
       return user.id;
     }, retry:1,
-    refetchOnWindowFocus: mode !== "banner",
-    refetchOnReconnect: mode !== "banner",
-    refetchOnMount: mode !== "banner",
-    staleTime: mode === "banner" ? Infinity : 0,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchOnMount: "always",
+    staleTime: 0,
   });
   const feed = useQuery({
     queryKey: ["vitrine-feed",authenticatedUser.id,kind,debouncedSearch],
@@ -404,14 +388,16 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
   const shortOverview = (value?: string | null, limit = 240) => { const clean = value?.trim() || ""; return clean.length > limit ? `${clean.slice(0,limit).trimEnd()}…` : clean; };
   const caption = isMainAdmin ? `🚀 ${headline.trim()} Confira os destaques do Stream Monitor. #StreamMonitor` : `🎬 ${headline.trim()}! Confira os destaques com ${brand.brand_name.trim()}.${brand.whatsapp ? ` Fale conosco: ${brand.whatsapp}` : ""} #VitrineIA`;
 
-  function uploadLogo(file?: File) {
-    if (!file) return;
-    if (!["image/png","image/jpeg","image/webp"].includes(file.type)) return toast.error("Envie uma logo PNG, JPG ou WEBP.");
-    if (file.size > 2*1024*1024) return toast.error("A logo deve ter no máximo 2 MB.");
-    const reader = new FileReader();
-    reader.onload = () => { setLogoUpload(String(reader.result || "")); toast.success("Logo aplicada à arte. Para reutilizá-la futuramente, mantenha também uma URL HTTPS salva."); };
-    reader.onerror = () => toast.error("Não foi possível ler a logo.");
-    reader.readAsDataURL(file);
+  async function uploadLogo(file?: File) {
+    if(!file||saving)return;
+    setSaving(true);
+    try{
+      const logo=await saveGlobalVitrineLogo(file,authenticatedUser.id);
+      setLogoUpload("");setBrand(v=>({...v,logo_url:logo}));
+      refreshGlobalVitrineBrand(qc);
+      toast.success("Logo padrão salva para todas as suas artes, banners e vídeos.");
+    }catch(error){toast.error(error instanceof Error?error.message:"Falha ao salvar logo.");}
+    finally{setSaving(false);}
   }
 
   async function generateAiBanner() {
@@ -546,7 +532,8 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
       if (payload.logo_url && !/^https:\/\//i.test(payload.logo_url)) throw new Error("A logo precisa usar HTTPS.");
       const { error } = await supabase.from("promo_brand_settings" as any).upsert(payload);
       if (error) throw error;
-      toast.success("Identidade visual salva no Lovable Cloud.");
+      refreshGlobalVitrineBrand(qc);
+      toast.success("Identidade padrão salva para todas as vitrines.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Erro ao salvar"); }
     finally { setSaving(false); }
   }
@@ -697,7 +684,7 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
           <label className="text-sm block">Nome da marca<Input disabled={isMainAdmin} className="mt-1" maxLength={100} value={isMainAdmin ? "Stream Monitor" : brand.brand_name} onChange={e=>setBrand({...brand,brand_name:e.target.value})}/></label>
           {!isMainAdmin && <label className="text-sm block">WhatsApp<Input className="mt-1" placeholder="DDD + número" value={brand.whatsapp} onChange={e=>setBrand({...brand,whatsapp:e.target.value})}/></label>}
           <label className="text-sm block">URL HTTPS da logo<Input className="mt-1" placeholder="https://..." value={brand.logo_url} onChange={e=>setBrand({...brand,logo_url:e.target.value})}/></label>
-          <label className="text-sm block">Enviar logo do dispositivo<input aria-label="Enviar logo" className="mt-1 block w-full text-xs" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>uploadLogo(e.target.files?.[0])}/></label>
+          <label className="text-sm block">Enviar logo padrão (todas as vitrines)<input aria-label="Enviar logo" className="mt-1 block w-full text-xs" type="file" disabled={saving} accept="image/png,image/jpeg,image/webp" onChange={e=>uploadLogo(e.target.files?.[0])}/></label>
           {logoUpload && <div className="flex items-center gap-2 text-xs"><img src={logoUpload} alt="Logo enviada" className="h-10 w-16 object-contain"/><span>Upload aplicado à prévia</span><Button variant="ghost" size="sm" onClick={()=>setLogoUpload("")}>Remover</Button></div>}
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={removeBlackLogo} onChange={e=>setRemoveBlackLogo(e.target.checked)}/>Remover automaticamente o fundo preto opaco da logo</label>
           <p className="text-xs text-muted-foreground">Se o preto fizer parte da logo, desative essa opção. PNG com transparência existente será preservado.</p>
@@ -711,7 +698,7 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
           <div className="grid grid-cols-2 gap-3">
             {([{label:"Cor principal",value:brand.primary_color,change:(v:string)=>setBrand({...brand,primary_color:v})},{label:"Fundo",value:backgroundColor,change:setBackgroundColor},{label:"Texto",value:textColor,change:setTextColor},{label:"Detalhes",value:accentColor,change:setAccentColor}]).map(c=><label key={c.label} className="text-xs flex gap-2 items-center"><input aria-label={c.label} type="color" value={c.value} onChange={e=>c.change(e.target.value)}/>{c.label}</label>)}
           </div>
-          <Button onClick={saveBrand} disabled={saving || settings.isLoading} variant="outline" className="w-full"><Save className="h-4 w-4 mr-2"/>Salvar identidade</Button>
+          <Button onClick={saveBrand} disabled={saving || settings.isLoading} variant="outline" className="w-full"><Save className="h-4 w-4 mr-2"/>Salvar identidade padrão</Button>
           </Card>
         </details>
         <Card className="p-4 space-y-3">
