@@ -226,11 +226,13 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     date: dateSchema,
     leagues: z.array(z.string().max(70)).max(16).optional(),
     refreshTransmissions: z.boolean().optional(),
+    sport: z.enum(["football","basketball"]).optional().default("football"),
   }).parse(input))
   .handler(async ({data, context}) => {
     await requirePaidFeature(context);
     // Exclusive Tropa feed. Never fall back to FTWB or research broadcasters.
     const dayInFortaleza=(delta=0)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));
+    if(data.sport==="basketball"&&data.date!==dayInFortaleza())throw new Error("O feed de basquete está disponível para hoje.");
     if(![dayInFortaleza(),dayInFortaleza(1)].includes(data.date))
       throw new Error("A nova API disponibiliza apenas jogos de hoje e amanhã.");
     const bearer=getRequest()?.headers.get("authorization")||"";
@@ -240,7 +242,7 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     try{
       response=await fetch("https://streammonitor-football-broadcast.victorsampaio133.workers.dev/fixtures",{
         method:"POST",headers:{authorization:bearer,apikey:publicKey,"content-type":"application/json"},
-        body:JSON.stringify({date:data.date}),cache:"no-store",signal:AbortSignal.timeout(22000)
+        body:JSON.stringify({date:data.date,sport:data.sport}),cache:"no-store",signal:AbortSignal.timeout(22000)
       });
     }catch{throw new Error("TROPA API SPORT: falha de comunicação. Atualize os eventos.");}
     if(!response.ok){
@@ -248,8 +250,8 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
       const message=payload?.error==="not_configured"?"credencial não configurada":payload?.error==="unsupported_feed_shape"?"formato de dados não reconhecido":payload?.error==="provider_unavailable"?"fornecedor indisponível":payload?.error==="unauthorized"?"acesso não autorizado":"consulta indisponível";
       throw new Error("TROPA API SPORT: "+message+" (HTTP "+response.status+"). Nenhuma fonte antiga foi consultada.");
     }
-    const feed=await response.json() as {matches?:FootballMatch[];source?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;providerFields?:string[]};
-    if(feed.source!=="TROPA"||feed.queriedDate!==data.date||!Array.isArray(feed.matches)||!Number.isInteger(feed.providerRecords)||
+    const feed=await response.json() as {matches?:FootballMatch[];source?:string;sport?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;providerFields?:string[]};
+    if(feed.source!=="TROPA"||feed.sport!==data.sport||feed.queriedDate!==data.date||!Array.isArray(feed.matches)||!Number.isInteger(feed.providerRecords)||
       feed.matches.length!==feed.providerRecords||
       feed.matches.some(m=>!m||typeof m.home!=="string"||typeof m.away!=="string"||!m.home||!m.away||m.day!==data.date||typeof m.league!=="string"||typeof m.time!=="string"||!Array.isArray(m.broadcasts)))
       throw new Error("TROPA API SPORT: dados incompletos ou formato incompatível. Nenhuma fonte antiga foi consultada.");
@@ -269,7 +271,7 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
       const proof=signFootballCrestUrl(url,data.date,proofKey);
       if(proof)crestProofs[url]=proof;
     }
-    return {matches,crestProofs,leagues:footballLeagueOptions,source:"TROPA",partial:false,sourcesSucceeded:1,
+    return {matches,crestProofs,leagues:footballLeagueOptions,source:"TROPA",sport:data.sport,partial:false,sourcesSucceeded:1,
       queriedDate:data.date,checkedAt:feed.checkedAt||new Date().toISOString(),timeZone:"America/Fortaleza",
       fixtureCount:matches.length,providerRecords:feed.providerRecords!,providerFields:feed.providerFields??[],
       withoutBroadcast:matches.filter(m=>!m.broadcasts?.length).length,
