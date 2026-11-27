@@ -619,10 +619,16 @@ export async function drawUfcPng(data:FootballCanvasData):Promise<File>{
  const scale=Math.min(1080/background.naturalWidth,1080/background.naturalHeight);
  const bw=background.naturalWidth*scale,bh=background.naturalHeight*scale,bx=(1080-bw)/2,by=(1080-bh)/2;
  ctx.drawImage(background,bx,by,bw,bh);ctx.save();ctx.translate(bx,by);ctx.scale(bw/1080,bh/1080);
+ const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ const future=data.day!==today;
+ if(future){
+ ctx.fillStyle="#100609";rounded(ctx,315,207,450,71,10);ctx.fill();textLine(ctx,"AMANHÃ",540,241,62,"#ff3434","center",1000);
+ ctx.fillStyle="#100609";rounded(ctx,425,310,350,37,6);ctx.fill();fitText(ctx,"LUTAS DE AMANHÃ",600,329,330,29,17,"center","#fff");
+ }
  fitText(ctx,stampDate(data.day),594,374,340,22,12,"center","#151015");
  const rows=data.matches.slice(0,3);
  if(!rows.length){
- ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=20;textLine(ctx,"SEM EVENTOS HOJE",540,601,48,"#fff","center",950);ctx.restore();
+ ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=20;textLine(ctx,future?"SEM EVENTOS AMANHÃ":"SEM EVENTOS HOJE",540,601,48,"#fff","center",950);ctx.restore();
  }else for(let i=0;i<rows.length;i++){
  const m=rows[i],y=455+i*112;
  ctx.save();ctx.shadowColor="#ff2020";ctx.shadowBlur=12;ctx.fillStyle="#100a10ed";ctx.strokeStyle="#ff3c32";ctx.lineWidth=3;rounded(ctx,64,y,952,102,20);ctx.fill();ctx.stroke();ctx.restore();
@@ -634,7 +640,7 @@ export async function drawUfcPng(data:FootballCanvasData):Promise<File>{
  }
  const phone=formatBrazilianWhatsApp(data.contact);
  if(phone){const x=35,y=982,w=525,h=73;ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=12;ctx.fillStyle="#063320ed";rounded(ctx,x,y,w,h,24);ctx.fill();ctx.strokeStyle="#36e96b";ctx.lineWidth=3;rounded(ctx,x,y,w,h,24);ctx.stroke();ctx.restore();whatsappIcon(ctx,x+16,y+14);textLine(ctx,"FALE PELO WHATSAPP",x+80,y+21,15,"#baffd0");fitText(ctx,phone,x+80,y+49,w-105,31,18,"left","#fff");}
- if(brand){ctx.fillStyle="#100a10d9";rounded(ctx,753,981,292,75,17);ctx.fill();arenaLogo(ctx,brand,770,990,258,57);}
+ if(brand){ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=8;arenaLogo(ctx,brand,700,951,345,110);ctx.restore();}
  else fitText(ctx,data.name,897,1018,280,25,12,"center","#fff");
  ctx.restore();
  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error("PNG indisponível")),"image/png"));
