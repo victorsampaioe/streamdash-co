@@ -19,7 +19,7 @@ const SCALE=2;
 
 export type FootballCanvasData={
   matches:FootballMatch[];day:string;accent:string;logo:string;contact:string;
-  name:string;filename:string;playerPhoto?:string;basketballBackground?:string;kind?:"today"|"finished"|"grid";
+  name:string;filename:string;playerPhoto?:string;basketballBackground?:string;kind?:"today"|"finished"|"grid";arenaTheme?:"blue"|"purple"|"red";
 };
 
 const guard=(src:string)=>src?.trim()||"";
@@ -656,6 +656,30 @@ export function arenaPremiumCardGeometry(index:number){
  const column=index%2,row=Math.floor(index/2);
  return {x:22+column*524,y:397+row*174,w:512,h:158};
 }
+export const ARENA_THEME_PALETTES={
+ blue:{accent:"#37a9ff",glass:["#102c49","#030c1d","#071428","#122f50"],caps:["#143657","#061223"],strip:["#142c49","#071323"],title:["#0b295b","#03132d"],ink:"#0a193b",light:"#b7dbff",gold:"#f8cb58"},
+ purple:{accent:"#d65bff",glass:["#34114e","#12051e","#200b35","#421759"],caps:["#50226e","#1c092c"],strip:["#351449","#180925"],title:["#46126d","#1b0732"],ink:"#35104f",light:"#e7b9ff",gold:"#e2b3ff"},
+ red:{accent:"#ff404c",glass:["#49131b","#190507","#2b080d","#591920"],caps:["#65202a","#27090d"],strip:["#49151c","#21080c"],title:["#630c18","#290406"],ink:"#650d19",light:"#ffd0d1",gold:"#f8cb58"},
+} as const;
+/** Recolor only blue/cyan pixels in the existing official arena. Preserve the pitch, whites and gold accents. */
+function drawArenaThemedBackground(ctx:CanvasRenderingContext2D,background:HTMLImageElement,theme:"blue"|"purple"|"red"){
+ if(theme==="blue"){ctx.drawImage(background,0,0,1080,1182);return;}
+ const layer=document.createElement("canvas");layer.width=1080;layer.height=1182;
+ try{
+  const lc=layer.getContext("2d",{willReadFrequently:true});if(!lc)throw Error("Canvas indisponível.");
+  lc.drawImage(background,0,0,1080,1182);const image=lc.getImageData(0,0,1080,1182),p=image.data;
+  for(let i=0;i<p.length;i+=4){
+   const r=p[i],g=p[i+1],b=p[i+2],max=Math.max(r,g,b),min=Math.min(r,g,b),delta=max-min;
+   if(delta<5||max===0)continue;
+   let h=max===r?(g-b)/delta:max===g?2+(b-r)/delta:4+(r-g)/delta;h=(h*60+360)%360;
+   const weight=Math.max(0,Math.min(1,(h-155)/30,(300-h)/35));
+   if(weight===0)continue;
+   const target=theme==="purple"?[max*.84,min,max]:[max,min,min+delta*.075];
+   for(let k=0;k<3;k++)p[i+k]=Math.round(p[i+k]*(1-weight)+target[k]*weight);
+  }
+  lc.putImageData(image,0,0);ctx.drawImage(layer,0,0,1080,1182);
+ }finally{layer.width=layer.height=0;}
+}
 export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File>{
  if(document.fonts?.ready)await document.fonts.ready;
  if(data.matches.length>8)throw Error("O Modelo Arena Premium permite oito jogos por arte.");
@@ -667,9 +691,10 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
  try{
   ctx.scale(3,3);ctx.fillStyle="#031023";ctx.fillRect(0,0,1080,1182);
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
-  ctx.drawImage(background,0,0,1080,1182);
-  const color=/^#[0-9a-f]{6}$/i.test(data.accent)?data.accent:"#37a9ff";
-  const gold="#f8cb58";
+  const theme=data.arenaTheme??"blue",palette=ARENA_THEME_PALETTES[theme];
+  drawArenaThemedBackground(ctx,background,theme);
+  const color=theme==="blue"&&/^#[0-9a-f]{6}$/i.test(data.accent)?data.accent:palette.accent;
+  const gold=palette.gold;
   const write=(value:string,x:number,y:number,width:number,size:number,fill:string,weight=800,align:CanvasTextAlign="center")=>{
    ctx.save();ctx.textBaseline="middle";ctx.textAlign=align;ctx.fillStyle=fill;
    let font=size;setFont(ctx,font,weight);
@@ -680,10 +705,10 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
   const dateFill=ctx.createLinearGradient(0,237,0,286);
   dateFill.addColorStop(0,"#ffffff");dateFill.addColorStop(.5,"#edf2fb");dateFill.addColorStop(1,"#ffffff");
   ctx.fillStyle=dateFill;rounded(ctx,327,237,488,49,21);ctx.fill();
-  write(stampDate(data.day),573,261,466,33,"#0a193b",950);
+  write(stampDate(data.day),573,261,466,33,palette.ink,950);
   const now=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   if(data.day!==now){
-   const title=ctx.createLinearGradient(0,317,0,370);title.addColorStop(0,"#0b295b");title.addColorStop(1,"#03132d");
+   const title=ctx.createLinearGradient(0,317,0,370);title.addColorStop(0,palette.title[0]);title.addColorStop(1,palette.title[1]);
    ctx.fillStyle=title;rounded(ctx,324,318,431,51,23);ctx.fill();
    write("JOGOS DE AMANHÃ",540,344,405,34,"#ffffff",950);
   }
@@ -696,7 +721,7 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
    ctx.moveTo(x+8.5,y+9);ctx.lineTo(x+8.5,y+13);ctx.moveTo(x+4,y+14);ctx.lineTo(x+13,y+14);ctx.stroke();ctx.restore();
   }
   function tv(x:number,y:number){
-   ctx.save();ctx.strokeStyle="#b7dbff";ctx.lineWidth=1.6;ctx.lineCap="round";
+   ctx.save();ctx.strokeStyle=palette.light;ctx.lineWidth=1.6;ctx.lineCap="round";
    rounded(ctx,x,y+3,16,11,2);ctx.stroke();ctx.beginPath();ctx.moveTo(x+4,y);ctx.lineTo(x+8,y+3);ctx.lineTo(x+12,y);ctx.moveTo(x+5,y+17);ctx.lineTo(x+11,y+17);ctx.stroke();ctx.restore();
   }
   // Reference layout: side badges, horizontal team names, central gold X,
@@ -713,7 +738,7 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
   for(let i=0;i<rows.length;i++){
    const m=rows[i],{x,y,w,h}=arenaPremiumCardGeometry(i),cx=x+w/2;
    const glass=ctx.createLinearGradient(x,y,x+w,y+h);
-   glass.addColorStop(0,"#102c49");glass.addColorStop(.44,"#030c1d");glass.addColorStop(.7,"#071428");glass.addColorStop(1,"#122f50");
+   glass.addColorStop(0,palette.glass[0]);glass.addColorStop(.44,palette.glass[1]);glass.addColorStop(.7,palette.glass[2]);glass.addColorStop(1,palette.glass[3]);
    ctx.save();ctx.shadowColor=color;ctx.shadowBlur=12;ctx.fillStyle=glass;rounded(ctx,x,y,w,h,22);ctx.fill();
    ctx.strokeStyle=color;ctx.lineWidth=3.4;ctx.stroke();ctx.shadowBlur=0;
    ctx.strokeStyle="#e5f6ff";ctx.globalAlpha=.72;ctx.lineWidth=1.1;rounded(ctx,x+1.5,y+1.5,w-3,h-3,21);ctx.stroke();ctx.restore();
@@ -722,7 +747,7 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
    ctx.fillStyle=glow;ctx.fillRect(x+24,y+h-2,w-48,1);
    // Championship capsule sits across the top edge, not inside the matchup.
    const pillW=356,px=cx-pillW/2,py=y-9;
-   const cap=ctx.createLinearGradient(0,py,0,py+31);cap.addColorStop(0,"#143657");cap.addColorStop(1,"#061223");
+   const cap=ctx.createLinearGradient(0,py,0,py+31);cap.addColorStop(0,palette.caps[0]);cap.addColorStop(1,palette.caps[1]);
    ctx.save();ctx.shadowColor=color;ctx.shadowBlur=5;ctx.fillStyle=cap;rounded(ctx,px,py,pillW,31,15);ctx.fill();ctx.shadowBlur=0;
    ctx.strokeStyle=color;ctx.lineWidth=1.8;ctx.stroke();ctx.strokeStyle="#e5f6ff";ctx.globalAlpha=.65;ctx.lineWidth=.8;rounded(ctx,px+1,py+1,pillW-2,29,14);ctx.stroke();ctx.restore();
    trophy(px+13,py+8);write(m.league.toUpperCase(),cx+10,py+15,pillW-50,18,"#fff",900);
@@ -732,15 +757,15 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
    if(badges[i*2+1])contain(ctx,badges[i*2+1]!,rightBadgeX,y+29,76,77);else paintFallbackBadge(ctx,rightBadgeX+5,y+35,m.away,m.league,66);
    team(footballTeamNamePtBR(m.home),x+161,y+65);
    team(footballTeamNamePtBR(m.away),x+w-161,y+65);
-   ctx.save();ctx.shadowColor="#ffb400";ctx.shadowBlur=7;write("X",cx,y+65,47,39,gold,950);ctx.restore();
+   ctx.save();ctx.shadowColor=theme==="purple"?palette.accent:"#ffb400";ctx.shadowBlur=7;write("X",cx,y+65,47,39,gold,950);ctx.restore();
    // Wide separate bottom bar, with room for two lines of channel text.
    const barX=x+14,barY=y+113,barW=w-28,barH=36;
-   const strip=ctx.createLinearGradient(0,barY,0,barY+barH);strip.addColorStop(0,"#142c49");strip.addColorStop(1,"#071323");
+   const strip=ctx.createLinearGradient(0,barY,0,barY+barH);strip.addColorStop(0,palette.strip[0]);strip.addColorStop(1,palette.strip[1]);
    ctx.fillStyle=strip;rounded(ctx,barX,barY,barW,barH,13);ctx.fill();
    ctx.strokeStyle=color;ctx.globalAlpha=.42;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1;
    tv(barX+11,barY+9);
    const timeW=98,timeX=barX+barW-timeW-4;
-   const timeFill=ctx.createLinearGradient(0,barY+4,0,barY+32);timeFill.addColorStop(0,"#ffe9a3");timeFill.addColorStop(.5,"#ffcc43");timeFill.addColorStop(1,"#efa900");
+   const timeFill=ctx.createLinearGradient(0,barY+4,0,barY+32);timeFill.addColorStop(0,theme==="purple"?"#f3d7ff":"#ffe9a3");timeFill.addColorStop(.5,theme==="purple"?"#d5a3ff":"#ffcc43");timeFill.addColorStop(1,theme==="purple"?"#b87ae9":"#efa900");
    ctx.fillStyle=timeFill;rounded(ctx,timeX,barY+4,timeW,28,13);ctx.fill();
    ctx.strokeStyle="#fff2b1";ctx.lineWidth=1;ctx.stroke();
    write(m.time||"A confirmar",timeX+timeW/2,barY+18,timeW-10,22,"#111827",950);
