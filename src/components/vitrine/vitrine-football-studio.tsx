@@ -95,9 +95,11 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   const [savingBackground,setSavingBackground]=useState(false);
   const ufc=sport==="ufc";
   const basketball=sport!=="football"; // shared fixed-background arena workflow
-  const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena">("classic");
+  const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red">("classic");
   const [posterMode,setPosterMode]=useState<"today"|"finished">("today");
-  const footballArena=sport==="football"&&posterMode==="today"&&todayLayout==="arena";
+  const footballArena=sport==="football"&&posterMode==="today"&&(todayLayout==="arena"||todayLayout==="arena-purple"||todayLayout==="arena-red");
+  const arenaTheme=todayLayout==="arena-purple"?"purple":todayLayout==="arena-red"?"red":"blue";
+  const arenaLabel=arenaTheme==="purple"?"Modelo 4 · Arena Roxa":arenaTheme==="red"?"Modelo 5 · Arena Vermelha":"Modelo 3 · Arena Premium";
   const squareArt=basketball||footballArena;
   const arenaSport=footballArena?"football-arena":ufc?"ufc":"basketball";
   const basketballTemplate=useQuery({queryKey:["arena-official-background-v3",arenaSport],queryFn:()=>readArenaBackground(arenaSport),enabled:squareArt,staleTime:60_000,retry:1});
@@ -173,7 +175,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   const logoReady=logoResult.isSuccess&&!logoResult.isFetching;
   const canManageBackground=adminAccess.data===true||basketballTemplate.data?.isAdmin===true;
 
-  const accent=basketball?"#ff8500":selectedColor||brand.accent;
+  const accent=basketball?"#ff8500":footballArena&&arenaTheme!=="blue"?(arenaTheme==="purple"?"#d65bff":"#ff404c"):selectedColor||brand.accent;
   const chooseColor=(value:string)=>{
     const color=safeColor(value);
     if(basketball)return;
@@ -342,14 +344,14 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       Promise.resolve(transparentLogo),
       featured?.playerPhoto?trustedAsset(featured.playerPhoto,"jogador"):Promise.resolve("")
     ]);
-    const filename=footballArena?"stream-monitor-futebol-arena-premium-"+day+"-arte-"+(index+1)+"-3240x3546.png":basketball?"stream-monitor-"+(ufc?"ufc":"basquete")+"-"+day+"-arte-"+(index+1)+"-3240x3240.png":posterMode==="finished"
+    const filename=footballArena?"stream-monitor-futebol-arena-"+(arenaTheme==="purple"?"roxa":arenaTheme==="red"?"vermelha":"premium")+"-"+day+"-arte-"+(index+1)+"-3240x3546.png":basketball?"stream-monitor-"+(ufc?"ufc":"basquete")+"-"+day+"-arte-"+(index+1)+"-3240x3240.png":posterMode==="finished"
       ?"stream-monitor-fim-de-jogo-"+day+"-"+(index+1)+"-2160x2700.png"
       :todayLayout==="grid"
       ?"stream-monitor-jogos-em-grade-"+day+"-arte-"+(index+1)+"-2160x2700.png"
       :"stream-monitor-futebol-"+day+"-arte-"+(index+1)+"-2160x2700.png";
     try{
       const file=await (ufc?drawUfcPng:footballArena?drawFootballArenaPng:basketball?drawBasketballPng:drawFootballPngFallback)({
-        matches,day,accent,logo,contact:brand.contact,
+        matches,day,accent,logo,contact:brand.contact,arenaTheme,
         name:logoResult.data?.warning?"":brand.name,filename,playerPhoto:squareArt?"":playerPhoto,basketballBackground:squareArt?basketballBackground:undefined,
         kind:posterMode==="today"&&todayLayout==="grid"?"grid":posterMode,
       });
@@ -568,6 +570,11 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
             <span aria-hidden="true" className="mb-3 flex aspect-[4/3] flex-col gap-1 rounded-xl border border-sky-400/60 bg-gradient-to-b from-blue-950 via-blue-900 to-emerald-800 p-2 text-center"><span className="text-xs font-extrabold text-amber-300">⚽ ARENA PREMIUM</span><span className="grid flex-1 grid-cols-2 gap-1">{Array.from({length:8},(_,i)=><span key={i} className="rounded border border-sky-400/60 bg-slate-950/80"/>)}</span></span>
             <span className="block text-sm font-bold">Modelo 3 · Arena Premium</span><span className="mt-1 block text-xs text-muted-foreground">8 jogos por arte · 2 colunas.</span>
           </button>
+          {([{id:"arena-purple",label:"Modelo 4 · Arena Roxa",name:"ARENA ROXA",border:"#d65bff",fill:"#421759",bg:"#170625"},{id:"arena-red",label:"Modelo 5 · Arena Vermelha",name:"ARENA VERMELHA",border:"#ff404c",fill:"#591920",bg:"#190507"}] as const).map(theme=>
+            <button key={theme.id} type="button" aria-pressed={todayLayout===theme.id} onClick={()=>setTodayLayout(theme.id)} className="min-w-0 rounded-2xl border p-3 text-left transition-colors" style={{borderColor:todayLayout===theme.id?theme.border:undefined,backgroundColor:todayLayout===theme.id?theme.fill:undefined}}>
+              <span aria-hidden="true" className="mb-3 flex aspect-[4/3] flex-col gap-1 rounded-xl border p-2 text-center" style={{borderColor:theme.border,background:"linear-gradient("+theme.fill+","+theme.bg+")"}}><span className="text-xs font-extrabold text-white">⚽ {theme.name}</span><span className="grid flex-1 grid-cols-2 gap-1">{Array.from({length:8},(_,i)=><span key={i} className="rounded border" style={{borderColor:theme.border,background:theme.bg}}/>)}</span></span>
+              <span className="block text-sm font-bold">{theme.label}</span><span className="mt-1 block text-xs text-muted-foreground">8 jogos por arte · 2 colunas.</span>
+            </button>)}
         </div>
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-sm">
           <input type="checkbox" checked={onlyWithBroadcast} onChange={event=>setOnlyWithBroadcast(event.target.checked)}
@@ -576,16 +583,16 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
             <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Ative para ocultar partidas sem canais informados.</span>
           </span>
         </label>
-        <p className="text-xs leading-relaxed text-muted-foreground">Os três modelos utilizam os jogos reais, a cor escolhida e a marca da revenda. A prévia e o PNG serão atualizados após a mudança.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">Os cinco modelos utilizam os jogos reais e a marca da revenda. As arenas Roxa e Vermelha têm cores próprias. A prévia e o PNG serão atualizados após a mudança.</p>
       </Card>}
     {squareArt&&<Card className="space-y-3 border-orange-500/40 p-4">
-      <h2 className="font-bold text-orange-400">{footballArena?"Modelo 3 · Arena Premium":ufc?"Modelo Octógono":"Modelo Arena"} · Fundo oficial</h2>
-      <p className="text-sm text-muted-foreground">{footballArena?"Fundo original · 8 confrontos em duas colunas · PNG 3240 × 3546 pixels · logo no canto superior esquerdo.":"Fundo original preservado, sem moldura extra. PNG quadrado de 3240 × 3240 pixels, com logo e WhatsApp integrados. Sem eventos confirmados: SEM EVENTOS HOJE."}</p>
+      <h2 className="font-bold text-orange-400">{footballArena?arenaLabel:ufc?"Modelo Octógono":"Modelo Arena"} · Fundo oficial</h2>
+      <p className="text-sm text-muted-foreground">{footballArena?"8 confrontos em duas colunas · PNG 3240 × 3546 pixels · logo da revenda. Os temas Roxa e Vermelha usam a base oficial com paleta própria.":"Fundo original preservado, sem moldura extra. PNG quadrado de 3240 × 3240 pixels, com logo e WhatsApp integrados. Sem eventos confirmados: SEM EVENTOS HOJE."}</p>
       {basketballTemplate.isPending&&<p className="text-sm">Carregando modelo oficial…</p>}
       {basketballTemplate.isError&&<p className="text-sm text-red-400">Não foi possível consultar o fundo oficial. <button type="button" className="underline" onClick={()=>void basketballTemplate.refetch()}>Tentar novamente</button></p>}
       {!basketballBackground&&basketballTemplate.isSuccess&&<p className="text-sm text-amber-400">Fundo oficial ainda não cadastrado pelo administrador.</p>}
       {sport==="basketball"&&basketballTemplate.data?.isAdmin&&games.isSuccess&&<p className="text-xs text-muted-foreground">Diagnóstico da consulta: {games.data.providerRecords} registros recebidos · {games.data.excludedRecords??0} descartados · {games.data.fixtureCount} partidas principais selecionadas.</p>}
-      {canManageBackground&&<label className="block text-sm font-semibold">Administrador · Cadastrar fundo original (JPG, PNG ou WebP — até 15 MB)
+      {canManageBackground&&(!footballArena||arenaTheme==="blue")&&<label className="block text-sm font-semibold">Administrador · Cadastrar fundo original (JPG, PNG ou WebP — até 15 MB)
         <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={savingBackground} className="mt-2 block w-full text-xs" onChange={async e=>{
           const file=e.target.files?.[0];if(!file)return;
           if(file.size>15*1024*1024){toast.error("Selecione uma imagem de até 15 MB.");return;}
@@ -600,7 +607,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
         }}/>
         {savingBackground&&<span>Salvando fundo…</span>}
       </label>}
-      {basketballBackground&&<details><summary className="cursor-pointer text-sm">Ver fundo oficial</summary><img src={basketballBackground} alt={footballArena?"Fundo oficial da Arena Premium":ufc?"Fundo oficial da Vitrine UFC":"Fundo oficial da Vitrine Basquete"} className="mt-2 mx-auto max-w-xs w-full rounded-lg"/></details>}
+      {basketballBackground&&(!footballArena||arenaTheme==="blue")&&<details><summary className="cursor-pointer text-sm">Ver fundo oficial</summary><img src={basketballBackground} alt={footballArena?"Fundo oficial da Arena Premium":ufc?"Fundo oficial da Vitrine UFC":"Fundo oficial da Vitrine Basquete"} className="mt-2 mx-auto max-w-xs w-full rounded-lg"/></details>}
     </Card>}
     {posterMode==="finished"&&<Card className="space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -674,7 +681,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       {groups.map((group,index)=><Card className="min-w-0 overflow-hidden p-3 sm:p-4"
         key={group.map(m=>m.id).join("|")}>
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-          <strong className="text-base">{squareArt?`${footballArena?"Modelo 3 · Arena Premium":ufc?"Modelo Octógono":"Modelo Arena"} · Arte ${index+1} de ${groups.length}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${groups.length}`:`Modelo 1 · Clássico · Arte ${index+1} de ${groups.length}`}</strong>
+          <strong className="text-base">{squareArt?`${footballArena?arenaLabel:ufc?"Modelo Octógono":"Modelo Arena"} · Arte ${index+1} de ${groups.length}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${groups.length}`:`Modelo 1 · Clássico · Arte ${index+1} de ${groups.length}`}</strong>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={retrying!==null} onClick={()=>exportPoster(index,"download")}>
               <Download size={16} className="mr-2"/>{readyFile(index)?"Baixar PNG":prepareErrors[index]?"Tentar gerar PNG":"Preparando PNG…"}
