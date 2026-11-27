@@ -70,7 +70,9 @@ export function normalizeTropaFeed(payload,date,sport="football"){
   const h=sport==="ufc"?(label(fighter1)||event):label(home),a=sport==="ufc"?label(fighter2):label(away);
   if(!h||(!a&&sport!=="ufc"))continue;
   const day=label(pick(row,"data","date","data_jogo","match_date","dia"),30);
-  const explicit= /^\d{4}-\d{2}-\d{2}$/.test(day)?day:/^\d{2}\/\d{2}\/\d{4}$/.test(day)?day.split("/").reverse().join("-"):date;
+  const parsedDay=/^\d{4}-\d{2}-\d{2}$/.test(day)?day:/^\d{2}\/\d{2}\/\d{4}$/.test(day)?day.split("/").reverse().join("-"):"";
+  if(sport==="ufc"&&!parsedDay&&date!==localDay())throw Error("event_date_unconfirmed");
+  const explicit=parsedDay||date;
   if(explicit!==date){if(sport==="ufc")excludedRecords++;continue;}
   const clock=label(pick(row,"horario","hora","time","inicio","start_time","horario_jogo"),35);
   const time=/^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(clock);
@@ -98,7 +100,7 @@ export async function tropaFixtures(request,env){
  let input;try{input=await request.json();}catch{return Response.json({error:"invalid_json"},{status:400});}
  const date=input?.date,sport=input?.sport??"football";
  if(!["football","basketball","ufc"].includes(sport))return Response.json({error:"unsupported_sport"},{status:400});
- const modality=sport==="ufc"?(date===localDay()?"ufc":null):sport==="basketball"?(date===localDay()?"basquete":null):date===localDay()?"futbolhoje":date===localDay(1)?"futbolamanha":null;
+ const modality=sport==="ufc"?([localDay(),localDay(1)].includes(date)?"ufc":null):sport==="basketball"?(date===localDay()?"basquete":null):date===localDay()?"futbolhoje":date===localDay(1)?"futbolamanha":null;
  if(!modality)return Response.json({error:"only_today_and_tomorrow"},{status:400});
  try{
   const url=new URL(BASE);url.searchParams.set("token",env.TROPA_SPORT_TOKEN);url.searchParams.set("modalidade",modality);
@@ -122,15 +124,15 @@ export async function tropaFixtures(request,env){
 /** Periodic server-side validation and short-lived metadata cache. */
 export async function validateTropaFeeds(env){
  const report=[];
- for(const date of [localDay(),localDay(1)]){
+ for(const {date,sport} of [{date:localDay(),sport:"football"},{date:localDay(1),sport:"football"},{date:localDay(),sport:"basketball"},{date:localDay(),sport:"ufc"},{date:localDay(1),sport:"ufc"}]){
   try{
-   const response=await tropaFixtures(new Request("https://internal.invalid/fixtures",{method:"POST",body:JSON.stringify({date})}),env);
+   const response=await tropaFixtures(new Request("https://internal.invalid/fixtures",{method:"POST",body:JSON.stringify({date,sport})}),env);
    const data=await response.json();
    if(response.ok&&Array.isArray(data.matches)){
-    await env.VERIFIED_BROADCASTS.put("tropa:v1:fixtures:"+date,JSON.stringify(data),{expirationTtl:600});
-    report.push({date,ok:true,count:data.matches.length,records:data.providerRecords,channels:data.matches.filter(m=>m.broadcasts.length).length,crests:data.matches.filter(m=>m.homeBadge&&m.awayBadge).length,kickoffs:data.matches.filter(m=>m.time!=="A confirmar").length,fields:data.providerFields});
-   }else report.push({date,ok:false,status:response.status,error:data.error,upstreamStatus:data.upstreamStatus,topFields:data.topFields,nestedFields:data.nestedFields,rowFields:data.rowFields});
-  }catch{report.push({date,ok:false,error:"validation_failed"});}
+    await env.VERIFIED_BROADCASTS.put(sport==="football"?"tropa:v1:fixtures:"+date:"tropa:v2:"+sport+":"+date,JSON.stringify(data),{expirationTtl:600});
+    report.push({date,sport,ok:true,count:data.matches.length,records:data.providerRecords,excluded:data.excludedRecords,channels:data.matches.filter(m=>m.broadcasts.length).length,crests:data.matches.filter(m=>m.homeBadge&&m.awayBadge).length,kickoffs:data.matches.filter(m=>m.time!=="A confirmar").length,fields:data.providerFields});
+   }else report.push({date,sport,ok:false,status:response.status,error:data.error,upstreamStatus:data.upstreamStatus,topFields:data.topFields,nestedFields:data.nestedFields,rowFields:data.rowFields});
+  }catch{report.push({date,sport,ok:false,error:"validation_failed"});}
  }
  await env.VERIFIED_BROADCASTS.put("tropa:v1:validation",JSON.stringify({checkedAt:new Date().toISOString(),report}),{expirationTtl:3600});
 }
