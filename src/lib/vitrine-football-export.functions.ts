@@ -20,6 +20,7 @@ export function isAllowedPosterImageUrl(raw:string):boolean {
       host==="sportscore.com" || host==="www.sportscore.com" ||
       (host==="streammonitor-football-broadcast.victorsampaio133.workers.dev" && /^\/brand-logo\/[a-f0-9]{64}$/.test(url.pathname)) ||
       ["a.imagem.app","i.imagem.app","imagem.app","i.imgur.com","i.postimg.cc","i.ibb.co","ibb.co","postimg.cc"].includes(host) ||
+      (host==="kaycine.online" && /^\/assets\/[a-zA-Z0-9_-]+\.(png|webp|jpe?g)$/i.test(url.pathname)) ||
       host==="streammonitor.site" || host==="www.streammonitor.site" ||
       host==="yiwyfiaqehhmngqngxvx.supabase.co" ||
       (host.endsWith(".supabase.co") && host.split(".").length===3);
