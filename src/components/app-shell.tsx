@@ -205,6 +205,7 @@ function useNavItems() {
     items.push({ to: "/app/central-clientes", label: "Ajuda para Clientes", icon: BookOpen });
     items.push({ to: "/vitrine-futebol", label: "Vitrine IA Futebol · 3 modelos", icon: Trophy });
     items.push({ to: "/vitrine-basquete", label: "Vitrine Basquete · Arena", icon: Trophy });
+    items.push({ to: "/vitrine-ufc", label: "Vitrine UFC · Octógono", icon: Trophy });
     items.push({ to: "/app/evidencias", label: "Biblioteca de Evidências", icon: BookOpen });
     // Compra de créditos permanece acessível dentro do fluxo de assinatura,
     // mas não aparece como atalho público no menu.
@@ -220,6 +221,7 @@ function useNavItems() {
     items.push({ to: "/app/evidencias", label: "Evidências · demonstração", icon: BookOpen });
     items.push({ to: "/vitrine-futebol", label: "Vitrine IA Futebol · demonstração", icon: Trophy });
     items.push({ to: "/vitrine-basquete", label: "Vitrine Basquete · demonstração", icon: Trophy });
+    items.push({ to: "/vitrine-ufc", label: "Vitrine UFC · demonstração", icon: Trophy });
   }
 
   // Todos podem conhecer as vitrines na demonstração; ações de criação e
@@ -237,7 +239,7 @@ const NAV_GROUPS = [
  {name:"Servidores e monitoramento",labels:["Servidores","Radar de Falhas","Radar Inteligente DNS","Alertas","Diagnóstico","Ranking","Performance","Status dos Aplicativos","Biblioteca de Evidências","Evidências"]},
  {name:"Ativação de Aplicativos",labels:["Ativação de Aplicativos","TV+ Express"]},
  {name:"Inteligência e conteúdo",labels:["Central Inteligente","Radar Brasil","Inteligência de Conteúdo","Conteúdo do Servidor"]},
- {name:"Vitrine e artes",labels:["Designer IA Pro","Vitrine IA Futebol","Vitrine Basquete","Vitrine Banner","Vitrine IA","Vitrine Vídeos","Admin · Vitrine Vídeo MP4","Admin · Biblioteca de Vídeos"]},
+ {name:"Vitrine e artes",labels:["Designer IA Pro","Vitrine IA Futebol","Vitrine Basquete","Vitrine UFC","Vitrine Banner","Vitrine IA","Vitrine Vídeos","Admin · Vitrine Vídeo MP4","Admin · Biblioteca de Vídeos"]},
  {name:"Revenda",labels:["Painel Revendedor","Minha Página","Indique e Ganhe","Conquistas","Portal de Parceiros","Portal do Aplicativo"]},
  {name:"Assinatura e créditos",labels:["Minha Assinatura"]},
  {name:"Ajuda e suporte",labels:["Central de Ajuda","Ajuda para Clientes"]},
