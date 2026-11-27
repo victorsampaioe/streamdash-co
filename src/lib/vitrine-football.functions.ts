@@ -230,11 +230,49 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({data, context}) => {
     await requirePaidFeature(context);
-    // Exclusive Tropa feed. Never fall back to FTWB or research broadcasters.
+    // Separate providers by sport; never mix fixture lists or research broadcasters.
     const dayInFortaleza=(delta=0)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));
     if(data.sport==="basketball"&&data.date!==dayInFortaleza())throw new Error("Os eventos desta modalidade estão disponíveis para hoje.");
     if(![dayInFortaleza(),dayInFortaleza(1)].includes(data.date))
       throw new Error("A nova API disponibiliza apenas jogos de hoje e amanhã.");
+    type SportFeed={matches?:FootballMatch[];source?:string;sport?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;excludedRecords?:number;providerFields?:string[]};
+    let feed:SportFeed;
+    if(data.sport==="basketball"){
+      // FTWB is used only for basketball. Keep the existing secret server-side.
+      const key=process.env.FTWB_API_KEY;
+      if(!key)throw Error("Não foi possível consultar os eventos de basquete. Contate o suporte.");
+      try{
+        const url=new URL(FOOTBALL_API_URL);
+        url.searchParams.set("esporte","basquete");
+        url.searchParams.set("data",data.date);
+        const response=await fetch(url,{headers:{"x-api-key":key,Accept:"application/json"},redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(15000)});
+        if(!response.ok)throw Error("HTTP "+response.status);
+        const payload:unknown=await response.json();
+        const list=Array.isArray(payload)?payload:pick(payload,"jogos","data","results","partidas","events","matches","basquete");
+        const items=Array.isArray(list)?list:pick(list,"jogos","matches","data","partidas","events","basquete");
+        if(!Array.isArray(items)||items.length>1000)throw Error("invalid_list");
+        const matches:FootballMatch[]=[];
+        let excludedRecords=0;
+        for(const [index,row] of items.entries()){
+          const m=apiFixture(row,index,data.date);
+          if(!m)throw Error("invalid_fixture");
+          const sport=simplify(teamName(pick(row,"esporte","sport","modalidade","categoria")));
+          const league=simplify(m.league);
+          const teams=simplify(m.home+" "+m.away);
+          const evidence=sport+" "+league;
+          const invalid=/\b(?:futebol|football|soccer|futbol|futsal|libertadores|brasileirao|uefa|fifa)\b/.test(evidence);
+          const confirmed=/\b(?:basquete|basketball|basket|baloncesto|nba|wnba|fiba|nbb|ncaa|euroleague|eurocup|g league|liga acb|bcl|lbf)\b/.test(evidence)||
+            /\b(?:lakers|celtics|knicks|warriors|nuggets|cavaliers|timberwolves|thunder|clippers|grizzlies|mavericks|76ers|pacers|pelicans|trail blazers|sacramento kings|phoenix suns|orlando magic|miami heat|chicago bulls|brooklyn nets|toronto raptors|milwaukee bucks|atlanta hawks|charlotte hornets|detroit pistons|houston rockets|utah jazz|washington wizards|san antonio spurs)\b/.test(teams);
+          if(invalid||!confirmed||m.day!==data.date){excludedRecords++;continue;}
+          matches.push({...m,broadcasts:cleanVerifiedBroadcasts(m.broadcasts??[]),playerPhoto:undefined,playerName:undefined});
+        }
+        if(items.length&&matches.length===0)throw Error("no_verified_basketball");
+        feed={matches,source:"FTWB",sport:"basketball",queriedDate:data.date,checkedAt:new Date().toISOString(),providerRecords:items.length,excludedRecords};
+      }catch(error){
+        console.warn("[sports-feed] basketball lookup failed",error instanceof Error?error.message:"unknown");
+        throw Error("Não foi possível confirmar os eventos de basquete. Atualize novamente.");
+      }
+    }else{
     const bearer=getRequest()?.headers.get("authorization")||"";
     const publicKey=process.env.SUPABASE_PUBLISHABLE_KEY||"";
     if(!bearer.startsWith("Bearer ")||!publicKey)throw new Error("Sessão indisponível. Entre novamente.");
@@ -251,8 +289,9 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
       console.warn("[sports-feed] Consulta indisponível", {sport:data.sport,status:response.status,reason:message});
       throw new Error("Não foi possível consultar os eventos agora. Tente atualizar novamente.");
     }
-    const feed=await response.json() as {matches?:FootballMatch[];source?:string;sport?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;excludedRecords?:number;providerFields?:string[]};
-    if(feed.source!=="TROPA"||feed.sport!==data.sport||feed.queriedDate!==data.date||!Array.isArray(feed.matches)||!Number.isInteger(feed.providerRecords)||
+    feed=await response.json() as SportFeed;
+    }
+    if(feed.source!==(data.sport==="basketball"?"FTWB":"TROPA")||feed.sport!==data.sport||feed.queriedDate!==data.date||!Array.isArray(feed.matches)||!Number.isInteger(feed.providerRecords)||
       feed.matches.length+(data.sport!=="football"?Number(feed.excludedRecords??0):0)!==feed.providerRecords||
       feed.matches.some(m=>!m||typeof m.home!=="string"||typeof m.away!=="string"||!m.home||(data.sport!=="ufc"&&!m.away)||m.day!==data.date||typeof m.league!=="string"||typeof m.time!=="string"||!Array.isArray(m.broadcasts)))
       throw new Error("A consulta retornou dados incompletos. Tente atualizar os eventos novamente.");
@@ -272,7 +311,7 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
       const proof=signFootballCrestUrl(url,data.date,proofKey);
       if(proof)crestProofs[url]=proof;
     }
-    return {matches,crestProofs,leagues:footballLeagueOptions,source:"TROPA",sport:data.sport,partial:false,sourcesSucceeded:1,
+    return {matches,crestProofs,leagues:footballLeagueOptions,source:data.sport==="basketball"?"FTWB":"TROPA",sport:data.sport,partial:false,sourcesSucceeded:1,
       queriedDate:data.date,checkedAt:feed.checkedAt||new Date().toISOString(),timeZone:"America/Fortaleza",
       fixtureCount:matches.length,providerRecords:feed.providerRecords!,excludedRecords:feed.excludedRecords??0,providerFields:feed.providerFields??[],
       withoutBroadcast:matches.filter(m=>!m.broadcasts?.length).length,
