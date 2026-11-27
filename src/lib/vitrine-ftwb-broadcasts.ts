@@ -14,7 +14,7 @@ function fieldValues(value:unknown,fields:string[]):unknown[]{
     .map(([,v])=>v).filter(v=>v!==null&&v!==undefined&&v!=="");
 }
 const outer=[
-  "canais","canal","canais_tv","canais_transmissao","canaisTransmissao","tv_canais",
+  "canais","canal","canal_transmissao","canal_de_transmissao","canais_tv","canais_transmissao","canaisTransmissao","tv_canais",
   "transmissoes","transmissão","transmissao","transmissao_tv","transmissoes_tv",
   "onde_assistir","ondeAssistir","onde_passar","onde_passa","ondeVer",
   "broadcast","broadcasts","broadcasters","broadcaster","streaming",
@@ -23,7 +23,7 @@ const outer=[
   "watch","where_to_watch","whereToWatch",
 ];
 const names=[
- "nome","name","canal","channel","emissora","plataforma","titulo","title",
+ "nome","name","canal","channel","nome_canal","canal_nome","emissora","plataforma","titulo","title",
  "label","descricao","description","network","service","provider",
 ];
 const wrappers=[
@@ -38,7 +38,7 @@ export function extractFtwbBroadcasts(record:unknown):string[]{
  const accept=(value:string)=>{
    for(const part of value.split(/[,;|]/)){
      const name=part.replace(/\s+/g," ").trim();
-     if(!name||name.length>75||placeholders.test(name))continue;
+     if(!name||name.length>75||placeholders.test(name)||/(?:https?:\/\/|www\.|m3u8|\.mpd\b)/i.test(name))continue;
      if(!found.some(old=>simplify(old)===simplify(name)))found.push(name);
    }
  };
