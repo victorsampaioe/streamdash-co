@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { drawFootballPngFallback, fallbackBadgeLabel, gridBackdropSwatches, classicCardGeometry, gridCardGeometry, FOOTBALL_PNG_WIDTH, FOOTBALL_PNG_HEIGHT } from "./vitrine-football-canvas-fallback";
+import { drawFootballPngFallback, arenaPremiumCardGeometry, ARENA_PREMIUM_WIDTH, ARENA_PREMIUM_HEIGHT, fallbackBadgeLabel, gridBackdropSwatches, classicCardGeometry, gridCardGeometry, FOOTBALL_PNG_WIDTH, FOOTBALL_PNG_HEIGHT } from "./vitrine-football-canvas-fallback";
 afterEach(()=>vi.unstubAllGlobals());
 
 const validBlob=()=>{
@@ -223,4 +223,18 @@ describe("Vitrine Futebol: PNG nativo idêntico à prévia e Telegram",()=>{
     expect(labels).toContain("Singapura");
     expect(dimensions[0]).toEqual({width:2160,height:2700});
   });
+});
+
+describe("Arena Premium: layout com oito confrontos",()=>{
+ it("reserva oito cards iguais em duas colunas, sem sobreposição e sem invadir o rodapé",()=>{
+  expect(ARENA_PREMIUM_WIDTH).toBe(3240);
+  expect(ARENA_PREMIUM_HEIGHT).toBe(3546);
+  const cards=Array.from({length:8},(_,i)=>arenaPremiumCardGeometry(i));
+  expect(new Set(cards.map(c=>c.x)).size).toBe(2);
+  expect(new Set(cards.map(c=>c.y)).size).toBe(4);
+  for(const card of cards){expect(card.w).toBe(498);expect(card.h).toBe(141);expect(card.x+card.w).toBeLessThan(1080);expect(card.y+card.h).toBeLessThan(1000);}
+  for(let i=0;i<cards.length;i++)for(let j=i+1;j<cards.length;j++){
+   const a=cards[i],b=cards[j];expect(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y).toBe(true);
+  }
+ });
 });
