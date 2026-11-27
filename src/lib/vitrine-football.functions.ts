@@ -234,7 +234,52 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     await requirePaidFeature(context);
     const key = process.env.FTWB_API_KEY;
     if (!key) throw new Error("FTWB_API_KEY não configurada no ambiente do servidor.");
-    // The supplied FTWB /jogos API is the sole source of match information.
+    // Prefer the new metadata-only football source for its two supported days.
+    // The legacy provider remains a temporary availability fallback until the
+    // new feed is confirmed. Never research or mix channels into a valid Tropa feed.
+    const dayInFortaleza=(delta=0)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));
+    if([dayInFortaleza(),dayInFortaleza(1)].includes(data.date)){
+      const bearer=getRequest()?.headers.get("authorization")||"";
+      const publicKey=process.env.SUPABASE_PUBLISHABLE_KEY||"";
+      if(bearer.startsWith("Bearer ")&&publicKey){
+        try{
+          const response=await fetch("https://streammonitor-football-broadcast.victorsampaio133.workers.dev/fixtures",{
+            method:"POST",headers:{authorization:bearer,apikey:publicKey,"content-type":"application/json"},
+            body:JSON.stringify({date:data.date}),cache:"no-store",signal:AbortSignal.timeout(22000)
+          });
+          if(!response.ok)throw Error("new_feed_unavailable");
+          const feed=await response.json() as {matches?:FootballMatch[];source?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;providerFields?:string[]};
+          if(feed.source!=="TROPA"||feed.queriedDate!==data.date||!Array.isArray(feed.matches)||!Number.isInteger(feed.providerRecords)||
+            !feed.matches.length||feed.matches.length!==feed.providerRecords||
+            !feed.matches.some(m=>Array.isArray(m.broadcasts)&&m.broadcasts.length>0)||
+            feed.matches.some(m=>!m||typeof m.home!=="string"||typeof m.away!=="string"||!m.home||!m.away||m.day!==data.date||typeof m.league!=="string"||typeof m.time!=="string"||!Array.isArray(m.broadcasts)))
+            throw Error("new_feed_not_validated");
+          const unique=new Map<string,FootballMatch>();
+          for(const m of feed.matches){
+            if(!isFeaturedFootballFixture(m.league,m.home,m.away))continue;
+            const match={...m,broadcasts:cleanVerifiedBroadcasts(m.broadcasts)};
+            const id=[simplify(m.home),simplify(m.away),m.day].join("|");
+            const previous=unique.get(id);
+            unique.set(id,previous?preferFootballFixture(previous,match):match);
+          }
+          const matches=[...unique.values()].sort((a,b)=>Number(!a.broadcasts?.length)-Number(!b.broadcasts?.length)||a.time.localeCompare(b.time));
+          const {signFootballCrestUrl}=await import("@/lib/vitrine-football-crest-proof.server");
+          const crestProofs:Record<string,string>={};
+          for(const match of matches)for(const url of [match.homeBadge,match.awayBadge]){
+            if(typeof url!=="string"||!url.startsWith("https://")||crestProofs[url])continue;
+            const proof=signFootballCrestUrl(url,data.date,key);
+            if(proof)crestProofs[url]=proof;
+          }
+          return {matches,crestProofs,leagues:footballLeagueOptions,source:"TROPA",partial:false,sourcesSucceeded:1,
+            queriedDate:data.date,checkedAt:feed.checkedAt||new Date().toISOString(),timeZone:"America/Fortaleza",
+            fixtureCount:matches.length,providerRecords:feed.providerRecords!,providerFields:feed.providerFields??[],
+            withoutBroadcast:matches.filter(m=>!m.broadcasts?.length).length,
+            missingBadges:matches.filter(m=>!m.homeBadge||!m.awayBadge).length,
+            missingKickoff:matches.filter(m=>!/^\d{2}:\d{2}$/.test(m.time)).length};
+        }catch{console.warn("[Vitrine Futebol] Nova fonte ainda indisponível ou incompleta; contingência temporária.");}
+      }
+    }
+    // Legacy fallback while the new feed is unavailable, or for historical dates.
     const loadFixtures=async(status?:string):Promise<{items:unknown[];fields:string[]}>=>{
       const url=new URL(FOOTBALL_API_URL);
       url.searchParams.set("data",data.date);
