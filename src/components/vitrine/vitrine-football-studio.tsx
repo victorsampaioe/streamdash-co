@@ -540,7 +540,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
         🏆 Fim de jogo
       </Button>
     </div>}
-    {sport==="football"&&posterMode==="today"&&adminAccess.data===true&&<FootballPlayerSpotlightLab key={authenticatedUser.id} matches={sourceMatches} day={day} logo={transparentLogo} contact={brand.contact} brandName={brand.name} accent={accent}/>}
+    {sport==="football"&&posterMode==="today"&&adminAccess.data===true&&<FootballPlayerSpotlightLab key={authenticatedUser.id} matches={sourceMatches} day={day} logo={transparentLogo} contact={brand.contact} brandName={brand.name} accent={accent} crestImages={crestMedia.images}/>}
     {!basketball&&posterMode==="today"&&
       <Card className="space-y-4 rounded-2xl border-sky-500/20 bg-card/80 p-4 sm:p-5" aria-label="Modelo do banner de jogos do dia">
         <div>
