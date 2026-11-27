@@ -44,11 +44,21 @@ function teamCrest(row,team,side){
  return "";
 }
 function channels(x){const out=[];const scan=(v,d=0)=>{if(d>4||out.length>=3)return;if(Array.isArray(v)){v.slice(0,30).forEach(y=>scan(y,d+1));return;}if(obj(v)){scan(pick(v,"nome","name","canal","channel","emissora","titulo","label"),d+1);return;}if(typeof v!=="string")return;for(const p of v.split(/[,;|]/)){const n=label(p,75);if(n&&!/^(?:sem transmiss[aã]o|transmiss[aã]o n[aã]o (?:informada|confirmada)|a confirmar|n\/a|null|nenhum|indispon[ií]vel)$/i.test(n)&&!out.some(z=>norm(z)===norm(n)))out.push(n);if(out.length>=3)break;}};scan(x);return out;}
+// Accept a basketball fixture only with affirmative sport/competition evidence.
+export function isBasketballFixture(row,league,home,away){
+ const normalized=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const sport=normalized(label(pick(row,"modalidade","esporte","sport","sport_name","category","categoria")));
+ const l=normalized(league),teams=normalized(home+" "+away);
+ if(/\b(?:futebol|football|soccer|futbol|futsal)\b/.test(sport+" "+l))return false;
+ if(/\b(?:copa do mundo|world cup|copa america|libertadores|brasileirao|eliminatorias|qualificacoes|nations league|uefa|fifa|amistosos internacionais)\b/.test(l)&&!/\b(?:fiba|basquete|basketball|basket)\b/.test(l))return false;
+ return /\b(?:basquete|basketball|basket|baloncesto|nba|wnba|fiba|nbb|ncaa|euroleague|eurocup|gleague|g league|liga acb|bcl|lbf)\b/.test(sport+" "+l)||
+ /\b(?:lakers|celtics|knicks|warriors|nuggets|cavaliers|timberwolves|thunder|clippers|grizzlies|mavericks|76ers|pacers|pelicans|trail blazers|sacramento kings|phoenix suns|orlando magic|miami heat|chicago bulls|brooklyn nets|toronto raptors|milwaukee bucks|atlanta hawks|charlotte hornets|detroit pistons|houston rockets|utah jazz|washington wizards|san antonio spurs)\b/.test(teams);
+}
 export function normalizeTropaFeed(payload,date,sport="football"){
  let list=Array.isArray(payload)?payload:pick(payload,"jogos","partidas","matches","events","data","results",sport==="basketball"?"basquete":"futebol","nba");
  if(obj(list))list=pick(list,"jogos","partidas","matches","events","data","results");
  if(!Array.isArray(list)||list.length>500)throw Error("unsupported_feed_shape");
- const matches=[];
+ const matches=[];let excludedRecords=0;
  for(const [index,row] of list.entries()){
   if(!obj(row))continue;
   const teams=pick(row,"times","equipes","teams");
@@ -61,7 +71,9 @@ export function normalizeTropaFeed(payload,date,sport="football"){
   if(explicit!==date)continue;
   const clock=label(pick(row,"horario","hora","time","inicio","start_time","horario_jogo"),35);
   const time=/^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(clock);
-  const league=label(pick(row,"campeonato","competicao","league","competition","torneio","liga"))||(sport==="basketball"?"Basquete":"Futebol");
+  const suppliedLeague=label(pick(row,"campeonato","competicao","league","competition","torneio","liga"));
+  if(sport==="basketball"&&!isBasketballFixture(row,suppliedLeague,h,a)){excludedRecords++;continue;}
+  const league=suppliedLeague||(sport==="basketball"?"Basquete":"Futebol");
   const status=label(pick(row,"status","situacao","state"),40);
   const score=label(pick(row,"placar","score","resultado"),20);
   const homeBadge=teamCrest(row,home,"home");
@@ -69,8 +81,8 @@ export function normalizeTropaFeed(payload,date,sport="football"){
   const broadcasts=channels(pick(row,"canais","canal","canais_tv","transmissao","transmissoes","onde_assistir","broadcasts","channels","tv","emissoras","plataformas"));
   matches.push({id:[date,norm(h),norm(a),index].join(":"),home:h,away:a,homeId:"",awayId:"",homeBadge,awayBadge,league,leagueId:norm(league),time:time?time[1].padStart(2,"0")+":"+time[2]:"A confirmar",iso:"",day:date,broadcasts,status,scoreLabel:/^(?:encerrad[oa]|finalizad[oa]|finished|ft|final)$/i.test(status)&&/^\d{1,2}\s*[x×:-]\s*\d{1,2}$/.test(score)?score:""});
  }
- if(list.length&&!matches.length)throw Error("unsupported_fixture_fields");
- return {matches,providerRecords:list.length,providerFields:Object.keys(list.find(obj)??{}).filter(k=>!/(token|secret|password|key|url|stream|embed)/i.test(k)).slice(0,60)};
+ if(list.length&&!matches.length&&!(sport==="basketball"&&excludedRecords===list.length))throw Error("unsupported_fixture_fields");
+ return {matches,providerRecords:list.length,excludedRecords,providerFields:Object.keys(list.find(obj)??{}).filter(k=>!/(token|secret|password|key|url|stream|embed)/i.test(k)).slice(0,60)};
 }
 function localDay(delta=0){return new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));}
 export async function tropaFixtures(request,env){
