@@ -470,6 +470,83 @@ async function basketballBackgroundV2(request,env){
  return json({ok:true,bytes:info.size,type});
 }
 
+// Basketball-specific evidence. Never reuse the football cache or league TV guesses.
+const BASKET_CHANNELS=[["NBA League Pass",/\bnba\s+league\s+pass\b/i],["Prime Video",/\b(?:amazon\s+)?prime\s+video\b/i],["Disney+",/\bdisney\s*\+/i],["ESPN 4",/\bespn\s*4\b/i],["ESPN 3",/\bespn\s*3\b/i],["ESPN 2",/\bespn\s*2\b/i],["ESPN",/\bespn\b(?!\s*[234])/i],["SporTV 3",/\bsportv\s*3\b/i],["SporTV 2",/\bsportv\s*2\b/i],["SporTV",/\bsportv\b(?!\s*[23])/i],["BandSports",/\bbandsports\b/i],["CazéTV",/\bcaz[eé]\s*tv\b/i],["NBA Brasil (YouTube)",/\bnba brasil\b.{0,30}\byoutube\b/i],["NBB (YouTube)",/\b(?:nbb|liga nacional de basquete)\b.{0,35}\byoutube\b/i],["DAZN",/\bdazn\b/i],["Courtside 1891",/\bcourtside\s*1891\b/i],["TNT Sports",/\btnt\s*sports\b/i],["Max",/\bhbo\s*max\b/i],["NSports",/\bnsports\b/i],["Canal GOAT",/\bcanal\s+goat\b/i],["XSPORTS",/\bxsports\b/i]];
+const BASKET_PRESS=["nba.com","lnb.com.br","fiba.basketball","euroleaguebasketball.net","espn.com.br","ge.globo.com","lance.com.br","uol.com.br","terra.com.br","cnnbrasil.com.br","olhardigital.com.br","noataque.com.br","band.uol.com.br","sportingnews.com","theplayoffs.com.br","jumperbrasil.com.br","basquetebrasil.org.br","cbb.com.br"];
+function basketTrusted(link){try{const u=new URL(link);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&BASKET_PRESS.some(d=>u.hostname===d||u.hostname.endsWith("."+d));}catch{return false;}}
+function basketDateMention(text,date){
+ const [y,m,d]=date.split("-"),dd=Number(d),mm=Number(m),months=["janeiro","fevereiro","marco","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+ const s=String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ return new RegExp("(?:^|\\D)0?"+dd+"\\s*[/.-]\\s*0?"+mm+"(?:\\s*[/.-]\\s*"+y+")?(?:\\D|$)").test(s)||new RegExp("\\b"+dd+"\\s+de\\s+"+months[mm-1]+"\\b").test(s)||s.includes(date);
+}
+function basketTeamMention(text,name){
+ const t=norm(text),n=canonicalTeam(name);if(!n)return false;
+ if((" "+t+" ").includes(" "+n+" "))return true;
+ const aliases={"united states":["eua","estados unidos","usa"],"usa":["eua","estados unidos","united states"],"estados unidos":["eua","usa","united states"],"boston celtics":["celtics"],"los angeles lakers":["lakers"],"golden state warriors":["warriors"],"new york knicks":["knicks"],"denver nuggets":["nuggets"],"miami heat":["miami heat"],"chicago bulls":["bulls"],"oklahoma city thunder":["thunder"],"cleveland cavaliers":["cavaliers"],"san antonio spurs":["spurs"]};
+ return (aliases[n]||[]).some(a=>(" "+t+" ").includes(" "+a+" "));
+}
+async function basketNews(q){
+ const urls=["https://www.bing.com/news/search?"+new URLSearchParams({q,format:"rss",setmkt:"pt-BR"}),"https://news.google.com/rss/search?"+new URLSearchParams({q:q+" when:7d",hl:"pt-BR",gl:"BR",ceid:"BR:pt-419"})];
+ const feeds=await Promise.all(urls.map(async url=>{
+  try{
+   const r=await fetch(url,{headers:{accept:"application/rss+xml,application/xml"},redirect:"manual",signal:AbortSignal.timeout(6500)});
+   if(!r.ok)return [];
+   const xml=(await r.text()).slice(0,220000);
+   return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0,20).flatMap(item=>{
+    const parsed=parseRss("<item>"+item[1]+"</item>")[0];if(!parsed)return [];
+    let publisher=parsed.link;
+    try{const u=new URL(parsed.link);if(u.hostname==="www.bing.com"){const dest=u.searchParams.get("url");if(dest&&basketTrusted(dest))publisher=dest;}}catch{}
+    // Google News provides the original publisher's domain in its RSS source element.
+    if(url.startsWith("https://news.google.com/")){const source=/<source\b[^>]*\burl=["']([^"']+)["']/i.exec(item[1])?.[1];publisher=source?decode(source):"";}
+    return basketTrusted(publisher)?[{...parsed,publisher}]:[];
+   });
+  }catch{return [];}
+ }));
+ return feeds.flat();
+}
+
+function basketEvidence(row,m){
+ const raw=row.title+" "+row.summary;
+ if(!basketTrusted(row.publisher||row.link)||!basketDateMention(raw,m.date)||!basketTeamMention(raw,m.home)||!basketTeamMention(raw,m.away))return [];
+ const n=norm(raw);
+ if(!/\b(?:basquete|basketball|nba|wnba|nbb|fiba|euroliga|euroleague)\b/.test(n))return [];
+ // Require explicit transmission language and a single fixture in the headline.
+ if(!basketTeamMention(row.title,m.home)||!basketTeamMention(row.title,m.away))return [];
+ const out=[];
+ for(const part of raw.split(/(?:[.!?]\s+|\s[–—]\s)/)){
+  if(!/\b(?:onde assistir|transmiss[aã]o|transmitid[oa]|ser[aá] exibid[oa]|assista|ao vivo|passa n[ao]|passa pelo|exclusiv[oa])\b/i.test(part))continue;
+  for(const [name,re] of BASKET_CHANNELS)if(re.test(part)&&!out.includes(name))out.push(name);
+ }
+ return out.slice(0,3);
+}
+async function basketballBroadcasts(request,env){
+ if(!await authorized(request))return Response.json({error:"unauthorized"},{status:401});
+ let payload;try{payload=await request.json();}catch{return Response.json({error:"invalid_json"},{status:400});}
+ const matches=payload?.matches;
+ if(!Array.isArray(matches)||matches.length<1||matches.length>4||matches.some(m=>!m||typeof m.id!=="string"||m.id.length>250||typeof m.home!=="string"||!m.home.trim()||m.home.length>100||typeof m.away!=="string"||!m.away.trim()||m.away.length>100||typeof m.league!=="string"||m.league.length>120||!/^\d{4}-\d{2}-\d{2}$/.test(m.date||"")||!Number.isFinite(Date.parse(m.date+"T12:00:00Z"))))return Response.json({error:"invalid_fixtures"},{status:400});
+ const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ if(matches.some(m=>m.date!==today))return Response.json({error:"invalid_date"},{status:400});
+ const results=await Promise.all(matches.map(async m=>{
+  const key="basketball:broadcast:v1:"+m.date+":"+norm(m.league)+":"+[norm(m.home),norm(m.away)].sort().join(":");
+  let cached=null;try{cached=await env.VERIFIED_BROADCASTS.get(key,{type:"json"});}catch{}
+  if(cached&&Array.isArray(cached.channels)&&(!payload.forceRefresh||Date.now()-Number(cached.at)<60000))return {id:m.id,channels:cached.channels,verified:cached.channels.length>0};
+  const [y,mo,d]=m.date.split("-");
+  const q=m.home+" x "+m.away+" "+m.league+" basquete onde assistir "+d+"/"+mo+"/"+y;
+  const rows=await basketNews(q);
+  const channels=[],sources=[];
+  for(const row of rows){
+   const found=basketEvidence(row,m);
+   if(found.length){sources.push(row.link);for(const ch of found)if(!channels.includes(ch))channels.push(ch);}
+  }
+  const result=channels.slice(0,3);
+  // No positive claim without a dated, fixture-specific broadcast source.
+  const record=result.length?{channels:result,sources:sources.slice(0,3),at:Date.now()}:cached?.channels?.length?cached:{channels:[],sources:[],at:Date.now()};
+  try{await env.VERIFIED_BROADCASTS.put(key,JSON.stringify(record),{expirationTtl:record.channels.length?1800:300});}catch{}
+  return {id:m.id,channels:record.channels,verified:record.channels.length>0};
+ }));
+ return Response.json({results},{headers:{"cache-control":"private,no-store"}});
+}
+
 export default {
  scheduled(event,env,ctx){ctx.waitUntil(validateTropaFeeds(env));},
 async fetch(request,env){
@@ -499,6 +576,7 @@ if(url.pathname==="/basketball-background"&&(request.method==="GET"||request.met
  await env.VERIFIED_BROADCASTS.put(key,image);return Response.json({ok:true});
 }
 
+if(request.method==="POST"&&url.pathname==="/basketball-broadcasts")return basketballBroadcasts(request,env);
 if(request.method==="POST"&&url.pathname==="/fixtures"){if(!await authorized(request))return Response.json({error:"unauthorized"},{status:401});return tropaFixtures(request,env);}
 if(request.method!=="POST"||url.pathname!=="/broadcasts")
 return Response.json({error:"not_found"},{status:404});
