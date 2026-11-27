@@ -11,7 +11,7 @@ import { Download, RefreshCw, Trophy, Send } from "lucide-react";
 import { FOOTBALL_POSTER_PALETTES } from "@/components/vitrine/football-schedule-poster";
 import { getVitrineFootballMatches, type FootballMatch } from "@/lib/vitrine-football.functions";
 import { getVitrineFootballExportImages } from "@/lib/vitrine-football-export.functions";
-import { drawFootballPngFallback, drawBasketballPng } from "@/lib/vitrine-football-canvas-fallback";
+import { drawFootballPngFallback, drawBasketballPng, drawUfcPng } from "@/lib/vitrine-football-canvas-fallback";
 import { nationalTeamFlagFallback } from "@/lib/vitrine-football-ptbr";
 import { offlineFootballFlag } from "@/lib/vitrine-football-offline-flags";
 import { resolveMatchesWithAvailableBadges } from "@/lib/vitrine-football-verified-badges";
@@ -68,7 +68,7 @@ function preserveFootballChannels<T extends {matches:FootballMatch[]}>(data:T,_d
 }
 
 /** Automated posters: four fixtures (eight clubs) per artwork, with automatic pagination. */
-export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"football"|"basketball"}={}) {
+export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"football"|"basketball"|"ufc"}={}) {
   const load = useServerFn(getVitrineFootballMatches);
   const inlineAssets = useServerFn(getVitrineFootballExportImages);
   const sendRegisteredTelegram = useServerFn(sendVitrineFootballToRegisteredTelegram);
@@ -83,12 +83,13 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   const [telegramSending,setTelegramSending]=useState(false);
   const previewUrls=useRef<string[]>([]);
   useEffect(()=>()=>{for(const url of previewUrls.current)URL.revokeObjectURL(url);},[]);
-  const [sport,setSport]=useState<"football"|"basketball">(initialSport);
+  const [sport,setSport]=useState<"football"|"basketball"|"ufc">(initialSport);
   const [savingBackground,setSavingBackground]=useState(false);
-  const basketball=sport==="basketball";
-  const basketballTemplate=useQuery({queryKey:["basketball-official-background-v2"],queryFn:readArenaBackground,enabled:basketball,staleTime:60_000,retry:1});
+  const ufc=sport==="ufc";
+  const basketball=sport!=="football"; // shared fixed-background arena workflow
+  const basketballTemplate=useQuery({queryKey:["arena-official-background-v3",sport],queryFn:()=>readArenaBackground(ufc?"ufc":"basketball"),enabled:basketball,staleTime:60_000,retry:1});
   const [basketballBackground,setBasketballBackground]=useState("");
-  useEffect(()=>{const blob=basketballTemplate.data?.background;if(!basketball||!blob){setBasketballBackground("");return;}const url=URL.createObjectURL(blob);setBasketballBackground(url);return ()=>URL.revokeObjectURL(url);},[basketball,basketballTemplate.data?.background]);
+  useEffect(()=>{const blob=basketballTemplate.data?.background;if(!basketball||!blob){setBasketballBackground("");return;}const url=URL.createObjectURL(blob);setBasketballBackground(url);return ()=>URL.revokeObjectURL(url);},[basketball,sport,basketballTemplate.data?.background]);
   const [day, setDay] = useState(today);
   const [posterMode,setPosterMode]=useState<"today"|"finished">("today");
   const [todayLayout,setTodayLayout]=useState<"classic"|"grid">("classic");
@@ -153,7 +154,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       manualTransmissionRefresh.current=false;
       const response=await load({data:{date:day,refreshTransmissions,sport}});
       if(response.source!=="TROPA"||(response.sport??"football")!==sport)throw new Error("Não foi possível confirmar os eventos. Atualize novamente.");
-      return sport==="basketball"?response:preserveFootballChannels(response,day);
+      return sport!=="football"?response:preserveFootballChannels(response,day);
     },
     // Keep searching automatically; artwork/model switches must not reset the results.
     staleTime:posterMode==="finished"?20_000:60_000,
@@ -192,7 +193,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   // Local circular flags cover national fixtures without making slow,
   // failure-prone network requests (particularly on Safari). Proxy only the
   // emblems which are not already bundled for the selected match.
-  const crestUrls=useMemo(()=>[...new Set(sourceMatches.flatMap(match=>{
+  const crestUrls=useMemo(()=>ufc?[]:[...new Set(sourceMatches.flatMap(match=>{
     const choices=[
       [match.homeBadge,nationalTeamFlagFallback(match.home,match.league)],
       [match.awayBadge,nationalTeamFlagFallback(match.away,match.league)],
@@ -202,7 +203,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       if(offlineFootballFlag(code))return [] as string[];
       return [source,flag];
     });
-  }).filter((url):url is string=>!!url&&/^https:\/\//i.test(url)))],[sourceMatches]);
+  }).filter((url):url is string=>!!url&&/^https:\/\//i.test(url)))],[sourceMatches,ufc]);
   // Server authorizes the official crest URLs returned for THIS fixture date.
   // There is no fixed team list or overall badge limit, only per-call batches.
   const crestProofs:Record<string,string>=games.data?.crestProofs||{};
@@ -255,10 +256,10 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   const matchesToShow=useMemo(()=>posterMode==="today"&&onlyWithBroadcast
     ?sourceMatches.filter(match=>cleanVerifiedBroadcasts(match.broadcasts).length>0)
     :sourceMatches,[sourceMatches,onlyWithBroadcast,posterMode]);
-  const selectedBadges=useMemo(()=>crestsReady
+  const selectedBadges=useMemo(()=>ufc?{visible:sourceMatches,missingImages:0,matchesWithMissingImages:0}:crestsReady
     ?resolveMatchesWithAvailableBadges(matchesToShow,crestMedia.images)
     :{visible:[] as FootballMatch[],missingImages:0,matchesWithMissingImages:0},
-    [matchesToShow,crestsReady,crestMedia.images]);
+    [matchesToShow,crestsReady,crestMedia.images,ufc,sourceMatches]);
   const groups=useMemo(()=>{
     if(posterMode==="finished")return selectedFinal&&selectedBadges.visible.length?[selectedBadges.visible]:[];
     if(basketball&&(!basketballBackground||!games.isSuccess))return [];
@@ -302,13 +303,13 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       trustedAsset(transparentLogo,"logo da revenda"),
       featured?.playerPhoto?trustedAsset(featured.playerPhoto,"jogador"):Promise.resolve("")
     ]);
-    const filename=basketball?"stream-monitor-basquete-"+day+"-arte-"+(index+1)+"-3240x3240.png":posterMode==="finished"
+    const filename=basketball?"stream-monitor-"+(ufc?"ufc":"basquete")+"-"+day+"-arte-"+(index+1)+"-3240x3240.png":posterMode==="finished"
       ?"stream-monitor-fim-de-jogo-"+day+"-"+(index+1)+"-2160x2700.png"
       :todayLayout==="grid"
       ?"stream-monitor-jogos-em-grade-"+day+"-arte-"+(index+1)+"-2160x2700.png"
       :"stream-monitor-futebol-"+day+"-arte-"+(index+1)+"-2160x2700.png";
     try{
-      const file=await (basketball?drawBasketballPng:drawFootballPngFallback)({
+      const file=await (ufc?drawUfcPng:basketball?drawBasketballPng:drawFootballPngFallback)({
         matches,day,accent,logo,contact:brand.contact,
         name:brand.name,filename,playerPhoto:basketball?"":playerPhoto,basketballBackground:basketball?basketballBackground:undefined,
         kind:posterMode==="today"&&todayLayout==="grid"?"grid":posterMode,
@@ -431,11 +432,11 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
           <Trophy className="h-4 w-4"/> Artes para revendedores
         </span>
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">Vitrine <span className="text-sky-400">{basketball?"Basquete":"Futebol"}</span></h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">Vitrine <span className="text-sky-400">{ufc?"UFC":basketball?"Basquete":"Futebol"}</span></h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Escolha os jogos, personalize sua arte e compartilhe com seus clientes.</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1"><p className="text-xs text-slate-300">{posterMode==="finished"?"Resultados finais confirmados":day===tomorrow()?"Jogos de amanhã":"Jogos de hoje"}</p>{games.isSuccess&&<p className="text-xs font-semibold text-sky-300">{games.data.fixtureCount} {games.data.fixtureCount===1?"jogo":"jogos"}</p>}{games.isSuccess&&<p className="text-xs text-slate-300">Atualizado: {new Date(games.data.checkedAt).toLocaleString("pt-BR")}</p>}</div>
+          <div className="space-y-1"><p className="text-xs text-slate-300">{ufc?"Eventos de hoje":posterMode==="finished"?"Resultados finais confirmados":day===tomorrow()?"Jogos de amanhã":"Jogos de hoje"}</p>{games.isSuccess&&<p className="text-xs font-semibold text-sky-300">{games.data.fixtureCount} {games.data.fixtureCount===1?(ufc?"evento":"jogo"):(ufc?"eventos":"jogos")}</p>}{games.isSuccess&&<p className="text-xs text-slate-300">Atualizado: {new Date(games.data.checkedAt).toLocaleString("pt-BR")}</p>}</div>
           <Button type="button" variant="outline" disabled={games.isFetching}
             className="h-10 rounded-xl border-sky-400/30 bg-sky-400/10 text-sky-100 hover:bg-sky-400/20"
             onClick={()=>{ manualTransmissionRefresh.current=true; void games.refetch(); }}>
@@ -446,7 +447,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
         <details className="group rounded-xl border border-sky-400/15 bg-slate-950/20 px-3 py-2 text-xs text-slate-300">
           <summary className="cursor-pointer font-semibold text-sky-200">Detalhes da ferramenta</summary>
           <p className="mt-2 leading-relaxed">
-            {posterMode==="finished"
+            {basketball?"Até 3 eventos por arte. PNG em 3240 × 3240 pixels.":posterMode==="finished"
               ?"A arte usa um placar final confirmado e identifica os dois times."
               :todayLayout==="grid"
                 ?"Modelo Grade: até 10 jogos em duas colunas. A arte PNG tem 2160 × 2700 pixels."
@@ -454,20 +455,21 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
             {" "}Jogos e canais são recebidos diretamente da nova API. Atualizar eventos consulta a fonte novamente, sem pesquisa por IA ou dados antigos.
           </p>
         </details>
-        {!crestsReady&&sourceMatches.length>0&&<p className="text-xs text-sky-200" role="status">Preparando escudos reais para as artes…</p>}
+        {!ufc&&!crestsReady&&sourceMatches.length>0&&<p className="text-xs text-sky-200" role="status">Preparando escudos reais para as artes…</p>}
         {crestsReady&&selectedBadges.matchesWithMissingImages>0&&
           <p role="status" className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-300">
             Alguns escudos não carregaram. Os jogos permanecem disponíveis com a sigla do time no lugar da imagem.
           </p>}
       </div>
     </section>
-    <div className="grid grid-cols-2 gap-3" aria-label="Modalidade esportiva">
+    <div className="grid grid-cols-3 gap-2" aria-label="Modalidade esportiva">
       <Button variant={!basketball?"default":"outline"} onClick={()=>{setSport("football");setDay(today());setPosterMode("today");setSelectedFinalId("");}}>⚽ Futebol</Button>
-      <Button variant={basketball?"default":"outline"} onClick={()=>{setSport("basketball");setDay(today());setPosterMode("today");setSelectedFinalId("");}}>🏀 Basquete</Button>
+      <Button variant={sport==="basketball"?"default":"outline"} onClick={()=>{setSport("basketball");setDay(today());setPosterMode("today");setSelectedFinalId("");}}>🏀 Basquete</Button>
+      <Button variant={ufc?"default":"outline"} onClick={()=>{setSport("ufc");setDay(today());setPosterMode("today");setSelectedFinalId("");}}>🥊 UFC</Button>
     </div>
     {basketball&&<Card className="space-y-3 border-orange-500/40 p-4">
-      <h2 className="font-bold text-orange-400">Modelo Arena · Fundo oficial</h2>
-      <p className="text-sm text-muted-foreground">Fundo original preservado, sem moldura extra. PNG quadrado de 3240 × 3240 pixels, com logo e WhatsApp integrados. Sem partidas de basquete: SEM EVENTOS HOJE.</p>
+      <h2 className="font-bold text-orange-400">{ufc?"Modelo Octógono":"Modelo Arena"} · Fundo oficial</h2>
+      <p className="text-sm text-muted-foreground">Fundo original preservado, sem moldura extra. PNG quadrado de 3240 × 3240 pixels, com logo e WhatsApp integrados. Sem eventos confirmados: SEM EVENTOS HOJE.</p>
       {basketballTemplate.isPending&&<p className="text-sm">Carregando modelo oficial…</p>}
       {basketballTemplate.isError&&<p className="text-sm text-red-400">Não foi possível consultar o fundo oficial.</p>}
       {!basketballBackground&&basketballTemplate.isSuccess&&<p className="text-sm text-amber-400">Fundo oficial ainda não cadastrado pelo administrador.</p>}
@@ -477,7 +479,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
           if(file.size>15*1024*1024){toast.error("Selecione uma imagem de até 15 MB.");return;}
           setSavingBackground(true);
           try{
-            await saveArenaBackground(file);
+            await saveArenaBackground(file,ufc?"ufc":"basketball");
             await basketballTemplate.refetch();
             toast.success("Fundo oficial salvo para todos os revendedores.");
           }catch(error){toast.error(error instanceof Error?error.message:"Falha ao salvar.");}
@@ -485,7 +487,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
         }}/>
         {savingBackground&&<span>Salvando fundo…</span>}
       </label>}
-      {basketballBackground&&<details><summary className="cursor-pointer text-sm">Ver fundo oficial</summary><img src={basketballBackground} alt="Fundo oficial da Vitrine Basquete" className="mt-2 mx-auto max-w-xs w-full rounded-lg"/></details>}
+      {basketballBackground&&<details><summary className="cursor-pointer text-sm">Ver fundo oficial</summary><img src={basketballBackground} alt={ufc?"Fundo oficial da Vitrine UFC":"Fundo oficial da Vitrine Basquete"} className="mt-2 mx-auto max-w-xs w-full rounded-lg"/></details>}
     </Card>}
     {!basketball&&<div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Tipo de arte de futebol">
       <Button type="button" role="tab" aria-selected={posterMode==="today"&&day===today()}
@@ -599,7 +601,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       </label>
       <span className="text-xs text-muted-foreground">A cor também será usada no PNG.</span>
     </div>}
-    {games.isPending&&<Card className="p-8 text-center">Consultando jogos de hoje…</Card>}
+    {games.isPending&&<Card className="p-8 text-center">Consultando eventos de hoje…</Card>}
     {games.isError&&<Card className="p-8 text-center text-destructive" role="alert">
       {games.error instanceof Error?games.error.message:"Não foi possível consultar os jogos de hoje."}
     </Card>}
@@ -616,7 +618,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       {groups.map((group,index)=><Card className="min-w-0 overflow-hidden p-3 sm:p-4"
         key={group.map(m=>m.id).join("|")}>
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-          <strong className="text-base">{basketball?`Modelo Arena · Arte ${index+1} de ${groups.length}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${groups.length}`:`Modelo 1 · Clássico · Arte ${index+1} de ${groups.length}`}</strong>
+          <strong className="text-base">{basketball?`${ufc?"Modelo Octógono":"Modelo Arena"} · Arte ${index+1} de ${groups.length}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${groups.length}`:`Modelo 1 · Clássico · Arte ${index+1} de ${groups.length}`}</strong>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={retrying!==null} onClick={()=>exportPoster(index,"download")}>
               <Download size={16} className="mr-2"/>{readyFile(index)?"Baixar PNG":prepareErrors[index]?"Tentar gerar PNG":"Preparando PNG…"}
