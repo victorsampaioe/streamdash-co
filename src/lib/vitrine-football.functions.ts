@@ -316,8 +316,8 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     };
 
     for(const match of matches){
-      // A manual refresh ignores previously saved broadcaster lists.
-      const saved=data.refreshTransmissions===true?undefined:savedByFixture.get(footballBroadcastFixtureKey(match));
+      // Preserve positive results during refresh; research only unresolved fixtures.
+      const saved=savedByFixture.get(footballBroadcastFixtureKey(match));
       const fromFeed=cleanVerifiedBroadcasts(match.broadcasts);
       if(fromFeed.length){
         match.broadcasts=fromFeed;
@@ -353,17 +353,16 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
 
     // Research only genuinely unknown games after their cooldown. A fixture
     // with saved confirmed channels never needs research on a normal visit.
-    const missingChannels=matches.filter(m=>(data.refreshTransmissions===true||!m.broadcasts?.length)&&!researchedRecently(m));
+    const missingChannels=matches.filter(m=>!m.broadcasts?.length&&!researchedRecently(m));
     const auth=getRequest()?.headers.get("authorization")||"";
     const apikey=process.env.SUPABASE_PUBLISHABLE_KEY||"";
     if(missingChannels.length && auth.startsWith("Bearer ") && apikey){
-      let attemptResult:"no_channels"|"provider_unavailable"="provider_unavailable";
-      const requested=missingChannels.slice(0,64);
+      const requested=missingChannels;
       // Small independent batches prevent one slow fixture or a 64-match AI call
       // from losing the verified results for every other fixture.
       const batches:typeof requested[]=[];
-      for(let i=0;i<requested.length;i+=8)batches.push(requested.slice(i,i+8));
-      const completed=new Set<string>();
+      for(let i=0;i<requested.length;i+=3)batches.push(requested.slice(i,i+3));
+      const attemptById=new Map<string,"no_channels"|"provider_unavailable">();
       const batchResults=await Promise.allSettled(batches.map(async batch=>{
         const response=await fetch(
           "https://streammonitor-football-broadcast.victorsampaio133.workers.dev/broadcasts",{
@@ -373,12 +372,12 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
               id:m.id,home:m.home,away:m.away,date:m.day,
               time:m.time,league:m.league
             }))}),
-            cache:"no-store",signal:AbortSignal.timeout(30000)
+            cache:"no-store",signal:AbortSignal.timeout(45000)
           }
         );
         if(!response.ok)throw new Error("Cloudflare HTTP "+response.status);
         const payload=await response.json() as {results?:Array<{
-          id:string;channels?:string[];verified?:boolean
+          id:string;channels?:string[];verified?:boolean;lookupStatus?:string
         }>};
         if(!Array.isArray(payload.results))throw new Error("Cloudflare invalid results");
         return {batch,rows:payload.results};
@@ -389,7 +388,10 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
             result.reason instanceof Error?result.reason.message:"unknown");
           continue;
         }
-        for(const match of result.value.batch)completed.add(match.id);
+        for(const row of result.value.rows){
+          if(!result.value.batch.some(m=>m.id===row.id))continue;
+          attemptById.set(row.id,row.lookupStatus==="no_channels"?"no_channels":"provider_unavailable");
+        }
         const confirmed=new Map(result.value.rows
           .filter(row=>row?.verified===true)
           .map(row=>[row.id,cleanVerifiedBroadcasts(row.channels)]));
@@ -401,7 +403,7 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
           }
         }
       }
-      if(completed.size)attemptResult="no_channels";
+
       // Do not save blank broadcaster lists as verified content.
       // Store ONLY lookup timestamps, to avoid repeated research per visit.
       const unresolved=requested.filter(m=>!m.broadcasts?.length);
@@ -411,7 +413,7 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
           const {error:attemptSaveError}=await store.from("football_broadcast_lookup_attempts")
             .upsert(unresolved.map(match=>({
               match_day:match.day,fixture_key:footballBroadcastFixtureKey(match),
-              last_attempt_at:now,result:attemptResult
+              last_attempt_at:now,result:attemptById.get(match.id)??"provider_unavailable"
             })),{onConflict:"match_day,fixture_key"});
           if(attemptSaveError)throw attemptSaveError;
         }catch(error){
