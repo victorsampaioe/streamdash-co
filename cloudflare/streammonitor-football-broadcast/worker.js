@@ -423,12 +423,82 @@ async function authorized(request){
     return false;
   }catch{return false;}
 }
+
+async function basketballBackgroundV2(request,env){
+ const origin=request.headers.get("Origin")||"";
+ const allowed=["https://streammonitor.site","https://www.streammonitor.site","https://staging.streammonitor.site","https://streammonitor-cloudflare-preview.pages.dev","https://streamdash-co.lovable.app","https://id-preview--53f0eb67-2e35-46bc-9ab5-dc7ffc20dcbd.lovable.app"];
+ const cors={"Vary":"Origin","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"};
+ if(allowed.includes(origin))Object.assign(cors,{"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"GET, PUT, OPTIONS","Access-Control-Allow-Headers":"authorization, apikey, content-type","Access-Control-Max-Age":"600"});
+ const json=(data,status=200)=>Response.json(data,{status,headers:cors});
+ if(origin&&!allowed.includes(origin))return json({error:"origin_not_allowed"},403);
+ if(request.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
+ if(!["GET","PUT"].includes(request.method))return json({error:"method_not_allowed"},405);
+ if(!await authorized(request))return json({error:"unauthorized"},401);
+ const headers={authorization:request.headers.get("authorization")||"",apikey:request.headers.get("apikey")||"","content-type":"application/json"};
+ let admin=false;
+ try{
+  const auth=await fetch(SUPABASE+"/auth/v1/user",{headers,signal:AbortSignal.timeout(5000)});
+  if(auth.ok){const user=await auth.json();if(user?.id){const role=await fetch(SUPABASE+"/rest/v1/rpc/has_role",{method:"POST",headers,body:JSON.stringify({_user_id:user.id,_role:"admin"}),signal:AbortSignal.timeout(5000)});admin=role.ok&&await role.json()===true;}}
+ }catch{}
+ const key="basketball/arena/original-v2";
+ if(!env.VITRINE_ASSETS)return json({error:"storage_unavailable"},503);
+ if(request.method==="GET"){
+  if(new URL(request.url).searchParams.get("image")==="1"){
+   const object=await env.VITRINE_ASSETS.get(key);
+   if(!object)return json({error:"not_found"},404);
+   return new Response(object.body,{headers:{...cors,"Content-Type":object.httpMetadata?.contentType||"application/octet-stream","Content-Length":String(object.size)}});
+  }
+  const info=await env.VITRINE_ASSETS.head(key);
+  return json({available:!!info,isAdmin:admin,bytes:info?.size??0,updatedAt:info?.uploaded?.toISOString()??null});
+ }
+ if(!admin)return json({error:"admin_only"},403);
+ const limit=15*1024*1024;
+ const type=(request.headers.get("Content-Type")||"").toLowerCase().split(";")[0].trim();
+ if(!["image/jpeg","image/png","image/webp"].includes(type))return json({error:"invalid_type"},415);
+ if(Number(request.headers.get("Content-Length")||0)>limit)return json({error:"too_large"},413);
+ const reader=request.body?.getReader();if(!reader)return json({error:"empty"},400);
+ const chunks=[];let size=0;
+ for(;;){const x=await reader.read();if(x.done)break;size+=x.value.byteLength;if(size>limit){await reader.cancel();return json({error:"too_large"},413);}chunks.push(x.value);}
+ if(size<32)return json({error:"invalid_image"},400);
+ const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+ const str=(start,end)=>String.fromCharCode(...bytes.subarray(start,end));
+ const valid=type==="image/jpeg"?bytes[0]===255&&bytes[1]===216&&bytes[2]===255: type==="image/png"?[137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n)&&str(12,16)==="IHDR":str(0,4)==="RIFF"&&str(8,12)==="WEBP"&&["VP8 ","VP8L","VP8X"].includes(str(12,16));
+ if(!valid)return json({error:"invalid_image"},400);
+ await env.VITRINE_ASSETS.put(key,bytes,{httpMetadata:{contentType:type}});
+ const info=await env.VITRINE_ASSETS.head(key);
+ if(!info||info.size!==size)return json({error:"storage_verification_failed"},503);
+ return json({ok:true,bytes:info.size,type});
+}
+
 export default {
  scheduled(event,env,ctx){ctx.waitUntil(validateTropaFeeds(env));},
 async fetch(request,env){
 const url=new URL(request.url);
 if(request.method==="GET"&&url.pathname==="/health")
 return Response.json({ok:true,service:"streammonitor-football-broadcast",ai:!!env.AI,search:"RSS sources"});
+
+if(url.pathname==="/basketball-background-v2")return basketballBackgroundV2(request,env);
+if(url.pathname==="/basketball-background"&&(request.method==="GET"||request.method==="PUT")){
+ if(!await authorized(request))return Response.json({error:"unauthorized"},{status:401});
+ const headers={authorization:request.headers.get("authorization")||"",apikey:request.headers.get("apikey")||"","content-type":"application/json"};
+ let admin=false;
+ try{
+  const auth=await fetch(SUPABASE+"/auth/v1/user",{headers,signal:AbortSignal.timeout(4000)});
+  if(auth.ok){const user=await auth.json();if(user?.id){const role=await fetch(SUPABASE+"/rest/v1/rpc/has_role",{method:"POST",headers,body:JSON.stringify({_user_id:user.id,_role:"admin"}),signal:AbortSignal.timeout(4000)});admin=role.ok&&await role.json()===true;}}
+ }catch{}
+ const key="basketball:arena:background:v1";
+ if(request.method==="GET"){const value=await env.VERIFIED_BROADCASTS.get(key);return Response.json({background:value||null,isAdmin:admin},{headers:{"cache-control":"private,no-store"}});}
+ if(!admin)return Response.json({error:"admin_only"},{status:403});
+ const length=Number(request.headers.get("content-length")||0);if(length>1500000)return Response.json({error:"too_large"},{status:413});
+ const reader=request.body?.getReader();if(!reader)return Response.json({error:"empty"},{status:400});
+ const decoder=new TextDecoder();let payload="",total=0;for(;;){const chunk=await reader.read();if(chunk.done)break;total+=chunk.value.byteLength;if(total>1500000){await reader.cancel();return Response.json({error:"too_large"},{status:413});}payload+=decoder.decode(chunk.value,{stream:true});}payload+=decoder.decode();
+ let data;try{data=JSON.parse(payload);}catch{return Response.json({error:"invalid_json"},{status:400});}
+ const image=data?.background;const match=typeof image==="string"&&/^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(image);
+ if(!match||image.length>1400000)return Response.json({error:"jpeg_required"},{status:400});
+ try{const bytes=atob(match[1]);if(bytes.length<10000||bytes.charCodeAt(0)!==255||bytes.charCodeAt(1)!==216||bytes.charCodeAt(2)!==255||bytes.charCodeAt(bytes.length-2)!==255||bytes.charCodeAt(bytes.length-1)!==217)throw Error("invalid");}catch{return Response.json({error:"invalid_jpeg"},{status:400});}
+ await env.VERIFIED_BROADCASTS.put(key,image);return Response.json({ok:true});
+}
+
 if(request.method==="POST"&&url.pathname==="/fixtures"){if(!await authorized(request))return Response.json({error:"unauthorized"},{status:401});return tropaFixtures(request,env);}
 if(request.method!=="POST"||url.pathname!=="/broadcasts")
 return Response.json({error:"not_found"},{status:404});
