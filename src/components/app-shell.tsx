@@ -203,9 +203,6 @@ function useNavItems() {
     items.push({ to: "/app/reseller", label: "Painel Revendedor", icon: ShoppingBag });
     items.push({ to: "/app/pagina", label: "Minha Página", icon: Globe });
     items.push({ to: "/app/central-clientes", label: "Ajuda para Clientes", icon: BookOpen });
-    items.push({ to: "/vitrine-futebol", label: "Vitrine IA Futebol · 3 modelos", icon: Trophy });
-    items.push({ to: "/vitrine-basquete", label: "Vitrine Basquete · Arena", icon: Trophy });
-    items.push({ to: "/vitrine-ufc", label: "Vitrine UFC · Octógono", icon: Trophy });
     items.push({ to: "/app/evidencias", label: "Biblioteca de Evidências", icon: BookOpen });
     // Compra de créditos permanece acessível dentro do fluxo de assinatura,
     // mas não aparece como atalho público no menu.
@@ -219,13 +216,17 @@ function useNavItems() {
     items.push({ to: "/app/pagina", label: "Minha Página · demonstração", icon: Globe });
     items.push({ to: "/app/central-clientes", label: "Ajuda para Clientes · demonstração", icon: BookOpen });
     items.push({ to: "/app/evidencias", label: "Evidências · demonstração", icon: BookOpen });
-    items.push({ to: "/vitrine-futebol", label: "Vitrine IA Futebol · demonstração", icon: Trophy });
-    items.push({ to: "/vitrine-basquete", label: "Vitrine Basquete · demonstração", icon: Trophy });
-    items.push({ to: "/vitrine-ufc", label: "Vitrine UFC · demonstração", icon: Trophy });
   }
 
   // Todos podem conhecer as vitrines na demonstração; ações de criação e
   // exportação continuam protegidas pelo gate de assinatura no backend.
+  // Sports tools use the same server-side entitlement gate as the other vitrines.
+  // A paid subscriber need not hold an administrative reseller role.
+  const hasSportsAccess = navIsAdmin || subData?.isActive === true;
+  const sportsSuffix = subData && !hasSportsAccess ? " · demonstração" : "";
+  items.push({ to: "/vitrine-futebol", label: "Vitrine IA Futebol" + (sportsSuffix || " · 3 modelos"), icon: Trophy });
+  items.push({ to: "/vitrine-basquete", label: "Vitrine Basquete" + (sportsSuffix || " · Arena"), icon: Trophy });
+  items.push({ to: "/vitrine-ufc", label: "Vitrine UFC" + (sportsSuffix || " · Octógono"), icon: Trophy });
   items.push({ to: "/vitrine-banner", label: "Vitrine Banner · ilimitada", icon: Sparkles });
   items.push({ to: "/vitrine-ai", label: "Vitrine IA · 5 por dia", icon: Sparkles });
   items.push({ to: "/vitrine-video-modelos", label: "Vitrine Vídeos · Minha Marca", icon: Sparkles });
