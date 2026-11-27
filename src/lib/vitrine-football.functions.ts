@@ -446,3 +446,34 @@ export const getVitrineFootballImage=createServerFn({method:"POST"})
    return {dataUrl:`data:${type};base64,${bytes.toString("base64")}`,error:""};
   }catch{return {dataUrl:"",error:"Não foi possível baixar a foto do provedor. Tente outra foto ou envie um arquivo autorizado."};}
  });
+
+/** Admin-only suggestions for real players with available cutouts. Never assume photo rights or match participation. */
+const spotlightRosterCache=new Map<string,{at:number;players:FootballPlayer[]}>();
+export const getVitrineSpotlightRoster=createServerFn({method:"POST"})
+ .middleware([requireSupabaseAuth])
+ .inputValidator((input:unknown)=>z.object({teams:z.array(z.string().trim().min(2).max(100)).max(12)}).parse(input))
+ .handler(async({data,context})=>{
+  await requireFootballAdmin(context);
+  const key=process.env.THESPORTSDB_API_KEY;
+  if(!key)return {configured:false,players:{} as Record<string,FootballPlayer[]>};
+  const result:Record<string,FootballPlayer[]>={};
+  async function lookup(path:string){const res=await fetch("https://www.thesportsdb.com/api/v1/json/"+encodeURIComponent(key!)+"/"+path,{redirect:"error",signal:AbortSignal.timeout(8000),headers:{Accept:"application/json"}});if(!res.ok)throw Error("Fonte indisponível");return res.json() as Promise<any>;}
+  const canonical=(v:string)=>simplify(v).replace(/\b(?:fc|ec|sc|cf|ac|football club|futebol clube)\b/g,"").replace(/\s+/g," ").trim();
+  const teams=[...new Set(data.teams)];
+  for(let i=0;i<teams.length;i+=3)await Promise.all(teams.slice(i,i+3).map(async team=>{
+   const name=canonical(team),saved=spotlightRosterCache.get(name);
+   if(saved&&Date.now()-saved.at<6*3600000){result[team]=saved.players;return;}
+   try{
+    const search=await lookup("searchteams.php?t="+encodeURIComponent(team));
+    const found=(Array.isArray(search.teams)?search.teams:[]).filter((t:any)=>t.strSport==="Soccer"&&[t.strTeam,t.strTeamAlternate,t.strTeamShort].some(v=>typeof v==="string"&&canonical(v)===name));
+    if(found.length!==1||!/^\d+$/.test(String(found[0].idTeam)))return;
+    const roster=await lookup("lookup_all_players.php?id="+found[0].idTeam);
+    const players:FootballPlayer[]=(Array.isArray(roster.player)?roster.player:[]).flatMap((p:any)=>{
+      const image=playerImageUrl(p.strCutout);if(!image||!p.strPlayer||canonical(p.strTeam||"")!==canonical(found[0].strTeam))return [];
+      return [{id:String(p.idPlayer||image),name:String(p.strPlayer),position:String(p.strPosition||""),image,team:String(p.strTeam),creativeCommons:false,portraitType:"cutout" as const}];
+    }).sort((a:FootballPlayer,b:FootballPlayer)=>Number(/forward|striker|winger/i.test(b.position))-Number(/forward|striker|winger/i.test(a.position))).slice(0,4);
+    result[team]=players;if(spotlightRosterCache.size>120)spotlightRosterCache.delete(spotlightRosterCache.keys().next().value!);spotlightRosterCache.set(name,{at:Date.now(),players});
+   }catch{result[team]=[];}
+  }));
+  return {configured:true,players:result};
+ });
