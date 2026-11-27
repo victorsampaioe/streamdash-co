@@ -95,7 +95,7 @@ export function normalizeTropaFeed(payload,date,sport="football"){
  return {matches,providerRecords:list.length,excludedRecords,providerFields:Object.keys(list.find(obj)??{}).filter(k=>!/(token|secret|password|key|url|stream|embed)/i.test(k)).slice(0,60)};
 }
 function localDay(delta=0){return new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));}
-export async function tropaFixtures(request,env){
+export async function tropaFixtures(request,env,internal=false){
  if(!env.TROPA_SPORT_TOKEN)return Response.json({error:"not_configured"},{status:503,headers:{"cache-control":"private,no-store"}});
  let input;try{input=await request.json();}catch{return Response.json({error:"invalid_json"},{status:400});}
  const date=input?.date,sport=input?.sport??"football";
@@ -108,16 +108,18 @@ export async function tropaFixtures(request,env){
   if(!r.ok)return Response.json({error:"provider_unavailable",upstreamStatus:r.status},{status:502});
   const text=await r.text();if(text.length>2000000)throw Error("feed_too_large");
   const payload=JSON.parse(text);
+  const inspect=internal&&sport!=="football"?(Array.isArray(payload)?payload:pick(payload,"jogos","partidas","events","data","results","basquete","ufc")):null;
+  const details=Array.isArray(inspect)?inspect.slice(0,15).map(row=>({league:label(pick(row,"campeonato","competicao","league","competition","torneio","liga")),sport:label(pick(row,"modalidade","esporte","sport","category","categoria")),home:label(pick(row,"time1","home","mandante")),away:label(pick(row,"time2","away","visitante")),event:label(pick(row,"evento","event","titulo","title")),day:label(pick(row,"data_jogo","data","date"),50),eventDay:label(pick(row,"data_evento"),80),time:label(pick(row,"horario","hora","time"),50),broadcast:channels(pick(row,"canal_transmissao","canais","canal")),mainCard:Array.isArray(pick(row,"card_principal"))?pick(row,"card_principal").slice(0,3).map(v=>obj(v)?Object.fromEntries(Object.keys(v).filter(k=>/^(?:lutador_?[12]|fighter_?[12]|nome|horario|hora|categoria|peso|luta|titulo)$/i.test(k)).map(k=>[k,label(v[k])])):label(v)):undefined,cardFields:obj(pick(row,"card_principal"))?Object.keys(pick(row,"card_principal")).slice(0,15):undefined})):undefined;
   let result;
   try{result=normalizeTropaFeed(payload,date,sport);}catch{
    const list=Array.isArray(payload)?payload:pick(payload,"jogos","partidas","matches","events","data","results","futebol");
    const safeKeys=v=>obj(v)?Object.keys(v).filter(k=>/^[a-zA-Z_][a-zA-Z0-9_ -]{0,60}$/.test(k)&&!/(token|secret|password|key|url|stream|embed)/i.test(k)).slice(0,60):[];
    const rows=Array.isArray(list)?list:pick(list,"jogos","partidas","matches","events","data","results");
-   return Response.json({error:"unsupported_feed_shape",topFields:safeKeys(payload),nestedFields:safeKeys(list),rowFields:Array.isArray(rows)?safeKeys(rows.find(obj)):[]},{status:502,headers:{"cache-control":"private,no-store"}});
+   return Response.json({error:"unsupported_feed_shape",topFields:safeKeys(payload),nestedFields:safeKeys(list),rowFields:Array.isArray(rows)?safeKeys(rows.find(obj)):[],...(internal?{details}: {})},{status:502,headers:{"cache-control":"private,no-store"}});
   }
   if(JSON.stringify(result).includes(env.TROPA_SPORT_TOKEN))throw Error("unsafe_metadata");
   // No credential, stream address, or raw feed is returned.
-  return Response.json({...result,source:"TROPA",sport,queriedDate:date,checkedAt:new Date().toISOString()},{headers:{"cache-control":"private,no-store"}});
+  return Response.json({...result,source:"TROPA",sport,queriedDate:date,checkedAt:new Date().toISOString(),...(internal?{details}: {})},{headers:{"cache-control":"private,no-store"}});
  }catch{return Response.json({error:"feed_unavailable_or_unsupported"},{status:502,headers:{"cache-control":"private,no-store"}});}
 }
 
@@ -126,12 +128,12 @@ export async function validateTropaFeeds(env){
  const report=[];
  for(const {date,sport} of [{date:localDay(),sport:"football"},{date:localDay(1),sport:"football"},{date:localDay(),sport:"basketball"},{date:localDay(),sport:"ufc"},{date:localDay(1),sport:"ufc"}]){
   try{
-   const response=await tropaFixtures(new Request("https://internal.invalid/fixtures",{method:"POST",body:JSON.stringify({date,sport})}),env);
+   const response=await tropaFixtures(new Request("https://internal.invalid/fixtures",{method:"POST",body:JSON.stringify({date,sport})}),env,true);
    const data=await response.json();
    if(response.ok&&Array.isArray(data.matches)){
     await env.VERIFIED_BROADCASTS.put(sport==="football"?"tropa:v1:fixtures:"+date:"tropa:v2:"+sport+":"+date,JSON.stringify(data),{expirationTtl:600});
-    report.push({date,sport,ok:true,count:data.matches.length,records:data.providerRecords,excluded:data.excludedRecords,channels:data.matches.filter(m=>m.broadcasts.length).length,crests:data.matches.filter(m=>m.homeBadge&&m.awayBadge).length,kickoffs:data.matches.filter(m=>m.time!=="A confirmar").length,fields:data.providerFields});
-   }else report.push({date,sport,ok:false,status:response.status,error:data.error,upstreamStatus:data.upstreamStatus,topFields:data.topFields,nestedFields:data.nestedFields,rowFields:data.rowFields});
+    report.push({date,sport,ok:true,count:data.matches.length,records:data.providerRecords,excluded:data.excludedRecords,channels:data.matches.filter(m=>m.broadcasts.length).length,crests:data.matches.filter(m=>m.homeBadge&&m.awayBadge).length,kickoffs:data.matches.filter(m=>m.time!=="A confirmar").length,fields:data.providerFields,details:data.details});
+   }else report.push({date,sport,ok:false,status:response.status,error:data.error,upstreamStatus:data.upstreamStatus,topFields:data.topFields,nestedFields:data.nestedFields,rowFields:data.rowFields,details:data.details});
   }catch{report.push({date,sport,ok:false,error:"validation_failed"});}
  }
  await env.VERIFIED_BROADCASTS.put("tropa:v1:validation",JSON.stringify({checkedAt:new Date().toISOString(),report}),{expirationTtl:3600});
