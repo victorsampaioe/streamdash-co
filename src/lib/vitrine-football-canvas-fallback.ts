@@ -19,7 +19,7 @@ const SCALE=2;
 
 export type FootballCanvasData={
   matches:FootballMatch[];day:string;accent:string;logo:string;contact:string;
-  name:string;filename:string;playerPhoto?:string;kind?:"today"|"finished"|"grid";
+  name:string;filename:string;playerPhoto?:string;basketballBackground?:string;kind?:"today"|"finished"|"grid";
 };
 
 const guard=(src:string)=>src?.trim()||"";
@@ -549,40 +549,34 @@ export async function drawBasketballPng(data:FootballCanvasData):Promise<File>{
  const canvas=document.createElement("canvas");canvas.width=2160;canvas.height=2700;
  const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Canvas indisponível.");
  ctx.scale(2,2);
- const rows=data.matches.slice(0,3);if(!rows.length)throw Error("Nenhum jogo de basquete disponível.");
- const color=/^#[0-9a-f]{6}$/i.test(data.accent)?data.accent:"#ff8500";
- const [brand,athlete,...badges]=await Promise.all([loadImage(data.logo,"logo",false),loadImage(data.playerPhoto||"","atleta",false),...rows.flatMap(m=>[loadImage(m.homeBadge,"escudo",false),loadImage(m.awayBadge,"escudo",false)])]);
- const bg=ctx.createLinearGradient(0,0,1080,1350);bg.addColorStop(0,"#020a1b");bg.addColorStop(.48,"#071b30");bg.addColorStop(1,"#02060f");ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1350);
- for(const x of [110,970]){const g=ctx.createRadialGradient(x,40,3,x,40,300);g.addColorStop(0,"#c6e9ff");g.addColorStop(.12,"#3684b9aa");g.addColorStop(1,"#00000000");ctx.fillStyle=g;ctx.fillRect(0,0,1080,400);}
- // Perspective hardwood court with original vector artwork.
- ctx.save();ctx.beginPath();ctx.moveTo(315,1050);ctx.lineTo(765,1050);ctx.lineTo(1080,1350);ctx.lineTo(0,1350);ctx.closePath();ctx.clip();
- const wood=ctx.createLinearGradient(0,1050,0,1350);wood.addColorStop(0,"#25170c");wood.addColorStop(.6,"#9a4d19");wood.addColorStop(1,"#24140e");ctx.fillStyle=wood;ctx.fillRect(0,1050,1080,300);
- ctx.strokeStyle="#e3a36355";ctx.lineWidth=1.7;for(let i=-8;i<=8;i++){ctx.beginPath();ctx.moveTo(540+i*28,1050);ctx.lineTo(540+i*100,1350);ctx.stroke();}
- for(let i=0;i<9;i++){const y=1050+i*i*4.6;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(1080,y);ctx.stroke();}
- ctx.fillStyle="#12366e";ctx.beginPath();ctx.moveTo(453,1050);ctx.lineTo(627,1050);ctx.lineTo(705,1195);ctx.lineTo(375,1195);ctx.closePath();ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=4;ctx.stroke();ctx.beginPath();ctx.ellipse(540,1195,165,47,0,0,Math.PI*2);ctx.stroke();ctx.restore();
- // Basketball and hoop: drawn geometry, not a licensed athlete photograph.
- if(!athlete){ctx.save();ctx.translate(130,208);ctx.rotate(-.26);const ball=ctx.createRadialGradient(-35,-42,6,0,0,112);ball.addColorStop(0,"#ffbd65");ball.addColorStop(.65,"#e56c0c");ball.addColorStop(1,"#6e2805");ctx.fillStyle=ball;ctx.beginPath();ctx.arc(0,0,104,0,Math.PI*2);ctx.fill();ctx.clip();ctx.strokeStyle="#341509";ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(-110,0);ctx.lineTo(110,0);ctx.moveTo(0,-110);ctx.lineTo(0,110);ctx.stroke();for(const x of [-80,80]){ctx.beginPath();ctx.ellipse(x,0,67,105,0,0,Math.PI*2);ctx.stroke();}ctx.restore();}
- if(athlete){ctx.save();ctx.beginPath();ctx.rect(0,0,295,405);ctx.clip();contain(ctx,athlete,0,8,295,397);ctx.restore();}
- ctx.save();ctx.strokeStyle="#c8d8ec";ctx.lineWidth=5;for(let i=0;i<9;i++){ctx.beginPath();ctx.moveTo(870+i*20,117);ctx.lineTo(905+i*11,230);ctx.stroke();ctx.beginPath();ctx.moveTo(1030-i*20,117);ctx.lineTo(993-i*11,230);ctx.stroke();}ctx.strokeStyle=color;ctx.lineWidth=13;ctx.beginPath();ctx.ellipse(950,117,84,24,0,0,Math.PI*2);ctx.stroke();ctx.restore();
- if(brand)contain(ctx,brand,403,22,274,90);else fitText(ctx,data.name,540,65,460,30,15,"center","#ffffff");
- ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=15;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#ffffff";ctx.font="italic 900 58px Arial,Helvetica,sans-serif";ctx.fillText("JOGOS DE",540,157);ctx.font="italic 900 84px Arial,Helvetica,sans-serif";const title=ctx.createLinearGradient(0,188,0,267);title.addColorStop(0,"#ffce72");title.addColorStop(1,color);ctx.fillStyle=title;ctx.fillText("BASQUETE",540,239);ctx.restore();
- ctx.fillStyle="#101a29";rounded(ctx,286,296,508,78,26);ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=3;rounded(ctx,286,296,508,78,26);ctx.stroke();textLine(ctx,"JOGOS DE HOJE",540,318,26,"#ffffff","center",900);fitText(ctx,stampDate(data.day),540,348,476,20,13,"center","#ffe1ae");
- const y0=416,h=202,gap=19;
- for(let i=0;i<rows.length;i++){const m=rows[i],y=y0+i*(h+gap);
-  ctx.save();ctx.shadowColor=color;ctx.shadowBlur=21;ctx.strokeStyle=color;ctx.lineWidth=4;ctx.fillStyle="#080e19";rounded(ctx,43,y,994,h,30);ctx.fill();ctx.stroke();ctx.restore();
-  ctx.fillStyle="#141e2d";rounded(ctx,396,y-10,288,38,18);ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=2;rounded(ctx,396,y-10,288,38,18);ctx.stroke();fitText(ctx,m.league.toUpperCase(),540,y+9,263,19,12,"center","#ffffff");
-  if(badges[2*i])contain(ctx,badges[2*i]!,68,y+39,133,110);else paintFallbackBadge(ctx,91,y+53,m.home,m.league,82);
-  if(badges[2*i+1])contain(ctx,badges[2*i+1]!,879,y+39,133,110);else paintFallbackBadge(ctx,904,y+53,m.away,m.league,82);
-  fitText(ctx,m.home.toUpperCase(),213,y+93,285,29,12,"left","#ffffff");
-  fitText(ctx,m.away.toUpperCase(),867,y+93,285,29,12,"right","#ffffff");
-  textLine(ctx,"×",540,y+89,58,color,"center",1000);
-  ctx.fillStyle="#1a273b";rounded(ctx,265,y+155,550,41,17);ctx.fill();ctx.fillStyle=color;rounded(ctx,785,y+155,218,41,17);ctx.fill();
-  const names=(m.broadcasts||[]).slice(0,3).join("  |  ")||"Transmissão não informada";fitText(ctx,names,525,y+175,500,21,10,"center","#ffffff");fitText(ctx,m.time||"A confirmar",894,y+175,194,25,14,"center","#ffffff");
+ const rows=data.matches.slice(0,3);
+ const [background,brand,...badges]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do basquete"),loadImage(data.logo,"logo",false),...rows.flatMap(m=>[loadImage(m.homeBadge,"escudo",false),loadImage(m.awayBadge,"escudo",false)])]);
+ if(!background)throw Error("O administrador precisa cadastrar o fundo oficial.");
+ ctx.fillStyle="#031023";ctx.fillRect(0,0,1080,1350);
+ // Preserve the exact square image and every existing element, without cropping or stretching.
+ ctx.drawImage(background,0,135,1080,1080);
+ if(brand)contain(ctx,brand,375,15,330,100);else fitText(ctx,data.name,540,65,900,38,16,"center","#ffffff");
+ // Date only in the original blank white ribbon.
+ fitText(ctx,stampDate(data.day),594,467,337,19,12,"center","#101116",900);
+ const color="#ff8a00",h=151,gap=16,y0=540;
+ if(!rows.length){
+  ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=20;
+  textLine(ctx,"SEM EVENTOS HOJE",540,766,51,"#ffffff","center",950);ctx.restore();
+ }else for(let i=0;i<rows.length;i++){
+  const m=rows[i],y=y0+i*(h+gap);
+  ctx.save();ctx.shadowColor=color;ctx.shadowBlur=15;ctx.strokeStyle=color;ctx.lineWidth=3;ctx.fillStyle="#07101e";rounded(ctx,45,y,990,h,24);ctx.fill();ctx.stroke();ctx.restore();
+  ctx.fillStyle="#111e30";rounded(ctx,389,y-8,302,31,14);ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=1.7;rounded(ctx,389,y-8,302,31,14);ctx.stroke();fitText(ctx,m.league.toUpperCase(),540,y+7,280,17,11,"center","#ffffff");
+  if(badges[i*2])contain(ctx,badges[i*2]!,66,y+26,104,83);else paintFallbackBadge(ctx,81,y+29,m.home,m.league,72);
+  if(badges[i*2+1])contain(ctx,badges[i*2+1]!,910,y+26,104,83);else paintFallbackBadge(ctx,927,y+29,m.away,m.league,72);
+  fitText(ctx,m.home.toUpperCase(),185,y+66,313,26,12,"left","#fff");fitText(ctx,m.away.toUpperCase(),895,y+66,313,26,12,"right","#fff");
+  textLine(ctx,"×",540,y+65,43,color,"center",950);
+  ctx.fillStyle="#1c293b";rounded(ctx,245,y+111,570,32,12);ctx.fill();ctx.fillStyle=color;rounded(ctx,795,y+111,217,32,12);ctx.fill();
+  fitText(ctx,(m.broadcasts||[]).slice(0,3).join(" | ")||"Transmissão não informada",520,y+127,530,18,10,"center","#fff");fitText(ctx,m.time||"A confirmar",904,y+127,200,22,12,"center","#fff");
  }
  const phone=formatBrazilianWhatsApp(data.contact);
- if(phone){ctx.fillStyle="#063320";rounded(ctx,39,1241,443,77,27);ctx.fill();ctx.strokeStyle="#36e96b";ctx.lineWidth=3;rounded(ctx,39,1241,443,77,27);ctx.stroke();whatsappIcon(ctx,55,1255);textLine(ctx,"FALE PELO WHATSAPP",118,1263,14,"#baffd0");fitText(ctx,phone,118,1291,340,29,18,"left","#ffffff");}
- if(brand)contain(ctx,brand,806,1218,222,108);else fitText(ctx,data.name,915,1282,270,23,12,"center","#ffffff");
- const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("PNG indisponível")),"image/png"));await validatedPng(blob);canvas.width=canvas.height=0;return new File([blob],data.filename,{type:"image/png"});
+ if(phone){ctx.fillStyle="#063320";rounded(ctx,39,1240,443,77,27);ctx.fill();ctx.strokeStyle="#36e96b";ctx.lineWidth=3;rounded(ctx,39,1240,443,77,27);ctx.stroke();whatsappIcon(ctx,55,1254);textLine(ctx,"FALE PELO WHATSAPP",118,1262,14,"#baffd0");fitText(ctx,phone,118,1290,340,29,18,"left","#fff");}
+ if(brand)contain(ctx,brand,810,1230,218,96);else fitText(ctx,data.name,910,1280,270,22,12,"center","#fff");
+ const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error("PNG indisponível")),"image/png"));await validatedPng(blob);canvas.width=canvas.height=0;return new File([blob],data.filename,{type:"image/png"});
 }
 
 export async function drawFootballPngFallback(data:FootballCanvasData):Promise<File>{
