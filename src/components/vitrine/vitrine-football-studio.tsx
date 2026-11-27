@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {getBasketballBackground,saveBasketballBackground} from "@/lib/vitrine-basketball-background.functions";
+import {readArenaBackground,saveArenaBackground} from "@/lib/vitrine-basketball-background-client";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { prepareTransparentLogo } from "@/lib/vitrine-image";
@@ -86,10 +86,9 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   const [sport,setSport]=useState<"football"|"basketball">(initialSport);
   const [savingBackground,setSavingBackground]=useState(false);
   const basketball=sport==="basketball";
-  const readBasketballBackground=useServerFn(getBasketballBackground);
-  const writeBasketballBackground=useServerFn(saveBasketballBackground);
-  const basketballTemplate=useQuery({queryKey:["basketball-official-background-v1"],queryFn:()=>readBasketballBackground(),enabled:basketball,staleTime:0,retry:1});
-  const basketballBackground=basketballTemplate.data?.background||"";
+  const basketballTemplate=useQuery({queryKey:["basketball-official-background-v2"],queryFn:readArenaBackground,enabled:basketball,staleTime:60_000,retry:1});
+  const [basketballBackground,setBasketballBackground]=useState("");
+  useEffect(()=>{const blob=basketballTemplate.data?.background;if(!basketball||!blob){setBasketballBackground("");return;}const url=URL.createObjectURL(blob);setBasketballBackground(url);return ()=>URL.revokeObjectURL(url);},[basketball,basketballTemplate.data?.background]);
   const [day, setDay] = useState(today);
   const [posterMode,setPosterMode]=useState<"today"|"finished">("today");
   const [todayLayout,setTodayLayout]=useState<"classic"|"grid">("classic");
@@ -472,16 +471,13 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       {basketballTemplate.isPending&&<p className="text-sm">Carregando modelo oficial…</p>}
       {basketballTemplate.isError&&<p className="text-sm text-red-400">Não foi possível consultar o fundo oficial.</p>}
       {!basketballBackground&&basketballTemplate.isSuccess&&<p className="text-sm text-amber-400">Fundo oficial ainda não cadastrado pelo administrador.</p>}
-      {basketballTemplate.data?.isAdmin&&<label className="block text-sm font-semibold">Administrador · Cadastrar fundo original (JPEG)
-        <input type="file" accept="image/jpeg" disabled={savingBackground} className="mt-2 block w-full text-xs" onChange={async e=>{
+      {basketballTemplate.data?.isAdmin&&<label className="block text-sm font-semibold">Administrador · Cadastrar fundo original (JPG, PNG ou WebP — até 15 MB)
+        <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={savingBackground} className="mt-2 block w-full text-xs" onChange={async e=>{
           const file=e.target.files?.[0];if(!file)return;
-          if(file.type!=="image/jpeg"||file.size>1000000){toast.error("Selecione um JPEG de até 1 MB.");return;}
+          if(file.size>15*1024*1024){toast.error("Selecione uma imagem de até 15 MB.");return;}
           setSavingBackground(true);
           try{
-            const background=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(Error("Falha ao ler imagem."));reader.readAsDataURL(file);});
-            const image=new Image();await new Promise<void>((resolve,reject)=>{image.onload=()=>resolve();image.onerror=()=>reject(Error("Imagem inválida."));image.src=background;});
-            if(image.naturalWidth!==image.naturalHeight||image.naturalWidth<500)throw Error("Use o fundo quadrado original, com pelo menos 500 pixels.");
-            await writeBasketballBackground({data:{background}});
+            await saveArenaBackground(file);
             await basketballTemplate.refetch();
             toast.success("Fundo oficial salvo para todos os revendedores.");
           }catch(error){toast.error(error instanceof Error?error.message:"Falha ao salvar.");}
