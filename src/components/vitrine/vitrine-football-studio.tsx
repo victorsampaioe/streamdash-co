@@ -148,7 +148,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   // Preserve loaded games while navigating; confirmed channels persist on the server.
   const manualTransmissionRefresh=useRef(false);
   const games = useQuery({
-    queryKey:["vitrine-sports-v6",sport,day],
+    queryKey:["vitrine-sports-v7",sport,day],
     queryFn:async()=>{
       const refreshTransmissions=manualTransmissionRefresh.current;
       manualTransmissionRefresh.current=false;
@@ -452,7 +452,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
               :todayLayout==="grid"
                 ?"Modelo Grade: até 10 jogos em duas colunas. A arte PNG tem 2160 × 2700 pixels."
                 :"Modelo Clássico: até 4 jogos por arte. O PNG tem 2160 × 2700 pixels."}
-            {" "}Jogos e canais são recebidos diretamente da nova API. Atualizar eventos consulta a fonte novamente, sem pesquisa por IA ou dados antigos.
+            {" "}{sport==="basketball"?"Principais competições e até 12 partidas por dia. Os canais ausentes são pesquisados em fontes de programação; só aparecem quando confirmados.":"Jogos e canais são recebidos diretamente da API. Atualizar eventos consulta a fonte novamente, sem dados antigos."}
           </p>
         </details>
         {!ufc&&!crestsReady&&sourceMatches.length>0&&<p className="text-xs text-sky-200" role="status">Preparando escudos reais para as artes…</p>}
@@ -474,7 +474,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       {basketballTemplate.isPending&&<p className="text-sm">Carregando modelo oficial…</p>}
       {basketballTemplate.isError&&<p className="text-sm text-red-400">Não foi possível consultar o fundo oficial.</p>}
       {!basketballBackground&&basketballTemplate.isSuccess&&<p className="text-sm text-amber-400">Fundo oficial ainda não cadastrado pelo administrador.</p>}
-      {sport==="basketball"&&basketballTemplate.data?.isAdmin&&games.isSuccess&&<p className="text-xs text-muted-foreground">Diagnóstico da consulta: {games.data.providerRecords} registros recebidos · {games.data.excludedRecords??0} descartados · {games.data.fixtureCount} partidas válidas.</p>}
+      {sport==="basketball"&&basketballTemplate.data?.isAdmin&&games.isSuccess&&<p className="text-xs text-muted-foreground">Diagnóstico da consulta: {games.data.providerRecords} registros recebidos · {games.data.excludedRecords??0} descartados · {games.data.fixtureCount} partidas principais selecionadas.</p>}
       {basketballTemplate.data?.isAdmin&&<label className="block text-sm font-semibold">Administrador · Cadastrar fundo original (JPG, PNG ou WebP — até 15 MB)
         <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={savingBackground} className="mt-2 block w-full text-xs" onChange={async e=>{
           const file=e.target.files?.[0];if(!file)return;
