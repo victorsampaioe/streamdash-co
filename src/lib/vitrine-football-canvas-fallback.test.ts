@@ -232,7 +232,7 @@ describe("Arena Premium: layout com oito confrontos",()=>{
   const cards=Array.from({length:8},(_,i)=>arenaPremiumCardGeometry(i));
   expect(new Set(cards.map(c=>c.x)).size).toBe(2);
   expect(new Set(cards.map(c=>c.y)).size).toBe(4);
-  for(const card of cards){expect(card.w).toBe(512);expect(card.h).toBe(164);expect(card.x+card.w).toBeLessThan(1080);expect(card.y+card.h).toBeLessThan(1100);}
+  for(const card of cards){expect(card.w).toBe(512);expect(card.h).toBe(158);expect(card.x+card.w).toBeLessThan(1080);expect(card.y+card.h).toBeLessThan(1100);}
   for(let i=0;i<cards.length;i++)for(let j=i+1;j<cards.length;j++){
    const a=cards[i],b=cards[j];expect(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y).toBe(true);
   }
