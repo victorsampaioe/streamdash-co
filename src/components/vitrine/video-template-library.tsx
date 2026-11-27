@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
-import {useQuery} from "@tanstack/react-query";
+import {useQuery,useQueryClient} from "@tanstack/react-query";
+import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
 import {useServerFn} from "@tanstack/react-start";
 import {toast} from "sonner";
 import {Check,CheckCircle2,Clapperboard,Clock3,Download,ImagePlus,Play,RefreshCw,Search,ShieldCheck,Smartphone,Sparkles,Volume2} from "lucide-react";
@@ -32,6 +33,8 @@ function filename(title:string){
     .toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,40)||"video";
 }
 export function VideoTemplateLibrary(){
+  const qc=useQueryClient();
+  const [savingLogo,setSavingLogo]=useState(false);
   const list=useServerFn(listVideoModels);
   const brandFn=useServerFn(getCinematicBannerBrand);
   const templates=useQuery({
@@ -39,7 +42,7 @@ export function VideoTemplateLibrary(){
     staleTime:60_000,refetchOnWindowFocus:true
   });
   const brandQ=useQuery({
-    queryKey:["video-template-my-brand"],queryFn:()=>brandFn(),staleTime:60_000
+    queryKey:["video-template-my-brand"],queryFn:()=>brandFn(),staleTime:0,refetchOnMount:"always",refetchOnWindowFocus:true
   });
   const models=templates.data?.models||[];
   const activeModels=useMemo(()=>models.filter(m=>m.active),[models]);
@@ -299,18 +302,17 @@ export function VideoTemplateLibrary(){
               </div>
             </label>
             <label className="block text-xs font-semibold text-slate-200">
-              Trocar logo (opcional)
-              <Input type="file" accept="image/png,image/webp,image/jpeg"
+              Trocar logo padrão (todas as vitrines)
+              <Input disabled={savingLogo||working} type="file" accept="image/png,image/webp,image/jpeg"
                 className="mt-2 h-auto min-h-11 rounded-xl border border-dashed border-blue-400/35 bg-blue-400/[.06] p-2 text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-500/20 file:px-3 file:py-2 file:font-semibold file:text-blue-200"
-                onChange={e=>{
-                  const f=e.target.files?.[0];
-                  if(!f)return;
-                  if(!f.type.startsWith("image/")||f.size>5*1024*1024){
-                    toast.error("Escolha uma logo JPG ou PNG de até 5 MB.");return;
-                  }
-                  setOverrideLogo(URL.createObjectURL(f));
+                onChange={async e=>{
+                  const f=e.target.files?.[0];if(!f||savingLogo)return;
+                  setSavingLogo(true);
+                  try{const url=await saveGlobalVitrineLogo(f,currentBrand?.owner_id);setOverrideLogo(url);refreshGlobalVitrineBrand(qc);toast.success("Logo padrão salva para todas as vitrines.");}
+                  catch(error){toast.error(error instanceof Error?error.message:"Falha ao salvar logo.");}
+                  finally{setSavingLogo(false);}
                 }}/>
-              <span className="mt-1 block text-[11px] font-normal text-slate-500">PNG transparente recomendado · até 5 MB</span>
+              <span className="mt-1 block text-[11px] font-normal text-slate-500">PNG transparente recomendado · até 3 MB · salva na conta</span>
             </label>
             {logoError&&<p role="alert" className="text-xs text-amber-300">{logoError}</p>}
             <label className="flex min-h-11 items-center gap-3 rounded-xl border border-white/10 bg-[#07101f] px-3 py-2 text-xs font-semibold text-slate-200">
