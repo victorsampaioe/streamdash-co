@@ -702,11 +702,11 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
   // Fit complete team names, with two lines when useful and bounded text widths.
   const team=(value:string,x:number,y:number)=>{
    const label=value.toUpperCase();setFont(ctx,23,900);
-   if(ctx.measureText(label).width<=186){write(label,x,y,186,23,"#fff",900);return;}
+   if(ctx.measureText(label).width<=170){write(label,x,y,170,23,"#fff",900);return;}
    const words=label.split(/\s+/);let best:[string,string]|null=null;let score=Infinity;
    for(let i=1;i<words.length;i++){const first=words.slice(0,i).join(" "),second=words.slice(i).join(" ");const max=Math.max(ctx.measureText(first).width,ctx.measureText(second).width);if(max<score){score=max;best=[first,second];}}
-   if(best){write(best[0],x,y-10,186,20,"#fff",900);write(best[1],x,y+10,186,20,"#fff",900);}
-   else write(label,x,y,186,23,"#fff",900);
+   if(best){write(best[0],x,y-9,170,18,"#fff",900);write(best[1],x,y+9,170,18,"#fff",900);}
+   else write(label,x,y,170,23,"#fff",900);
   };
   if(!rows.length)write("SEM JOGOS CONFIRMADOS",540,700,960,46,"#fff",950);
   for(let i=0;i<rows.length;i++){
@@ -717,8 +717,8 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
    ctx.fillStyle="#091a34";rounded(ctx,cx-pillW/2,y+5,pillW,23,11);ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();
    trophy(cx-pillW/2+12,y+9);write(m.league.toUpperCase(),cx+9,y+16,pillW-48,15,"#e6f3ff",850);
    const left=x+116,right=x+w-116;
-   if(badges[i*2])contain(ctx,badges[i*2]!,left-35,y+30,70,57);else paintFallbackBadge(ctx,left-28,y+31,m.home,m.league,56);
-   if(badges[i*2+1])contain(ctx,badges[i*2+1]!,right-35,y+30,70,57);else paintFallbackBadge(ctx,right-28,y+31,m.away,m.league,56);
+   if(badges[i*2])contain(ctx,badges[i*2]!,left-35,y+30,70,52);else paintFallbackBadge(ctx,left-28,y+30,m.home,m.league,52);
+   if(badges[i*2+1])contain(ctx,badges[i*2+1]!,right-35,y+30,70,52);else paintFallbackBadge(ctx,right-28,y+30,m.away,m.league,52);
    team(footballTeamNamePtBR(m.home),left,y+99);
    team(footballTeamNamePtBR(m.away),right,y+99);
    write("X",cx,y+48,45,30,gold,950);
