@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
 import {useServerFn} from "@tanstack/react-start";
+import {useRouteContext} from "@tanstack/react-router";
 import {toast} from "sonner";
 import {Check,CheckCircle2,Clapperboard,Clock3,Download,ImagePlus,Play,RefreshCw,Search,ShieldCheck,Smartphone,Sparkles,Volume2} from "lucide-react";
 import {Button} from "@/components/ui/button";
@@ -33,6 +34,7 @@ function filename(title:string){
     .toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,40)||"video";
 }
 export function VideoTemplateLibrary(){
+  const {user}=useRouteContext({from:"/_authenticated"});
   const qc=useQueryClient();
   const [savingLogo,setSavingLogo]=useState(false);
   const list=useServerFn(listVideoModels);
@@ -42,7 +44,7 @@ export function VideoTemplateLibrary(){
     staleTime:60_000,refetchOnWindowFocus:true
   });
   const brandQ=useQuery({
-    queryKey:["video-template-my-brand"],queryFn:()=>brandFn(),staleTime:0,refetchOnMount:"always",refetchOnWindowFocus:true
+    queryKey:["video-template-my-brand",user.id],queryFn:()=>brandFn(),staleTime:0,refetchOnMount:"always",refetchOnWindowFocus:true
   });
   const models=templates.data?.models||[];
   const activeModels=useMemo(()=>models.filter(m=>m.active),[models]);
@@ -63,7 +65,7 @@ export function VideoTemplateLibrary(){
     width:(rect.w/(model?.width||512)*100)+"%",
     height:(rect.h/(model?.height||910)*100)+"%"
   });
-  const currentBrand=brandQ.data?.brands?.[0];
+  const currentBrand=brandQ.data?.brands?.find(b=>b.owner_id===user.id);
   const [overrideLogo,setOverrideLogo]=useState("");
   const [overrideWhatsapp,setOverrideWhatsapp]=useState("");
   const [logo,setLogo]=useState<HTMLImageElement|null>(null);
@@ -111,7 +113,7 @@ export function VideoTemplateLibrary(){
     if(!downloadVideoJob())toast.error("Ainda não há um MP4 pronto para baixar.");
   }
   function generate(){
-    if(!model||!effectiveBrand||working)return;
+    if(!model||!effectiveBrand||working||savingLogo)return;
     if(!phone.trim()){toast.error("Cadastre o WhatsApp da revenda.");return;}
     const video=originalVideo.current;
     if(videoError){toast.error(videoError);return;}
@@ -308,7 +310,7 @@ export function VideoTemplateLibrary(){
                 onChange={async e=>{
                   const f=e.target.files?.[0];if(!f||savingLogo)return;
                   setSavingLogo(true);
-                  try{const url=await saveGlobalVitrineLogo(f,currentBrand?.owner_id);setOverrideLogo(url);refreshGlobalVitrineBrand(qc);toast.success("Logo padrão salva para todas as vitrines.");}
+                  try{const url=await saveGlobalVitrineLogo(f,user.id);qc.setQueryData<typeof brandQ.data>(["video-template-my-brand",user.id],old=>old?{...old,brands:old.brands.map(b=>b.owner_id===user.id?{...b,logo_url:url}:b)}:old);setOverrideLogo("");refreshGlobalVitrineBrand(qc);toast.success("Logo padrão salva para todas as vitrines.");}
                   catch(error){toast.error(error instanceof Error?error.message:"Falha ao salvar logo.");}
                   finally{setSavingLogo(false);}
                 }}/>
