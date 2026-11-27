@@ -219,6 +219,41 @@ function apiFixture(record: unknown, index: number, date: string): FootballMatch
     league,leagueId:simplify(league),...when,broadcasts:extractFtwbBroadcasts(record),
     playerPhoto,playerName:playerPhoto ? teamName(player) : "",status,scoreLabel};
 }
+/** Select the headline competitions for Brazilian viewers, never youth or simulated games. */
+function basketballPriority(m:FootballMatch):number{
+  const league=simplify(m.league),teams=simplify(m.home+" "+m.away);
+  if(/\b(?:u\d{2}|sub \d{2}|under \d{2}|juvenil|junior|juniors|reserva|reserves|simulado|simulated|esports|e basketball|virtual|summer league|g league|gleague)\b/.test(league))return -1;
+  if(/\b(?:brasil|brazil|selecao brasileira)\b/.test(teams)&&/\b(?:fiba|mundial|world cup|eliminatorias|qualifiers|olimpiadas|olympic|americup|copa america|amistoso|basquete)\b/.test(league))return 0;
+  if(/\bnba\b/.test(league)||(/\b(?:basquete|basketball)\b/.test(league)&&/\b(?:lakers|celtics|knicks|warriors|nuggets|cavaliers|timberwolves|thunder|clippers|grizzlies|mavericks|76ers|pacers|pelicans|trail blazers|sacramento kings|phoenix suns|orlando magic|miami heat|chicago bulls|brooklyn nets|toronto raptors|milwaukee bucks|atlanta hawks|charlotte hornets|detroit pistons|houston rockets|utah jazz|washington wizards|san antonio spurs)\b/.test(teams)))return 1;
+  if(/\b(?:nbb|novo basquete brasil|lbf|liga de basquete feminino|copa super 8)\b/.test(league))return 2;
+  if(/\b(?:wnba|euroliga|euroleague|basketball champions league|bcl americas)\b/.test(league))return 3;
+  if(/\b(?:fiba|mundial|world cup|olimpiadas|olympic|americup|eurobasket|eurocup|ncaa|liga acb|copa intercontinental)\b/.test(league))return 4;
+  return -1;
+}
+async function fillBasketballBroadcasts(matches:FootballMatch[],date:string,forceRefresh:boolean){
+  const missing=matches.filter(m=>!m.broadcasts?.length);
+  if(!missing.length)return;
+  const authorization=getRequest()?.headers.get("authorization")||"";
+  const apikey=process.env.SUPABASE_PUBLISHABLE_KEY||"";
+  if(!authorization.startsWith("Bearer ")||!apikey)return;
+  const batches:FootballMatch[][]=[];
+  for(let i=0;i<missing.length;i+=4)batches.push(missing.slice(i,i+4));
+  await Promise.allSettled(batches.map(async batch=>{
+    const response=await fetch("https://streammonitor-football-broadcast.victorsampaio133.workers.dev/basketball-broadcasts",{
+      method:"POST",headers:{authorization,apikey,"content-type":"application/json"},
+      body:JSON.stringify({forceRefresh,matches:batch.map(m=>({id:m.id,home:m.home,away:m.away,league:m.league,date,time:m.time}))}),
+      cache:"no-store",signal:AbortSignal.timeout(20000)
+    });
+    if(!response.ok)return;
+    const payload=await response.json() as {results?:Array<{id:string;channels:unknown;verified:boolean}>};
+    if(!Array.isArray(payload.results))return;
+    for(const m of batch){
+      const found=payload.results.find(x=>x.id===m.id&&x.verified===true);
+      if(found)m.broadcasts=cleanVerifiedBroadcasts(found.channels).filter(ch=>!/(?:https?:\/\/|www\.|m3u8|\.mpd\b)/i.test(ch));
+    }
+  }));
+}
+
 /** Server-side: the FTWB key never reaches the browser or git. */
 export const getVitrineFootballMatches = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -302,7 +337,14 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
       const previous=unique.get(id);
       unique.set(id,previous?preferFootballFixture(previous,match):match);
     }
-    const matches=[...unique.values()].sort((a,b)=>a.time.localeCompare(b.time));
+    const allMatches=[...unique.values()];
+    const matches=data.sport==="basketball"?allMatches.filter(m=>basketballPriority(m)>=0)
+      .sort((a,b)=>basketballPriority(a)-basketballPriority(b)||a.time.localeCompare(b.time)).slice(0,12)
+      :allMatches.sort((a,b)=>a.time.localeCompare(b.time));
+    if(data.sport==="basketball"){
+      await fillBasketballBroadcasts(matches,data.date,data.refreshTransmissions===true);
+      matches.sort((a,b)=>basketballPriority(a)-basketballPriority(b)||a.time.localeCompare(b.time));
+    }
     const {signFootballCrestUrl}=await import("@/lib/vitrine-football-crest-proof.server");
     const crestProofs:Record<string,string>={};
     const proofKey=process.env.FOOTBALL_CREST_PROOF_SECRET||process.env.FTWB_API_KEY||"";
