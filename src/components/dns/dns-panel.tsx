@@ -43,6 +43,34 @@ function PingPanel({serverId}:{serverId:string}){
  </Card>;
 }
 
+type Diagnosis = {dns:string;http:string;ping:string;diagnostic:string;dnsAt:string|null;httpAt:string|null;pingAt:string|null;healthyMinutes:number;httpCode:number|null};
+type DiagnosisResponse = {state:"available"|"pending"|"paused";diagnosis:Diagnosis|null};
+const diagnosisLabels:Record<string,string>={resolved:"Resolução confirmada",negative_confirmed:"Ausência confirmada",negative_pending:"Aguardando confirmação",partial:"Resolução parcial",recovering:"Recuperação em confirmação",stale:"Sem medição recente",inconclusive:"Inconclusivo",responding:"HTTP respondendo",redirect_unverified:"Redirecionamento não validado",http_failure:"Falha HTTP observada",http_limited:"Resposta HTTP limitada",reachable:"Respondendo ao ping",packet_loss:"Perda de pacotes",no_reply:"Sem resposta ICMP",no_recent_sample:"Sem amostra recente"};
+const diagnosisSummary:Record<string,string>={conflicting_evidence:"Evidências divergentes; nova verificação necessária.",dns_failure_evidence:"Falha de resolução confirmada pelas consultas DNS.",http_failure_dns_resolves:"O domínio resolve, mas há falha no acesso HTTP.",dns_http_responding_not_playback:"DNS e HTTP respondem. A reprodução de conteúdo não foi confirmada por esses testes.",insufficient_recent_evidence:"Não há evidências recentes suficientes para concluir.",needs_confirmation:"Diagnóstico em confirmação; não confundir com queda definitiva."};
+async function getDiagnosis(serverId:string):Promise<DiagnosisResponse>{
+ const {data:{session},error}=await supabase.auth.getSession();
+ const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+ if(error||!session?.access_token||!key)throw Error("Sessão expirada");
+ const response=await fetch("https://streammonitor-dns-history.victorsampaio133.workers.dev/v1/diagnosis?serverId="+encodeURIComponent(serverId),{headers:{Authorization:"Bearer "+session.access_token,"x-sm-public-key":key},cache:"no-store",signal:AbortSignal.timeout(30000)});
+ if(!response.ok)throw Error("Consulta indisponível");
+ const result=await response.json();
+ if(!["available","pending","paused"].includes(result?.state))throw Error("Resposta inválida");
+ return result as DiagnosisResponse;
+}
+function DiagnosisPanel({serverId}:{serverId:string}){
+ const q=useQuery({queryKey:["monitor-diagnosis-v2",serverId],queryFn:()=>getDiagnosis(serverId),refetchInterval:60000,staleTime:30000,retry:1});
+ const d=q.isError?null:q.data?.diagnosis;
+ const time=(at:string|null)=>at&&Number.isFinite(Date.parse(at))?new Date(at).toLocaleTimeString("pt-BR"):"—";
+ const entries=d?[{label:"Resolução DNS",value:d.dns,at:d.dnsAt},{label:"Acesso HTTP",value:d.http,at:d.httpAt},{label:"Conectividade ICMP",value:d.ping,at:d.pingAt}]:[];
+ return <Card className="space-y-3 p-4">
+  <h3 className="flex items-center gap-2 font-semibold"><ShieldCheck size={20}/> Diagnóstico inteligente</h3>
+  <p className="text-sm text-muted-foreground">{d?diagnosisSummary[d.diagnostic]??"Aguardando confirmação.":q.isError?"Diagnóstico temporariamente indisponível.":q.data?.state==="paused"?"Monitoramento pausado.":"Aguardando evidências recentes."}</p>
+  {d&&<div className="grid gap-2 sm:grid-cols-3">{entries.map(e=><div key={e.label} className="rounded-xl border p-3"><p className="text-xs text-muted-foreground">{e.label}</p><p className="mt-1 text-sm font-semibold">{diagnosisLabels[e.value]??"Em análise"}</p><p className="mt-1 text-xs text-muted-foreground">Medição: {time(e.at)}</p></div>)}</div>}
+  {d?.dns==="recovering"&&<p className="text-xs text-muted-foreground">Recuperação DNS: {d.healthyMinutes}/6 medições consecutivas; mínimo de cinco minutos.</p>}
+  <p className="text-xs text-muted-foreground">A ausência de resposta ao ping não confirma indisponibilidade. O diagnóstico não altera diretamente o estado dos incidentes.</p>
+ </Card>;
+}
+
 type ResolverResult = {
   code: string; name: string; country: string; ok: boolean;
   ips: string[]; response_ms: number | null; ttl: number | null; error: string | null;
@@ -180,6 +208,7 @@ export function DnsPanel({ serverId }: { serverId: string }) {
             : "Ainda sem checagem"}
         </span>
       </div>
+      <DiagnosisPanel serverId={serverId} />
       <PingPanel serverId={serverId} />
       <RadarInteligenteDns serverId={serverId} />
 
