@@ -81,7 +81,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   const inlineAssets = useServerFn(getVitrineFootballExportImages);
   const sendRegisteredTelegram = useServerFn(sendVitrineFootballToRegisteredTelegram);
   const [brand, setBrand] = useState<Branding>(fallbackBrand);
-  const [transparentLogo, setTransparentLogo] = useState(fallbackBrand.logo);
+
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [colorStorageKey, setColorStorageKey] = useState<string | null>(null);
   // Render PNGs before tapping: iOS Web Share needs an active user gesture.
@@ -127,12 +127,51 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   }, []);
 
   useEffect(()=>{const p=globalBrand.data?.brands?.[0];if(p?.owner_id===authenticatedUser.id)setBrand({name:p.name,logo:p.logo_url,contact:p.whatsapp,accent:safeColor(p.color)});},[globalBrand.data,authenticatedUser.id]);
-  useEffect(() => {
-    let cancelled=false;
-    setTransparentLogo(brand.logo);
-    void prepareTransparentLogo(brand.logo).then(value=>{if(!cancelled)setTransparentLogo(value);});
-    return ()=>{cancelled=true};
-  },[brand.logo]);
+  const adminAccess=useQuery({queryKey:["vitrine-sports-admin",authenticatedUser.id],queryFn:async()=>{
+    const {data,error}=await supabase.rpc("has_role",{_user_id:authenticatedUser.id,_role:"admin"});
+    if(error)throw error;return data===true;
+  },staleTime:30000,retry:1});
+  // Decode once, as origin-clean pixels. An img tag may display a remote logo
+  // even when that host prevents Canvas export. Use the bounded image proxy
+  // before falling back to the direct CORS path.
+  const logoSource=brand.logo;
+  const logoResult=useQuery({
+    queryKey:["vitrine-sports-logo-v2",authenticatedUser.id,logoSource,ufc],
+    enabled:globalBrand.isSuccess&&!savingLogo,
+    staleTime:300000,retry:false,
+    queryFn:async()=>{
+      async function toPng(src:string):Promise<string>{
+        if(!src)throw Error("Logo vazia.");
+        const img=new Image();
+        if(/^https?:\/\//i.test(src))img.crossOrigin="anonymous";
+        let timer:ReturnType<typeof setTimeout>|undefined;
+        try{
+          await new Promise<void>((resolve,reject)=>{timer=setTimeout(()=>reject(Error("Tempo limite da logo.")),8000);img.onload=()=>resolve();img.onerror=()=>reject(Error("Logo indisponível."));img.src=src;});
+          if(!img.naturalWidth||!img.naturalHeight)throw Error("Logo inválida.");
+          const canvas=document.createElement("canvas");
+          const scale=Math.min(1,1200/Math.max(img.naturalWidth,img.naturalHeight));
+          canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+          const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas indisponível.");
+          try{ctx.drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL("image/png");}
+          finally{canvas.width=canvas.height=0;}
+        }finally{if(timer)clearTimeout(timer);}
+      }
+      if(!logoSource)return {logo:"",warning:""};
+      const direct=await toPng(logoSource).catch(()=>null);
+      if(direct)return {logo:await prepareTransparentLogo(direct,true,ufc),warning:""};
+      if(/^https:\/\//i.test(logoSource)){
+        try{
+          const result=await inlineAssets({data:{urls:[logoSource]}});
+          const src=result.images?.[logoSource];
+          if(src){const png=await toPng(src);return {logo:await prepareTransparentLogo(png,true,ufc),warning:""};}
+        }catch{/* preserve fixtures if the external logo host is unavailable */}
+      }
+      return {logo:"",warning:"A logo cadastrada não pôde ser carregada. Envie o arquivo original em Trocar logo padrão para aplicar a marca nas artes; os jogos continuam disponíveis."};
+    },
+  });
+  const transparentLogo=logoResult.data?.logo||"";
+  const logoReady=logoResult.isSuccess&&!logoResult.isFetching;
+  const canManageBackground=adminAccess.data===true||basketballTemplate.data?.isAdmin===true;
 
   const accent=basketball?"#ff8500":selectedColor||brand.accent;
   const chooseColor=(value:string)=>{
@@ -270,9 +309,9 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     return chunks;
   },[squareArt,basketballBackground,games.isSuccess,games.isFetching,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible]);
   const exportSignature=useMemo(()=>JSON.stringify({
-    owner:authenticatedUser.id,brandReady:globalBrand.isSuccess,savingLogo,day,sport,basketballBackground,posterMode,todayLayout,accent,brand,transparentLogo,groups,validatedPhotos,
+    owner:authenticatedUser.id,brandReady:globalBrand.isSuccess,logoReady,savingLogo,day,sport,basketballBackground,posterMode,todayLayout,accent,brand,transparentLogo,groups,validatedPhotos,
     crestKey,crestsReady,crestImages:crestMedia.images
-  }),[authenticatedUser.id,globalBrand.isSuccess,savingLogo,day,sport,basketballBackground,posterMode,accent,brand,transparentLogo,groups,validatedPhotos,
+  }),[authenticatedUser.id,globalBrand.isSuccess,logoReady,savingLogo,day,sport,basketballBackground,posterMode,accent,brand,transparentLogo,groups,validatedPhotos,
     crestKey,crestsReady,crestMedia.images,todayLayout]);
   // A single native 2160×2700 render produces the preview AND the exact same
   // PNG used for downloads and the registered Telegram. No DOM screenshots.
@@ -282,7 +321,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     setPreparedExports(prev=>({...prev,[index]:{signature,file,previewUrl}}));
   };
   async function createPngFile(index:number):Promise<{file:File}>{
-    if(!globalBrand.isSuccess||savingLogo)throw Error("Aguarde a identidade padrão da revenda.");
+    if(!globalBrand.isSuccess||!logoReady||savingLogo)throw Error("Aguarde a identidade padrão da revenda.");
     const group=groups[index];
     if(!group||(!squareArt&&!group.length))throw new Error("Nenhum jogo disponível para esta arte.");
     if(!crestsReady)throw new Error("Ainda carregando escudos das equipes.");
@@ -300,7 +339,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       return src;
     };
     const [logo,playerPhoto]=await Promise.all([
-      ufc?trustedAsset(brand.logo,"logo da revenda").then(src=>prepareTransparentLogo(src,true,true)):trustedAsset(transparentLogo,"logo da revenda"),
+      Promise.resolve(transparentLogo),
       featured?.playerPhoto?trustedAsset(featured.playerPhoto,"jogador"):Promise.resolve("")
     ]);
     const filename=squareArt?"stream-monitor-"+(footballArena?"futebol-arena":ufc?"ufc":"basquete")+"-"+day+"-arte-"+(index+1)+"-3240x3240.png":posterMode==="finished"
@@ -311,7 +350,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     try{
       const file=await (ufc?drawUfcPng:footballArena?drawFootballArenaPng:basketball?drawBasketballPng:drawFootballPngFallback)({
         matches,day,accent,logo,contact:brand.contact,
-        name:brand.name,filename,playerPhoto:squareArt?"":playerPhoto,basketballBackground:squareArt?basketballBackground:undefined,
+        name:logoResult.data?.warning?"":brand.name,filename,playerPhoto:squareArt?"":playerPhoto,basketballBackground:squareArt?basketballBackground:undefined,
         kind:posterMode==="today"&&todayLayout==="grid"?"grid":posterMode,
       });
       return {file};
@@ -340,7 +379,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     previewUrls.current=[];
     setPreparedExports({});
     setPrepareErrors({});
-    if(!crestsReady||!globalBrand.isSuccess||savingLogo)return ()=>{cancelled=true};
+    if(!crestsReady||!globalBrand.isSuccess||!logoReady||savingLogo)return ()=>{cancelled=true};
     const handle=window.setTimeout(()=>{
       void (async()=>{
         for(let i=0;i<groups.length&&!cancelled;i++){
@@ -359,7 +398,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
 
   const readyFile=(index:number)=>{
     const cached=preparedExports[index];
-    return globalBrand.isSuccess&&!savingLogo&&cached?.signature===exportSignature?cached.file:null;
+    return globalBrand.isSuccess&&logoReady&&!savingLogo&&cached?.signature===exportSignature?cached.file:null;
   };
   async function retryExport(index:number){
     if(!crestsReady){toast.info("Preparando escudos dos times para a arte.");return;}
@@ -474,31 +513,10 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
         <input type="file" accept="image/png,image/jpeg,image/webp" disabled={savingLogo||!globalBrand.isSuccess} className="mt-1 block w-full text-xs" onChange={async e=>{const file=e.target.files?.[0];if(!file||savingLogo)return;setSavingLogo(true);try{const logo=await saveGlobalVitrineLogo(file,authenticatedUser.id);setBrand(b=>({...b,logo}));refreshGlobalVitrineBrand(qc);toast.success("Logo salva para todas as vitrines.");}catch(error){toast.error(error instanceof Error?error.message:"Falha ao salvar logo.");}finally{setSavingLogo(false);}}}/>
       </label>
       <p className="text-xs text-muted-foreground">PNG, JPG ou WebP até 3 MB. O arquivo será usado em todas as suas artes, banners e vídeos.</p>
+      {logoResult.isFetching&&<p role="status" className="text-xs text-muted-foreground">Preparando a logo para exportação…</p>}
+      {logoResult.data?.warning&&<p role="alert" className="text-xs text-amber-400">{logoResult.data.warning}</p>}
     </Card>
     {ufc&&<div className="grid grid-cols-2 gap-2"><Button variant={day===today()?"default":"outline"} onClick={()=>setDay(today())}>Hoje</Button><Button variant={day===tomorrow()?"default":"outline"} onClick={()=>setDay(tomorrow())}>Amanhã</Button></div>}
-    {squareArt&&<Card className="space-y-3 border-orange-500/40 p-4">
-      <h2 className="font-bold text-orange-400">{footballArena?"Modelo 3 · Arena Dourada":ufc?"Modelo Octógono":"Modelo Arena"} · Fundo oficial</h2>
-      <p className="text-sm text-muted-foreground">Fundo original preservado, sem moldura extra. PNG quadrado de 3240 × 3240 pixels, com logo e WhatsApp integrados. Sem eventos confirmados: SEM EVENTOS HOJE.</p>
-      {basketballTemplate.isPending&&<p className="text-sm">Carregando modelo oficial…</p>}
-      {basketballTemplate.isError&&<p className="text-sm text-red-400">Não foi possível consultar o fundo oficial.</p>}
-      {!basketballBackground&&basketballTemplate.isSuccess&&<p className="text-sm text-amber-400">Fundo oficial ainda não cadastrado pelo administrador.</p>}
-      {sport==="basketball"&&basketballTemplate.data?.isAdmin&&games.isSuccess&&<p className="text-xs text-muted-foreground">Diagnóstico da consulta: {games.data.providerRecords} registros recebidos · {games.data.excludedRecords??0} descartados · {games.data.fixtureCount} partidas principais selecionadas.</p>}
-      {basketballTemplate.data?.isAdmin&&<label className="block text-sm font-semibold">Administrador · Cadastrar fundo original (JPG, PNG ou WebP — até 15 MB)
-        <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={savingBackground} className="mt-2 block w-full text-xs" onChange={async e=>{
-          const file=e.target.files?.[0];if(!file)return;
-          if(file.size>15*1024*1024){toast.error("Selecione uma imagem de até 15 MB.");return;}
-          setSavingBackground(true);
-          try{
-            await saveArenaBackground(file,arenaSport);
-            await basketballTemplate.refetch();
-            toast.success("Fundo oficial salvo para todos os revendedores.");
-          }catch(error){toast.error(error instanceof Error?error.message:"Falha ao salvar.");}
-          finally{setSavingBackground(false);}
-        }}/>
-        {savingBackground&&<span>Salvando fundo…</span>}
-      </label>}
-      {basketballBackground&&<details><summary className="cursor-pointer text-sm">Ver fundo oficial</summary><img src={basketballBackground} alt={footballArena?"Fundo oficial da Arena Dourada":ufc?"Fundo oficial da Vitrine UFC":"Fundo oficial da Vitrine Basquete"} className="mt-2 mx-auto max-w-xs w-full rounded-lg"/></details>}
-    </Card>}
     {!basketball&&<div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Tipo de arte de futebol">
       <Button type="button" role="tab" aria-selected={posterMode==="today"&&day===today()}
         className="h-auto min-h-12 min-w-0 whitespace-normal rounded-xl px-2 py-2 text-center text-xs leading-tight sm:text-sm"
@@ -560,6 +578,30 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
         </label>
         <p className="text-xs leading-relaxed text-muted-foreground">Os três modelos utilizam os jogos reais, a cor escolhida e a marca da revenda. A prévia e o PNG serão atualizados após a mudança.</p>
       </Card>}
+    {squareArt&&<Card className="space-y-3 border-orange-500/40 p-4">
+      <h2 className="font-bold text-orange-400">{footballArena?"Modelo 3 · Arena Dourada":ufc?"Modelo Octógono":"Modelo Arena"} · Fundo oficial</h2>
+      <p className="text-sm text-muted-foreground">Fundo original preservado, sem moldura extra. PNG quadrado de 3240 × 3240 pixels, com logo e WhatsApp integrados. Sem eventos confirmados: SEM EVENTOS HOJE.</p>
+      {basketballTemplate.isPending&&<p className="text-sm">Carregando modelo oficial…</p>}
+      {basketballTemplate.isError&&<p className="text-sm text-red-400">Não foi possível consultar o fundo oficial. <button type="button" className="underline" onClick={()=>void basketballTemplate.refetch()}>Tentar novamente</button></p>}
+      {!basketballBackground&&basketballTemplate.isSuccess&&<p className="text-sm text-amber-400">Fundo oficial ainda não cadastrado pelo administrador.</p>}
+      {sport==="basketball"&&basketballTemplate.data?.isAdmin&&games.isSuccess&&<p className="text-xs text-muted-foreground">Diagnóstico da consulta: {games.data.providerRecords} registros recebidos · {games.data.excludedRecords??0} descartados · {games.data.fixtureCount} partidas principais selecionadas.</p>}
+      {canManageBackground&&<label className="block text-sm font-semibold">Administrador · Cadastrar fundo original (JPG, PNG ou WebP — até 15 MB)
+        <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={savingBackground} className="mt-2 block w-full text-xs" onChange={async e=>{
+          const file=e.target.files?.[0];if(!file)return;
+          if(file.size>15*1024*1024){toast.error("Selecione uma imagem de até 15 MB.");return;}
+          setSavingBackground(true);
+          try{
+            await saveArenaBackground(file,arenaSport);
+            const refreshed=await basketballTemplate.refetch();
+            if(!refreshed.data?.available||refreshed.isError)throw Error("Fundo enviado, mas a leitura ainda não foi confirmada. Tente atualizar.");
+            toast.success("Fundo oficial salvo para todos os revendedores.");
+          }catch(error){toast.error(error instanceof Error?error.message:"Falha ao salvar.");}
+          finally{setSavingBackground(false);}
+        }}/>
+        {savingBackground&&<span>Salvando fundo…</span>}
+      </label>}
+      {basketballBackground&&<details><summary className="cursor-pointer text-sm">Ver fundo oficial</summary><img src={basketballBackground} alt={footballArena?"Fundo oficial da Arena Dourada":ufc?"Fundo oficial da Vitrine UFC":"Fundo oficial da Vitrine Basquete"} className="mt-2 mx-auto max-w-xs w-full rounded-lg"/></details>}
+    </Card>}
     {posterMode==="finished"&&<Card className="space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-base">Escolha uma partida finalizada</strong>
@@ -619,7 +661,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     {games.isError&&<Card className="p-8 text-center text-destructive" role="alert">
       {games.error instanceof Error?games.error.message:"Não foi possível consultar os jogos de hoje."}
     </Card>}
-    {!squareArt&&games.isSuccess&&crestsReady&&posterMode==="today"&&groups.length===0&&<Card className="p-8 text-center">
+    {(!squareArt||footballArena&&!!basketballBackground)&&games.isSuccess&&crestsReady&&posterMode==="today"&&groups.length===0&&<Card className="p-8 text-center">
       {onlyWithBroadcast && sourceMatches.length>0
         ?"Não há partidas com canal identificado para este filtro. Desmarque a opção para mostrar todos os confrontos ou toque em Atualizar eventos."
         :"A fonte de jogos não retornou partidas das competições selecionadas para esta data. Toque em Atualizar eventos para consultar novamente."}
