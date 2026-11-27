@@ -44,8 +44,8 @@ function teamCrest(row,team,side){
  return "";
 }
 function channels(x){const out=[];const scan=(v,d=0)=>{if(d>4||out.length>=3)return;if(Array.isArray(v)){v.slice(0,30).forEach(y=>scan(y,d+1));return;}if(obj(v)){scan(pick(v,"nome","name","canal","channel","emissora","titulo","label"),d+1);return;}if(typeof v!=="string")return;for(const p of v.split(/[,;|]/)){const n=label(p,75);if(n&&!/^(?:sem transmiss[aã]o|transmiss[aã]o n[aã]o (?:informada|confirmada)|a confirmar|n\/a|null|nenhum|indispon[ií]vel)$/i.test(n)&&!out.some(z=>norm(z)===norm(n)))out.push(n);if(out.length>=3)break;}};scan(x);return out;}
-export function normalizeTropaFeed(payload,date){
- let list=Array.isArray(payload)?payload:pick(payload,"jogos","partidas","matches","events","data","results","futebol");
+export function normalizeTropaFeed(payload,date,sport="football"){
+ let list=Array.isArray(payload)?payload:pick(payload,"jogos","partidas","matches","events","data","results",sport==="basketball"?"basquete":"futebol","nba");
  if(obj(list))list=pick(list,"jogos","partidas","matches","events","data","results");
  if(!Array.isArray(list)||list.length>500)throw Error("unsupported_feed_shape");
  const matches=[];
@@ -61,7 +61,7 @@ export function normalizeTropaFeed(payload,date){
   if(explicit!==date)continue;
   const clock=label(pick(row,"horario","hora","time","inicio","start_time","horario_jogo"),35);
   const time=/^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(clock);
-  const league=label(pick(row,"campeonato","competicao","league","competition","torneio","liga"))||"Futebol";
+  const league=label(pick(row,"campeonato","competicao","league","competition","torneio","liga"))||(sport==="basketball"?"Basquete":"Futebol");
   const status=label(pick(row,"status","situacao","state"),40);
   const score=label(pick(row,"placar","score","resultado"),20);
   const homeBadge=teamCrest(row,home,"home");
@@ -76,7 +76,9 @@ function localDay(delta=0){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Ame
 export async function tropaFixtures(request,env){
  if(!env.TROPA_SPORT_TOKEN)return Response.json({error:"not_configured"},{status:503,headers:{"cache-control":"private,no-store"}});
  let input;try{input=await request.json();}catch{return Response.json({error:"invalid_json"},{status:400});}
- const date=input?.date,modality=date===localDay()?"futbolhoje":date===localDay(1)?"futbolamanha":null;
+ const date=input?.date,sport=input?.sport??"football";
+ if(!["football","basketball"].includes(sport))return Response.json({error:"unsupported_sport"},{status:400});
+ const modality=sport==="basketball"?(date===localDay()?"basquete":null):date===localDay()?"futbolhoje":date===localDay(1)?"futbolamanha":null;
  if(!modality)return Response.json({error:"only_today_and_tomorrow"},{status:400});
  try{
   const url=new URL(BASE);url.searchParams.set("token",env.TROPA_SPORT_TOKEN);url.searchParams.set("modalidade",modality);
@@ -85,7 +87,7 @@ export async function tropaFixtures(request,env){
   const text=await r.text();if(text.length>2000000)throw Error("feed_too_large");
   const payload=JSON.parse(text);
   let result;
-  try{result=normalizeTropaFeed(payload,date);}catch{
+  try{result=normalizeTropaFeed(payload,date,sport);}catch{
    const list=Array.isArray(payload)?payload:pick(payload,"jogos","partidas","matches","events","data","results","futebol");
    const safeKeys=v=>obj(v)?Object.keys(v).filter(k=>/^[a-zA-Z_][a-zA-Z0-9_ -]{0,60}$/.test(k)&&!/(token|secret|password|key|url|stream|embed)/i.test(k)).slice(0,60):[];
    const rows=Array.isArray(list)?list:pick(list,"jogos","partidas","matches","events","data","results");
@@ -93,7 +95,7 @@ export async function tropaFixtures(request,env){
   }
   if(JSON.stringify(result).includes(env.TROPA_SPORT_TOKEN))throw Error("unsafe_metadata");
   // No credential, stream address, or raw feed is returned.
-  return Response.json({...result,source:"TROPA",queriedDate:date,checkedAt:new Date().toISOString()},{headers:{"cache-control":"private,no-store"}});
+  return Response.json({...result,source:"TROPA",sport,queriedDate:date,checkedAt:new Date().toISOString()},{headers:{"cache-control":"private,no-store"}});
  }catch{return Response.json({error:"feed_unavailable_or_unsupported"},{status:502,headers:{"cache-control":"private,no-store"}});}
 }
 
