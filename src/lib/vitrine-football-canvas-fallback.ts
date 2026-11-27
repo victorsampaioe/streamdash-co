@@ -566,7 +566,7 @@ export async function drawBasketballPng(data:FootballCanvasData):Promise<File>{
  const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Canvas indisponível.");
  ctx.scale(3,3);
  const rows=data.matches.slice(0,3);
- const [background,brand,...badges]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do basquete"),loadImage(data.logo,"logo",false),...rows.flatMap(m=>[loadImage(m.homeBadge,"escudo",false),loadImage(m.awayBadge,"escudo",false)])]);
+ const [background,brand,...badges]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do basquete"),loadImage(data.logo,"logo",!!data.logo),...rows.flatMap(m=>[loadImage(m.homeBadge,"escudo",false),loadImage(m.awayBadge,"escudo",false)])]);
  if(!background)throw Error("O administrador precisa cadastrar o fundo oficial.");
  ctx.fillStyle="#031023";ctx.fillRect(0,0,1080,1080);
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
@@ -576,7 +576,7 @@ export async function drawBasketballPng(data:FootballCanvasData):Promise<File>{
  // All overlays live within the artwork itself. Square reference fills canvas edge to edge.
  ctx.save();ctx.translate(bx,by);ctx.scale(bw/1080,bh/1080);
  if(brand){ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=10;arenaLogo(ctx,brand,355,13,370,70);ctx.restore();}
- else fitText(ctx,data.name,540,48,410,28,13,"center","#ffffff");
+ 
  fitText(ctx,stampDate(data.day),594,332,337,19,12,"center","#101116",900);
  const color="#ff8a00",h=142,gap=14,y0=405;
  if(!rows.length){
@@ -608,7 +608,7 @@ export async function drawBasketballPng(data:FootballCanvasData):Promise<File>{
 
 /** UFC original template: keep background untouched, integrate all dynamic elements. */
 export async function drawUfcPng(data:FootballCanvasData):Promise<File>{
- const [background,brand]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do UFC"),loadImage(data.logo,"logo",false)]);
+ const [background,brand]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do UFC"),loadImage(data.logo,"logo",!!data.logo)]);
  if(!background)throw Error("O administrador precisa cadastrar o fundo oficial.");
  if(document.fonts?.ready)await document.fonts.ready;
  const canvas=document.createElement("canvas");canvas.width=3240;canvas.height=3240;
@@ -641,7 +641,7 @@ export async function drawUfcPng(data:FootballCanvasData):Promise<File>{
  const phone=formatBrazilianWhatsApp(data.contact);
  if(phone){const x=35,y=982,w=525,h=73;ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=12;ctx.fillStyle="#063320ed";rounded(ctx,x,y,w,h,24);ctx.fill();ctx.strokeStyle="#36e96b";ctx.lineWidth=3;rounded(ctx,x,y,w,h,24);ctx.stroke();ctx.restore();whatsappIcon(ctx,x+16,y+14);textLine(ctx,"FALE PELO WHATSAPP",x+80,y+21,15,"#baffd0");fitText(ctx,phone,x+80,y+49,w-105,31,18,"left","#fff");}
  if(brand){ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=8;arenaLogo(ctx,brand,700,951,345,110);ctx.restore();}
- else fitText(ctx,data.name,897,1018,280,25,12,"center","#fff");
+ 
  ctx.restore();
  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error("PNG indisponível")),"image/png"));
  await validatedPng(blob,3240,3240);return new File([blob],data.filename,{type:"image/png"});
@@ -652,7 +652,7 @@ export async function drawUfcPng(data:FootballCanvasData):Promise<File>{
 export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File>{
  if(document.fonts?.ready)await document.fonts.ready;
  const rows=data.matches.slice(0,3);
- const [background,brand,...badges]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do futebol"),loadImage(data.logo,"logo",false),...rows.flatMap(m=>[loadTeamBadge(m.homeBadge,m.home,m.league),loadTeamBadge(m.awayBadge,m.away,m.league)])]);
+ const [background,brand,...badges]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do futebol"),loadImage(data.logo,"logo",!!data.logo),...rows.flatMap(m=>[loadTeamBadge(m.homeBadge,m.home,m.league),loadTeamBadge(m.awayBadge,m.away,m.league)])]);
  if(!background)throw Error("O administrador precisa cadastrar o fundo oficial.");
  const canvas=document.createElement("canvas");canvas.width=3240;canvas.height=3240;
  const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Canvas indisponível.");
@@ -685,7 +685,7 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
   const phone=formatBrazilianWhatsApp(data.contact);
   if(phone){ctx.fillStyle="#063320ed";rounded(ctx,45,970,510,75,20);ctx.fill();ctx.strokeStyle="#36e96b";ctx.lineWidth=2;ctx.stroke();whatsappIcon(ctx,63,986);textLine(ctx,"FALE PELO WHATSAPP",125,990,15,"#baffd0");fitText(ctx,phone,125,1020,410,30,16,"left","#fff");}
   ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=12;
-  if(brand)arenaLogo(ctx,brand,650,953,340,100);else fitText(ctx,data.name,820,1005,330,24,13,"center","#fff",900);
+  if(brand)arenaLogo(ctx,brand,650,953,340,100);
   ctx.restore();
   const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error("PNG indisponível")),"image/png"));
   await validatedPng(blob,3240,3240);return new File([blob],data.filename,{type:"image/png"});
@@ -710,7 +710,7 @@ export async function drawFootballPngFallback(data:FootballCanvasData):Promise<F
     throw new Error("O resultado ainda não foi confirmado pela fonte de jogos.");
   const [stadium,brand,player,...badges]=await Promise.all([
     loadImage("/assets/vitrine-futebol-estadio.webp","fundo do estádio"),
-    loadImage(logo,"logo do revendedor",false),
+    loadImage(logo,"logo do revendedor",!!logo),
     loadImage(playerPhoto||"","foto opcional do jogador",!!playerPhoto),
     ...rows.flatMap(m=>[
       loadTeamBadge(m.homeBadge||"",m.home,m.league),
