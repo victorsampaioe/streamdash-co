@@ -67,7 +67,7 @@ function preserveFootballChannels<T extends {matches:FootballMatch[]}>(data:T,_d
 }
 
 /** Automated posters: four fixtures (eight clubs) per artwork, with automatic pagination. */
-export function VitrineFootballStudio() {
+export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"football"|"basketball"}={}) {
   const load = useServerFn(getVitrineFootballMatches);
   const inlineAssets = useServerFn(getVitrineFootballExportImages);
   const sendRegisteredTelegram = useServerFn(sendVitrineFootballToRegisteredTelegram);
@@ -82,7 +82,7 @@ export function VitrineFootballStudio() {
   const [telegramSending,setTelegramSending]=useState(false);
   const previewUrls=useRef<string[]>([]);
   useEffect(()=>()=>{for(const url of previewUrls.current)URL.revokeObjectURL(url);},[]);
-  const [sport,setSport]=useState<"football"|"basketball">("football");
+  const [sport,setSport]=useState<"football"|"basketball">(initialSport);
   const [athletePhoto,setAthletePhoto]=useState("");
   const [athleteRights,setAthleteRights]=useState(false);
   const [cropReference,setCropReference]=useState(true);
