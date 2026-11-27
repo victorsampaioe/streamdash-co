@@ -148,12 +148,12 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   // Preserve loaded games while navigating; confirmed channels persist on the server.
   const manualTransmissionRefresh=useRef(false);
   const games = useQuery({
-    queryKey:["vitrine-sports-tropa-v3",sport,day],
+    queryKey:["vitrine-sports-v4",sport,day],
     queryFn:async()=>{
       const refreshTransmissions=manualTransmissionRefresh.current;
       manualTransmissionRefresh.current=false;
       const response=await load({data:{date:day,refreshTransmissions,sport}});
-      if(response.source!=="TROPA"||(response.sport??"football")!==sport)throw new Error("Atualização da Vitrine pendente: a fonte antiga foi rejeitada.");
+      if(response.source!=="TROPA"||(response.sport??"football")!==sport)throw new Error("Não foi possível confirmar os eventos. Atualize novamente.");
       return sport==="basketball"?response:preserveFootballChannels(response,day);
     },
     // Keep searching automatically; artwork/model switches must not reset the results.
@@ -436,7 +436,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Escolha os jogos, personalize sua arte e compartilhe com seus clientes.</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1"><p className="text-xs text-slate-300">{posterMode==="finished"?"Resultados finais confirmados":day===tomorrow()?"Jogos de amanhã":"Jogos de hoje"}</p><p className="text-xs font-semibold text-sky-300">Fonte exclusiva: TROPA API SPORT {games.isSuccess?`· ${games.data.fixtureCount} jogos`:""}</p>{games.isSuccess&&<p className="text-xs text-slate-300">Atualizado: {new Date(games.data.checkedAt).toLocaleString("pt-BR")}</p>}</div>
+          <div className="space-y-1"><p className="text-xs text-slate-300">{posterMode==="finished"?"Resultados finais confirmados":day===tomorrow()?"Jogos de amanhã":"Jogos de hoje"}</p>{games.isSuccess&&<p className="text-xs font-semibold text-sky-300">{games.data.fixtureCount} {games.data.fixtureCount===1?"jogo":"jogos"}</p>}{games.isSuccess&&<p className="text-xs text-slate-300">Atualizado: {new Date(games.data.checkedAt).toLocaleString("pt-BR")}</p>}</div>
           <Button type="button" variant="outline" disabled={games.isFetching}
             className="h-10 rounded-xl border-sky-400/30 bg-sky-400/10 text-sky-100 hover:bg-sky-400/20"
             onClick={()=>{ manualTransmissionRefresh.current=true; void games.refetch(); }}>
@@ -584,7 +584,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
         A arte usará este placar sem alterações.
       </p>}
     </Card>}
-    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-sky-500/20 bg-card/80 px-4 py-4 sm:px-5" aria-label="Personalizar cor da arte">
+    {!basketball&&<div className="flex flex-wrap items-center gap-3 rounded-2xl border border-sky-500/20 bg-card/80 px-4 py-4 sm:px-5" aria-label="Personalizar cor da arte">
       <span className="w-full text-sm font-bold sm:w-auto">Personalizar cor da arte</span>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cores disponíveis">
         {FOOTBALL_POSTER_PALETTES.map(option=><button
@@ -602,7 +602,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
           aria-label="Escolher cor personalizada" value={accent} onChange={event=>chooseColor(event.target.value)}/>
       </label>
       <span className="text-xs text-muted-foreground">A cor também será usada no PNG.</span>
-    </div>
+    </div>}
     {games.isPending&&<Card className="p-8 text-center">Consultando jogos de hoje…</Card>}
     {games.isError&&<Card className="p-8 text-center text-destructive" role="alert">
       {games.error instanceof Error?games.error.message:"Não foi possível consultar os jogos de hoje."}
