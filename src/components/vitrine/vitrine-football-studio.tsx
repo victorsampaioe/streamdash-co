@@ -266,9 +266,9 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     return chunks;
   },[basketball,basketballBackground,games.isSuccess,games.isFetching,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible]);
   const exportSignature=useMemo(()=>JSON.stringify({
-    day,sport,basketballBackground,posterMode,todayLayout,accent,brand,transparentLogo,groups,validatedPhotos,
+    owner:authenticatedUser.id,brandReady:globalBrand.isSuccess,savingLogo,day,sport,basketballBackground,posterMode,todayLayout,accent,brand,transparentLogo,groups,validatedPhotos,
     crestKey,crestsReady,crestImages:crestMedia.images
-  }),[day,sport,basketballBackground,posterMode,accent,brand,transparentLogo,groups,validatedPhotos,
+  }),[authenticatedUser.id,globalBrand.isSuccess,savingLogo,day,sport,basketballBackground,posterMode,accent,brand,transparentLogo,groups,validatedPhotos,
     crestKey,crestsReady,crestMedia.images,todayLayout]);
   // A single native 2160×2700 render produces the preview AND the exact same
   // PNG used for downloads and the registered Telegram. No DOM screenshots.
@@ -336,7 +336,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     previewUrls.current=[];
     setPreparedExports({});
     setPrepareErrors({});
-    if(!crestsReady)return ()=>{cancelled=true};
+    if(!crestsReady||!globalBrand.isSuccess||savingLogo)return ()=>{cancelled=true};
     const handle=window.setTimeout(()=>{
       void (async()=>{
         for(let i=0;i<groups.length&&!cancelled;i++){
@@ -355,7 +355,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
 
   const readyFile=(index:number)=>{
     const cached=preparedExports[index];
-    return cached?.signature===exportSignature?cached.file:null;
+    return globalBrand.isSuccess&&!savingLogo&&cached?.signature===exportSignature?cached.file:null;
   };
   async function retryExport(index:number){
     if(!crestsReady){toast.info("Preparando escudos dos times para a arte.");return;}
