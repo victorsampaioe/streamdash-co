@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import {useRouteContext} from "@tanstack/react-router";
+import {getCinematicBannerBrand} from "@/lib/vitrine-cinematic.functions";
+import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
+import { useQuery,useQueryClient } from "@tanstack/react-query";
 import {readArenaBackground,saveArenaBackground} from "@/lib/vitrine-basketball-background-client";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -69,6 +72,11 @@ function preserveFootballChannels<T extends {matches:FootballMatch[]}>(data:T,_d
 
 /** Automated posters: four fixtures (eight clubs) per artwork, with automatic pagination. */
 export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"football"|"basketball"|"ufc"}={}) {
+  const {user:authenticatedUser}=useRouteContext({from:"/_authenticated"});
+  const qc=useQueryClient();
+  const loadBrand=useServerFn(getCinematicBannerBrand);
+  const globalBrand=useQuery({queryKey:["vitrine-global-brand",authenticatedUser.id],queryFn:()=>loadBrand(),staleTime:0,refetchOnWindowFocus:true,refetchOnMount:"always"});
+  const [savingLogo,setSavingLogo]=useState(false);
   const load = useServerFn(getVitrineFootballMatches);
   const inlineAssets = useServerFn(getVitrineFootballExportImages);
   const sendRegisteredTelegram = useServerFn(sendVitrineFootballToRegisteredTelegram);
@@ -108,26 +116,13 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
         const stored=window.localStorage.getItem(storageKey);
         setSelectedColor(stored && /^#[0-9a-f]{6}$/i.test(stored) ? stored : null);
       } catch { setSelectedColor(null); }
-      const [promo, page, profile] = await Promise.all([
-        supabase.from("promo_brand_settings" as any).select("brand_name,logo_url,whatsapp,primary_color").eq("owner_id",user.id).maybeSingle(),
-        supabase.from("reseller_pages" as any).select("display_name,logo_url,whatsapp,primary_color").eq("owner_id",user.id).maybeSingle(),
-        supabase.from("profiles").select("full_name,whatsapp,phone").eq("id",user.id).maybeSingle(),
-      ]);
-      if (!active) return;
-      const p = promo.data as {brand_name?:string;logo_url?:string;whatsapp?:string;primary_color?:string} | null;
-      const r = page.data as {display_name?:string;logo_url?:string;whatsapp?:string;primary_color?:string} | null;
-      const u = profile.data as {full_name?:string;whatsapp?:string;phone?:string} | null;
-      setBrand({
-        name:p?.brand_name||r?.display_name||u?.full_name||"Stream Monitor",
-        logo:p?.logo_url||r?.logo_url||"/favicon.ico",
-        contact:p?.whatsapp||r?.whatsapp||u?.whatsapp||u?.phone||"",
-        accent:safeColor(p?.primary_color||r?.primary_color),
-      });
+
     }
     void fetchBrand();
     return () => {active=false;};
   }, []);
 
+  useEffect(()=>{const p=globalBrand.data?.brands?.[0];if(p?.owner_id===authenticatedUser.id)setBrand({name:p.name,logo:p.logo_url,contact:p.whatsapp,accent:safeColor(p.color)});},[globalBrand.data,authenticatedUser.id]);
   useEffect(() => {
     let cancelled=false;
     setTransparentLogo(brand.logo);
@@ -283,6 +278,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     setPreparedExports(prev=>({...prev,[index]:{signature,file,previewUrl}}));
   };
   async function createPngFile(index:number):Promise<{file:File}>{
+    if(!globalBrand.isSuccess||savingLogo)throw Error("Aguarde a identidade padrão da revenda.");
     const group=groups[index];
     if(!group||(!basketball&&!group.length))throw new Error("Nenhum jogo disponível para esta arte.");
     if(!crestsReady)throw new Error("Ainda carregando escudos das equipes.");
@@ -467,6 +463,14 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       <Button variant={sport==="basketball"?"default":"outline"} onClick={()=>{setSport("basketball");setDay(today());setPosterMode("today");setSelectedFinalId("");}}>🏀 Basquete</Button>
       <Button variant={ufc?"default":"outline"} onClick={()=>{setSport("ufc");setDay(today());setPosterMode("today");setSelectedFinalId("");}}>🥊 UFC</Button>
     </div>
+    <Card className="space-y-2 p-4">
+      <h2 className="font-bold">Identidade padrão da revenda</h2>
+      <div className="flex items-center gap-3"><img src={brand.logo} alt="Logo padrão" className="h-12 w-20 object-contain"/><div className="min-w-0 text-xs text-muted-foreground"><p className="font-semibold">{brand.name}</p><p>{brand.contact||"WhatsApp não cadastrado"}</p></div></div>
+      <label className="block text-sm font-semibold">Trocar logo padrão
+        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={savingLogo||!globalBrand.isSuccess} className="mt-1 block w-full text-xs" onChange={async e=>{const file=e.target.files?.[0];if(!file||savingLogo)return;setSavingLogo(true);try{const logo=await saveGlobalVitrineLogo(file,authenticatedUser.id);setBrand(b=>({...b,logo}));refreshGlobalVitrineBrand(qc);toast.success("Logo salva para todas as vitrines.");}catch(error){toast.error(error instanceof Error?error.message:"Falha ao salvar logo.");}finally{setSavingLogo(false);}}}/>
+      </label>
+      <p className="text-xs text-muted-foreground">PNG, JPG ou WebP até 3 MB. O arquivo será usado em todas as suas artes, banners e vídeos.</p>
+    </Card>
     {ufc&&<div className="grid grid-cols-2 gap-2"><Button variant={day===today()?"default":"outline"} onClick={()=>setDay(today())}>Hoje</Button><Button variant={day===tomorrow()?"default":"outline"} onClick={()=>setDay(tomorrow())}>Amanhã</Button></div>}
     {basketball&&<Card className="space-y-3 border-orange-500/40 p-4">
       <h2 className="font-bold text-orange-400">{ufc?"Modelo Octógono":"Modelo Arena"} · Fundo oficial</h2>
