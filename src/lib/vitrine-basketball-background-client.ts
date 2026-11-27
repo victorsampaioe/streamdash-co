@@ -1,6 +1,6 @@
 import {supabase} from "@/integrations/supabase/client";
 
-const endpoint="https://streammonitor-football-broadcast.victorsampaio133.workers.dev/basketball-background-v2";
+const endpointFor=(sport:"basketball"|"ufc")=>"https://streammonitor-football-broadcast.victorsampaio133.workers.dev/"+sport+"-background-v2";
 const maxBytes=15*1024*1024;
 async function authHeaders(){
  const {data:{session},error}=await supabase.auth.getSession();
@@ -8,7 +8,8 @@ async function authHeaders(){
  if(error||!session?.access_token||!key)throw Error("Sessão indisponível. Entre novamente.");
  return {authorization:"Bearer "+session.access_token,apikey:key};
 }
-export async function readArenaBackground(){
+export async function readArenaBackground(sport:"basketball"|"ufc"="basketball"){
+ const endpoint=endpointFor(sport);
  const headers=await authHeaders();
  const res=await fetch(endpoint,{headers,cache:"no-store",signal:AbortSignal.timeout(30000)});
  if(!res.ok)throw Error("Não foi possível consultar o fundo oficial.");
@@ -22,7 +23,8 @@ export async function readArenaBackground(){
  }
  return {...meta,background};
 }
-export async function saveArenaBackground(file:File){
+export async function saveArenaBackground(file:File,sport:"basketball"|"ufc"="basketball"){
+ const endpoint=endpointFor(sport);
  if(file.size<32||file.size>maxBytes)throw Error("Selecione uma imagem de até 15 MB.");
  const signature=new Uint8Array(await file.slice(0,16).arrayBuffer());
  const str=(a:number,b:number)=>String.fromCharCode(...signature.subarray(a,b));
