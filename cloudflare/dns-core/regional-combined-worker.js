@@ -12,6 +12,7 @@ import { recordSample } from "./monitor-store.mjs";
 import { targetLanes } from "./monitor-state.mjs";
 
 import { mirrorHttpReport } from "./edge-http-sample-mirror.mjs";
+import { mirrorSignedTargets } from "./edge-target-mirror.mjs";
 
 const MAX_TARGETS = 30;
 const CONCURRENCY = 5;
@@ -62,7 +63,7 @@ function safeUrl(host) {
   const raw = String(host ?? "").trim();
   // Accept domains, IPv4, optional explicit port; never credentials or paths.
   if (!/^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(raw)) return null;
-  const url = new URL("http://" + raw + "/");
+  let url; try { url = new URL("http://" + raw + "/"); } catch { return null; }
   if (url.username || url.password) return null;
   const h = url.hostname.toLowerCase();
   if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") ||
@@ -81,17 +82,37 @@ async function check(target, region) {
       source: "worker" };
   }
   try {
-    const res = await fetch(url, {
-      method: "GET", redirect: "manual", signal: AbortSignal.timeout(TIMEOUT),
-      headers: { "user-agent": "StreamMonitor-CF-Edge/1.0" },
-      cf: { cacheTtl: 0, cacheEverything: false },
-    });
-    http_status = res.status;
-    if (res.body) await res.body.cancel().catch(() => {});
-    const elapsed = Date.now() - started;
-    status = http_status >= 200 && http_status < 400 ? elapsed > 3000 ? "degraded" : "up"
-      : http_status === 401 || http_status === 403 || http_status === 404 || http_status === 429
-        ? "degraded" : http_status >= 500 ? "down" : "unknown";
+    const initial=new URL(url);
+    const signal=AbortSignal.timeout(TIMEOUT);
+    let current=initial, hops=0;
+    for(;;){
+      const res=await fetch(current.toString(),{
+        method:"GET",redirect:"manual",signal,
+        headers:{"user-agent":"StreamMonitor-CF-Edge/1.0"},
+        cf:{cacheTtl:0,cacheEverything:false}
+      });
+      http_status=res.status;
+      const location=res.headers.get("location");
+      if(res.body)await res.body.cancel().catch(()=>{});
+      if(http_status>=300&&http_status<400){
+        let next=null;
+        try{if(location)next=new URL(location,current);}catch{}
+        // Never follow a redirect to a different hostname or unapproved port.
+        // Only validate a same-host HTTP/HTTPS endpoint; do not send credentials.
+        const permitted=next&&next.hostname===initial.hostname&&!next.username&&!next.password&&
+          (next.protocol==="https:"?Number(next.port||443)===443:
+           next.protocol==="http:"&&Number(next.port||80)===Number(initial.port||80))&&
+          !(current.protocol==="https:"&&next.protocol!=="https:");
+        if(!permitted||hops>=2||next.href===current.href){
+          status="degraded";error="Redirecionamento HTTP sem destino validado";break;
+        }
+        current=next;hops++;continue;
+      }
+      const elapsed=Date.now()-started;
+      status=http_status>=200&&http_status<300?elapsed>3000?"degraded":"up":
+        [401,403,404,429].includes(http_status)?"degraded":http_status>=500?"down":"unknown";
+      break;
+    }
   } catch (e) {
     status = "unknown";
     error = e?.name === "TimeoutError" ? "Timeout de conexão" : "Falha de conexão HTTP";
@@ -176,6 +197,33 @@ async function tick(env) {
   const targets = selectHttpTargets(all, Date.now(), MAX_TARGETS);
   return reportHttpTargets(env, targets);
 }
+
+async function stabilizeHttpRecovery(env,reports){
+ // Raw samples are stored first. Only confirmation sent to the reconciler is gated.
+ // Six consecutive minute buckets, spanning at least five minutes, qualify as stable.
+ const ups=reports.filter(r=>r.status==="up");
+ if(!ups.length||!env.DNS_DB)return reports;
+ const now=Date.now(),ids=ups.map(r=>r.server_id);
+ let rows;
+ try{
+  const q=await env.DNS_DB.prepare("SELECT server_id,checked_at_ms/60000 AS minute,MIN(checked_at_ms) AS first_ms,MAX(checked_at_ms) AS last_ms,MIN(CASE WHEN status='up' AND http_status>=200 AND http_status<300 THEN 1 ELSE 0 END) AS healthy FROM edge_http_samples WHERE server_id IN (SELECT value FROM json_each(?)) AND region_code=? AND checked_at_ms>=? GROUP BY server_id,minute ORDER BY server_id,minute DESC").bind(JSON.stringify(ids),env.REGION_CODE,now-8*60000).all();
+  rows=q.results||[];
+ }catch{return reports.map(r=>r.status==="up"?{...r,status:"degraded",error:"Resposta HTTP recebida; confirmação de estabilidade pendente"}:r);}
+ const byId=new Map();
+ for(const row of rows){if(!byId.has(row.server_id))byId.set(row.server_id,[]);byId.get(row.server_id).push(row);}
+ return reports.map(r=>{
+  if(r.status!=="up")return r;
+  const latest=(byId.get(r.server_id)||[]).slice(0,7);
+  let good=[];
+  for(const s of latest){
+   if(s.healthy!==1||(good.length&&Number(good[good.length-1].minute)-Number(s.minute)!==1))break;
+   good.push(s);
+  }
+  const stable=good.length>=6&&now-Number(good[0].last_ms)<90000&&Number(good[0].last_ms)-Number(good[good.length-1].first_ms)>=300000;
+  return stable?r:{...r,status:"degraded",error:"HTTP respondeu; aguardando 5 minutos de estabilidade contínua",details:{...(r.details||{}),raw_status:"up",recovery_confirmation:"pending"}};
+ });
+}
+
 async function reportHttpTargets(env, targets, localOnly=false) {
   if (!targets.length) return { ok: true, checked: 0 };
   const reports = await pool(targets, env.REGION_CODE);
@@ -209,7 +257,8 @@ async function reportHttpTargets(env, targets, localOnly=false) {
         verdict: report.status === "up" ? "ok" : report.status === "down" ? "down" : "unknown" }]
     });
   }
-  const body = JSON.stringify({ reports });
+  const confirmedReports = await stabilizeHttpRecovery(env,reports);
+  const body = JSON.stringify({ reports:confirmedReports });
   const authHeaders = await signatureHeaders(env, body);
   const reply = await jsonOrFail(await fetch(`${env.ENDPOINT_BASE}/api/public/regions/report`, {
     method: "POST",
@@ -350,7 +399,7 @@ async function checkOne(target,thirdBudget){
   const transport=first.filter(x=>x.error==="transport_error").length;
   let status=successful===first.length?"ok":successful===0?"down":"degraded";
   if(transport>=2||(successful===0&&first.length<3))status="unknown";
-  return {server_id:target.server_id,host:target.host,checked_at,status,resolvers:first};
+  return {server_id:target.server_id,host:target.host,checked_at,status,resolvers:first,source_status:target.source_status};
 }
 function chooseTargets(rows){
   const ordered=[...rows].sort((a,b)=>{
@@ -383,7 +432,39 @@ async function gather(targets){
   }));
   return checked;
 }
-async function keepResults(env,checks,sendReports=true){
+function decideDnsV2(check,history) {
+  const at=Date.parse(check.checked_at),minute=Math.floor(at/60000);
+  const unique=new Map(check.resolvers.map(r=>[r.code,r]));
+  const values=[...unique.values()];
+  const positive=values.filter(r=>r.ok&&Array.isArray(r.ips)&&r.ips.length>0).length;
+  const negative=values.filter(r=>!r.ok&&r.error==="nxdomain").length;
+  const uncertain=values.length-positive-negative;
+  const raw=positive>=2&&positive===values.length?"ok":positive>0?"degraded":negative===3&&values.length===3?"down":"unknown";
+  const row={minute,checked_at_ms:at,status:raw,positive,negative,uncertain};
+  const ordered=history.filter(r=>r.minute<minute).sort((a,b)=>b.minute-a.minute);
+  const prev=ordered[0];
+  const contiguous=(a,b)=>Number(a.minute)-Number(b.minute)===1&&Number(a.checked_at_ms)-Number(b.checked_at_ms)>=30000&&Number(a.checked_at_ms)-Number(b.checked_at_ms)<=95000;
+  let streak=[row];
+  if(raw==="ok"&&positive>=3){
+    for(const p of ordered){if(p.status!=="ok"||p.positive<3||!contiguous(streak[streak.length-1],p))break;streak.push(p);}
+  }
+  const span=at-Number(streak[streak.length-1].checked_at_ms);
+  let forward="unknown",reason="insufficient_evidence";
+  const needsRecovery=["offline","unstable"].includes(check.source_status)||ordered.some(p=>p.status==="down");
+  if(history.some(r=>r.minute>=minute)){reason="duplicate_or_delayed";}
+  else if(raw==="down"){
+    if(prev&&prev.status==="down"&&prev.negative===3&&contiguous(row,prev)){forward="down";reason="confirmed_nxdomain";}
+    else reason="awaiting_second_negative_minute";
+  }else if(raw==="ok"){
+    if(needsRecovery&&(positive<3||streak.length<6||span<300000))reason="awaiting_continuous_recovery";
+    else {forward="ok";reason="verified_resolution";}
+  }else if(raw==="degraded"){
+    if(needsRecovery||positive<2)reason="partial_resolution_not_outage";
+    else {forward="degraded";reason="partial_resolution";}
+  }else reason=uncertain>0?"resolver_error_or_no_a_record":"insufficient_negative_consensus";
+  return {row,forward,reason,healthy_minutes:raw==="ok"&&positive>=3?streak.length:0,healthy_span_ms:span};
+}
+async function keepResults(env,checks,sendReports=true,jobKey=null){
   if (env.MONITOR_GUARD_MODE === "shadow") {
     for (const check of checks) await recordSample(env.DNS_DB, check.server_id, {
       kind: "dns", at: Date.parse(check.checked_at), proofs: check.resolvers.map(r => ({
@@ -391,15 +472,25 @@ async function keepResults(env,checks,sendReports=true){
       }))
     });
   }
-  const stmts=[];
+  const stmts=[],forwardChecks=[];
+  const ids=checks.map(x=>x.server_id);
+  const prior=await env.DNS_DB.prepare("SELECT server_id,host,minute,checked_at_ms,status,positive,negative,uncertain FROM dns_evidence_v2 WHERE server_id IN (SELECT value FROM json_each(?)) AND checked_at_ms>=?").bind(JSON.stringify(ids),Date.now()-9*60000).all();
+  const byId=new Map();
+  for(const row of prior.results||[]){if(!byId.has(row.server_id))byId.set(row.server_id,[]);byId.get(row.server_id).push(row);}
   for(const x of checks){
-    const t=Date.parse(x.checked_at);
+    const t=Date.parse(x.checked_at),host=hostName(x.host)||"";
+    const history=(byId.get(x.server_id)||[]).filter(r=>r.host===host);
+    const d=decideDnsV2(x,history);
+    x.status=d.row.status;
+    if(d.forward!=="unknown")forwardChecks.push({...x,status:d.forward});
+    if(host)stmts.push(env.DNS_DB.prepare("INSERT OR IGNORE INTO dns_evidence_v2(server_id,host,minute,checked_at_ms,status,positive,negative,uncertain) VALUES(?,?,?,?,?,?,?,?)").bind(x.server_id,host,d.row.minute,t,d.row.status,d.row.positive,d.row.negative,d.row.uncertain));
+    stmts.push(env.DNS_DB.prepare("INSERT INTO dns_guard_v2_current(server_id,host,checked_at_ms,raw_status,forward_status,reason,positive,negative,uncertain,healthy_minutes,healthy_span_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(server_id) DO UPDATE SET host=excluded.host,checked_at_ms=excluded.checked_at_ms,raw_status=excluded.raw_status,forward_status=excluded.forward_status,reason=excluded.reason,positive=excluded.positive,negative=excluded.negative,uncertain=excluded.uncertain,healthy_minutes=excluded.healthy_minutes,healthy_span_ms=excluded.healthy_span_ms WHERE excluded.checked_at_ms>dns_guard_v2_current.checked_at_ms").bind(x.server_id,host,t,d.row.status,d.forward,d.reason,d.row.positive,d.row.negative,d.row.uncertain,d.healthy_minutes,d.healthy_span_ms));
     const success=x.resolvers.filter(z=>z.ok).length;
     const times=x.resolvers.map(z=>z.response_ms).filter(v=>typeof v==="number");
     const average=times.length?Math.round(times.reduce((a,b)=>a+b,0)/times.length):null;
-    const err=x.status==="unknown"?"inconclusive":null;
+    const err=d.forward==="unknown"?d.reason:null;
     stmts.push(env.DNS_DB.prepare(
-      "INSERT INTO dns_current(server_id,checked_at_ms,status,successes,resolvers,avg_response_ms,error_kind) VALUES(?,?,?,?,?,?,?) ON CONFLICT(server_id) DO UPDATE SET checked_at_ms=excluded.checked_at_ms,status=excluded.status,successes=excluded.successes,resolvers=excluded.resolvers,avg_response_ms=excluded.avg_response_ms,error_kind=excluded.error_kind"
+      "INSERT INTO dns_current(server_id,checked_at_ms,status,successes,resolvers,avg_response_ms,error_kind) VALUES(?,?,?,?,?,?,?) ON CONFLICT(server_id) DO UPDATE SET checked_at_ms=excluded.checked_at_ms,status=excluded.status,successes=excluded.successes,resolvers=excluded.resolvers,avg_response_ms=excluded.avg_response_ms,error_kind=excluded.error_kind WHERE excluded.checked_at_ms>dns_current.checked_at_ms"
     ).bind(x.server_id,t,x.status,success,x.resolvers.length,average,err));
     stmts.push(env.DNS_DB.prepare(
       "INSERT INTO dns_samples(server_id,checked_at_ms,status,successes,resolvers,avg_response_ms,error_kind) VALUES(?,?,?,?,?,?,?)"
@@ -408,37 +499,90 @@ async function keepResults(env,checks,sendReports=true){
   // The authenticated report endpoint accepts at most 25 probes and applies
   // at most 20 in a pass. Split into 20-row durable chunks to avoid 400/429.
   // Never discard the batch if the app is briefly unavailable.
-  if(sendReports) for(let i=0;i<checks.length;i+=20){
-    const batch={checks:checks.slice(i,i+20)};
+  if(sendReports) for(let i=0;i<forwardChecks.length;i+=20){
+    const batch={checks:forwardChecks.slice(i,i+20)};
     stmts.push(env.DNS_DB.prepare(
       "INSERT INTO dns_pending_reports(id,payload,created_at_ms,attempts) VALUES(?,?,?,0)"
-    ).bind(crypto.randomUUID(),JSON.stringify(batch),Date.now()));
+    ).bind(jobKey ? jobKey+":"+i : crypto.randomUUID(),JSON.stringify(batch),Date.now()));
   }
-  await env.DNS_DB.batch(stmts);
+  if(jobKey) stmts.push(env.DNS_DB.prepare("UPDATE monitor_probe_jobs SET state='done',finished_at=? WHERE id=?").bind(Date.now(),jobKey));
+  if(stmts.length) await env.DNS_DB.batch(stmts);
 }
 async function flushReports(env){
-  const {results}=await env.DNS_DB.prepare("SELECT id,payload,created_at_ms,attempts FROM dns_pending_reports ORDER BY created_at_ms LIMIT 6").all();
-  let sent=0,failed=0;
-  for(const item of results??[]){
-    if(Date.now()-Number(item.created_at_ms)>3*60_000){
-      await env.DNS_DB.prepare("DELETE FROM dns_pending_reports WHERE id=?").bind(item.id).run();
-      continue;
+  const started=Date.now();
+  const lock=await env.DNS_DB.prepare("INSERT INTO dns_worker_meta(key,value) VALUES('probe_report_drain_lease',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE CAST(dns_worker_meta.value AS INTEGER)<?").bind(String(started+90000),started).run();
+  if(!lock.meta?.changes)return {sent:0,failed:0,skipped:true};
+  let sent=0,failed=0,applied=0,acknowledged=0,expired=0,coalesced=0;
+  try{
+    await env.DNS_DB.prepare("CREATE TABLE IF NOT EXISTS monitor_forward_ack(server_id TEXT PRIMARY KEY,checked_at_ms INTEGER NOT NULL,status TEXT NOT NULL,ack_at_ms INTEGER NOT NULL)").run();
+    const {results:pending}=await env.DNS_DB.prepare("SELECT id,payload,created_at_ms FROM dns_pending_reports ORDER BY created_at_ms DESC,id LIMIT 180").all();
+    const {results:eligible}=await env.DNS_DB.prepare("SELECT t.server_id,t.source_status,t.updated_at_ms,a.checked_at_ms AS acknowledged_at,a.status AS acknowledged_status FROM dns_targets t LEFT JOIN monitor_forward_ack a ON a.server_id=t.server_id WHERE t.active=1").all();
+    const byId=new Map(eligible.map(t=>[t.server_id,t]));
+    const latest=new Map(), decoded=[];
+    for(const item of pending??[]){
+      if(started-Number(item.created_at_ms)>210000){
+        await env.DNS_DB.prepare("DELETE FROM dns_pending_reports WHERE id=?").bind(item.id).run();expired++;continue;
+      }
+      const checks=JSON.parse(item.payload).checks;decoded.push({id:item.id,checks});
+      for(const check of checks){
+        const at=Date.parse(check.checked_at);
+        if(!Number.isFinite(at)||started-at>200000||!byId.has(check.server_id))continue;
+        if(at>Number(latest.get(check.server_id)?.at||0))latest.set(check.server_id,{check,at});
+      }
     }
-    try{
-      const result=await api(env,"/api/public/edge-dns/report","POST",JSON.parse(item.payload));
-      console.log("edge_dns_report_result",JSON.stringify({mode:result.mode,accepted:result.accepted,applied:result.applied,failed:result.failed,reasons:result.failureReasons||[]}).slice(0,350));
-      console.log("edge_dns_delivery_response",JSON.stringify({mode:result.mode,accepted:result.accepted,applied:result.applied,failed:result.failed}));
-      if(Number(result.failed||0)>0)throw new Error("origin_partial_apply_failure: "+(result.failureReasons||[]).join("; ").slice(0,250));
-      await env.DNS_DB.prepare("DELETE FROM dns_pending_reports WHERE id=?").bind(item.id).run();
-      sent+=(result.accepted??0);
-      failed+=(result.failed??0);
-    }catch(e){
-      failed++;
-      await env.DNS_DB.prepare("UPDATE dns_pending_reports SET attempts=attempts+1 WHERE id=?").bind(item.id).run();
-      console.warn("edge_dns_delivery_failed",String(e?.message??e).slice(0,90));
+    // Raw minute-by-minute DNS observations remain in dns_samples. The slower
+    // authoritative bridge receives changes first and staggered stable refreshes.
+    const ranked=[];
+    for(const [id,row] of latest){
+      const t=byId.get(id), previous=Number(t.acknowledged_at||0);
+      if(started-Number(t.updated_at_ms)>90000||row.at<=previous)continue;
+      const source=t.source_status==="online"?"ok":t.source_status==="offline"?"down":t.source_status==="unstable"?"degraded":null;
+      const changed=row.check.status!=="unknown"&&source!==null&&source!==row.check.status;
+      const recovering=t.acknowledged_status==="down"&&row.check.status==="ok";
+      const interval=row.check.status==="ok"?240000:120000;
+      if(!changed&&!recovering&&started-previous<interval)continue;
+      if(row.check.status==="unknown")continue;
+      ranked.push({...row,priority:changed||recovering?0:row.check.status!=="ok"?1:2,previous});
     }
+    ranked.sort((a,b)=>a.priority-b.priority||a.previous-b.previous||b.at-a.at);
+    const selected=ranked.slice(0,100), chunks=[];
+    for(let i=0;i<selected.length;i+=10)chunks.push(selected.slice(i,i+10));
+    let cursor=0;
+    const acknowledgedRows=new Map();
+    await Promise.all(Array.from({length:Math.min(2,chunks.length)},async()=>{
+      while(Date.now()-started<35000){
+        const rows=chunks[cursor++];if(!rows)return;
+        try{
+          const result=await api(env,"/api/public/edge-dns/report","POST",{checks:rows.map(r=>r.check)});
+          if(Number(result.failed||0)>0)throw Error("origin_partial_apply_failure");
+          // The report endpoint deduplicates on server_id + checked_at.
+          if(result.mode==="shadow")throw Error("origin_report_shadow");
+          if(result.mode!=="pilot"&&result.mode!=="cloudflare")throw Error("origin_apply_unconfirmed");
+          if(Number(result.applied||0)<rows.length&&Number(result.accepted||0)>0)throw Error("origin_partial_ack");
+          const records=rows.map(r=>({id:r.check.server_id,at:r.at,status:r.check.status}));
+          await env.DNS_DB.prepare("INSERT INTO monitor_forward_ack(server_id,checked_at_ms,status,ack_at_ms) SELECT json_extract(value,'$.id'),json_extract(value,'$.at'),json_extract(value,'$.status'),? FROM json_each(?) WHERE true ON CONFLICT(server_id) DO UPDATE SET checked_at_ms=excluded.checked_at_ms,status=excluded.status,ack_at_ms=excluded.ack_at_ms WHERE excluded.checked_at_ms>monitor_forward_ack.checked_at_ms").bind(Date.now(),JSON.stringify(records)).run();
+          records.forEach(r=>acknowledgedRows.set(r.id,r.at));
+          sent+=Number(result.accepted||0);applied+=Number(result.applied||0);acknowledged+=rows.length;
+        }catch(e){failed++;console.warn("edge_dns_delivery_failed",String(e?.message||e).slice(0,100));}
+      }
+    }));
+    // Delete only superseded raw reports (their samples are already in D1),
+    // acknowledged observations, or intentionally throttled stable observations.
+    const keep=[];
+    for(const item of decoded){
+      const rows=item.checks.filter(check=>{
+        const t=byId.get(check.server_id),row=latest.get(check.server_id),at=Date.parse(check.checked_at);
+        if(!t||!row||at!==row.at||at<=Number(t.acknowledged_at||0)||at<=Number(acknowledgedRows.get(check.server_id)||0))return false;
+        return ranked.some(r=>r.check.server_id===check.server_id&&r.at===at);
+      });
+      if(!rows.length){keep.push(env.DNS_DB.prepare("DELETE FROM dns_pending_reports WHERE id=?").bind(item.id));coalesced+=item.checks.length;}
+      else if(rows.length!==item.checks.length){keep.push(env.DNS_DB.prepare("UPDATE dns_pending_reports SET payload=? WHERE id=?").bind(JSON.stringify({checks:rows}),item.id));coalesced+=item.checks.length-rows.length;}
+    }
+    if(keep.length)await env.DNS_DB.batch(keep);
+    return {sent,failed,applied,acknowledged,expired,coalesced,selected:selected.length,eligible:ranked.length};
+  }finally{
+    await env.DNS_DB.prepare("UPDATE dns_worker_meta SET value='0' WHERE key='probe_report_drain_lease' AND value=?").bind(String(started+90000)).run();
   }
-  return {sent,failed};
 }
 async function runCycle(env){
   if(!env.DNS_DB||!(env.REGION_WORKER_SECRET||env.SIGNING_KEY_JWK))
@@ -748,10 +892,159 @@ async function backupRecentArchiveVerifyControl(env){
     JSON.stringify({r2_read_ok:result?.ok===true,bytes:result?.bytes??null}));
 }
 
+
+
+const PING_API="https://api.globalping.io/v1/measurements";
+const PING_PER_MINUTE=3;
+const PING_HEADERS={"accept":"application/json","user-agent":"StreamMonitor-NetworkHealth/1.0"};
+async function pingOne(env,host,at){
+ let r={status:"unknown",avg:null,min:null,max:null,loss:null,total:null,received:null,country:null,city:null,error:null};
+ try{
+  const create=await fetch(PING_API,{method:"POST",headers:{...PING_HEADERS,"content-type":"application/json"},body:JSON.stringify({type:"ping",target:host,locations:[{country:"BR",limit:1}],measurementOptions:{protocol:"ICMP",packets:3},inProgressUpdates:false}),signal:AbortSignal.timeout(6000),redirect:"manual"});
+  if(create.status===429){await putMeta(env,"icmp_ping_pause_until",String(Date.now()+3600000));throw Error("provider_rate_limited");}
+  if(!create.ok)throw Error("provider_http_"+create.status);
+  const m=await create.json();
+  if(typeof m.id!=="string"||!/^[-a-zA-Z0-9]{6,100}$/.test(m.id)||Number(m.probesCount)!==1)throw Error("invalid_measurement");
+  const deadline=Date.now()+22000;let etag=null;
+  while(Date.now()<deadline){
+   await new Promise(resolve=>setTimeout(resolve,1200));
+   const res=await fetch(PING_API+"/"+encodeURIComponent(m.id),{headers:{...PING_HEADERS,...(etag?{"if-none-match":etag}:{})},signal:AbortSignal.timeout(5000),redirect:"manual"});
+   if(res.status===304)continue;
+   if(res.status===429){await putMeta(env,"icmp_ping_pause_until",String(Date.now()+3600000));throw Error("provider_rate_limited");}
+   if(!res.ok)throw Error("result_http_"+res.status);
+   etag=res.headers.get("etag");
+   const data=await res.json();if(data.status==="in-progress")continue;
+   const item=data.results?.[0],stats=item?.result?.stats;
+   if(item?.result?.status!=="finished"||!stats||item?.probe?.country!=="BR"||!Number.isInteger(stats.total)||stats.total<1||stats.total>3||!Number.isInteger(stats.rcv)||stats.rcv<0||stats.rcv>stats.total)throw Error("inconclusive_measurement");
+   const finite=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=120000?v:null;
+   r.total=stats.total;r.received=stats.rcv;r.loss=100*(stats.total-stats.rcv)/stats.total;
+   r.avg=finite(stats.avg);r.min=finite(stats.min);r.max=finite(stats.max);
+   r.country="BR";r.city=typeof item.probe.city==="string"?item.probe.city.slice(0,80):null;
+   r.status=stats.rcv===0?"no_reply":stats.rcv<stats.total?"packet_loss":"reachable";
+   break;
+  }
+  if(r.status==="unknown")r.error="measurement_timeout";
+ }catch(e){r.error=String(e?.message||"measurement_error").slice(0,80);}
+ const checked=Date.now(),values=[r.status,r.avg,r.min,r.max,r.loss,r.total,r.received,r.country,r.city,r.error];
+ await env.DNS_DB.batch([
+  env.DNS_DB.prepare("INSERT INTO icmp_ping_samples(host,checked_at_ms,status,avg_rtt_ms,min_rtt_ms,max_rtt_ms,packet_loss_pct,packets_sent,packets_received,country,city,error_kind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(host,checked,...values),
+  env.DNS_DB.prepare("INSERT INTO icmp_ping_current(host,attempted_at_ms,checked_at_ms,status,avg_rtt_ms,min_rtt_ms,max_rtt_ms,packet_loss_pct,packets_sent,packets_received,country,city,error_kind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(host) DO UPDATE SET attempted_at_ms=excluded.attempted_at_ms,checked_at_ms=excluded.checked_at_ms,status=excluded.status,avg_rtt_ms=excluded.avg_rtt_ms,min_rtt_ms=excluded.min_rtt_ms,max_rtt_ms=excluded.max_rtt_ms,packet_loss_pct=excluded.packet_loss_pct,packets_sent=excluded.packets_sent,packets_received=excluded.packets_received,country=excluded.country,city=excluded.city,error_kind=excluded.error_kind WHERE excluded.attempted_at_ms>=icmp_ping_current.attempted_at_ms").bind(host,at,checked,...values)
+ ]);
+ return r.status;
+}
+async function runIcmpRotation(env,targets,ts){
+ const minute=Math.floor(ts/60000);
+ if(Date.now()-ts>20000||Number(await readMeta(env,"icmp_ping_pause_until")||0)>Date.now())return;
+ const claim=await env.DNS_DB.prepare("INSERT OR IGNORE INTO icmp_ping_runs(minute,started_at_ms) VALUES(?,?)").bind(minute,Date.now()).run();
+ if(!claim.meta?.changes)return;
+ // A fresh signed inventory is required; never send paths, credentials, private names or IP literals.
+ const hosts=[...new Set(targets.map(t=>hostName(t.host)).filter(h=>h&&!/\.(local|internal|localhost|test|invalid|example|onion|lan|home|corp)$/.test(h)))];
+ if(!hosts.length)return;
+ const {results}=await env.DNS_DB.prepare("SELECT j.value AS host FROM json_each(?) j LEFT JOIN icmp_ping_current c ON c.host=j.value ORDER BY COALESCE(c.attempted_at_ms,0),j.value LIMIT ?").bind(JSON.stringify(hosts),PING_PER_MINUTE).all();
+ const selected=results.map(r=>r.host);
+ // Keep two slots in the fair rotation; at most one slot is reserved for a
+ // recent incident, and never retest a priority hostname within 15 minutes.
+ let priorityHost=null;
+ if(selected.length>=3){
+  try{
+   const urgent=await env.DNS_DB.prepare("SELECT g.host,MAX(CASE WHEN e.diagnostic='http_failure_dns_resolves' THEN 3 WHEN e.dns_evidence='negative_confirmed' THEN 2 ELSE 1 END) urgency FROM monitor_evidence_v2 e JOIN dns_guard_v2_current g ON g.server_id=e.server_id LEFT JOIN icmp_ping_current p ON p.host=g.host WHERE (e.http_evidence='http_failure' OR e.dns_evidence IN ('negative_confirmed','negative_pending','partial','recovering')) AND COALESCE(p.attempted_at_ms,0)<? AND g.host IN (SELECT value FROM json_each(?)) GROUP BY g.host ORDER BY urgency DESC,MIN(COALESCE(p.attempted_at_ms,0)),g.host LIMIT 1").bind(ts-900000,JSON.stringify(hosts)).first();
+   if(urgent?.host&&!selected.includes(urgent.host)){selected[2]=urgent.host;priorityHost=urgent.host;}
+  }catch{/* Fair rotation is always available if evidence lookup fails. */}
+ }
+ await env.DNS_DB.prepare("UPDATE icmp_ping_runs SET selected=? WHERE minute=?").bind(selected.length,minute).run();
+ // Reserve each attempt before external work; unknown results never change DNS/HTTP status.
+ const outcomes=await Promise.allSettled(selected.map(host=>pingOne(env,host,Date.now())));
+ const completed=outcomes.filter(x=>x.status==="fulfilled"&&x.value!=="unknown").length;
+ await env.DNS_DB.prepare("UPDATE icmp_ping_runs SET completed=?,unknown=? WHERE minute=?").bind(completed,outcomes.length-completed,minute).run();
+ if(minute%60===0)await env.DNS_DB.batch([
+  env.DNS_DB.prepare("DELETE FROM icmp_ping_samples WHERE checked_at_ms<?").bind(ts-7*86400000),
+  env.DNS_DB.prepare("DELETE FROM icmp_ping_runs WHERE started_at_ms<?").bind(ts-7*86400000)
+ ]);
+ await putMeta(env,"icmp_ping_last_cycle",JSON.stringify({timestamp:new Date().toISOString(),eligible_hosts:hosts.length,selected:selected.length,completed,unknown:outcomes.length-completed,priority_selected:priorityHost?1:0,mode:"diagnostic_only"}));
+}
+
+const PROBE_SHARD_SIZE=20;
+async function enqueueProbeCycle(env) {
+  const ts=Date.now(), minute=Math.floor(ts/60000);
+  await env.DNS_DB.prepare("CREATE TABLE IF NOT EXISTS monitor_probe_jobs(id TEXT PRIMARY KEY,state TEXT NOT NULL,started_at INTEGER NOT NULL,finished_at INTEGER)").run();
+  await env.DNS_DB.prepare("DELETE FROM monitor_probe_jobs WHERE started_at<?").bind(ts-86400000).run();
+  if(minute%24===0) {await env.DNS_DB.prepare("DELETE FROM dns_samples WHERE id IN (SELECT id FROM dns_samples WHERE checked_at_ms<? ORDER BY checked_at_ms LIMIT 15000)").bind(ts-5*86400000).run();await env.DNS_DB.prepare("DELETE FROM dns_evidence_v2 WHERE rowid IN (SELECT rowid FROM dns_evidence_v2 WHERE checked_at_ms<? LIMIT 15000)").bind(ts-2*86400000).run();}
+  const sources=await Promise.allSettled([inventory(env),getTargets(env)]);
+  let jobs=[], counts={dns:0,http:0};
+  for(const [idx,kind] of [[0,"dns"],[1,"http"]]){
+    if(sources[idx].status!=="fulfilled"){console.warn("probe_inventory_failed",kind);continue;}
+    const targets=kind==="dns"?sources[idx].value.targets:sources[idx].value;
+    if(kind==="http") {
+      const mirror=await mirrorSignedTargets(env.DNS_DB,targets,targets.length).catch(()=>null);
+      if(!mirror?.ok) console.warn("http_inventory_mirror_not_updated",mirror?.skipped||"error");
+    }
+    const ids=[...new Set(targets.map(t=>String(t.server_id)))].sort();
+    counts[kind]=ids.length;
+    for(let i=0;i<ids.length;i+=PROBE_SHARD_SIZE){
+      jobs.push({body:{action:"probe-shard",kind,id:kind+":"+minute+":"+i,ts,ids:ids.slice(i,i+PROBE_SHARD_SIZE)}});
+    }
+  }
+  for(let i=0;i<jobs.length;i+=100) await env.MONITOR_PROBE_QUEUE.sendBatch(jobs.slice(i,i+100));
+  const previous=await readMeta(env,"probe_queue_last_dispatch");
+  if(previous){
+    const prev=JSON.parse(previous);
+    const from=Number(prev.started_at_ms||Date.parse(prev.timestamp));
+    if(Number.isFinite(from)&&from<ts){
+      const observed=await env.DNS_DB.prepare("SELECT count(distinct server_id) AS selected,count(distinct CASE WHEN status='ok' THEN server_id END) AS healthy,count(distinct CASE WHEN status='degraded' THEN server_id END) AS degraded,count(distinct CASE WHEN status='down' THEN server_id END) AS down,count(distinct CASE WHEN status='unknown' THEN server_id END) AS unknown FROM dns_samples WHERE checked_at_ms>=? AND checked_at_ms<?").bind(from,ts).first();
+      await putMeta(env,"last_cycle",JSON.stringify({timestamp:new Date(ts).toISOString(),...observed,inventory:prev.dns,inventory_refreshed:true,inventory_source:"signed_origin",mode:"parallel_queue",local_only:false}));
+    }
+  }
+  await putMeta(env,"probe_queue_last_dispatch",JSON.stringify({timestamp:new Date().toISOString(),started_at_ms:ts,...counts,jobs:jobs.length}));
+  console.log("probe_queue_dispatch",JSON.stringify(counts));
+  if(sources[0].status==="fulfilled")await runIcmpRotation(env,sources[0].value.targets,ts).catch(e=>console.warn("icmp_rotation_failed",String(e?.message||e).slice(0,100)));
+}
+async function consumeProbeJobs(batch,env){
+  for(const msg of batch.messages){
+    const task=msg.body;
+    if(task?.action!=="probe-shard"||!["dns","http"].includes(task.kind)||!Array.isArray(task.ids)||task.ids.length>PROBE_SHARD_SIZE||!Number.isFinite(task.ts)||typeof task.id!=="string"||Date.now()-task.ts>80000){msg.ack();continue;}
+    let claimed=false;
+    try {
+      const ids=new Set(task.ids);
+      let allowed;
+      if(task.kind==="dns"){
+        const r=await api(env,"/api/public/edge-dns/targets");
+        if(!Array.isArray(r.targets)||r.count!==r.targets.length||r.targets.length>3000)throw Error("invalid_inventory");
+        allowed=r.targets.filter(t=>ids.has(String(t.server_id))&&hostName(t.host)).map(t=>({...t,source_status:t.dns_status}));
+      } else {
+        allowed=(await getTargets(env)).filter(t=>ids.has(String(t.server_id)));
+      }
+      if(Date.now()-task.ts>80000||!allowed.length){msg.ack();continue;}
+      const claim=await env.DNS_DB.prepare("INSERT OR IGNORE INTO monitor_probe_jobs(id,state,started_at) VALUES(?,'running',?)").bind(task.id,Date.now()).run();
+      if(!claim.meta?.changes){msg.ack();continue;}
+      claimed=true;
+      if(task.kind==="dns"){
+        const checks=await gather(allowed);
+        await keepResults(env,checks,true,task.id);
+      } else {
+        // Do not replay an uncertain origin write. A fresh cycle supplies the next observation.
+        await reportHttpTargets(env,allowed);
+        await env.DNS_DB.prepare("UPDATE monitor_probe_jobs SET state='done',finished_at=? WHERE id=?").bind(Date.now(),task.id).run();
+      }
+      msg.ack();
+    }catch(e){
+      console.warn("probe_shard_failed",task.kind,String(e?.message||e).slice(0,120));
+      if(claimed){
+        await env.DNS_DB.prepare("UPDATE monitor_probe_jobs SET state='failed',finished_at=? WHERE id=? AND state='running'").bind(Date.now(),task.id).run().catch(()=>{});
+        msg.ack();
+      } else msg.retry({delaySeconds:5});
+    }
+  }
+}
+
 export default {
   scheduled(event,env,ctx){
-    regionalWorker.scheduled(event,env,ctx);
-    dnsWorker.scheduled(event,env,ctx);
+    if(env.MONITOR_PROBE_QUEUE){
+      ctx.waitUntil(enqueueProbeCycle(env).catch(e=>console.error("probe_queue_dispatch_failed",String(e?.message||e).slice(0,120))));
+      ctx.waitUntil(flushReports(env).then(r=>putMeta(env,"probe_queue_last_drain",JSON.stringify({timestamp:new Date().toISOString(),...r}))).catch(e=>console.error("probe_report_drain_failed",String(e?.message||e).slice(0,120))));
+    }else{
+      regionalWorker.scheduled(event,env,ctx);
+      dnsWorker.scheduled(event,env,ctx);
+    }
     telegramQueueWorker.scheduled(event,env,ctx);
     metricsWorker.scheduled(event,env,ctx);
     if(env.BACKUP_ENROLLMENT)ctx.waitUntil(enrollmentControl(env).catch(e=>console.warn("backup_enroll_control_failed",String(e?.message||e).slice(0,130))));
@@ -760,7 +1053,7 @@ export default {
     if(env.BACKUP_VERIFY_RPC)ctx.waitUntil(backupRecentArchiveVerifyControl(env).catch(e=>console.error("backup_recent_sha256_check_failed",String(e?.name||"error"))));
   },
   queue(batch,env,ctx){
-    return telegramQueueWorker.queue(batch,env,ctx);
+    return batch.queue==="streammonitor-monitor-probes"?consumeProbeJobs(batch,env):telegramQueueWorker.queue(batch,env,ctx);
   },
   fetch(request,env,ctx){
     const path=new URL(request.url).pathname;
