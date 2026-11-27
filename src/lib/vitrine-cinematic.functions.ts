@@ -278,10 +278,10 @@ export const getCinematicBannerBrand=createServerFn({method:"GET"})
       playerBrand?.primary_color,resellerApp?.primary_color);
     const brand:CinematicBrand={
       owner_id:ownerId,
-      name:first(saved?.brand_name,registered?.display_name,support?.display_name,
+      name:first(saved?.brand_name==="Minha Revenda"?"":saved?.brand_name,registered?.display_name,support?.display_name,
         playerBrand?.brand_name,resellerApp?.app_name,me?.full_name)||"Minha Revenda",
       logo_url:first(saved?.logo_url,registered?.logo_url,support?.logo_url,
-        playerBrand?.logo_url,resellerApp?.logo_url),
+        playerBrand?.logo_url,resellerApp?.logo_url)||"/favicon.ico",
       whatsapp:first(saved?.whatsapp,registered?.whatsapp,
         support?.whatsapp,me?.whatsapp,me?.phone),
       color:colorPattern.test(resolvedColor)?resolvedColor:"#2563eb",
