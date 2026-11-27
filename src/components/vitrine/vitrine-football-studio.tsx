@@ -302,7 +302,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       trustedAsset(transparentLogo,"logo da revenda"),
       featured?.playerPhoto?trustedAsset(featured.playerPhoto,"jogador"):Promise.resolve("")
     ]);
-    const filename=basketball?"stream-monitor-basquete-"+day+"-arte-"+(index+1)+"-2160x2700.png":posterMode==="finished"
+    const filename=basketball?"stream-monitor-basquete-"+day+"-arte-"+(index+1)+"-3240x3240.png":posterMode==="finished"
       ?"stream-monitor-fim-de-jogo-"+day+"-"+(index+1)+"-2160x2700.png"
       :todayLayout==="grid"
       ?"stream-monitor-jogos-em-grade-"+day+"-arte-"+(index+1)+"-2160x2700.png"
@@ -467,7 +467,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     </div>
     {basketball&&<Card className="space-y-3 border-orange-500/40 p-4">
       <h2 className="font-bold text-orange-400">Modelo Arena · Fundo oficial</h2>
-      <p className="text-sm text-muted-foreground">O fundo original é preservado. Apenas data, jogos, marca e WhatsApp são preenchidos. Sem partidas de basquete: SEM EVENTOS HOJE.</p>
+      <p className="text-sm text-muted-foreground">Fundo original preservado, sem moldura extra. PNG quadrado de 3240 × 3240 pixels, com logo e WhatsApp integrados. Sem partidas de basquete: SEM EVENTOS HOJE.</p>
       {basketballTemplate.isPending&&<p className="text-sm">Carregando modelo oficial…</p>}
       {basketballTemplate.isError&&<p className="text-sm text-red-400">Não foi possível consultar o fundo oficial.</p>}
       {!basketballBackground&&basketballTemplate.isSuccess&&<p className="text-sm text-amber-400">Fundo oficial ainda não cadastrado pelo administrador.</p>}
@@ -632,12 +632,12 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
         </p>}
         {readyFile(index)&&preparedExports[index]?.previewUrl?
           <img src={preparedExports[index].previewUrl}
-            alt={"Prévia exata da Arte "+(index+1)+" — PNG 2160 × 2700"}
+            alt={"Prévia exata da Arte "+(index+1)+(basketball?" — PNG 3240 × 3240":" — PNG 2160 × 2700")}
             data-testid="football-png-preview"
             className="mx-auto block h-auto w-full max-w-[550px] rounded-xl"
-            style={{aspectRatio:"4 / 5",objectFit:"contain"}}/>
+            style={{aspectRatio:basketball?"1 / 1":"4 / 5",objectFit:"contain"}}/>
           :<div className="mx-auto flex w-full max-w-[550px] items-center justify-center rounded-xl bg-slate-950/80 px-5 text-center text-sm text-slate-300"
-              style={{aspectRatio:"4 / 5"}}>
+              style={{aspectRatio:basketball?"1 / 1":"4 / 5"}}>
               {prepareErrors[index]?"Não foi possível preparar a prévia. Verifique o erro acima e tente novamente.":"Gerando a mesma imagem de alta resolução usada no download e no Telegram…"}
             </div>}
       </Card>)}
