@@ -244,17 +244,18 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
         method:"POST",headers:{authorization:bearer,apikey:publicKey,"content-type":"application/json"},
         body:JSON.stringify({date:data.date,sport:data.sport}),cache:"no-store",signal:AbortSignal.timeout(22000)
       });
-    }catch{throw new Error("TROPA API SPORT: falha de comunicação. Atualize os eventos.");}
+    }catch{throw new Error("Não foi possível consultar os eventos agora. Tente atualizar novamente.");}
     if(!response.ok){
       const payload=await response.json().catch(()=>null);
       const message=payload?.error==="not_configured"?"credencial não configurada":payload?.error==="unsupported_feed_shape"?"formato de dados não reconhecido":payload?.error==="provider_unavailable"?"fornecedor indisponível":payload?.error==="unauthorized"?"acesso não autorizado":"consulta indisponível";
-      throw new Error("TROPA API SPORT: "+message+" (HTTP "+response.status+"). Nenhuma fonte antiga foi consultada.");
+      console.warn("[sports-feed] Consulta indisponível", {sport:data.sport,status:response.status,reason:message});
+      throw new Error("Não foi possível consultar os eventos agora. Tente atualizar novamente.");
     }
     const feed=await response.json() as {matches?:FootballMatch[];source?:string;sport?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;excludedRecords?:number;providerFields?:string[]};
     if(feed.source!=="TROPA"||feed.sport!==data.sport||feed.queriedDate!==data.date||!Array.isArray(feed.matches)||!Number.isInteger(feed.providerRecords)||
       feed.matches.length+(data.sport==="basketball"?Number(feed.excludedRecords??0):0)!==feed.providerRecords||
       feed.matches.some(m=>!m||typeof m.home!=="string"||typeof m.away!=="string"||!m.home||!m.away||m.day!==data.date||typeof m.league!=="string"||typeof m.time!=="string"||!Array.isArray(m.broadcasts)))
-      throw new Error("TROPA API SPORT: dados incompletos ou formato incompatível. Nenhuma fonte antiga foi consultada.");
+      throw new Error("A consulta retornou dados incompletos. Tente atualizar os eventos novamente.");
     const unique=new Map<string,FootballMatch>();
     for(const m of feed.matches){
       const match={...m,broadcasts:cleanVerifiedBroadcasts(m.broadcasts)};
