@@ -25,9 +25,9 @@ export function parseRegisteredTelegramTarget(raw:string,defaultToken:string){
   return {token,chat};
 }
 
-export function validateFootballPosterDataUrl(dataUrl:string,sport:"football"|"basketball"|"ufc"="football"):Buffer{
-  const width=sport!=="football"?3240:PNG_WIDTH;
-  const height=sport!=="football"?3240:PNG_HEIGHT;
+export function validateFootballPosterDataUrl(dataUrl:string,sport:"football"|"basketball"|"ufc"="football",footballArena=false):Buffer{
+  const width=sport!=="football"||footballArena?3240:PNG_WIDTH;
+  const height=sport!=="football"?3240:footballArena?3546:PNG_HEIGHT;
   if(!dataUrl.startsWith("data:image/png;base64,"))throw new Error("Envie uma imagem PNG.");
   const encoded=dataUrl.slice("data:image/png;base64,".length);
   if(encoded.length>MAX_DATA_URL_CHARS || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)){
@@ -50,6 +50,7 @@ export const sendVitrineFootballToRegisteredTelegram=createServerFn({method:"POS
     date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     posterKind:z.enum(["today","finished"]).optional().default("today"),
     sport:z.enum(["football","basketball","ufc"]).optional().default("football"),
+    footballArena:z.boolean().optional().default(false),
   }).parse(raw))
   .handler(async({data,context})=>{
     await requirePaidFeature(context);
@@ -76,7 +77,8 @@ export const sendVitrineFootballToRegisteredTelegram=createServerFn({method:"POS
     // configured group/channel. Never broadcast to unrelated customers.
     const chosen=valid.find(item=>/^[0-9]+$/.test(item.recipient!.chat))||valid[0];
     const destination=chosen.recipient!;
-    const image=validateFootballPosterDataUrl(data.pngDataUrl,data.sport);
+    const isArena=data.sport==="football"&&data.posterKind==="today"&&data.footballArena;
+    const image=validateFootballPosterDataUrl(data.pngDataUrl,data.sport,isArena);
 
     // Best-effort protection against double taps / repeated identical requests.
     // Cross-instance throttling is enforced separately by application protections.
@@ -99,7 +101,7 @@ export const sendVitrineFootballToRegisteredTelegram=createServerFn({method:"POS
       :"⚽ Eventos de hoje • Stream Monitor\nConfira os jogos, horários e transmissões.\n📅 "+data.date.split("-").reverse().join("/"));
     body.append("document",new Blob([new Uint8Array(image)],{type:"image/png"}),
       (data.sport==="ufc"?"stream-monitor-ufc-":data.sport==="basketball"?"stream-monitor-basquete-":data.posterKind==="finished"?"stream-monitor-fim-de-jogo-":"stream-monitor-futebol-")+
-        data.date+(data.sport!=="football"?"-3240x3240.png":"-2160x2700.png"));
+        data.date+(data.sport!=="football"?"-3240x3240.png":isArena?"-arena-premium-3240x3546.png":"-2160x2700.png"));
 
     try{
       const response=await fetch("https://api.telegram.org/bot"+destination.token+"/sendDocument",{
