@@ -148,12 +148,12 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   // Preserve loaded games while navigating; confirmed channels persist on the server.
   const manualTransmissionRefresh=useRef(false);
   const games = useQuery({
-    queryKey:["vitrine-sports-v4",sport,day],
+    queryKey:["vitrine-sports-v5",sport,day],
     queryFn:async()=>{
       const refreshTransmissions=manualTransmissionRefresh.current;
       manualTransmissionRefresh.current=false;
       const response=await load({data:{date:day,refreshTransmissions,sport}});
-      if(response.source!=="TROPA"||(response.sport??"football")!==sport)throw new Error("Não foi possível confirmar os eventos. Atualize novamente.");
+      if(response.source!==(sport==="basketball"?"FTWB":"TROPA")||(response.sport??"football")!==sport)throw new Error("Não foi possível confirmar os eventos. Atualize novamente.");
       return sport!=="football"?response:preserveFootballChannels(response,day);
     },
     // Keep searching automatically; artwork/model switches must not reset the results.
