@@ -46,8 +46,31 @@ export async function tropaFixtures(request,env){
   if(!r.ok)return Response.json({error:"provider_unavailable",upstreamStatus:r.status},{status:502});
   const text=await r.text();if(text.length>2000000)throw Error("feed_too_large");
   const payload=JSON.parse(text);
-  const result=normalizeTropaFeed(payload,date);
+  let result;
+  try{result=normalizeTropaFeed(payload,date);}catch{
+   const list=Array.isArray(payload)?payload:pick(payload,"jogos","partidas","matches","events","data","results","futebol");
+   const safeKeys=v=>obj(v)?Object.keys(v).filter(k=>/^[a-zA-Z_][a-zA-Z0-9_ -]{0,60}$/.test(k)&&!/(token|secret|password|key|url|stream|embed)/i.test(k)).slice(0,60):[];
+   const rows=Array.isArray(list)?list:pick(list,"jogos","partidas","matches","events","data","results");
+   return Response.json({error:"unsupported_feed_shape",topFields:safeKeys(payload),nestedFields:safeKeys(list),rowFields:Array.isArray(rows)?safeKeys(rows.find(obj)):[]},{status:502,headers:{"cache-control":"private,no-store"}});
+  }
+  if(JSON.stringify(result).includes(env.TROPA_SPORT_TOKEN))throw Error("unsafe_metadata");
   // No credential, stream address, or raw feed is returned.
   return Response.json({...result,source:"TROPA",queriedDate:date,checkedAt:new Date().toISOString()},{headers:{"cache-control":"private,no-store"}});
  }catch{return Response.json({error:"feed_unavailable_or_unsupported"},{status:502,headers:{"cache-control":"private,no-store"}});}
+}
+
+/** Periodic server-side validation and short-lived metadata cache. */
+export async function validateTropaFeeds(env){
+ const report=[];
+ for(const date of [localDay(),localDay(1)]){
+  try{
+   const response=await tropaFixtures(new Request("https://internal.invalid/fixtures",{method:"POST",body:JSON.stringify({date})}),env);
+   const data=await response.json();
+   if(response.ok&&Array.isArray(data.matches)){
+    await env.VERIFIED_BROADCASTS.put("tropa:v1:fixtures:"+date,JSON.stringify(data),{expirationTtl:600});
+    report.push({date,ok:true,count:data.matches.length,records:data.providerRecords,channels:data.matches.filter(m=>m.broadcasts.length).length,crests:data.matches.filter(m=>m.homeBadge&&m.awayBadge).length,kickoffs:data.matches.filter(m=>m.time!=="A confirmar").length,fields:data.providerFields});
+   }else report.push({date,ok:false,status:response.status,error:data.error,upstreamStatus:data.upstreamStatus,topFields:data.topFields,nestedFields:data.nestedFields,rowFields:data.rowFields});
+  }catch{report.push({date,ok:false,error:"validation_failed"});}
+ }
+ await env.VERIFIED_BROADCASTS.put("tropa:v1:validation",JSON.stringify({checkedAt:new Date().toISOString(),report}),{expirationTtl:3600});
 }
