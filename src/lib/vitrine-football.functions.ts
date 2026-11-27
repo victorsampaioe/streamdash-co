@@ -74,6 +74,7 @@ export type FootballPlayer = {
   image: string;
   creativeCommons: boolean;
   team?: string;
+  portraitType?: "cutout" | "photo";
 };
 
 async function requireFootballAdmin(context: {
@@ -369,6 +370,7 @@ function playerImageUrl(raw:unknown):string{
   const u=new URL(raw,"https://sportscore.com");
   if(u.protocol!=="https:"||u.username||u.password||u.port)return "";
   const host=u.hostname.toLowerCase();
+  if(["www.thesportsdb.com","thesportsdb.com","r2.thesportsdb.com"].includes(host)&&/^\/images\/media\/player\/(?:cutout|render)\/[a-z0-9_./-]+\.(?:png|webp)$/i.test(u.pathname))return u.href;
   if(host==="img.thesports.com"&&/^\/(?:football\/)?(?:player|players)\/[a-z0-9_./-]+\.(?:png|jpe?g|webp)$/i.test(u.pathname))return u.href;
   if((host==="sportscore.com"||host==="www.sportscore.com")&&/^\/(?:media|static|images|uploads|assets)\/[a-z0-9_./-]+\.(?:png|jpe?g|webp)$/i.test(u.pathname))return u.href;
   if(host==="media.api-sports.io"&&/^\/football\/players\/\d+\.png$/i.test(u.pathname))return u.href;
@@ -380,9 +382,21 @@ function playerTeam(p:RemotePlayer){return teamName(p.team)||teamName(p.club)||p
 /** Player images from other providers may require permission for commercial use. */
 export const getVitrineFootballPlayers = createServerFn({ method: "POST" })
  .middleware([requireSupabaseAuth])
- .inputValidator((input:unknown)=>z.object({query:z.string().trim().min(2).max(70),team:z.string().trim().max(100).optional()}).parse(input))
+ .inputValidator((input:unknown)=>z.object({query:z.string().trim().min(2).max(70),team:z.string().trim().max(100).optional(),cutoutOnly:z.boolean().optional()}).parse(input))
  .handler(async({data,context})=>{
   await requireFootballAdmin(context);
+  if(data.cutoutOnly){
+   try{
+    const key=process.env.THESPORTSDB_API_KEY||"123";
+    const url="https://www.thesportsdb.com/api/v1/json/"+encodeURIComponent(key)+"/searchplayers.php?p="+encodeURIComponent(data.query);
+    const response=await fetch(url,{signal:AbortSignal.timeout(10000),headers:{Accept:"application/json"},redirect:"error"});
+    if(!response.ok)return {players:[] as FootballPlayer[],source:"TheSportsDB",rightsVerificationRequired:true};
+    const json=await response.json() as {player?:Array<{idPlayer?:string;strPlayer?:string;strTeam?:string;strSport?:string;strPosition?:string;strCutout?:string}>};
+    const wanted=simplify(data.team||"");const results:FootballPlayer[]=[];
+    for(const p of json.player||[]){const actual=simplify(p.strTeam||""),image=playerImageUrl(p.strCutout);if(!p.strPlayer||!image||p.strSport!=="Soccer"||!actual||wanted&&!(actual===wanted||actual.includes(wanted)||wanted.includes(actual)))continue;results.push({id:p.idPlayer||image,name:p.strPlayer,position:p.strPosition||"",image,team:p.strTeam,creativeCommons:false,portraitType:"cutout"});}
+    return {players:results.slice(0,10),source:"TheSportsDB",rightsVerificationRequired:true};
+   }catch{return {players:[] as FootballPlayer[],source:"TheSportsDB",rightsVerificationRequired:true};}
+  }
   const q=new URLSearchParams({q:data.query,sport:"football",limit:"20"});
   const remote=await getJson<{players?:RemotePlayer[]}>(`/search/?${q}`);
   const wanted=simplify(data.team||"");
