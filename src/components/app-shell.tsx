@@ -18,7 +18,9 @@ import { useSubscription } from "@/hooks/use-subscription";
 import { cn } from "@/lib/utils";
 import { isAdminMaster } from "@/lib/permissions";
 import {DesignerAdminDialog} from "@/components/admin/designer-admin-dialog";
+import {GlobalBrandSettingsDialog} from "@/components/vitrine/global-brand-settings-dialog";
 const DesignerOpenContext=createContext<()=>void>(()=>{});
+const BrandSettingsOpenContext=createContext<()=>void>(()=>{});
 
 async function fetchNavigationAdminAccess() {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -58,8 +60,9 @@ function desktopSnapshot() {
 export function AppShell({ children }: { children: ReactNode }) {
   const desktop = useSyncExternalStore(subscribeDesktop, desktopSnapshot, () => false);
   const [designerOpen,setDesignerOpen]=useState(false);
+  const [brandSettingsOpen,setBrandSettingsOpen]=useState(false);
   return (
-    <DesignerOpenContext.Provider value={()=>setDesignerOpen(true)}><div className="sm-app-shell min-h-dvh flex min-w-0 bg-background text-foreground">
+    <DesignerOpenContext.Provider value={()=>setDesignerOpen(true)}><BrandSettingsOpenContext.Provider value={()=>setBrandSettingsOpen(true)}><div className="sm-app-shell min-h-dvh flex min-w-0 bg-background text-foreground">
       {desktop && <Sidebar />}
       <div className="sm-app-body flex-1 flex flex-col min-w-0">
         <Topbar />
@@ -69,7 +72,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main id="main-content" className="sm-command-content flex-1 min-w-0 px-4 py-5 sm:px-6 sm:py-7 xl:px-10 xl:py-9 max-w-[1720px] w-full mx-auto">{children}</main>
       </div>
       {designerOpen&&<DesignerAdminDialog open={designerOpen} onOpenChange={setDesignerOpen}/>}
-    </div></DesignerOpenContext.Provider>
+      {brandSettingsOpen&&<GlobalBrandSettingsDialog open={brandSettingsOpen} onOpenChange={setBrandSettingsOpen}/>}
+    </div></BrandSettingsOpenContext.Provider></DesignerOpenContext.Provider>
   );
 }
 
@@ -153,11 +157,14 @@ function useNavItems() {
   const isResellerOrAdmin = navIsAdmin || isResellerRole || !!subData?.profile?.is_reseller;
   const isUnpaidPreview = !!subData && !subData.isActive && !isResellerOrAdmin && !isAppPartner;
 
+  const canSetBrand=navIsAdmin||!!(subData?.isActive&&!subData.isTrial)||!!(isResellerRole&&Number(subData?.profile?.credits||0)>0);
+  const brandSettingsItem={to:"/app/configuracoes#identidade-visual",label:"Identidade visual · Logo padrão",icon:Settings2};
   if(isAppPartner&&!isResellerOrAdmin){
     return [
       {to:"/app/parceiro-aplicativo",label:"Portal do Aplicativo",icon:Smartphone},
       {to:"/aplicativos",label:"Status dos Aplicativos",icon:Activity},
-      {to:"/app/subscription",label:"Minha Assinatura",icon:CreditCard}
+      {to:"/app/subscription",label:"Minha Assinatura",icon:CreditCard},
+      ...(canSetBrand?[brandSettingsItem]:[])
     ];
   }
 
@@ -230,6 +237,7 @@ function useNavItems() {
   items.push({ to: "/vitrine-banner", label: "Vitrine Banner · ilimitada", icon: Sparkles });
   items.push({ to: "/vitrine-ai", label: "Vitrine IA · 5 por dia", icon: Sparkles });
   items.push({ to: "/vitrine-video-modelos", label: "Vitrine Vídeos · Minha Marca", icon: Sparkles });
+  if(canSetBrand)items.push(brandSettingsItem);
   items.push({ to: "/app/ajuda", label: "Central de Ajuda", icon: BookOpen });
 
   return items;
@@ -244,12 +252,14 @@ const NAV_GROUPS = [
  {name:"Revenda",labels:["Painel Revendedor","Minha Página","Indique e Ganhe","Conquistas","Portal de Parceiros","Portal do Aplicativo"]},
  {name:"Assinatura e créditos",labels:["Minha Assinatura"]},
  {name:"Ajuda e suporte",labels:["Central de Ajuda","Ajuda para Clientes"]},
- {name:"Administração e configurações",labels:["Admin ·","Auditoria Visual"]},
+ {name:"Configurações",labels:["Identidade visual"]},
+ {name:"Administração",labels:["Admin ·","Auditoria Visual"]},
 ] as const;
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
  const pathname = useRouterState({ select: r => r.location.pathname });
  const items = useNavItems();
  const openDesigner=useContext(DesignerOpenContext);
+ const openBrandSettings=useContext(BrandSettingsOpenContext);
  const groups = NAV_GROUPS.map(group=>({...group,items:items.filter(it=>group.labels.some(label=>it.label===label||it.label.startsWith(label+" ·")||it.label.startsWith(label+" ")))}));
  const used=new Set(groups.flatMap(g=>g.items.map(i=>i.to)));
  const other=items.filter(i=>!used.has(i.to));
@@ -261,7 +271,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
  {groups.filter(g=>g.items.length).map(group=><div key={group.name} className="rounded-lg">
  <button type="button" aria-expanded={open.includes(group.name)} onClick={()=>setOpen(v=>v.includes(group.name)?v.filter(x=>x!==group.name):[...v,group.name])} className="w-full flex items-center justify-between rounded-lg px-3 py-2 text-xs font-bold text-sidebar-foreground/75 hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-primary">
  <span>{group.name}</span>{open.includes(group.name)?<ChevronDown size={15}/>:<ChevronRight size={15}/>}</button>
- {open.includes(group.name)&&<div className="space-y-0.5 pl-1">{group.items.map(it=>{const active=it.to==="/app"?pathname==="/app":pathname===it.to||pathname.startsWith(it.to+"/");if(it.to==="https://streammonitor.site/admin/designer-lab")return <button type="button" key={it.to} onClick={()=>{onNavigate?.();openDesigner();}} className="sm-command-nav-item group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-semibold text-primary hover:bg-sidebar-accent/65"><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></button>;return <Link key={it.to} to={it.to} aria-current={active?"page":undefined} onClick={onNavigate} className={cn("sm-command-nav-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",active?"bg-primary/15 text-primary font-semibold":"text-sidebar-foreground/65 hover:bg-sidebar-accent/65 hover:text-sidebar-foreground")}><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></Link>})}</div>}
+ {open.includes(group.name)&&<div className="space-y-0.5 pl-1">{group.items.map(it=>{const active=it.to==="/app"?pathname==="/app":pathname===it.to||pathname.startsWith(it.to+"/");if(it.to==="/app/configuracoes#identidade-visual")return <button type="button" key={it.to} onClick={()=>{onNavigate?.();openBrandSettings();}} className="sm-command-nav-item group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent/65"><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></button>;if(it.to==="https://streammonitor.site/admin/designer-lab")return <button type="button" key={it.to} onClick={()=>{onNavigate?.();openDesigner();}} className="sm-command-nav-item group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-semibold text-primary hover:bg-sidebar-accent/65"><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></button>;return <Link key={it.to} to={it.to} aria-current={active?"page":undefined} onClick={onNavigate} className={cn("sm-command-nav-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",active?"bg-primary/15 text-primary font-semibold":"text-sidebar-foreground/65 hover:bg-sidebar-accent/65 hover:text-sidebar-foreground")}><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></Link>})}</div>}
  </div>)}</nav>;
 }
 
