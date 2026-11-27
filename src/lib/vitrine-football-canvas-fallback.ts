@@ -553,11 +553,14 @@ export async function drawBasketballPng(data:FootballCanvasData):Promise<File>{
  const [background,brand,...badges]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do basquete"),loadImage(data.logo,"logo",false),...rows.flatMap(m=>[loadImage(m.homeBadge,"escudo",false),loadImage(m.awayBadge,"escudo",false)])]);
  if(!background)throw Error("O administrador precisa cadastrar o fundo oficial.");
  ctx.fillStyle="#031023";ctx.fillRect(0,0,1080,1350);
- // Preserve the exact square image and every existing element, without cropping or stretching.
- ctx.drawImage(background,0,135,1080,1080);
+ // Keep the original aspect ratio; use the highest-quality canvas resampling.
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+ const scale=Math.min(1080/background.naturalWidth,1080/background.naturalHeight);
+ const bw=background.naturalWidth*scale,bh=background.naturalHeight*scale,bx=(1080-bw)/2,by=135+(1080-bh)/2;
+ ctx.drawImage(background,bx,by,bw,bh);
  if(brand)contain(ctx,brand,375,15,330,100);else fitText(ctx,data.name,540,65,900,38,16,"center","#ffffff");
  // Date only in the original blank white ribbon.
- fitText(ctx,stampDate(data.day),594,467,337,19,12,"center","#101116",900);
+ fitText(ctx,stampDate(data.day),bx+bw*.55,by+bh*.307,bw*.312,19,12,"center","#101116",900);
  const color="#ff8a00",h=151,gap=16,y0=540;
  if(!rows.length){
   ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=20;
