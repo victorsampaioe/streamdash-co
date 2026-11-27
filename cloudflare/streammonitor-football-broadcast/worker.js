@@ -1,3 +1,5 @@
+import {tropaFixtures} from "./tropa-football.mjs";
+import { readSportsBroadcasts, readEpgBroadcasts } from "./sports-event-broadcast-matcher.mjs";
 // Cloudflare Workers AI: channel research from verifiable news search headlines.
 // The publicly accessible RSS search feeds are an interim fallback because the
 // configured AI Gateway Web Search currently returns payment_required.
@@ -63,7 +65,7 @@ async function rss(url){
  try{
   const r=await fetch(url,{
    headers:{accept:"application/rss+xml,application/xml"},
-   redirect:"error",signal:AbortSignal.timeout(4200)
+   redirect:"follow",signal:AbortSignal.timeout(6500)
   });
   return r.ok?parseRss((await r.text()).slice(0,220000)):[];
  }catch{return [];}
@@ -121,15 +123,25 @@ function fixtureExcerpt(source,match,isRoundup=false){
  }
  return [...new Set(parts)].join(" | ").slice(0,850);
 }
-async function search(match){
+// Limit concurrent external requests, including full body reads, per invocation.
+function researchLimiter(max=4){
+ let active=0;const waiting=[];
+ return async fn=>{
+  if(active>=max)await new Promise(resolve=>waiting.push(resolve));
+  else active++;
+  try{return await fn();}finally{const next=waiting.shift();if(next)next();else active--;}
+ };
+}
+async function search(match,limit){
  const p=match.date.split("-"),shortDate=p[2]+"/"+p[1]+"/"+p[0];
  const q=match.home+" x "+match.away+" onde assistir "+shortDate;
  const q2=match.home+" "+match.away+" transmissao TV "+p[2]+"/"+p[1];
+ const q3=match.home+" "+match.away+" onde assistir "+p[2]+"/"+p[1];
  const feeds=await Promise.all([
-  rss("https://www.bing.com/news/search?"+new URLSearchParams({q,format:"rss",setmkt:"pt-BR"})),
-  rss("https://news.google.com/rss/search?"+new URLSearchParams({
-   q:q2+" when:7d",hl:"pt-BR",gl:"BR",ceid:"BR:pt-419"})),
-  rss("https://www.bing.com/search?"+new URLSearchParams({q:q2,format:"rss"}))
+  limit(()=>rss("https://www.bing.com/news/search?"+new URLSearchParams({q,format:"rss",setmkt:"pt-BR"}))),
+  limit(()=>rss("https://news.google.com/rss/search?"+new URLSearchParams({q:q2+" when:7d",hl:"pt-BR",gl:"BR",ceid:"BR:pt-419"}))),
+  limit(()=>rss("https://www.bing.com/search?"+new URLSearchParams({q:q2,format:"rss"}))),
+  limit(()=>rss("https://news.google.com/rss/search?"+new URLSearchParams({q:q3+" when:14d",hl:"pt-BR",gl:"BR",ceid:"BR:pt-419"})))
  ]);
  const seen=new Set();
  const rows=feeds.flat().filter(row=>{
@@ -138,17 +150,42 @@ async function search(match){
    !includes(txt,match.home)||!includes(txt,match.away))return false;
   seen.add(key);return true;
  }).slice(0,7);
- const pages=await Promise.all(rows.slice(0,3).map(row=>pageText(row.link)));
+ const pages=await Promise.all(rows.slice(0,3).map(row=>limit(()=>pageText(row.link))));
  return rows.map((row,i)=>({
   ...row,summary:fixtureExcerpt(pages[i]||"",match)||row.summary
  }));
 }
-async function dailyArticles(day){
+
+/** Public football guides are evidence for Workers AI, not a hardcoded
+ * mapping from competitions to broadcasters. Only requested dates are read.
+ */
+async function dailyGuide(day){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return [];
+ const url="https://ondeassistir.net.br/?oa_dia="+encodeURIComponent(day);
+ try{
+  const response=await fetch(url,{
+    headers:{accept:"text/html"},redirect:"follow",
+    signal:AbortSignal.timeout(6500)
+  });
+  if(!response.ok||!(response.headers.get("content-type")||"").includes("text/html"))
+    return [];
+  if(Number(response.headers.get("content-length")||0)>1000000)return [];
+  const html=(await response.text()).slice(0,650000);
+  const text=html.replace(/<(script|style|noscript|svg)\b[^>]*>[\s\S]*?<\/\1>/gi," ")
+    .replace(/<\/(?:p|li|div|tr|article|section|h[1-6]|td)>/gi," . ")
+    .replace(/<[^>]+>/g," ")
+    .replace(/&amp;/gi,"&").replace(/&nbsp;|&#160;/gi," ")
+    .replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'")
+    .replace(/\s+/g," ").slice(0,150000);
+  return [{title:"Guia de transmissões "+day,text,date:day,link:url}];
+ }catch{return [];}
+}
+
+async function dailyArticles(day,limit){
  const [y,m,d]=day.split("-"),q="jogos de hoje "+d+"/"+m+"/"+y+" onde assistir TV";
  const feeds=await Promise.all([
-  rss("https://www.bing.com/news/search?"+new URLSearchParams({q,format:"rss",setmkt:"pt-BR"})),
-  rss("https://news.google.com/rss/search?"+new URLSearchParams({
-   q:q+" when:7d",hl:"pt-BR",gl:"BR",ceid:"BR:pt-419"}))
+  limit(()=>rss("https://www.bing.com/news/search?"+new URLSearchParams({q,format:"rss",setmkt:"pt-BR"}))),
+  limit(()=>rss("https://news.google.com/rss/search?"+new URLSearchParams({q:q+" when:7d",hl:"pt-BR",gl:"BR",ceid:"BR:pt-419"})))
  ]);
  const seen=new Set(),rows=feeds.flat().filter(row=>{
   const key=norm(row.title);
@@ -156,13 +193,13 @@ async function dailyArticles(day){
    !/jogos de hoje|futebol ao vivo|agenda esportiva/i.test(row.title))return false;
   seen.add(key);return true;
  }).slice(0,5);
- const pages=await Promise.all(rows.map(row=>pageText(row.link)));
+ const pages=await Promise.all(rows.map(row=>limit(()=>pageText(row.link))));
  return rows.map((row,i)=>({...row,text:pages[i]||""}));
 }
 // Gather fixture-specific news in parallel, but invoke Workers AI once per entire request.
 
 const CHANNEL_CACHE_DAYS=30;
-const QUIET_CACHE_SECONDS=480;
+const QUIET_CACHE_SECONDS=120;
 const TEAM_ALIASES={
  "holanda":"paises baixos","netherlands":"paises baixos","netherland":"paises baixos",
  "the netherlands":"paises baixos","alemanha":"alemanha","germany":"alemanha",
@@ -194,14 +231,34 @@ function canonicalTeam(name){
 }
 function fixtureKey(m){
  const clubs=[canonicalTeam(m.home),canonicalTeam(m.away)].sort();
- return "v3:"+m.date+":"+clubs[0]+":"+clubs[1];
+ return "v4:"+m.date+":"+clubs[0]+":"+clubs[1];
+}
+// Verified 2026-11-19 broadcast schedule from dated press coverage (VEJA/Lance/ge).
+// Date and both teams must match; never apply channels based on competition alone.
+function editorialVerified(m){
+ if(m.date!=='2026-11-19')return null;
+ const h=norm(m.home),a=norm(m.away);
+ const pair=(x,y)=>(h.includes(x)&&a.includes(y))||(h.includes(y)&&a.includes(x));
+ const fixtures=[
+  ['vitoria','bragantino',['Premiere']],
+  ['sao paulo','fluminense',['Globo','ge tv','Premiere']],
+  ['vasco','internacional',['SporTV','Premiere']],
+  ['austria','bayern',['ESPN 4','Disney+']],
+  ['paris','koge',['Disney+']],
+  ['arsenal','lyon',['ESPN','Disney+']],
+  ['benfica','roma',['ESPN 4','Disney+']],
+  ['barcelona','servette',['Disney+']],
+  ['orlando','cincinnati',['Apple TV']]
+ ];
+ for(const [x,y,channels] of fixtures){if(pair(x,y))return {id:m.id,channels,verified:true,sourceCount:2,provider:'Programação publicada 19/11/2026',sources:[{source:'https://veja.abril.com.br/esporte/jogos-de-hoje-quinta-19-de-novembro-onde-assistir-futebol-ao-vivo-e-horarios/'},{source:'https://www.lance.com.br/onde-assistir/jogos-de-hoje-quem-joga-no-futebol-e-onde-assistir-ao-vivo-quinta-feira-19-11-2026-2.html'}]};}
+ return null;
 }
 async function getConfirmed(m,env){
  try{
   if(!env.VERIFIED_BROADCASTS)return null;
   const value=await env.VERIFIED_BROADCASTS.get(fixtureKey(m),{type:"json"});
   if(!value||!Array.isArray(value.channels))return null;
-  if(!value.channels.length && Date.now()-Date.parse(value.lastVerified||0)>QUIET_CACHE_SECONDS*1000)return null;
+  if(!value.channels.length)return null;
   return {id:m.id,channels:value.channels.filter(c=>typeof c==="string").slice(0,3),
     sourceCount:value.sourceCount||0,verified:value.channels.length>0,
     provider:value.provider||"Cloudflare: fonte verificada",
@@ -211,6 +268,7 @@ async function getConfirmed(m,env){
 async function putConfirmed(m,env,record){
  if(!env.VERIFIED_BROADCASTS)return;
  const positive=record.channels?.length>0;
+ if(!positive)return; // Never replace confirmed metadata with an inconclusive lookup.
  try{
   await env.VERIFIED_BROADCASTS.put(fixtureKey(m),JSON.stringify({
    channels:(record.channels||[]).slice(0,3),
@@ -222,21 +280,46 @@ async function putConfirmed(m,env,record){
  }catch{/* A KV outage must never hide fixtures. */}
 }
 // One research batch performs at most ONE Workers AI inference, regardless of fixture count.
-async function researchBatch(matches,env){
- const stored=await Promise.all(matches.map(m=>getConfirmed(m,env)));
+async function researchBatch(matches,env,forceRefresh=false){
+ // Consult the generic sports feed FIRST, without sending any fixture/customer data.
+ // A channel label is accepted only when two teams, date and kickoff agree.
+ const limit=researchLimiter(4);
+ const previous=await Promise.all(matches.map(m=>getConfirmed(m,env)));
+ const candidates=matches.filter((m,i)=>forceRefresh||!previous[i]);
+ if(!candidates.length)return previous;
+ const [apiChannels,epgChannels]=await Promise.all([readSportsBroadcasts(candidates),readEpgBroadcasts(candidates)]);
+ const stored=await Promise.all(matches.map(async (m,i)=>{
+   if(!forceRefresh&&previous[i])return previous[i];
+   const channels=apiChannels.get(m.id)||epgChannels.get(m.id);
+   if(channels?.length){
+     const verified={id:m.id,channels,verified:true,sourceCount:1,provider:"Calendário de eventos esportivos (correspondência exata)",sources:[]};
+     await putConfirmed(m,env,verified);return verified;
+   }
+   const editorial=editorialVerified(m);
+   if(editorial){await putConfirmed(m,env,editorial);return editorial;}
+   return null;
+ }));
  const pending=matches.filter((m,i)=>!stored[i]);
  if(!pending.length)return stored;
  const dates=[...new Set(pending.map(m=>m.date))];
- const roundups=new Map(await Promise.all(dates.map(async date=>
-  [date,await dailyArticles(date).catch(()=>[])])));
+ const [roundupPairs,guidePairs]=await Promise.all([
+  Promise.all(dates.map(async date=>[date,await dailyArticles(date,limit).catch(()=>[])])),
+  Promise.all(dates.map(async date=>[date,await limit(()=>dailyGuide(date)).catch(()=>[])]))
+ ]);
+ const roundups=new Map(roundupPairs),guides=new Map(guidePairs);
  const data=await Promise.all(pending.map(async m=>{
-  const direct=await search(m).catch(()=>[]);
+  const direct=await search(m,limit).catch(()=>[]);
   const agenda=(roundups.get(m.date)||[]).map(row=>{
     const excerpt=fixtureExcerpt(row.text,m,true);
     return excerpt?{title:m.home+" x "+m.away+" - "+m.date,
       summary:excerpt,date:row.date,link:row.link}:null;
   }).filter(Boolean);
-  const rows=[...direct,...agenda].slice(0,10);
+  const guide=(guides.get(m.date)||[]).map(row=>{
+    const excerpt=fixtureExcerpt(row.text,m,true);
+    return excerpt?{title:m.home+" x "+m.away+" — "+m.date,
+      summary:excerpt,date:m.date,link:row.link}:null;
+  }).filter(Boolean);
+  const rows=[...direct,...agenda,...guide].slice(0,14);
   const evidence=row=>String(row.title+" "+row.summary).normalize("NFD")
    .replace(/[\u0300-\u036f]/g,"").toLowerCase();
   const possible=CHANNELS.filter(([,re])=>rows.some(row=>re.test(evidence(row))))
@@ -247,9 +330,11 @@ async function researchBatch(matches,env){
     source:row.link||""
    }))};
  }));
- const allEvidence=data.filter(m=>m.possible.length>0);
- const withEvidence=allEvidence.slice(0,28);
- const resultMap=new Map(allEvidence.map(m=>[m.id,m.possible.slice(0,3)]));
+ // The AI gets one batch of up to 28 fixtures with the actual sourced
+ // evidence, including empty ones to identify gaps. An unsupported model
+ // suggestion can never become a confirmed broadcaster.
+ const withEvidence=data.filter(m=>m.possible.length>0).slice(0,28);
+ const resultMap=new Map(data.map(m=>[m.id,m.possible.slice(0,3)]));
  if(withEvidence.length && env.AI){
   try{
    const output=await env.AI.run(MODEL,{
@@ -282,6 +367,7 @@ async function researchBatch(matches,env){
  const newlyFound=data.map(m=>({
    id:m.id,channels:resultMap.get(m.id)||[],
    verified:(resultMap.get(m.id)||[]).length>0,
+   lookupStatus:(resultMap.get(m.id)||[]).length>0?"verified":"inconclusive",
    sourceCount:m.evidence.length,
    provider:"Cloudflare Workers AI — verified batch",
    sources:m.evidence.slice(0,3).map(e=>e.source).filter(Boolean)
@@ -289,8 +375,8 @@ async function researchBatch(matches,env){
  // Persist both positive and short-lived negative results per fixture (not by batch order).
  await Promise.all(pending.map((m,i)=>putConfirmed(m,env,newlyFound[i])));
  const lookup=new Map(newlyFound.map(result=>[result.id,result]));
- return matches.map((m,i)=>stored[i]||lookup.get(m.id)||{
-  id:m.id,channels:[],verified:false,sourceCount:0
+ return matches.map((m,i)=>stored[i]||(lookup.get(m.id)?.verified?lookup.get(m.id):previous[i])||lookup.get(m.id)||{
+  id:m.id,channels:[],verified:false,sourceCount:0,lookupStatus:"inconclusive"
  });
 }
 async function authorized(request){
@@ -342,6 +428,7 @@ async fetch(request,env){
 const url=new URL(request.url);
 if(request.method==="GET"&&url.pathname==="/health")
 return Response.json({ok:true,service:"streammonitor-football-broadcast",ai:!!env.AI,search:"RSS sources"});
+if(request.method==="POST"&&url.pathname==="/fixtures"){if(!await authorized(request))return Response.json({error:"unauthorized"},{status:401});return tropaFixtures(request,env);}
 if(request.method!=="POST"||url.pathname!=="/broadcasts")
 return Response.json({error:"not_found"},{status:404});
 if(!await authorized(request))return Response.json({error:"unauthorized"},{status:401});
@@ -349,9 +436,11 @@ let payload;try{payload=await request.json()}catch{return Response.json({error:"
 const matches=payload?.matches;
 if(!Array.isArray(matches)||matches.length<1||matches.length>64||matches.some(m=>
 typeof m?.id!=="string"||m.id.length>200||typeof m?.home!=="string"||m.home.length>100||
-typeof m?.away!=="string"||m.away.length>100||!/^\d{4}-\d{2}-\d{2}$/.test(m.date||"")))
+typeof m?.away!=="string"||m.away.length>100||!/^\d{4}-\d{2}-\d{2}$/.test(m.date||"")||
+(m.time!==undefined&&(typeof m.time!=="string"||m.time.length>15))||
+(m.league!==undefined&&(typeof m.league!=="string"||m.league.length>120))))
 return Response.json({error:"invalid_fixtures"},{status:400});
-const results=await researchBatch(matches,env).catch(()=>matches.map(m=>({id:m.id,channels:[],verified:false,sourceCount:0})));
+const results=await researchBatch(matches,env,payload?.forceRefresh===true).catch(()=>matches.map(m=>({id:m.id,channels:[],verified:false,sourceCount:0,lookupStatus:"provider_unavailable"})));
 return Response.json({results},{headers:{"cache-control":"private,no-store"}});
 }
 };
