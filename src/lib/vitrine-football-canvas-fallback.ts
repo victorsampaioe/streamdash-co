@@ -649,77 +649,89 @@ export async function drawUfcPng(data:FootballCanvasData):Promise<File>{
 }
 
 /** Square football model: original gold stadium with dynamic fixtures and brand. */
+/** Arena Premium: portrait background, eight fixtures in two equal columns. */
+export const ARENA_PREMIUM_WIDTH=3240;
+export const ARENA_PREMIUM_HEIGHT=3546;
+export function arenaPremiumCardGeometry(index:number){
+ const column=index%2,row=Math.floor(index/2);
+ return {x:36+column*510,y:398+row*151,w:498,h:141};
+}
 export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File>{
  if(document.fonts?.ready)await document.fonts.ready;
- const rows=data.matches.slice(0,3);
+ if(data.matches.length>8)throw Error("O Modelo Arena Premium permite oito jogos por arte.");
+ const rows=data.matches;
  const [background,brand,...badges]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do futebol"),loadImage(data.logo,"logo",!!data.logo),...rows.flatMap(m=>[loadTeamBadge(m.homeBadge,m.home,m.league),loadTeamBadge(m.awayBadge,m.away,m.league)])]);
  if(!background)throw Error("O administrador precisa cadastrar o fundo oficial.");
- const canvas=document.createElement("canvas");canvas.width=3240;canvas.height=3240;
+ const canvas=document.createElement("canvas");canvas.width=ARENA_PREMIUM_WIDTH;canvas.height=ARENA_PREMIUM_HEIGHT;
  const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Canvas indisponível.");
  try{
-  ctx.scale(3,3);ctx.fillStyle="#031023";ctx.fillRect(0,0,1080,1080);
+  ctx.scale(3,3);ctx.fillStyle="#031023";ctx.fillRect(0,0,1080,1182);
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
-  ctx.drawImage(background,0,0,1080,1080);
-  // Arena Dourada v2: coordinates match the new square artwork (date
-  // above the "JOGOS DE HOJE" ribbon). Preserve all original background pixels.
-  const now=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-  const write=(value:string,x:number,y:number,width:number,size:number,color:string,weight=800,align:CanvasTextAlign="center")=>{
-   ctx.save();ctx.textBaseline="middle";ctx.textAlign=align;ctx.fillStyle=color;
+  ctx.drawImage(background,0,0,1080,1182);
+  const color=/^#[0-9a-f]{6}$/i.test(data.accent)?data.accent:"#37a9ff";
+  const gold="#f8cb58";
+  const write=(value:string,x:number,y:number,width:number,size:number,fill:string,weight=800,align:CanvasTextAlign="center")=>{
+   ctx.save();ctx.textBaseline="middle";ctx.textAlign=align;ctx.fillStyle=fill;
    let font=size;setFont(ctx,font,weight);
    while(ctx.measureText(value).width>width&&font>11)setFont(ctx,--font,weight);
-   // Keep unusual long names/channels visible without aborting the PNG.
    ctx.fillText(value,x,y,width);ctx.restore();
   };
+  // Replace the reference's printed date, preserving its white outer rim.
+  const dateFill=ctx.createLinearGradient(0,237,0,286);
+  dateFill.addColorStop(0,"#ffffff");dateFill.addColorStop(.5,"#edf2fb");dateFill.addColorStop(1,"#ffffff");
+  ctx.fillStyle=dateFill;rounded(ctx,327,237,488,49,21);ctx.fill();
+  write(stampDate(data.day),573,261,466,33,"#0a193b",950);
+  const now=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   if(data.day!==now){
-   ctx.fillStyle="#07152e";rounded(ctx,338,410,403,39,17);ctx.fill();
-   write("JOGOS DE AMANHÃ",540,430,374,30,"#ffffff",950);
+   const title=ctx.createLinearGradient(0,317,0,370);title.addColorStop(0,"#0b295b");title.addColorStop(1,"#03132d");
+   ctx.fillStyle=title;rounded(ctx,324,318,431,51,23);ctx.fill();
+   write("JOGOS DE AMANHÃ",540,344,405,34,"#ffffff",950);
   }
-  write(stampDate(data.day),600,344,350,25,"#14213a",950);
-  const color=/^#[0-9a-f]{6}$/i.test(data.accent)?data.accent:"#eebc55";
-  const gold="#f4c875";
-  if(!rows.length)write("SEM JOGOS CONFIRMADOS",540,652,860,44,"#ffffff",950);
+  if(brand){ctx.save();ctx.shadowColor="#001024";ctx.shadowBlur=10;arenaLogo(ctx,brand,35,25,225,86);ctx.restore();}
+  function trophy(x:number,y:number){
+   ctx.save();ctx.strokeStyle=gold;ctx.fillStyle=gold;ctx.lineWidth=1.5;ctx.lineCap="round";
+   rounded(ctx,x+4,y,9,9,2);ctx.fill();
+   ctx.beginPath();ctx.moveTo(x+4,y+2);ctx.lineTo(x,y+2);ctx.lineTo(x+2,y+7);ctx.lineTo(x+5,y+7);
+   ctx.moveTo(x+13,y+2);ctx.lineTo(x+17,y+2);ctx.lineTo(x+15,y+7);ctx.lineTo(x+12,y+7);
+   ctx.moveTo(x+8.5,y+9);ctx.lineTo(x+8.5,y+13);ctx.moveTo(x+4,y+14);ctx.lineTo(x+13,y+14);ctx.stroke();ctx.restore();
+  }
+  function tv(x:number,y:number){
+   ctx.save();ctx.strokeStyle="#b7dbff";ctx.lineWidth=1.6;ctx.lineCap="round";
+   rounded(ctx,x,y+3,16,11,2);ctx.stroke();ctx.beginPath();ctx.moveTo(x+4,y);ctx.lineTo(x+8,y+3);ctx.lineTo(x+12,y);ctx.moveTo(x+5,y+17);ctx.lineTo(x+11,y+17);ctx.stroke();ctx.restore();
+  }
+  // Fit complete team names, with two lines when useful and bounded text widths.
+  const team=(value:string,x:number,y:number)=>{
+   const label=value.toUpperCase();setFont(ctx,23,900);
+   if(ctx.measureText(label).width<=186){write(label,x,y,186,23,"#fff",900);return;}
+   const words=label.split(/\s+/);let best:[string,string]|null=null;let score=Infinity;
+   for(let i=1;i<words.length;i++){const first=words.slice(0,i).join(" "),second=words.slice(i).join(" ");const max=Math.max(ctx.measureText(first).width,ctx.measureText(second).width);if(max<score){score=max;best=[first,second];}}
+   if(best){write(best[0],x,y-10,186,20,"#fff",900);write(best[1],x,y+10,186,20,"#fff",900);}
+   else write(label,x,y,186,23,"#fff",900);
+  };
+  if(!rows.length)write("SEM JOGOS CONFIRMADOS",540,700,960,46,"#fff",950);
   for(let i=0;i<rows.length;i++){
-   const m=rows[i],x=76,y=477+i*123,w=928,h=113;
-   // Layered dark broadcast glass, slim metallic rim, soft gold highlights.
-   const glass=ctx.createLinearGradient(x,y,x+w,y+h);
-   glass.addColorStop(0,"#172b47");glass.addColorStop(.47,"#071327");glass.addColorStop(1,"#162741");
-   ctx.save();ctx.shadowColor="rgba(0,0,0,.72)";ctx.shadowBlur=15;ctx.shadowOffsetY=5;
-   rounded(ctx,x,y,w,h,19);ctx.fillStyle=glass;ctx.fill();
-   ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.strokeStyle="#a77e38";ctx.lineWidth=1.5;ctx.stroke();ctx.restore();
-   ctx.save();rounded(ctx,x+1,y+1,w-2,h-2,18);ctx.clip();
-   const shine=ctx.createLinearGradient(x,y,x+w,y);
-   shine.addColorStop(0,"#f5c66a00");shine.addColorStop(.5,gold);shine.addColorStop(1,"#f5c66a00");
-   ctx.fillStyle=shine;ctx.fillRect(x+16,y+1,w-32,2);
-   ctx.fillStyle="#ffffff0d";ctx.fillRect(x+14,y+24,w-28,1);ctx.restore();
-   write(m.league.toUpperCase(),540,y+12,735,15,gold,850);
-   // Large badges in matching inset tiles, team names with room to breathe.
-   for(const bx of [x+15,x+w-87]){
-    ctx.fillStyle="#ffffff0c";rounded(ctx,bx,y+30,72,65,15);ctx.fill();
-   }
-   if(badges[i*2])contain(ctx,badges[i*2]!,x+20,y+34,62,57);else paintFallbackBadge(ctx,x+23,y+34,m.home,m.league,57);
-   if(badges[i*2+1])contain(ctx,badges[i*2+1]!,x+w-82,y+34,62,57);else paintFallbackBadge(ctx,x+w-79,y+34,m.away,m.league,57);
-   write(footballTeamNamePtBR(m.home).toUpperCase(),x+103,y+51,296,25,"#ffffff",900,"left");
-   write(footballTeamNamePtBR(m.away).toUpperCase(),x+w-103,y+51,296,25,"#ffffff",900,"right");
-   // Small central matchup emblem, separate time and broadcast information.
-   ctx.fillStyle="#20324a";rounded(ctx,515,y+30,50,40,12);ctx.fill();
-   write("×",540,y+50,38,30,gold,950);
-   ctx.fillStyle="#ffffff0d";rounded(ctx,x+104,y+77,w-330,25,9);ctx.fill();
-   ctx.fillStyle=color;ctx.globalAlpha=.22;rounded(ctx,x+w-211,y+77,108,25,9);ctx.fill();ctx.globalAlpha=1;
-   ctx.strokeStyle=gold;ctx.lineWidth=1;rounded(ctx,x+w-211,y+77,108,25,9);ctx.stroke();
-   write((m.broadcasts||[]).slice(0,3).join("  •  ")||"Sem transmissão informada",x+115,y+89, w-353,17,"#e2eaf7",750,"left");
-   write(m.time||"A confirmar",x+w-157,y+89,99,19,gold,950);
+   const m=rows[i],{x,y,w,h}=arenaPremiumCardGeometry(i),cx=x+w/2;
+   const glass=ctx.createLinearGradient(x,y,x+w,y+h);glass.addColorStop(0,"#13294b");glass.addColorStop(.5,"#07152c");glass.addColorStop(1,"#102746");
+   ctx.save();ctx.shadowColor=color;ctx.shadowBlur=10;ctx.fillStyle=glass;rounded(ctx,x,y,w,h,16);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle=color;ctx.lineWidth=1.7;ctx.stroke();ctx.restore();
+   const pillW=370;
+   ctx.fillStyle="#091a34";rounded(ctx,cx-pillW/2,y+5,pillW,23,11);ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();
+   trophy(cx-pillW/2+12,y+9);write(m.league.toUpperCase(),cx+9,y+16,pillW-48,15,"#e6f3ff",850);
+   const left=x+116,right=x+w-116;
+   if(badges[i*2])contain(ctx,badges[i*2]!,left-35,y+30,70,57);else paintFallbackBadge(ctx,left-28,y+31,m.home,m.league,56);
+   if(badges[i*2+1])contain(ctx,badges[i*2+1]!,right-35,y+30,70,57);else paintFallbackBadge(ctx,right-28,y+31,m.away,m.league,56);
+   team(footballTeamNamePtBR(m.home),left,y+99);
+   team(footballTeamNamePtBR(m.away),right,y+99);
+   write("X",cx,y+48,45,30,gold,950);
+   const timeFill=ctx.createLinearGradient(0,y+68,0,y+90);timeFill.addColorStop(0,"#ffe291");timeFill.addColorStop(1,"#f1b62a");
+   ctx.fillStyle=timeFill;rounded(ctx,cx-45,y+68,90,24,10);ctx.fill();
+   write(m.time||"A confirmar",cx,y+80,83,17,"#111827",950);
+   ctx.fillStyle="#ffffff0b";rounded(ctx,x+10,y+116,w-20,19,8);ctx.fill();
+   tv(x+20,y+117);write((m.broadcasts||[]).slice(0,3).join("  •  ")||"Sem transmissão informada",x+44,y+125,w-62,15,"#ffffff",750,"left");
   }
   const phone=formatBrazilianWhatsApp(data.contact);
-  if(phone){
-   ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=12;ctx.fillStyle="#052d22ee";rounded(ctx,45,974,510,71,19);ctx.fill();
-   ctx.shadowBlur=0;ctx.strokeStyle="#58ce88";ctx.lineWidth=1.5;ctx.stroke();ctx.restore();
-   whatsappIcon(ctx,61,985);write("FALE PELO WHATSAPP",124,989,410,14,"#baffd0",800,"left");write(phone,124,1019,410,29,"#fff",900,"left");
-  }
-  ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=12;
-  if(brand)arenaLogo(ctx,brand,650,953,340,100);
-  ctx.restore();
+  if(phone){ctx.save();ctx.shadowColor="#001023";ctx.shadowBlur=10;ctx.fillStyle="#052d22ee";rounded(ctx,34,1100,510,66,18);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle="#58ce88";ctx.lineWidth=1.5;ctx.stroke();ctx.restore();whatsappIcon(ctx,48,1109);write("FALE PELO WHATSAPP",111,1115,412,14,"#baffd0",800,"left");write(phone,111,1142,412,28,"#fff",900,"left");}
   const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error("PNG indisponível")),"image/png"));
-  await validatedPng(blob,3240,3240);return new File([blob],data.filename,{type:"image/png"});
+  await validatedPng(blob,ARENA_PREMIUM_WIDTH,ARENA_PREMIUM_HEIGHT);return new File([blob],data.filename,{type:"image/png"});
  }finally{canvas.width=canvas.height=0;}
 }
 
