@@ -148,7 +148,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   // Preserve loaded games while navigating; confirmed channels persist on the server.
   const manualTransmissionRefresh=useRef(false);
   const games = useQuery({
-    queryKey:["vitrine-sports-v5",sport,day],
+    queryKey:["vitrine-sports-v6",sport,day],
     queryFn:async()=>{
       const refreshTransmissions=manualTransmissionRefresh.current;
       manualTransmissionRefresh.current=false;
@@ -262,14 +262,14 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     [matchesToShow,crestsReady,crestMedia.images,ufc,sourceMatches]);
   const groups=useMemo(()=>{
     if(posterMode==="finished")return selectedFinal&&selectedBadges.visible.length?[selectedBadges.visible]:[];
-    if(basketball&&(!basketballBackground||!games.isSuccess))return [];
+    if(basketball&&(!basketballBackground||!games.isSuccess||games.isFetching))return [];
     if(basketball&&games.isSuccess&&sourceMatches.length===0)return [[]] as FootballMatch[][];
     const chunkSize=basketball?3:todayLayout==="grid"?10:4;
     const chunks:FootballMatch[][]=[];
     for(let i=0;i<selectedBadges.visible.length;i+=chunkSize)
       chunks.push(selectedBadges.visible.slice(i,i+chunkSize));
     return chunks;
-  },[basketball,basketballBackground,games.isSuccess,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible]);
+  },[basketball,basketballBackground,games.isSuccess,games.isFetching,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible]);
   const exportSignature=useMemo(()=>JSON.stringify({
     day,sport,basketballBackground,posterMode,todayLayout,accent,brand,transparentLogo,groups,validatedPhotos,
     crestKey,crestsReady,crestImages:crestMedia.images
@@ -474,6 +474,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       {basketballTemplate.isPending&&<p className="text-sm">Carregando modelo oficial…</p>}
       {basketballTemplate.isError&&<p className="text-sm text-red-400">Não foi possível consultar o fundo oficial.</p>}
       {!basketballBackground&&basketballTemplate.isSuccess&&<p className="text-sm text-amber-400">Fundo oficial ainda não cadastrado pelo administrador.</p>}
+      {sport==="basketball"&&basketballTemplate.data?.isAdmin&&games.isSuccess&&<p className="text-xs text-muted-foreground">Diagnóstico da consulta: {games.data.providerRecords} registros recebidos · {games.data.excludedRecords??0} descartados · {games.data.fixtureCount} partidas válidas.</p>}
       {basketballTemplate.data?.isAdmin&&<label className="block text-sm font-semibold">Administrador · Cadastrar fundo original (JPG, PNG ou WebP — até 15 MB)
         <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={savingBackground} className="mt-2 block w-full text-xs" onChange={async e=>{
           const file=e.target.files?.[0];if(!file)return;
