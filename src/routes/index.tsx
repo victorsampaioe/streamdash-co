@@ -3,6 +3,7 @@ import { lazy, Suspense, useState, useRef } from "react";
 import { Activity, ArrowRight, ServerIcon, Bell, Globe, Zap, ShieldCheck, LineChart, Send, BookOpen, UserCheck, TrendingUp, Search, Film, Tv, CheckCircle2, Cpu, PlayCircle, Play, Pause, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {RxPurplePartnership} from "@/components/landing/rx-purple-partnership";
+import {SportsVitrineUpdates} from "@/components/landing/sports-vitrine-updates";
 
 import heroVideoAsset from "@/assets/hero-video.mp4.asset.json";
 import { telegramAlertExample, maintenanceNoticeExample } from "@/assets/alert-examples";
@@ -365,6 +366,8 @@ function Landing() {
           </div>
         </div>
       </section>
+
+      <SportsVitrineUpdates />
 
       <section id="novidades-vitrines" aria-labelledby="titulo-novas-vitrines" className="relative overflow-hidden border-y border-blue-400/20 bg-gradient-to-b from-[#07172d] via-[#0a1935] to-background py-14 sm:py-20">
         <div aria-hidden="true" className="pointer-events-none absolute -top-36 right-0 h-96 w-96 rounded-full bg-blue-600/15 blur-3xl" />
