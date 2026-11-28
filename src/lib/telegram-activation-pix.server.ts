@@ -98,8 +98,9 @@ export async function createTelegramActivationPix(
   }
   const requestId = stableRequestId(chat, botMessageId, appId, mac);
   try {
+    const {data: account} = await supabaseAdmin.auth.admin.getUserById(owner);
     const result = await privateFinancialRequest("/internal/telegram/pix/create", owner, {
-      appId, mac, requestId, acknowledged: true,
+      appId, mac, requestId, acknowledged: true, email: account?.user?.email ?? null,
     });
     if (result.status >= 400)
       return errorReply("Não foi possível confirmar a emissão do Pix. Confira seus pedidos antes de tentar novamente. "
@@ -120,7 +121,7 @@ export async function createTelegramActivationPix(
       + "📺 MAC: <code>" + mac + "</code>\n"
       + "💰 Valor: <b>" + asBRL(amount) + "</b>\n"
       + "<b>Pix copia e cola:</b>\n<code>" + esc(order.pix) + "</code>\n\n"
-      + "✅ O pagamento será confirmado pela Asaas antes da solicitação de ativação. "
+      + "✅ O pagamento será confirmado pelo provedor de pagamento antes da solicitação de ativação. "
       + "Não envie comprovantes nem efetue um segundo pagamento para este pedido.";
     return {text, qrImage: typeof order.qrImage === "string" ? order.qrImage : null,
       keyboard: {inline_keyboard: [[{text: "🔎 Verificar pagamento", callback_data: "aa:status:" + order.orderId}]]}};
