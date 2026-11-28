@@ -310,7 +310,7 @@ export function VideoTemplateLibrary(){
                 onChange={async e=>{
                   const f=e.target.files?.[0];if(!f||savingLogo)return;
                   setSavingLogo(true);
-                  try{const url=await saveGlobalVitrineLogo(f,user.id);qc.setQueryData<typeof brandQ.data>(["video-template-my-brand",user.id],old=>old?{...old,brands:old.brands.map(b=>b.owner_id===user.id?{...b,logo_url:url}:b)}:old);setOverrideLogo("");refreshGlobalVitrineBrand(qc);toast.success("Logo padrão salva para todas as vitrines.");}
+                  try{const url=await saveGlobalVitrineLogo(f,user.id);qc.setQueryData<typeof brandQ.data>(["video-template-my-brand",user.id],old=>old?{...old,brands:old.brands.map(b=>b.owner_id===user.id?{...b,logo_url:url}:b) as typeof old.brands}:old);setOverrideLogo("");refreshGlobalVitrineBrand(qc);toast.success("Logo padrão salva para todas as vitrines.");}
                   catch(error){toast.error(error instanceof Error?error.message:"Falha ao salvar logo.");}
                   finally{setSavingLogo(false);}
                 }}/>
