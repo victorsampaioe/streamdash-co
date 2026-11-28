@@ -27,6 +27,19 @@ function dataUrl(blob:Blob):Promise<string>{return new Promise((res,rej)=>{const
 function decode(src:string):Promise<HTMLImageElement>{
  return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error("Imagem inválida ou indisponível."));img.src=src;});
 }
+// The official asset is the same image registered by the project; favicon is the last-resort brand mark.
+const OFFICIAL_SPOTLIGHT_LOGO="/__l5e/assets-v1/6c2c6658-faca-42c7-9e11-89b20a23a3dd/logo-official.png";
+let officialSpotlightLogo:Promise<HTMLImageElement|null>|undefined;
+let spotlightIcon:Promise<HTMLImageElement|null>|undefined;
+async function loadLocalBrand(path:string):Promise<HTMLImageElement|null>{
+ try{
+  const r=await fetch(path,{signal:AbortSignal.timeout(6000)});
+  if(!r.ok||!r.headers.get("content-type")?.startsWith("image/"))return null;
+  return await decode(await dataUrl(await r.blob()));
+ }catch{return null;}
+}
+function getOfficialSpotlightLogo(){return officialSpotlightLogo??=(loadLocalBrand(OFFICIAL_SPOTLIGHT_LOGO));}
+function getSpotlightIcon(){return spotlightIcon??=(loadLocalBrand("/favicon.ico"));}
 function fit(ctx:CanvasRenderingContext2D,img:HTMLImageElement,x:number,y:number,w:number,h:number){
  const scale=Math.min(w/img.naturalWidth,h/img.naturalHeight);
  const iw=img.naturalWidth*scale,ih=img.naturalHeight*scale;
@@ -117,7 +130,7 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
   if(!background)throw Error("O fundo oficial ainda não carregou. Atualize a galeria.");
   const bg=await decode(background);
   const img=mode==="player"&&photo?await decode(photo):null;
-  const brand=logo?await decode(logo).catch(()=>null):null;
+  const brand=(logo&&logo!=="/favicon.ico"?await decode(logo).catch(()=>null):null)||await getOfficialSpotlightLogo();
   const loadCrest=async(url:string)=>crestImages[url]?decode(crestImages[url]).catch(()=>null):null;
   const [home,away]=await Promise.all([loadCrest(match.homeBadge),loadCrest(match.awayBadge)]);
   // Use the real team names while an official crest is unavailable; never invent an emblem.
@@ -132,66 +145,70 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
     do{ctx.font=weight+" "+size+"px Arial, sans-serif";if(ctx.measureText(v).width<=max)break;size--;}while(size>16);
     ctx.fillText(v,x,y,max);
    };
-   // Localized shading preserves the original artwork and its preprinted footer.
+   // Soften the existing artwork only in the content area; keep the original service and WhatsApp footer.
    const scrim=ctx.createLinearGradient(0,0,0,1140);
-   scrim.addColorStop(0,"#02040a88");scrim.addColorStop(.25,"#02040a66");scrim.addColorStop(.40,"#02040a00");scrim.addColorStop(.64,"#02040a00");scrim.addColorStop(.79,"#02040a66");scrim.addColorStop(.93,"#02040acc");scrim.addColorStop(1,"#02040a00");
+   scrim.addColorStop(0,"#05060db5");scrim.addColorStop(.23,"#05060d99");scrim.addColorStop(.48,"#05060d78");scrim.addColorStop(.68,"#05060d88");scrim.addColorStop(.92,"#05060daa");scrim.addColorStop(1,"#05060d00");
    ctx.fillStyle=scrim;ctx.fillRect(0,0,1080,1140);
    const shadowText=(v:string,x:number,y:number,size:number,max:number,fill="#fff",weight=900)=>{
-    ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=14;ctx.shadowOffsetY=4;write(v,x,y,size,max,fill,weight);ctx.restore();
+    ctx.save();ctx.shadowColor="#000b";ctx.shadowBlur=7;ctx.shadowOffsetY=2;write(v,x,y,size,max,fill,weight);ctx.restore();
    };
-   const halo=(x:number,y:number,r:number,tint:string)=>{
-    ctx.save();const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,tint+"66");g.addColorStop(.48,tint+"22");g.addColorStop(1,tint+"00");ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);ctx.restore();
-   };
-   const logoGlow=ctx.createRadialGradient(540,96,25,540,96,330);
-   logoGlow.addColorStop(0,"#ffffff22");logoGlow.addColorStop(.5,"#080b18b0");logoGlow.addColorStop(1,"#080b1800");
-   ctx.fillStyle=logoGlow;ctx.fillRect(130,0,820,230);
-   // Trim transparent margins before fitting; padded square revenda logos otherwise appear tiny.
+   // Use the actual configured image or the official product logo; never print a dashboard/group name.
    if(brand){
-    const probe=document.createElement("canvas"),q=Math.min(1,1000/Math.max(brand.naturalWidth,brand.naturalHeight));
+    const probe=document.createElement("canvas"),q=Math.min(1,1100/Math.max(brand.naturalWidth,brand.naturalHeight));
     probe.width=Math.max(1,Math.round(brand.naturalWidth*q));probe.height=Math.max(1,Math.round(brand.naturalHeight*q));
     const pc=probe.getContext("2d",{willReadFrequently:true});let drawn=false;
     if(pc){try{
-     pc.drawImage(brand,0,0,probe.width,probe.height);
-     const data=pc.getImageData(0,0,probe.width,probe.height).data;
+     pc.drawImage(brand,0,0,probe.width,probe.height);const data=pc.getImageData(0,0,probe.width,probe.height).data;
      let left=probe.width,top=probe.height,right=-1,bottom=-1;
-     for(let yy=0;yy<probe.height;yy++)for(let xx=0;xx<probe.width;xx++){if(data[(yy*probe.width+xx)*4+3]>32){left=Math.min(left,xx);top=Math.min(top,yy);right=Math.max(right,xx);bottom=Math.max(bottom,yy);}}
+     for(let yy=0;yy<probe.height;yy++)for(let xx=0;xx<probe.width;xx++){if(data[(yy*probe.width+xx)*4+3]>24){left=Math.min(left,xx);top=Math.min(top,yy);right=Math.max(right,xx);bottom=Math.max(bottom,yy);}}
      if(right>=left&&bottom>=top){
-      const bw=right-left+1,bh=bottom-top+1,k=Math.min(600/bw,180/bh),dw=bw*k,dh=bh*k;
-      ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=20;ctx.drawImage(probe,left,top,bw,bh,540-dw/2,105-dh/2,dw,dh);ctx.restore();drawn=true;
+      const bw=right-left+1,bh=bottom-top+1,k=Math.min(660/bw,175/bh),dw=bw*k,dh=bh*k;
+      ctx.save();ctx.shadowColor="#000b";ctx.shadowBlur=10;ctx.drawImage(probe,left,top,bw,bh,540-dw/2,108-dh/2,dw,dh);ctx.restore();drawn=true;
      }
-    }catch{/* Use the untrimmed logo if pixel inspection is unavailable. */}}
-    if(!drawn)fit(ctx,brand,230,15,620,180);
+    }catch{/* Fall back to the origin-clean decoded image. */}}
+    if(!drawn)fit(ctx,brand,210,20,660,175);
     probe.width=probe.height=0;
-   }else shadowText(brandName,540,100,62,930);
-   // A compact broadcast-style masthead: white metal, restrained theme-colored accents.
-   ctx.save();ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(148,212);ctx.lineTo(230,212);ctx.lineTo(218,222);ctx.lineTo(136,222);ctx.closePath();ctx.fill();
-   ctx.beginPath();ctx.moveTo(850,212);ctx.lineTo(944,212);ctx.lineTo(932,222);ctx.lineTo(838,222);ctx.closePath();ctx.fill();ctx.restore();
-   shadowText("DESTAQUE DA",540,219,45,600,"#fff");
-   ctx.save();ctx.font="italic 900 106px Arial, sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
-   const metal=ctx.createLinearGradient(0,253,0,335);metal.addColorStop(0,"#ffffff");metal.addColorStop(.55,"#ffffff");metal.addColorStop(1,"#cdd6e2");
-   ctx.shadowColor="#000";ctx.shadowBlur=16;ctx.shadowOffsetY=5;ctx.fillStyle=metal;ctx.fillText("RODADA",540,294,950);ctx.restore();
+   }else{
+    const icon=await getSpotlightIcon();
+    if(icon){fit(ctx,icon,231,45,124,124);shadowText("STREAM",575,78,57,435);shadowText("MONITOR",575,140,57,435,"#55b8ff");}
+    else{shadowText("STREAM MONITOR",540,108,64,920);}
+   }
+   // Editorial sports typography with a single quiet accent, not additional neon.
+   const line=(y:number)=>{const g=ctx.createLinearGradient(110,y,970,y);g.addColorStop(0,color+"00");g.addColorStop(.5,color+"a8");g.addColorStop(1,color+"00");ctx.fillStyle=g;ctx.fillRect(110,y,860,2);};
+   ctx.fillStyle=color;ctx.fillRect(180,222,72,4);ctx.fillRect(828,222,72,4);
+   shadowText("DESTAQUE DA",540,223,43,550,"#f4f5f7",800);
+   ctx.save();ctx.font="italic 900 108px Arial, sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+   const metal=ctx.createLinearGradient(0,250,0,340);metal.addColorStop(0,"#ffffff");metal.addColorStop(.72,"#ffffff");metal.addColorStop(1,"#cfd5df");
+   ctx.shadowColor="#000a";ctx.shadowBlur=9;ctx.shadowOffsetY=4;ctx.fillStyle=metal;ctx.fillText("RODADA",540,291,960);ctx.restore();
    const league=match.league.toUpperCase(),date=day.split("-").reverse().join("/");
    const homeName=footballTeamNamePtBR(match.home).toUpperCase(),awayName=footballTeamNamePtBR(match.away).toUpperCase();
    const channels=match.broadcasts?.filter(Boolean).slice(0,3)||[];
-   const line=(y:number)=>{const g=ctx.createLinearGradient(100,y,980,y);g.addColorStop(0,color+"00");g.addColorStop(.5,color+"cc");g.addColorStop(1,color+"00");ctx.fillStyle=g;ctx.fillRect(100,y,880,2);};
-   const crest=(image:HTMLImageElement|null,x:number,y:number,w:number,h:number)=>{if(!image)return;ctx.save();ctx.shadowColor="#000d";ctx.shadowBlur=20;ctx.shadowOffsetY=8;fit(ctx,image,x,y,w,h);ctx.restore();};
+   const crest=(image:HTMLImageElement|null,x:number,y:number,w:number,h:number)=>{if(!image)return;ctx.save();ctx.shadowColor="#000a";ctx.shadowBlur=12;ctx.shadowOffsetY=5;fit(ctx,image,x,y,w,h);ctx.restore();};
+   const namePlate=(name:string,cx:number,y:number)=>{
+    const w=440,h=64,x=cx-w/2;
+    ctx.save();ctx.beginPath();ctx.moveTo(x+19,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w-19,y+h);ctx.lineTo(x,y+h);ctx.closePath();ctx.fillStyle="#090b13db";ctx.fill();ctx.strokeStyle=color+"75";ctx.lineWidth=1.5;ctx.stroke();ctx.restore();
+    shadowText(name,cx,y+h/2,49,w-43);
+   };
+   const calendar=(x:number,y:number)=>{
+    ctx.save();ctx.strokeStyle=color;ctx.lineWidth=3;ctx.lineCap="round";ctx.beginPath();ctx.roundRect(x,y+6,42,39,5);ctx.stroke();ctx.beginPath();ctx.moveTo(x,y+17);ctx.lineTo(x+42,y+17);ctx.moveTo(x+11,y);ctx.lineTo(x+11,y+12);ctx.moveTo(x+31,y);ctx.lineTo(x+31,y+12);ctx.stroke();ctx.fillStyle=color;for(let i=0;i<3;i++)ctx.fillRect(x+9+i*11,y+25,5,5);ctx.restore();
+   };
+   const clock=(x:number,y:number)=>{
+    ctx.save();ctx.strokeStyle=color;ctx.lineWidth=3;ctx.lineCap="round";ctx.beginPath();ctx.arc(x+22,y+22,20,0,Math.PI*2);ctx.moveTo(x+22,y+10);ctx.lineTo(x+22,y+22);ctx.lineTo(x+32,y+27);ctx.stroke();ctx.restore();
+   };
    const ribbon=(y:number)=>{
-    const g=ctx.createLinearGradient(0,y,1080,y);g.addColorStop(0,"#080a1300");g.addColorStop(.15,"#080a13ed");g.addColorStop(.85,"#080a13ed");g.addColorStop(1,"#080a1300");
-    ctx.fillStyle=g;ctx.fillRect(0,y,1080,130);
-    ctx.save();ctx.fillStyle=color;ctx.beginPath();ctx.arc(270,y+23,5,0,Math.PI*2);ctx.fill();ctx.restore();
-    shadowText("DIA DO JOGO",370,y+24,25,250,"#e5e9f1",700);
-    shadowText("HORÁRIO",733,y+24,25,250,"#e5e9f1",700);
-    ctx.fillStyle=color+"aa";ctx.fillRect(539,y+24,2,85);
-    shadowText(date,330,y+80,49,420);
-    shadowText(match.time||"A confirmar",750,y+79,77,400);
+    const g=ctx.createLinearGradient(0,y,1080,y);g.addColorStop(0,"#080a1300");g.addColorStop(.14,"#080a13e8");g.addColorStop(.86,"#080a13e8");g.addColorStop(1,"#080a1300");ctx.fillStyle=g;ctx.fillRect(0,y,1080,124);
+    calendar(143,y+40);clock(626,y+38);
+    write("DIA DO JOGO",350,y+28,25,340,"#e1e5eb",700);write("HORÁRIO",795,y+28,25,280,"#e1e5eb",700);
+    ctx.fillStyle=color+"80";ctx.fillRect(540,y+19,2,85);
+    shadowText(date,350,y+78,53,330);shadowText(match.time||"A confirmar",795,y+77,72,310);
    };
    const drawChannels=(y:number)=>{
-    shadowText("ONDE ASSISTIR",540,y,28,900,"#fff",800);
-    if(!channels.length){shadowText("SEM TRANSMISSÃO",540,y+47,35,920);return;}
-    const gap=15,total=Math.min(930,channels.length*350+gap*(channels.length-1)),w=(total-gap*(channels.length-1))/channels.length;
-    channels.forEach((channel,i)=>{const x=(1080-total)/2+i*(w+gap);ctx.save();ctx.shadowColor="#0008";ctx.shadowBlur=9;ctx.beginPath();ctx.roundRect(x,y+26,w,62,13);ctx.fillStyle="#f4f6fb";ctx.fill();ctx.fillStyle=color;ctx.fillRect(x+13,y+38,5,38);ctx.restore();write(channel.toUpperCase(),x+w/2+6,y+57,38,w-40,"#101521",900);});
+    shadowText("ONDE ASSISTIR",540,y,27,900,"#fff",800);
+    if(!channels.length){shadowText("SEM TRANSMISSÃO",540,y+48,35,920);return;}
+    const gap=16,total=Math.min(930,channels.length*345+gap*(channels.length-1)),w=(total-gap*(channels.length-1))/channels.length;
+    channels.forEach((channel,i)=>{const x=(1080-total)/2+i*(w+gap);ctx.save();ctx.beginPath();ctx.roundRect(x,y+25,w,65,11);const g=ctx.createLinearGradient(0,y+25,0,y+90);g.addColorStop(0,"#fff");g.addColorStop(1,"#dce2eb");ctx.fillStyle=g;ctx.fill();ctx.fillStyle=color;ctx.fillRect(x+12,y+38,4,39);ctx.restore();write(channel.toUpperCase(),x+w/2+5,y+58,39,w-38,"#101521",900);});
    };
-   if(!img){line(340);shadowText(league,540,370,32,930);}
+   if(!img){line(341);shadowText(league,540,369,33,950);}
    if(img){
     // Preserve the original photo, trim transparent padding, enlarge the body and fade only the lower edge.
     const trim=document.createElement("canvas");const scale=Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight));trim.width=Math.max(1,Math.round(img.naturalWidth*scale));trim.height=Math.max(1,Math.round(img.naturalHeight*scale));
@@ -201,24 +218,17 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
     if(r<=l||b<=t)throw Error("Recorte vazio.");
     const w=r-l+1,h=b-t+1,layer=document.createElement("canvas");layer.width=1080;layer.height=1440;const lc=layer.getContext("2d");if(!lc)throw Error("Canvas indisponível.");
     const k=Math.min(1000/w,640/h)*zoom, dw=w*k,dh=h*k;
-    lc.save();lc.beginPath();lc.rect(0,344,1080,686);lc.clip();lc.shadowColor="#0009";lc.shadowBlur=28;lc.shadowOffsetY=12;
+    lc.save();lc.beginPath();lc.rect(0,344,1080,686);lc.clip();lc.shadowColor="#0009";lc.shadowBlur=12;lc.shadowOffsetY=5;
     lc.drawImage(trim,l,t,w,h,(1080-dw)/2+offset,388,dw,dh);lc.restore();
     lc.globalCompositeOperation="destination-in";const fade=lc.createLinearGradient(0,735,0,920);fade.addColorStop(0,"rgba(0,0,0,1)");fade.addColorStop(1,"rgba(0,0,0,0)");lc.fillStyle=fade;lc.fillRect(0,0,1080,1440);
     ctx.drawImage(layer,0,0);layer.width=layer.height=trim.width=trim.height=0;
    }else{
-    // Large official badges are the hero; background remains visible between and behind them.
-    halo(285,555,247,color);halo(795,555,247,color);
-    ctx.save();ctx.strokeStyle=color+"55";ctx.lineWidth=3;
-    for(const cx of [285,795]){ctx.beginPath();ctx.arc(cx,553,186,Math.PI*.18,Math.PI*.82);ctx.stroke();ctx.beginPath();ctx.arc(cx,553,186,Math.PI*1.18,Math.PI*1.82);ctx.stroke();}
-    ctx.restore();
-    crest(home,80,408,410,306);crest(away,590,408,410,306);
-    if(!home)shadowText(homeName,285,550,46,390);
-    if(!away)shadowText(awayName,795,550,46,390);
-    ctx.save();ctx.translate(540,558);ctx.rotate(-.13);
-    ctx.beginPath();ctx.moveTo(-47,-53);ctx.lineTo(56,-53);ctx.lineTo(47,53);ctx.lineTo(-56,53);ctx.closePath();ctx.fillStyle="#080a13e8";ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();ctx.restore();
-    shadowText("×",540,558,77,90);
-    shadowText(homeName,285,752,53,438);shadowText(awayName,795,752,53,438);
-    line(791);
+    // No extra halos or circular effects: just official crests and restrained nameplates.
+    crest(home,65,408,440,307);crest(away,575,408,440,307);
+    if(!home)shadowText(homeName,285,552,46,390);
+    if(!away)shadowText(awayName,795,552,46,390);
+    ctx.save();ctx.font="italic 900 72px Arial, sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.shadowColor="#000";ctx.shadowBlur=8;ctx.fillText("VS",540,558,115);ctx.restore();
+    namePlate(homeName,285,728);namePlate(awayName,795,728);line(804);
    }
    if(img){
     if(headline.trim())shadowText(headline.trim().toUpperCase(),540,362,38,910);
@@ -228,7 +238,7 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
     shadowText(homeName+"  ×  "+awayName,540,821,43,740);
     ribbon(854);drawChannels(1012);
    }else{
-    ribbon(819);drawChannels(1000);
+    ribbon(821);drawChannels(984);
    }
    // The background already has the service logos and WhatsApp icon. Only add the number in the blank right-hand slot.
    if(contact){ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=5;write(formatBrazilianWhatsApp(contact)||contact,800,1320,51,410,"#fff");ctx.restore();}
