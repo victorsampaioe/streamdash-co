@@ -82,7 +82,7 @@ export default function TVPlusExpressStore(){
       <h1 className="mt-3 text-3xl font-black sm:text-4xl">TV+ Express</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">
         1 código de 16 dígitos por compra. A liberação ocorre somente após a confirmação
-        do Pix Asaas e a geração pelo fornecedor. A validade começa no resgate do código.
+        do Pix e a geração pelo fornecedor. A validade começa no resgate do código.
       </p>
       <div className="mt-5 flex flex-wrap gap-3">
         <span className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs">
@@ -167,7 +167,7 @@ export default function TVPlusExpressStore(){
               </Button>
             </div>}
             <p className="text-xs text-muted-foreground">Não é necessário enviar comprovante.
-              O sistema consulta a confirmação diretamente na Asaas.</p>
+              O sistema consulta a confirmação diretamente no provedor de pagamento.</p>
           </>}
           {order.delivered&&order.code&&<div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
             <p className="flex items-center gap-2 text-sm font-bold text-emerald-400">
