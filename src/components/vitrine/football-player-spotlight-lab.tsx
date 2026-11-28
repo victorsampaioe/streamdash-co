@@ -219,7 +219,7 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,crestImages
   const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="stream-monitor-destaque-"+day+"-"+teamKey(m.home)+"-"+theme+".png";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
  }
  return <Card className="space-y-4 border-violet-500/40 p-4">
-  <div><p className="text-xs font-bold uppercase tracking-wide text-violet-400">Somente administrador · experimental</p><h2 className="text-lg font-bold">Destaques do Dia</h2><p className="text-xs text-muted-foreground">Os principais confrontos do dia, com a identidade da revenda. Escolha uma cor e baixe as artes prontas.</p></div>
+  <div><p className="text-xs font-bold uppercase tracking-wide text-violet-400">Exclusivo para assinantes ativos</p><h2 className="text-lg font-bold">Destaque da Rodada</h2><p className="text-xs text-muted-foreground">Os principais confrontos do dia, com a identidade da revenda. Escolha uma cor e baixe as artes prontas.</p></div>
   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{(Object.keys(THEMES) as Theme[]).map(t=><button key={t} type="button" disabled={busy} onClick={()=>chooseTheme(t)} aria-pressed={theme===t} className="rounded-lg border p-2 text-xs font-bold" style={{borderColor:THEMES[t].color,background:theme===t?THEMES[t].color+"35":undefined}}>{THEMES[t].label}</button>)}</div>
   <section className="space-y-3 rounded-xl border border-violet-500/30 p-3">
    <div className="flex items-center justify-between gap-2"><strong>Artes prontas do dia</strong><Button size="sm" variant="outline" disabled={busy||loadingBackground} onClick={()=>setGalleryRefresh(v=>v+1)}>Atualizar</Button></div>
