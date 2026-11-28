@@ -5,7 +5,15 @@ import {Card} from "@/components/ui/card";
 import {Button} from "@/components/ui/button";
 import {STREAM_MONITOR_SUPPORT_TELEGRAM} from "@/components/subscription/new-user-telegram-support";
 const BASE="https://pagamentos.streammonitor.site";
-const APPS=["BIGPLAY","FOX PLAYER","PLAYSIM PRO","FUSION PRO PLAYER","MAX PRO","MAISTV","LUMA PLAY","MUV PLAYER","BOX PLAYER PRO","REDCINE","FUN PLAY PRO","FOCO XPLAY PRO","ASSIST PRO","IBO SMARTERS PLAYER"] as const;
+const APPS=[["BIGPLAY","bigplay"],["FOX PLAYER","fox-player"],["PLAYSIM PRO","playsim-pro"],["FUSION PRO PLAYER","fusion-pro-player"],["MAX PRO","max-pro"],["MAISTV","maistv"],["LUMA PLAY","luma-play"],["MUV PLAYER","muv-player"],["BOX PLAYER PRO","box-player-pro"],["REDCINE","redcine"],["FUN PLAY PRO","fun-play-pro"],["FOCO XPLAY PRO","foco-xplay-pro"],["ASSIST PRO","assist-pro"],["IBO SMARTERS PLAYER","ibo-smarters-player"]] as const;
+// Original brand images belong in public/annual-apps/. Confirm the two icon-only mappings before production.
+function AnnualAppTile({name,slug}:{name:string;slug:string}){
+ const [missing,setMissing]=useState(false);
+ return <div className="flex min-w-0 flex-col items-center gap-2 rounded-xl border border-white/10 bg-black/25 p-3 text-center">
+  {!missing&&<img src={"/annual-apps/"+slug+".jpg"} alt={name} className="aspect-[4/3] w-full rounded-lg object-contain" loading="lazy" onError={()=>setMissing(true)}/>}
+  <p className="flex min-h-10 items-center justify-center text-xs font-bold text-white">{name}</p>
+ </div>;
+}
 type Order={orderId:string;amountCents:number;monthlyPerActiveCents:number;status:string;createdAt:number;paidAt:number|null;pix?:string|null;qrImage?:string|null;expiresAt?:string|null};
 type Ready={ready:boolean;entitled:boolean;amountCents:number;monthlyPerActiveCents:number};
 async function api<T>(path:string,body?:unknown):Promise<T>{
@@ -33,7 +41,7 @@ export function AnnualDnsOffer(){
  return <Card className="space-y-5 overflow-hidden border-cyan-400/30 bg-gradient-to-br from-slate-950 via-blue-950/50 to-slate-950 p-5 text-white sm:p-7">
   <div><p className="text-xs font-bold uppercase tracking-widest text-cyan-300">Novidade · exclusivo para assinantes ativos</p><h2 className="mt-2 text-2xl font-black">Ativação anual de aplicativos</h2><p className="mt-2 text-sm text-blue-100/80">14 reprodutores de mídia, uma DNS e o mesmo código de ativação.</p></div>
   <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-cyan-400/30 bg-cyan-500/10 p-4"><p className="text-xs text-cyan-200">Licença anual por DNS</p><p className="text-3xl font-black">R$ 150,00</p><p className="text-xs">Pagamento via Pix Asaas</p></div><div className="rounded-xl border border-violet-400/30 bg-violet-500/10 p-4"><p className="text-xs text-violet-200">Por cliente ativo, por mês</p><p className="text-3xl font-black">R$ 2,00</p><p className="text-xs">Custo mensal adicional; não incluído no Pix anual.</p></div></div>
-  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{APPS.map(app=><div key={app} className="flex min-h-16 items-center justify-center rounded-xl border border-white/10 bg-black/25 p-2 text-center text-xs font-bold">{app}</div>)}</div>
+  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{APPS.map(([name,slug])=><AnnualAppTile key={slug} name={name} slug={slug}/>)}</div>
   <div className="rounded-xl border border-blue-400/20 p-4 text-sm">Após confirmar o pagamento, fale com o suporte oficial pelo Telegram para solicitar sua DNS e receber as instruções de utilização. Não há entrega automática da DNS nesta compra.</div>
   {ready.data?.ready?<div className="space-y-3"><label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)} className="mt-1"/><span>Confirmo o pagamento de R$ 150,00 por uma DNS por ano e estou ciente da cobrança adicional de R$ 2,00 mensais por cliente ativo.</span></label><Button className="w-full" disabled={!ack||busy||!!open||!history.isSuccess} onClick={()=>void buy()}>{busy?"Gerando Pix…":"Comprar licença anual · R$ 150,00"}</Button>{open&&<Button className="w-full" variant="outline" onClick={()=>setSelected(open.orderId)}>Acompanhar pedido em andamento</Button>}</div>:<p className="text-sm text-amber-200">{ready.data?.entitled===false?"Disponível somente para assinantes ativos.":"Compras em preparação."}</p>}
   {message&&<p role="alert" className="text-sm text-amber-200">{message}</p>}
