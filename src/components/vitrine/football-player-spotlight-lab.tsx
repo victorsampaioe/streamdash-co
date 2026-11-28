@@ -162,16 +162,16 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
      let left=probe.width,top=probe.height,right=-1,bottom=-1;
      for(let yy=0;yy<probe.height;yy++)for(let xx=0;xx<probe.width;xx++){if(data[(yy*probe.width+xx)*4+3]>24){left=Math.min(left,xx);top=Math.min(top,yy);right=Math.max(right,xx);bottom=Math.max(bottom,yy);}}
      if(right>=left&&bottom>=top){
-      const bw=right-left+1,bh=bottom-top+1,k=Math.min(660/bw,175/bh),dw=bw*k,dh=bh*k;
-      ctx.save();ctx.shadowColor="#000b";ctx.shadowBlur=10;ctx.drawImage(probe,left,top,bw,bh,540-dw/2,108-dh/2,dw,dh);ctx.restore();drawn=true;
+      const bw=right-left+1,bh=bottom-top+1,k=Math.min(462/bw,122/bh),dw=bw*k,dh=bh*k;
+      ctx.save();ctx.shadowColor="#000b";ctx.shadowBlur=10;ctx.drawImage(probe,left,top,bw,bh,540-dw/2,103-dh/2,dw,dh);ctx.restore();drawn=true;
      }
     }catch{/* Fall back to the origin-clean decoded image. */}}
-    if(!drawn)fit(ctx,brand,210,20,660,175);
+    if(!drawn)fit(ctx,brand,309,42,462,122);
     probe.width=probe.height=0;
    }else{
     const icon=await getSpotlightIcon();
-    if(icon){fit(ctx,icon,231,45,124,124);shadowText("STREAM",575,78,57,435);shadowText("MONITOR",575,140,57,435,"#55b8ff");}
-    else{shadowText("STREAM MONITOR",540,108,64,920);}
+    if(icon){fit(ctx,icon,324,59,86,86);shadowText("STREAM",565,82,40,305);shadowText("MONITOR",565,125,40,305,"#55b8ff");}
+    else{shadowText("STREAM MONITOR",540,103,45,650);}
    }
    // Editorial sports typography with a single quiet accent, not additional neon.
    const line=(y:number)=>{const g=ctx.createLinearGradient(110,y,970,y);g.addColorStop(0,color+"00");g.addColorStop(.5,color+"a8");g.addColorStop(1,color+"00");ctx.fillStyle=g;ctx.fillRect(110,y,860,2);};
