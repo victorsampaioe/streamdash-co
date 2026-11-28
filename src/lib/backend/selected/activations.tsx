@@ -1,4 +1,3 @@
-import {AnnualDnsOffer} from "@/components/annual-dns-offer";
 import { Link,useSearch } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -283,7 +282,6 @@ export default function AppActivationPage() {
         </div>
       </div>
     </header>
-    <AnnualDnsOffer/>
 
     <div className="grid gap-3 md:grid-cols-2">
       <div className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
