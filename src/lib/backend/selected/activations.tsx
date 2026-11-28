@@ -21,7 +21,7 @@ const PAYMENTS_API = "https://pagamentos.streammonitor.site";
 type CatalogApp = { id: string; name: string; module: string | null; logoUrl: string | null; priceCents: number | null; activationCount?: number };
 type Catalog = { items: CatalogApp[]; configured: boolean; live: boolean; canary?: boolean; supplierUnavailable?: boolean };
 type Item = { id: string; appName: string; mac: string; status: string; createdAt: number; providerId: string | null; expiresAt: string | null };
-type PixOrder = {orderId:string;appId:string;mac:string;amountCents:number;status:string;supplierState?:string;pix?:string|null;qrImage?:string|null;expiresAt?:string|null};
+type PixOrder = {orderId:string;appId:string;mac:string;amountCents:number;status:string;supplierState?:string;pix?:string|null;qrImage?:string|null;expiresAt?:string|null;provider?:string;checkoutUrl?:string|null};
 const money = (cents: number | null) => cents != null && cents > 0
   ? (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
   : "Preço em configuração";
@@ -56,6 +56,11 @@ function statusLabel(status: string) {
     failed: "Falha", needs_review: "Em análise", refunded: "Estornado",
     cancelled: "Cancelado",
   } as Record<string, string>)[status] || "Em análise";
+}
+// Only follow the expected HTTPS checkout host; never accept arbitrary redirects.
+function safeV3PayCheckout(value?:string|null){
+  if(!value)return null;
+  try{const url=new URL(value);return url.protocol==="https:"&&url.hostname==="app.v3pay.com.br"&&!url.port&&!url.username&&!url.password&&url.pathname==="/payment"&&url.searchParams.getAll("order_id").length===1&&/^[1-9][0-9]{0,19}$/.test(url.searchParams.get("order_id")||"")&&!url.hash?url.href:null;}catch{return null;}
 }
 function PixLiveProgress({order, refreshing, hasError}: {
   order: PixOrder; refreshing: boolean; hasError: boolean;
@@ -246,7 +251,11 @@ export default function AppActivationPage() {
       },PAYMENTS_API);
       lastNotifiedStatus.current = [data.orderId, data.status, data.supplierState ?? ""].join(":");
       setPixOrder(data);
-      toast.success("Pix gerado. A verificação automática está ativa.");
+      if(data.provider==="v3pay"&&data.status==="awaiting_payment"){
+        const url=safeV3PayCheckout(data.checkoutUrl);
+        if(url){toast.success("Pedido registrado. Abrindo checkout seguro.");window.location.assign(url);}
+        else toast.warning("Checkout indisponível. Confira o pedido no histórico antes de tentar novamente.");
+      }else toast.success("Pix gerado. A verificação automática está ativa.");
       void cache.invalidateQueries({queryKey:["activation-tool-access"]});
     }catch(error){
       toast.error(error instanceof Error?error.message:"Não foi possível confirmar o Pix. Confira Meus pedidos antes de tentar novamente.");
@@ -409,6 +418,7 @@ export default function AppActivationPage() {
           <p className="text-sm font-bold">Seu pedido — {statusLabel(pixOrder.status)}</p>
           <PixLiveProgress order={pixOrder} refreshing={checkingPix} hasError={pixPollingError}/>
           <p className="text-xs text-muted-foreground">Valor: <strong>{money(pixOrder.amountCents)}</strong> • MAC: <code>{pixOrder.mac}</code></p>
+          {pixOrder.status==="awaiting_payment"&&pixOrder.provider==="v3pay"&&safeV3PayCheckout(pixOrder.checkoutUrl)&&<Button type="button" className="w-full" onClick={()=>{const url=safeV3PayCheckout(pixOrder.checkoutUrl);if(url)window.location.assign(url);}}>Abrir checkout V3Pay</Button>}
           {pixOrder.status === "awaiting_payment" && pixOrder.qrImage&&<img className="mx-auto h-48 w-48 bg-white p-2" alt="QR Code Pix da cobrança"
             src={"data:image/png;base64,"+pixOrder.qrImage}/>}
           {pixOrder.status === "awaiting_payment" && pixOrder.pix&&<div className="space-y-2">
