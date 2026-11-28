@@ -132,78 +132,46 @@ export async function notifyServerIptvAlerts(serverId: string, items: IptvAlertI
   }
 }
 
-/** Notifica sobre novos conteúdos detectados no catálogo. */
-export async function notifyNewContent(serverId: string, item: { kind: string; name: string; category: string | null }, opts: { isRare?: boolean, isFirst?: boolean } = {}) {
-  const { data: server } = await supabaseAdmin
-    .from("servers").select("id, owner_id, name").eq("id", serverId).maybeSingle();
-  if (!server) return;
-
-  const { data: profile } = await supabaseAdmin
-    .from("profiles").select("telegram_iptv_style").eq("id", server.owner_id).maybeSingle();
-  
-  const style = profile?.telegram_iptv_style || 'summary';
-
-  // Se for alerta importante (raro, primeira detecção ou explicitamente marcado), manda individual
-  const isImportant = opts.isRare || opts.isFirst;
-
-  if (style === 'individual' || (style === 'important' && isImportant)) {
-    await sendIndividualNotification(server, item, opts);
-  } else {
-    // Caso contrário, enfileira para o resumo de 15 min
-    await supabaseAdmin.from("iptv_notification_queue").insert({
-      owner_id: server.owner_id,
-      server_id: server.id,
-      kind: item.kind,
-      name: item.name,
-      category: item.category,
-      is_rare: opts.isRare || false,
-      is_first_detection: opts.isFirst || false
-    } as never);
+/** Every new catalogue item is included, with bounded messages and durable delivery. */
+export async function notifyNewContents(serverId: string, items: {kind:string;name:string;category:string|null}[], eventKey: string) {
+  if (!items.length) return;
+  const {data:server,error:serverError}=await supabaseAdmin.from("servers").select("id,owner_id,name").eq("id",serverId).maybeSingle();
+  if(serverError)throw new Error("iptv_notification_server_lookup_failed");
+  if(!server)return;
+  const {getActiveOwnerIds}=await import("./service-status.server");
+  if(!(await getActiveOwnerIds([server.owner_id])).has(server.owner_id))return;
+  const {data:channels,error:channelError}=await supabaseAdmin.from("alert_channels").select("id,target").eq("owner_id",server.owner_id).eq("kind","telegram").eq("enabled",true);
+  if(channelError)throw new Error("iptv_notification_channels_failed");
+  const esc=(v:string)=>v.replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]!));
+  const header="🔥 <b>Atualizações de catálogo</b>\nServidor: "+esc(String(server.name).slice(0,150))+"\n\n";
+  const footer="\n\nConfira no painel: streammonitor.site/app/inteligencia";
+  const chunks:string[]=[];
+  let body="";
+  for(const item of items){
+    const label=item.kind==="live"?"📡 Canal":item.kind==="series"?"📺 Série":item.kind==="vod"?"🎬 Filme":"🔔 Aviso";
+    const line=label+": "+esc(String(item.name).slice(0,450))+"\n";
+    if(body&&header.length+body.length+line.length+footer.length>3200){chunks.push(body);body="";}
+    body+=line;
+  }
+  if(body)chunks.push(body);
+  const recipients=new Map<string,string>();
+  for(const channel of channels??[])if(channel.target?.trim())recipients.set(channel.target.trim(),channel.id);
+  for(const [target,channelId] of recipients){
+    for(let offset=0;offset<chunks.length;offset+=50){
+      const rows=chunks.slice(offset,offset+50).map((chunk,i)=>({
+        idempotency_key:"iptv-catalog:"+createHash("sha256").update(JSON.stringify([serverId,eventKey,channelId,offset+i])).digest("hex"),
+        target,text:header+chunk+footer,source:"iptv_catalog_update",status:"pending",attempts:0,max_attempts:7,next_attempt_at:new Date().toISOString(),server_id:serverId,channel_id:channelId,alert_event:"iptv_catalog_update"
+      }));
+      const {error}=await supabaseAdmin.from("telegram_outbox" as any).upsert(rows,{onConflict:"idempotency_key",ignoreDuplicates:true});
+      if(error)throw new Error("iptv_catalog_outbox_enqueue_failed");
+    }
   }
 }
 
-async function sendIndividualNotification(server: any, item: any, opts: any) {
-  const { data: globalInfo } = await supabaseAdmin
-    .from("tmdb_content_history")
-    .select("servers_found_count")
-    .eq("title_key", require("./iptv-catalog.server").titleKey(item.name))
-    .maybeSingle();
-
-  const icon = item.kind === "live" ? "📡" : (item.kind === "series" ? "📺" : (item.kind === "system" ? "🔥" : "🎬"));
-  const kindLabel = item.kind === "live" ? "Canal" : (item.kind === "series" ? "Série" : (item.kind === "system" ? "Aviso" : "Filme"));
-  
-  const prefix = opts.isRare ? "🚨 <b>Conteúdo Raro</b>\n" : (opts.isFirst ? "🚨 <b>Primeira Detecção</b>\n" : "🚨 <b>Novo conteúdo detectado</b>\n");
-
-  const message = `${prefix}\n` +
-    `${icon} ${kindLabel}:\n<b>${item.name}</b>\n\n` +
-    `🔥 Adicionado primeiro:\n${server.name}\n\n` +
-    `📺 Encontrado em:\n${globalInfo?.servers_found_count || 1} servidores\n\n` +
-    `Confira no painel: streammonitor.site/app/inteligencia`;
-
-  // Notifica o admin
-  try {
-    const { notifyAdmin } = await import("./admin-telegram.server");
-    await notifyAdmin(message);
-  } catch { /* ignore */ }
-
-  // Notifica os canais do usuário
-  const { data: channels } = await supabaseAdmin
-    .from("alert_channels").select("*").eq("owner_id", server.owner_id).eq("enabled", true).eq("kind", "telegram");
-  
-  if (channels?.length) {
-    const token = process.env.TELEGRAM_BOT_TOKEN;
-    for (const ch of channels) {
-      let botToken = token ?? "";
-      let chatId = ch.target?.trim() ?? "";
-      if (chatId.includes(":")) { const [t, c] = chatId.split(":"); botToken = t; chatId = c; }
-      if (!botToken || !chatId) continue;
-      await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: "HTML" }),
-      }).catch(() => {});
-    }
-  }
+/** Compatibility for callers outside the catalogue synchronizer. */
+export async function notifyNewContent(serverId: string, item: {kind:string;name:string;category:string|null}, _opts: {isRare?:boolean;isFirst?:boolean}={}) {
+  const key=createHash("sha256").update(JSON.stringify([item,Math.floor(Date.now()/900000)])).digest("hex");
+  return notifyNewContents(serverId,[item],key);
 }
 
 /** Processa a fila de notificações pendentes. Chamado via cron a cada 15 min. */
