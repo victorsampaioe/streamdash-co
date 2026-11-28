@@ -1,3 +1,4 @@
+import {useState} from "react";
 import {Link} from "@tanstack/react-router";
 import {ArrowRight,CheckCircle2,Sparkles} from "lucide-react";
 
@@ -24,15 +25,27 @@ function SportsExample({ufc=false}:{ufc?:boolean}){
   <div className="absolute bottom-[2.6%] right-[4%] rounded-md bg-black/55 px-[1cqw] py-[.6cqw] font-extrabold" style={{fontSize:"1.65cqw"}}>SUA LOGO</div>
  </div>;
 }
+function FootballExample(){
+ const [failed,setFailed]=useState(false);
+ return <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-[#071426] text-white">{failed?<div className="p-6 text-center"><p className="text-5xl">⚽</p><p className="mt-3 text-lg font-black">Arena Premium</p><p className="mt-2 text-xs text-slate-300">Oito jogos por arte · escudos e canais em destaque</p></div>:<img src={assets+"football-home"} alt="Exemplo da Vitrine Futebol Arena Premium" width={1403} height={1536} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-contain" onError={()=>setFailed(true)}/>}</div>;
+}
 export function SportsVitrineUpdates(){
  return <section id="novidades-basquete-ufc" aria-labelledby="novidades-esportes-titulo" className="relative overflow-hidden border-y border-blue-400/20 bg-gradient-to-b from-[#050e20] via-[#0b1c34] to-[#061124] py-12 text-white sm:py-20">
   <div className="mx-auto max-w-7xl px-4 sm:px-6">
    <div className="mx-auto mb-9 max-w-3xl text-center">
-    <div className="inline-flex items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider text-cyan-200"><Sparkles size={15}/> Novidades · 27 de novembro</div>
+    <div className="inline-flex items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider text-cyan-200"><Sparkles size={15}/> Novidades · 28 de novembro</div>
     <h2 id="novidades-esportes-titulo" className="mt-4 text-3xl font-black tracking-tight sm:text-5xl">A sua vitrine esportiva ficou <span className="text-cyan-300">ainda mais completa.</span></h2>
-    <p className="mt-4 text-sm leading-7 text-slate-300 sm:text-lg">Conheça as novas vitrines de Basquete e UFC. Crie artes profissionais com a sua identidade visual e compartilhe a programação com seus clientes.</p>
+    <p className="mt-4 text-sm leading-7 text-slate-300 sm:text-lg">Conheça as vitrines de Futebol, Basquete e UFC. Crie artes profissionais com a sua identidade visual e compartilhe a programação com seus clientes.</p>
    </div>
-   <div className="grid gap-5 md:grid-cols-2">
+   <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+    <article className="overflow-hidden rounded-3xl border border-cyan-400/30 bg-[#101a2b] p-3 shadow-xl sm:p-5">
+     <FootballExample/>
+     <div className="p-3 sm:p-4">
+      <h3 className="text-2xl font-black text-white">⚽ Vitrine Futebol</h3>
+      <p className="mt-2 text-sm leading-6 text-slate-300">Arena Premium, Roxa e Vermelha: oito jogos, escudos, campeonatos, horários e canais em destaque.</p>
+      <Link to="/vitrine-futebol" className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-black text-white transition hover:bg-blue-500">Conhecer Vitrine Futebol <ArrowRight size={17}/></Link>
+     </div>
+    </article>
     <article className="overflow-hidden rounded-3xl border border-orange-400/30 bg-[#101a2b] p-3 shadow-xl sm:p-5">
      <SportsExample/>
      <div className="p-3 sm:p-4">
@@ -50,9 +63,9 @@ export function SportsVitrineUpdates(){
      </div>
     </article>
    </div>
-   <p className="mt-3 text-center text-xs text-slate-400">Exemplos ilustrativos de 27/11/2026, não representam a programação atual.</p>
+   <p className="mt-3 text-center text-xs text-slate-400">Exemplos ilustrativos, não representam a programação atual.</p>
    <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm text-slate-200">
-    {["PNG 3240 × 3240","Logo e WhatsApp personalizados","Download e envio ao Telegram"].map(item=><span className="flex items-center gap-2" key={item}><CheckCircle2 size={17} className="text-cyan-300"/>{item}</span>)}
+    {["PNG em alta resolução","Logo e WhatsApp personalizados","Download e envio ao Telegram"].map(item=><span className="flex items-center gap-2" key={item}><CheckCircle2 size={17} className="text-cyan-300"/>{item}</span>)}
    </div>
    <div className="mt-7 text-center"><p className="mb-3 text-sm text-slate-300">Ferramentas disponíveis para assinantes do Stream Monitor.</p><Link to="/auth" search={{tab:"signup"}} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-cyan-400 px-7 py-3 font-extrabold text-[#06182b] hover:bg-cyan-300">Cadastre-se e conheça os planos <ArrowRight size={18}/></Link></div>
   </div>
