@@ -661,24 +661,50 @@ export const ARENA_THEME_PALETTES={
  purple:{accent:"#d65bff",glass:["#34114e","#12051e","#200b35","#421759"],caps:["#50226e","#1c092c"],strip:["#351449","#180925"],title:["#46126d","#1b0732"],ink:"#35104f",light:"#e7b9ff",gold:"#e2b3ff"},
  red:{accent:"#ff404c",glass:["#49131b","#190507","#2b080d","#591920"],caps:["#65202a","#27090d"],strip:["#49151c","#21080c"],title:["#630c18","#290406"],ink:"#650d19",light:"#ffd0d1",gold:"#f8cb58"},
 } as const;
-/** Recolor only blue/cyan pixels in the existing official arena. Preserve the pitch, whites and gold accents. */
+/** Normalize blue, purple and red accents, preserving green grass and warm gold. */
 function drawArenaThemedBackground(ctx:CanvasRenderingContext2D,background:HTMLImageElement,theme:"blue"|"purple"|"red"){
- if(theme==="blue"){ctx.drawImage(background,0,0,1080,1182);return;}
  const layer=document.createElement("canvas");layer.width=1080;layer.height=1182;
  try{
   const lc=layer.getContext("2d",{willReadFrequently:true});if(!lc)throw Error("Canvas indisponível.");
   lc.drawImage(background,0,0,1080,1182);const image=lc.getImageData(0,0,1080,1182),p=image.data;
   for(let i=0;i<p.length;i+=4){
    const r=p[i],g=p[i+1],b=p[i+2],max=Math.max(r,g,b),min=Math.min(r,g,b),delta=max-min;
-   if(delta<5||max===0)continue;
+   if(delta<7||max===0)continue;
    let h=max===r?(g-b)/delta:max===g?2+(b-r)/delta:4+(r-g)/delta;h=(h*60+360)%360;
-   const weight=Math.max(0,Math.min(1,(h-155)/30,(300-h)/35));
+   const weight=Math.max(0,Math.min(1,Math.max((h-155)/25,(24-h)/15)));
    if(weight===0)continue;
-   const target=theme==="purple"?[max*.84,min,max]:[max,min,min+delta*.075];
-   for(let k=0;k<3;k++)p[i+k]=Math.round(p[i+k]*(1-weight)+target[k]*weight);
+   const nr=theme==="blue"?min:theme==="purple"?min+delta*.72:max;
+   const ng=theme==="blue"?min+delta*.44:min;
+   const nb=theme==="red"?min+delta*.13:max;
+   p[i]=Math.round(r*(1-weight)+nr*weight);p[i+1]=Math.round(g*(1-weight)+ng*weight);p[i+2]=Math.round(b*(1-weight)+nb*weight);
   }
   lc.putImageData(image,0,0);ctx.drawImage(layer,0,0,1080,1182);
  }finally{layer.width=layer.height=0;}
+}
+/** Remove only a near-white matte attached to the outside of an opaque crest. */
+function arenaCleanCrest(ctx:CanvasRenderingContext2D,img:HTMLImageElement,x:number,y:number,w:number,h:number){
+ const c=document.createElement("canvas");if(c===ctx.canvas){contain(ctx,img,x,y,w,h);return;}
+ const scale=Math.min(1,320/Math.max(img.naturalWidth,img.naturalHeight));
+ c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+ try{
+  const pc=c.getContext("2d",{willReadFrequently:true});if(!pc){contain(ctx,img,x,y,w,h);return;}
+  const cw=c.width,ch=c.height;pc.drawImage(img,0,0,cw,ch);
+  const data=pc.getImageData(0,0,cw,ch),p=data.data;
+  const white=(i:number)=>{const k=i*4;return p[k+3]>=245&&Math.min(p[k],p[k+1],p[k+2])>=238;};
+  let transparent=false;for(let i=3;i<p.length;i+=4)if(p[i]<230){transparent=true;break;}
+  if(!transparent&&[0,cw-1,(ch-1)*cw,cw*ch-1].filter(white).length>=3){
+   const seen=new Uint8Array(cw*ch),queue=new Int32Array(cw*ch);let head=0,tail=0;
+   const push=(i:number)=>{if(i<0||i>=seen.length||seen[i]||!white(i))return;seen[i]=1;queue[tail++]=i;};
+   for(let xx=0;xx<cw;xx++){push(xx);push((ch-1)*cw+xx);}
+   for(let yy=0;yy<ch;yy++){push(yy*cw);push(yy*cw+cw-1);}
+   while(head<tail){const i=queue[head++];p[i*4+3]=0;const xx=i%cw;if(xx>0)push(i-1);if(xx<cw-1)push(i+1);if(i>=cw)push(i-cw);if(i<cw*(ch-1))push(i+cw);}
+   if(tail<cw*ch*.95)pc.putImageData(data,0,0);else{contain(ctx,img,x,y,w,h);return;}
+  }
+  let l=cw,t=ch,r=-1,b=-1;for(let yy=0;yy<ch;yy++)for(let xx=0;xx<cw;xx++)if(p[(yy*cw+xx)*4+3]>=28){l=Math.min(l,xx);t=Math.min(t,yy);r=Math.max(r,xx);b=Math.max(b,yy);}
+  if(r<l||b<t){contain(ctx,img,x,y,w,h);return;}
+  const sw=r-l+1,sh=b-t+1,k=Math.min(w/sw,h/sh),dw=sw*k,dh=sh*k;
+  ctx.drawImage(c,l,t,sw,sh,x+(w-dw)/2,y+(h-dh)/2,dw,dh);
+ }catch{contain(ctx,img,x,y,w,h);}finally{c.width=c.height=0;}
 }
 export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File>{
  if(document.fonts?.ready)await document.fonts.ready;
@@ -693,7 +719,7 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
   const theme=data.arenaTheme??"blue",palette=ARENA_THEME_PALETTES[theme];
   drawArenaThemedBackground(ctx,background,theme);
-  const color=theme==="blue"&&/^#[0-9a-f]{6}$/i.test(data.accent)?data.accent:palette.accent;
+  const color=palette.accent;
   const gold=palette.gold;
   const write=(value:string,x:number,y:number,width:number,size:number,fill:string,weight=800,align:CanvasTextAlign="center")=>{
    ctx.save();ctx.textBaseline="middle";ctx.textAlign=align;ctx.fillStyle=fill;
@@ -727,11 +753,11 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
   // Reference layout: side badges, horizontal team names, central gold X,
   // and a dedicated bottom bar containing channels and the kickoff time.
   const team=(value:string,x:number,y:number)=>{
-   const label=value.toUpperCase(),width=133;setFont(ctx,24,950);
+   const label=value.toUpperCase(),width=149;setFont(ctx,25,950);
    if(ctx.measureText(label).width<=width){write(label,x,y,width,24,"#fff",950);return;}
    const words=label.split(/\s+/);let best:[string,string]|null=null,score=Infinity;
    for(let i=1;i<words.length;i++){const first=words.slice(0,i).join(" "),second=words.slice(i).join(" ");const max=Math.max(ctx.measureText(first).width,ctx.measureText(second).width);if(max<score){score=max;best=[first,second];}}
-   if(best&&score<ctx.measureText(label).width*.86){write(best[0],x,y-12,width,22,"#fff",950);write(best[1],x,y+12,width,22,"#fff",950);}
+   if(best&&score<ctx.measureText(label).width*.86){write(best[0],x,y-12,width,24,"#fff",950);write(best[1],x,y+12,width,24,"#fff",950);}
    else write(label,x,y,width,24,"#fff",950);
   };
   if(!rows.length)write("SEM JOGOS CONFIRMADOS",540,700,960,46,"#fff",950);
@@ -753,8 +779,8 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
    trophy(px+13,py+8);write(m.league.toUpperCase(),cx+10,py+15,pillW-50,18,"#fff",900);
    // Full-sized crests bookend the horizontal fixture. Names never overlap X.
    const leftBadgeX=x+16,rightBadgeX=x+w-92;
-   if(badges[i*2])contain(ctx,badges[i*2]!,leftBadgeX,y+29,76,77);else paintFallbackBadge(ctx,leftBadgeX+5,y+35,m.home,m.league,66);
-   if(badges[i*2+1])contain(ctx,badges[i*2+1]!,rightBadgeX,y+29,76,77);else paintFallbackBadge(ctx,rightBadgeX+5,y+35,m.away,m.league,66);
+   if(badges[i*2])arenaCleanCrest(ctx,badges[i*2]!,leftBadgeX,y+29,76,77);else paintFallbackBadge(ctx,leftBadgeX+5,y+35,m.home,m.league,66);
+   if(badges[i*2+1])arenaCleanCrest(ctx,badges[i*2+1]!,rightBadgeX,y+29,76,77);else paintFallbackBadge(ctx,rightBadgeX+5,y+35,m.away,m.league,66);
    team(footballTeamNamePtBR(m.home),x+161,y+65);
    team(footballTeamNamePtBR(m.away),x+w-161,y+65);
    ctx.save();ctx.shadowColor=theme==="purple"?palette.accent:"#ffb400";ctx.shadowBlur=7;write("X",cx,y+65,47,39,gold,950);ctx.restore();
@@ -764,19 +790,19 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
    ctx.fillStyle=strip;rounded(ctx,barX,barY,barW,barH,13);ctx.fill();
    ctx.strokeStyle=color;ctx.globalAlpha=.42;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1;
    tv(barX+11,barY+9);
-   const timeW=98,timeX=barX+barW-timeW-4;
+   const timeW=88,timeX=barX+barW-timeW-4;
    const timeFill=ctx.createLinearGradient(0,barY+4,0,barY+32);timeFill.addColorStop(0,theme==="purple"?"#f3d7ff":"#ffe9a3");timeFill.addColorStop(.5,theme==="purple"?"#d5a3ff":"#ffcc43");timeFill.addColorStop(1,theme==="purple"?"#b87ae9":"#efa900");
    ctx.fillStyle=timeFill;rounded(ctx,timeX,barY+4,timeW,28,13);ctx.fill();
    ctx.strokeStyle="#fff2b1";ctx.lineWidth=1;ctx.stroke();
    write(m.time||"A confirmar",timeX+timeW/2,barY+18,timeW-10,22,"#111827",950);
    const channels=(m.broadcasts||[]).slice(0,3).map(v=>String(v).trim()).filter(Boolean);
-   const line=channels.join(" • ")||"Sem transmissão informada";
-   const textX=barX+36,maxChannelWidth=timeX-textX-10;setFont(ctx,22,850);
+   const line=channels.join(" • ")||"Sem transmissão";
+   const textX=barX+34,maxChannelWidth=timeX-textX-7;setFont(ctx,22,850);
    if(channels.length>1&&ctx.measureText(line).width>maxChannelWidth){
     let split=1,best=Infinity;
     for(let j=1;j<channels.length;j++){const first=channels.slice(0,j).join(" • "),second=channels.slice(j).join(" • ");const width=Math.max(ctx.measureText(first).width,ctx.measureText(second).width);if(width<best){best=width;split=j;}}
-    write(channels.slice(0,split).join(" • "),textX,barY+10,maxChannelWidth,17,"#fff",850,"left");
-    write(channels.slice(split).join(" • "),textX,barY+26,maxChannelWidth,17,"#fff",850,"left");
+    write(channels.slice(0,split).join(" • "),textX,barY+9,maxChannelWidth,19,"#fff",850,"left");
+    write(channels.slice(split).join(" • "),textX,barY+27,maxChannelWidth,19,"#fff",850,"left");
    }else write(line,textX,barY+18,maxChannelWidth,22,"#fff",850,"left");
   }
   const phone=formatBrazilianWhatsApp(data.contact);
