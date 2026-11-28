@@ -1,3 +1,4 @@
+import {fallbackReady,selectRail,createMpOrder,mpLink,verifyMpOrder} from "./mp-contingency.mjs";
 /**
  * TV+ Express codes — isolated Asaas checkout addon.
  *
@@ -105,7 +106,7 @@ async function summary(env,row,paymentCall,{showQr=false,showCode=false}={}){
     periodIndex:row.period_index,day:row.day_brt,createdAt:row.created_at_ms,
     paid:!!row.paid_at_ms,delivered:row.status==="delivered",
     pix:row.status==="awaiting_payment"?row.asaas_qr_payload||null:null,
-    code:null,qrImage:row.status==="awaiting_payment"&&row.static_qr_id?row.asaas_qr_image||null:null,expiresAt:row.asaas_qr_expires_at||null};
+    code:null,qrImage:row.status==="awaiting_payment"?row.asaas_qr_image||null:null,expiresAt:row.asaas_qr_expires_at||null};
   if(showQr&&row.status==="awaiting_payment"&&!row.static_qr_id&&row.asaas_payment_id){
     try {
       const qr=await paymentCall("/payments/"+encodeURIComponent(row.asaas_payment_id)+"/pixQrCode");
@@ -140,11 +141,12 @@ async function reserveOne(db,day){
   ).bind(day,TEN_PER_DAY).run();
   return Number(result.meta?.changes||0)===1;
 }
-async function createCheckout(env,userId,input,deps){
+async function createCheckout(env,userId,input,deps,email){
   const db=env.TVPLUS_DB;
   if(!db)return {status:503,data:{error:"tvplus_preparando"}};
   const cfg=await settings(db);
-  if(!configured(env,cfg)||!(await deps.merchantReady(env,false)))
+  const asaasReady=await deps.merchantReady(env,false);
+  if(!configured(env,cfg)||(!asaasReady&&!await fallbackReady(env)))
     return {status:503,data:{error:"TV+ Express ainda não está disponível para compras.",charged:false}};
   const requestId=input?.requestId;
   if(!UUID.test(requestId||"")||input?.acknowledged!==true)
@@ -163,9 +165,8 @@ async function createCheckout(env,userId,input,deps){
   if(!supplierReady)return {status:503,data:{error:"Geração de código temporariamente indisponível. Nenhum Pix foi emitido.",charged:false}};
   const merchant=await currentMerchant(env);
   if(!merchant)return {status:503,data:{error:"Recebedor Asaas não validado."}};
-  let activePixKey;
-  try{const keys=await deps.paymentCall("/pix/addressKeys?status=ACTIVE&limit=100");const selected=(Array.isArray(keys?.data)?keys.data:[]).find(x=>x?.status==="ACTIVE"&&typeof(x.key||x.addressKey)==="string"&&String(x.key||x.addressKey).length>=5);activePixKey=selected?.key||selected?.addressKey;}catch{}
-  if(!activePixKey)return {status:503,data:{error:"Chave Pix indisponível. Nenhuma cobrança foi criada.",charged:false}};
+  const rail=await selectRail(env,asaasReady,deps.paymentCall,email);
+  if(!rail)return {status:503,data:{error:"Pix indisponível. Nenhuma cobrança foi criada.",charged:false}};
   const now=Date.now(),day=dayBrasilia(now),id=crypto.randomUUID(),
     extRef="tvplus-"+id,idem="sm-tvp-"+id;
   if(!(await reserveOne(db,day)))
@@ -191,7 +192,12 @@ async function createCheckout(env,userId,input,deps){
   try{
     const creating=await db.prepare("UPDATE tvplus_orders SET status='creating_payment',updated_at_ms=? WHERE order_id=? AND status='reserved'").bind(Date.now(),id).run();
     if(creating.meta?.changes!==1)throw Error("unexpected_order_state");
-    const qr=await deps.paymentCall("/pix/qrCodes/static",{method:"POST",body:{addressKey:activePixKey,description:"Ativação",value:price/100,format:"ALL",expirationSeconds:1800,allowsMultiplePayments:false,externalReference:extRef}});
+    if(rail.collector){
+      await createMpOrder(env,db,"tvplus",id,price,rail,c=>db.prepare("UPDATE tvplus_orders SET status='awaiting_payment',asaas_qr_payload=?,asaas_qr_image=?,asaas_qr_expires_at=?,updated_at_ms=? WHERE order_id=? AND status='creating_payment'").bind(c.payload,c.image,c.expiresAt,Date.now(),id));
+      const current=await db.prepare("SELECT * FROM tvplus_orders WHERE order_id=?").bind(id).first();
+      return {status:201,data:await summary(env,current,deps.paymentCall,{showQr:true})};
+    }
+    const qr=await deps.paymentCall("/pix/qrCodes/static",{method:"POST",body:{addressKey:rail.key,description:"Ativação",value:price/100,format:"ALL",expirationSeconds:1800,allowsMultiplePayments:false,externalReference:extRef}});
     const qrId=typeof qr?.id==="string"&&qr.id.length>=8&&qr.id.length<=120?qr.id:null;
     const payload=typeof qr?.payload==="string"&&qr.payload.length>=40&&qr.payload.length<=4096?qr.payload:null;
     const image=typeof qr?.encodedImage==="string"&&qr.encodedImage.length<50000?qr.encodedImage:null;
@@ -213,6 +219,13 @@ export async function reconcileTvplusPayment(env,orderId,deps){
   const db=env.TVPLUS_DB;
   let order=await db.prepare("SELECT * FROM tvplus_orders WHERE order_id=?").bind(orderId).first();
   if(!order||["cancelled","refunded","delivered","needs_review"].includes(order.status))return;
+  const mp=await mpLink(db,"tvplus",orderId);
+  if(mp){
+    const v=await verifyMpOrder(env,db,"tvplus",order,mp);
+    if(v?.refunded){await db.prepare("UPDATE tvplus_orders SET status='needs_review',provider_error_code='refund_or_dispute',updated_at_ms=? WHERE order_id=?").bind(Date.now(),orderId).run();return;}
+    if(v?.paid)return fulfillConfirmedTvplus(env,order,deps,true);
+    return;
+  }
   if(order.static_qr_id&&!order.asaas_payment_id&&order.status==="awaiting_payment"){
     if(await currentMerchant(env)!==order.asaas_merchant_fingerprint)return;
     const list=await deps.paymentCall("/payments?pixQrCodeId="+encodeURIComponent(order.static_qr_id)+"&limit=10");
@@ -239,11 +252,15 @@ export async function reconcileTvplusPayment(env,orderId,deps){
   }
   // Same conservative payment threshold used by existing app activations.
   if(payment?.status!=="RECEIVED")return;
+  return fulfillConfirmedTvplus(env,order,deps,false);
+}
+async function fulfillConfirmedTvplus(env,order,deps,isMp){
+  const db=env.TVPLUS_DB,orderId=order.order_id;
   await db.prepare("UPDATE tvplus_orders SET status='paid',paid_at_ms=COALESCE(paid_at_ms,?),"+
     "updated_at_ms=? WHERE order_id=? AND status='awaiting_payment'")
     .bind(Date.now(),Date.now(),orderId).run();
   const cfg=await settings(db);
-  if(!configured(env,cfg,"fulfillment")||!(await deps.merchantReady(env,false)))return;
+  if(!configured(env,cfg,"fulfillment")||(!isMp&&!(await deps.merchantReady(env,false))))return;
   const claim=await db.prepare(
     "UPDATE tvplus_orders SET status='fulfilling',fulfillment_status='processing',updated_at_ms=? "+
     "WHERE order_id=? AND status='paid' AND fulfillment_status='not_started'"
@@ -292,14 +309,14 @@ export async function handleTvplusWebhook(env,event,ctx,deps){
 export async function tvplusApi(request,env,ctx,deps){
   const origin=request.headers.get("origin")||"",path=new URL(request.url).pathname;
   if(!env.TVPLUS_DB)return reply({error:"tvplus_unavailable"},503);
-  let userId;try{userId=await deps.authenticatedOwner(request);}catch{return reply({error:"auth_unavailable"},503);}
+  let userId,account;try{account=await deps.authenticatedAccount(request);userId=account?.id;}catch{return reply({error:"auth_unavailable"},503);}
   if(!userId)return reply({error:"login_required"},401);
   if(request.method==="GET"&&path==="/v1/tvplus/ready"){
     const cfg=await settings(env.TVPLUS_DB);
     const period=Number(cfg.period_index),price=Number(cfg.price_cents);
     const day=dayBrasilia(),record=await env.TVPLUS_DB.prepare(
       "SELECT reservations FROM tvplus_daily_checkout WHERE day_brt=?").bind(day).first();
-    const ready=configured(env,cfg)&&await deps.merchantReady(env,false);
+    const ready=configured(env,cfg)&&(await deps.merchantReady(env,false)||await fallbackReady(env));
     return reply({ready,limit:TEN_PER_DAY,remaining:Math.max(0,TEN_PER_DAY-Number(record?.reservations||0)),
       priceCents:Number.isInteger(price)&&price>0?price:null,periodIndex:period>0?period:null,
       label:"TV+ Express",message:ready?"Compra disponível":"Integração em preparação."});
@@ -310,7 +327,7 @@ export async function tvplusApi(request,env,ctx,deps){
     const raw=await request.text();
     if(raw.length>1800)return reply({error:"request_too_large"},413);
     let input;try{input=JSON.parse(raw);}catch{return reply({error:"invalid_json"},400);}
-    const order=await createCheckout(env,userId,input,deps);
+    const order=await createCheckout(env,userId,input,deps,account.email);
     return reply(order.data,order.status);
   }
   if(request.method==="GET"&&path==="/v1/tvplus/orders"){
