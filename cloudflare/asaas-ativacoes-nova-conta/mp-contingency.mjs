@@ -10,7 +10,7 @@ export async function probeMpFallback(env){
  let ready=false;
  try{const f=await flags(env);ready=f.allowed&&f.outage&&await env.MP_FALLBACK.collector()===EXPECTED;}catch{}
  // A short-lived readiness signal for the separate public app catalog.
- await env.NEW_ASAAS_DB.prepare("INSERT INTO merchant_config(key,value) VALUES('mp_fallback_ready_until_ms',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(String(ready?Date.now()+180000:0)).run();
+ await env.NEW_ASAAS_DB.prepare("INSERT INTO merchant_config(key,value,updated_at_ms) VALUES('mp_fallback_ready_until_ms',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at_ms=excluded.updated_at_ms").bind(String(ready?Date.now()+180000:0),Date.now()).run();
  return ready;
 }
 export async function selectRail(env,asaasReady,paymentCall,email){
