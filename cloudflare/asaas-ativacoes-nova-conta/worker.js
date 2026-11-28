@@ -1,4 +1,6 @@
-import {tvplusApi,handleTvplusWebhook,tvplusScheduled} from "./tvplus-express.mjs";
+import {annualApi,annualScheduled} from "./annual-dns.mjs";
+import {tvplusApi,handleTvplusWebhook,tvplusScheduled,reconcileTvplusPayment} from "./tvplus-express.mjs";
+import {createV3PayOrder,verifyV3PayOrder,webhookOrderId} from "./v3pay.mjs";
 /**
  * Stream Monitor / AtiveAPP: NEW, dedicated Asaas account (payment rail).
  * No reuse of an existing Asaas integration or Stream Monitor subscription Pix.
@@ -292,7 +294,10 @@ function dueDate(){
   const part=k=>fields.find(p=>p.type===k)?.value||"";
   return part("year")+"-"+part("month")+"-"+part("day");
 }
-async function createCheckout(env,userId,input,adminCanary=false,trial=null){
+async function createCheckout(env,userId,input,adminCanary=false,trial=null,account=null){
+  // Canary only. Do not affect existing customers or the Telegram/TV+ payment rail.
+  const useV3Pay=adminCanary&&env.V3PAY_CANARY_ENABLED==="true";
+  if(useV3Pay&&(!env.V3PAY_API_TOKEN||env.V3PAY_RECEIVER_VERIFIED!=="true"))return {status:503,body:{error:"V3Pay ainda não homologado.",charged:false}};
   if(!await merchantReady(env,adminCanary))return{status:503,body:{error:"checkout_indisponivel",charged:false}};
   const appId=typeof input?.appId==="string"&&/^[A-Za-z0-9_-]{5,90}$/.test(input.appId)?
     input.appId:null;
@@ -335,6 +340,7 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null){
   // A unique customerless static Pix QR creates a payer on receipt (Asaas official flow).
   // Only use a registered ACTIVE key belonging to this authenticated merchant.
   let activePixKey;
+  if(!useV3Pay){
   try{
     const keys=await paymentCall(env,"/pix/addressKeys?status=ACTIVE&limit=100");
     const items=Array.isArray(keys?.data)?keys.data:[];
@@ -342,6 +348,7 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null){
     activePixKey=selected?.key||selected?.addressKey;
   }catch{return {status:503,body:{error:"Não foi possível consultar a chave Pix da conta recebedora. Tente novamente.",charged:false}};}
   if(!activePixKey)return {status:503,body:{error:"A conta Asaas ainda não possui chave Pix ativa para emitir o QR Code. Nenhuma cobrança foi criada.",charged:false}};
+  }
   const orderId=crypto.randomUUID(),now=Date.now();
   const environment=asaasHost(env).includes("sandbox")?"sandbox":"production";
   const baseInsert="INSERT OR IGNORE INTO pix_orders(order_id,activation_request_id,owner_user_id,app_id,"+
@@ -366,6 +373,19 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null){
   try{
     await db.prepare("UPDATE pix_orders SET status='creating_payment',updated_at_ms=? WHERE order_id=? AND status='prepared'")
       .bind(Date.now(),orderId).run();
+    if(useV3Pay){
+      // Reserve a unique mapping before the single provider POST. Never retry an unknown POST.
+      await db.prepare("INSERT INTO v3pay_orders(order_id,state,created_at_ms,updated_at_ms) VALUES(?,'creating',?,?)").bind(orderId,Date.now(),Date.now()).run();
+      const created=await createV3PayOrder(env,{internalId:orderId,amountCents:app.cents,
+        description:("Stream Monitor — Ativação de "+app.name).slice(0,160),
+        customer:{name:account?.user_metadata?.full_name||account?.user_metadata?.name,email:account?.email,phone:account?.phone}});
+      await db.batch([
+        db.prepare("UPDATE v3pay_orders SET provider_order_id=?,checkout_url=?,state='pending',updated_at_ms=? WHERE order_id=? AND state='creating'").bind(created.id,created.checkoutUrl,Date.now(),orderId),
+        db.prepare("UPDATE pix_orders SET status='awaiting_payment',updated_at_ms=? WHERE order_id=? AND status='creating_payment'").bind(Date.now(),orderId)
+      ]);
+      const current=await db.prepare("SELECT * FROM pix_orders WHERE order_id=?").bind(orderId).first();
+      return {status:201,body:await summarizeOrder(env,current,false)};
+    }
     const qr=await paymentCall(env,"/pix/qrCodes/static",{method:"POST",body:{
       addressKey:activePixKey,description:"Ativação",
       value:app.cents/100,format:"ALL",expirationSeconds:1800,allowsMultiplePayments:false,
@@ -385,6 +405,7 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null){
     if(typeof qr.encodedImage==="string"&&qr.encodedImage.length<50000)output.qrImage=qr.encodedImage;
     return{status:201,body:output};
   }catch(e){
+    if(useV3Pay)await db.prepare("UPDATE v3pay_orders SET state='unknown',updated_at_ms=? WHERE order_id=? AND state='creating'").bind(Date.now(),orderId).run().catch(()=>{});
     // Unknown outcome: hold the order for manual review; never issue a second Pix for this id.
     await db.prepare(
       "UPDATE pix_orders SET status='needs_review',updated_at_ms=?,last_error_code=? WHERE order_id=? AND status!='awaiting_payment'"
@@ -401,6 +422,8 @@ async function summarizeOrder(env,order,withQr=false){
     amountCents:order.amount_cents,status,supplierState:order.supplier_state,
     expiresAt:order.pix_expires_at||null,
     pix:order.status==="awaiting_payment"?order.pix_payload||null:null};
+  const v3=await env.NEW_ASAAS_DB.prepare("SELECT checkout_url FROM v3pay_orders WHERE order_id=?").bind(order.order_id).first();
+  if(v3){data.provider="v3pay";data.checkoutUrl=order.status==="awaiting_payment"?v3.checkout_url:null;return data;}
   if(withQr&&order.status==="awaiting_payment"&&order.asaas_payment_id){
     try{
       const qr=await paymentCall(env,"/payments/"+encodeURIComponent(order.asaas_payment_id)+"/pixQrCode");
@@ -432,7 +455,10 @@ async function locateStaticPayment(env,o){
 async function reconcilePaidPayment(env,orderId){
   const db=env.NEW_ASAAS_DB;
   const o=await db.prepare("SELECT * FROM pix_orders WHERE order_id=?").bind(orderId).first();
-  if(!o||!o.asaas_payment_id||(!o.static_qr_id&&!o.asaas_customer_id))return;
+  if(!o)return;
+  const v3=await db.prepare("SELECT * FROM v3pay_orders WHERE order_id=?").bind(orderId).first();
+  if(v3)return reconcileV3PayPayment(env,o,v3);
+  if(!o.asaas_payment_id||(!o.static_qr_id&&!o.asaas_customer_id))return;
   if(["activated","cancelled","refunded"].includes(o.status))return;
   const p=await paymentCall(env,"/payments/"+encodeURIComponent(o.asaas_payment_id));
   const currentMerchant=await db.prepare(
@@ -454,6 +480,12 @@ async function reconcilePaidPayment(env,orderId){
       .bind(Date.now(),orderId).run();return;
   }
   if(p.status!=="RECEIVED"&&p.status!=="CONFIRMED")return;
+  return fulfillVerifiedPayment(env,o);
+}
+
+// Shared, atomic fulfillment; only called after a provider-authenticated confirmation.
+async function fulfillVerifiedPayment(env,o){
+  const db=env.NEW_ASAAS_DB,orderId=o.order_id;
   if(o.supplier_state!=="not_submitted")return;
   const now=Date.now();
   await db.prepare(
@@ -490,6 +522,55 @@ async function reconcilePaidPayment(env,orderId){
   }
 }
 
+// The provider ID, local order reference and exact amount must all match.
+async function reconcileV3PayPayment(env,o,v3){
+ const db=env.NEW_ASAAS_DB;
+ if(!v3.provider_order_id)return false;
+ // Throttle both callbacks and polling, using a DB claim rather than an isolate-local map.
+ const now=Date.now();
+ const claim=await db.prepare("UPDATE v3pay_orders SET last_check_at_ms=? WHERE order_id=? AND (last_check_at_ms IS NULL OR last_check_at_ms<?)").bind(now,o.order_id,now-10000).run();
+ if(!claim.meta?.changes)return false;
+ const verified=await verifyV3PayOrder(env,{providerOrderId:v3.provider_order_id,internalId:o.order_id,amountCents:o.amount_cents});
+ await db.prepare("UPDATE v3pay_orders SET state=?,updated_at_ms=? WHERE order_id=?").bind(verified.status,Date.now(),o.order_id).run();
+ if(verified.status==="paid"){
+  if(["awaiting_payment","confirmed","received","paid_pending_activation"].includes(o.status))await fulfillVerifiedPayment(env,o);
+ }else if(verified.status==="expired"||verified.status==="canceled"){
+  await db.prepare("UPDATE pix_orders SET status='cancelled',updated_at_ms=? WHERE order_id=? AND status='awaiting_payment' AND supplier_state='not_submitted' AND paid_at_ms IS NULL").bind(Date.now(),o.order_id).run();
+ }else if(verified.status==="refunded"){
+  // Do not reissue or automatically revoke a delivered license. Preserve the receipt and flag review.
+  await db.prepare("UPDATE pix_orders SET status='needs_review',last_error_code='v3pay_refunded',updated_at_ms=? WHERE order_id=? AND status!='refunded'").bind(Date.now(),o.order_id).run();
+ }
+ return true;
+}
+async function reconcileV3PayPending(env){
+ const db=env.NEW_ASAAS_DB;if(!db||!env.V3PAY_API_TOKEN)return;
+ const rows=await db.prepare("SELECT v.order_id FROM v3pay_orders v JOIN pix_orders p ON p.order_id=v.order_id WHERE v.provider_order_id IS NOT NULL AND v.state IN('pending','paid') AND p.status IN('awaiting_payment','paid_pending_activation') AND p.supplier_state='not_submitted' ORDER BY COALESCE(v.last_check_at_ms,0) LIMIT 10").all();
+ for(const row of rows.results||[]){try{await reconcilePaidPayment(env,row.order_id);}catch{/* Recheck next cycle; never create a replacement charge. */}}
+}
+async function handleV3PayWebhook(request,env){
+ if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+ if(!env.V3PAY_API_TOKEN)return json({error:"not_configured"},503);
+ if(Number(request.headers.get("content-length")||0)>8192)return json({error:"payload_too_large"},413);
+ let providerId;
+ try{
+  const reader=request.body?.getReader();if(!reader)return json({error:"invalid_payload"},400);
+  const chunks=[];let size=0;while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>8192){await reader.cancel();return json({error:"payload_too_large"},413);}chunks.push(value);}
+  const bytes=new Uint8Array(size);let at=0;for(const part of chunks){bytes.set(part,at);at+=part.byteLength;}
+  providerId=webhookOrderId(JSON.parse(new TextDecoder().decode(bytes)));
+ }catch{return json({error:"invalid_payload"},400);}
+ // Unknown IDs never trigger external API requests. The API, not the callback status, authorizes fulfillment.
+ const [link,tv]=await Promise.all([
+   env.NEW_ASAAS_DB.prepare("SELECT order_id FROM v3pay_orders WHERE provider_order_id=?").bind(providerId).first(),
+   env.TVPLUS_DB?env.TVPLUS_DB.prepare("SELECT order_id FROM v3pay_orders WHERE provider_order_id=?").bind(providerId).first():null
+ ]);
+ if(link&&tv)return json({error:"ambiguous_order"},503);
+ if(!link&&!tv)return json({status:"unmatched"},200);
+ try{
+  const confirmed=link?await reconcilePaidPayment(env,link.order_id):await reconcileTvplusPayment(env,tv.order_id,tvplusDependencies(env));
+  return confirmed===false?json({status:"retry"},503):json({status:"ok"},200);
+ }catch{return json({error:"verification_failed"},503);}
+}
+
 async function resumeVerifiedPendingActivations(env){
   if(!env.NEW_ASAAS_DB||!env.APP_DB)return;
   const pending=await env.NEW_ASAAS_DB.prepare(
@@ -515,14 +596,18 @@ async function resumeVerifiedPendingActivations(env){
     ).bind(p.order_id).run();
   }
 }
+function annualDependencies(env){return {authenticatedOwner,hasPaidAppEntitlement,isAuthorizedAdmin,merchantReady,asaasHost,paymentCall:(path,opts)=>paymentCall(env,path,opts)};}
 function tvplusDependencies(env) {
-  return {authenticatedOwner,hasPaidAppEntitlement,merchantReady,asaasHost,dueDate,
+  return {authenticatedOwner,hasPaidAppEntitlement,isAuthorizedAdmin,merchantReady,asaasHost,dueDate,
     paymentCall:(path,opts)=>paymentCall(env,path,opts)};
 }
 export default {
   async scheduled(event,env,ctx){
-    if(event?.cron==='*/1 * * * *')
+    if(event?.cron==='*/1 * * * *'){
       ctx.waitUntil(resumeVerifiedPendingActivations(env).catch(()=>{}));
+      ctx.waitUntil(reconcileV3PayPending(env).catch(()=>{}));
+      ctx.waitUntil(annualScheduled(env,ctx,annualDependencies(env)).catch(()=>{}));
+    }
     else ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
     if(env.TVPLUS_DB)ctx.waitUntil(tvplusScheduled(env,ctx,tvplusDependencies(env)).catch(()=>{}));
   },
@@ -594,6 +679,12 @@ export default {
       },false);
       return json(result.body,result.status);
     }
+    if(url.pathname==="/webhooks/v3pay"||url.pathname==="/app/webhooks/v3pay")return handleV3PayWebhook(request,env);
+    if(url.pathname.startsWith("/v1/annual/")){
+      let response;try{response=await annualApi(request,env,ctx,annualDependencies(env));}catch{response=json({error:"Não foi possível consultar o pedido anual."},503);}
+      for(const [header,value] of Object.entries(financialHeaders(origin)))response.headers.set(header,value);
+      return response;
+    }
     if(url.pathname.startsWith("/v1/tvplus/")){
       const response=await tvplusApi(request,env,ctx,tvplusDependencies(env));
       for(const [header,value] of Object.entries(financialHeaders(origin)))
@@ -626,7 +717,7 @@ export default {
           if(access.kind==="trial"||access.kind==="trial_limit")trial=access;
         }
         const data=await request.json().catch(()=>null);
-        const result=await createCheckout(env,userId,data,adminCanary,trial);
+        const result=await createCheckout(env,userId,data,adminCanary,trial,account);
         return checkoutReply(result.body,result.status,origin);
       }
       if(request.method==="GET"&&url.pathname==="/v1/pix/orders"){
