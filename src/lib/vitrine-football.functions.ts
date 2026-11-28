@@ -335,6 +335,14 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     const unique=new Map<string,FootballMatch>();
     for(const m of feed.matches){
       const match={...m,broadcasts:cleanVerifiedBroadcasts(m.broadcasts)};
+      // Explicit, club/competition-scoped override for the supplied incorrect Vila Nova crest.
+      // Source: Vila Nova FC's brand manual, mirrored at Wikimedia Commons.
+      if(data.sport==="football"&&/brasileir|serie b|goiano|copa do brasil/i.test(m.league.normalize("NFD").replace(/[\u0300-\u036f]/g,""))){
+        const vilaNova="https://upload.wikimedia.org/wikipedia/commons/c/c3/Vila_Nova_Logo_Oficial.svg";
+        const isVilaNova=(name:string)=>/^(?:vilanova|vilanovafc|vilanovago|vilanovafcgo)$/.test(simplify(name).replace(/[^a-z0-9]/g,""));
+        if(isVilaNova(m.home))match.homeBadge=vilaNova;
+        if(isVilaNova(m.away))match.awayBadge=vilaNova;
+      }
       const id=[simplify(m.home),simplify(m.away),m.day].join("|");
       const previous=unique.get(id);
       unique.set(id,previous?preferFootballFixture(previous,match):match);
