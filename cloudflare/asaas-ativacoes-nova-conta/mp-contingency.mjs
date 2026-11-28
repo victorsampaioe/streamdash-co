@@ -3,7 +3,7 @@ const EXPECTED="1723451119";
 async function flags(env){
  const q=await env.NEW_ASAAS_DB.prepare("SELECT key,value FROM merchant_config WHERE key IN ('merchant_authorized','merchant_verified','payment_creation_enabled','activation_auto_delivery_enabled','environment','provider_account_http_status','merchant_fingerprint')").all();
  const f=Object.fromEntries((q.results||[]).map(r=>[r.key,r.value]));
- return {allowed:env.MP_FALLBACK_ENABLED==="true"&&!!env.MP_FALLBACK&&f.merchant_authorized==="true"&&f.merchant_verified==="true"&&f.payment_creation_enabled==="true"&&f.activation_auto_delivery_enabled==="true"&&f.environment==="production"&&/^[a-f0-9]{24}$/.test(f.merchant_fingerprint||""),outage:/^(429|5\d\d)$/.test(f.provider_account_http_status||"")};
+ return {allowed:env.MP_FALLBACK_ENABLED==="true"&&!!env.MP_FALLBACK&&f.merchant_authorized==="true"&&f.merchant_verified==="true"&&f.payment_creation_enabled==="true"&&f.activation_auto_delivery_enabled==="true"&&f.environment==="production"&&/^[a-f0-9]{24}$/.test(f.merchant_fingerprint||""),outage:/^(401|429|5\d\d)$/.test(f.provider_account_http_status||"")};
 }
 export async function fallbackReady(env){const f=await flags(env);return f.allowed&&f.outage;}
 export async function selectRail(env,asaasReady,paymentCall,email){
