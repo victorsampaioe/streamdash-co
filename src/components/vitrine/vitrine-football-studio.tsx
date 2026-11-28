@@ -94,6 +94,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   useEffect(()=>()=>{for(const url of previewUrls.current)URL.revokeObjectURL(url);},[]);
   const [sport,setSport]=useState<"football"|"basketball"|"ufc">(initialSport);
   const [savingBackground,setSavingBackground]=useState(false);
+  const [savingShowcase,setSavingShowcase]=useState(false);
   const ufc=sport==="ufc";
   const basketball=sport!=="football"; // shared fixed-background arena workflow
   const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight">("classic");
@@ -594,6 +595,17 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       </Card>}
     {spotlight&&games.isSuccess&&crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&<FootballPlayerSpotlightLab key={authenticatedUser.id} matches={matchesToShow} day={day} logo={transparentLogo} contact={brand.contact} brandName={brand.name} accent={accent} crestImages={crestMedia.images}/>}
     {spotlight&&games.isSuccess&&(!crestsReady||!globalBrand.isSuccess||!logoReady||savingLogo)&&<Card className="p-4 text-sm text-muted-foreground">Preparando escudos e identidade da revenda…</Card>}
+    {sport==="football"&&canManageBackground&&<Card className="space-y-3 border-cyan-400/40 p-4">
+      <h2 className="font-bold text-cyan-400">Administrador · Foto da Vitrine Futebol na página inicial</h2>
+      <p className="text-sm text-muted-foreground">Selecione a arte completa (JPG, PNG ou WebP, até 15 MB). Esta imagem será publicada na página inicial pública, sem alterar o fundo oficial ou as artes dos revendedores.</p>
+      <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" aria-label="Publicar foto da Vitrine Futebol na página inicial" disabled={savingShowcase} className="block w-full text-sm" onChange={async e=>{
+       const file=e.currentTarget.files?.[0];if(!file)return;e.currentTarget.value="";
+       setSavingShowcase(true);
+       try{await saveArenaBackground(file,"football-showcase");const result=await readArenaBackground("football-showcase");if(!result.available||result.bytes!==file.size)throw Error("Imagem enviada, mas ainda não confirmada.");toast.success("Foto publicada na página inicial!");}
+       catch(error){toast.error(error instanceof Error?error.message:"Falha ao publicar foto.");}finally{setSavingShowcase(false);}
+      }}/>
+      {savingShowcase&&<p className="text-sm">Publicando imagem original…</p>}
+    </Card>}
     {squareArt&&<Card className="space-y-3 border-orange-500/40 p-4">
       <h2 className="font-bold text-orange-400">{footballArena?arenaLabel:ufc?"Modelo Octógono":"Modelo Arena"} · Fundo oficial</h2>
       <p className="text-sm text-muted-foreground">{footballArena?"8 confrontos em duas colunas · PNG 3240 × 3546 pixels · logo da revenda. Os temas Roxa e Vermelha usam a base oficial com paleta própria.":"Fundo original preservado, sem moldura extra. PNG quadrado de 3240 × 3240 pixels, com logo e WhatsApp integrados. Sem eventos confirmados: SEM EVENTOS HOJE."}</p>
