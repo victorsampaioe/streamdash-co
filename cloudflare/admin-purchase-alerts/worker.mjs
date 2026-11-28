@@ -6,6 +6,10 @@ const clean=v=>String(v??"").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u
 const idOk=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,100}$/.test(v);
 export function message(row,product,event,name){
  const who=clean(name)||"Cliente "+String(row.owner_user_id).slice(-8);
+ if(product==="smartone-gift"){
+  const remaining=Math.max(0,5-Number(row.claimed));
+  return ["🎁 BRINDE ENTREGUE — STREAM MONITOR","","📱 Promoção: SmartOne IPTV + TV+ Express (30 dias)","👤 Cliente: "+who,"🏆 Vaga: "+row.slot+" de 5","✅ Código grátis disponível na conta do cliente","🎟️ Brindes restantes: "+remaining,...(remaining===0?["🔒 Todas as cinco vagas foram preenchidas. Promoção encerrada."]:[]),"🕒 "+new Date(row.updated_at_ms).toLocaleString("pt-BR",{timeZone:"America/Fortaleza"})].join("\n");
+ }
  const status=product==="annual"?"Pagamento confirmado · aguardando solicitação da DNS":product==="tvplus"?(row.status==="delivered"?"Código entregue":row.status==="needs_review"?"Pedido em análise":"Entrega em processamento"):(row.status==="activated"?"Ativação concluída":row.status==="needs_review"||row.status==="failed"?"Ativação em análise":"Ativação em processamento");
  const detail=event==="review"?"⚠️ COMPRA PAGA — NECESSITA CONFERÊNCIA":"💰 NOVA COMPRA — STREAM MONITOR";
  return [detail,"","📱 Produto: "+(product==="annual"?"Ativação anual · 14 aplicativos / 1 DNS":product==="tvplus"?"TV+ Express":clean(row.app_name)||"Ativação de aplicativo"),"👤 Cliente: "+who,"💵 Valor: "+fmt(row.amount_cents),"💳 Pagamento: Pix registrado como confirmado","📌 "+status,...(product==="annual"?["🔖 Pedido: "+clean(row.order_id),"➡️ Orientar o cliente no suporte sobre a solicitação da DNS."]:[]),"🕒 "+new Date(row.paid_at_ms).toLocaleString("pt-BR",{timeZone:"America/Fortaleza"})].join("\n");
@@ -80,12 +84,27 @@ async function scanAnnual(env,c,now){
  if(rows.length)await meta(t,cursorKey,last);
  return sent;
 }
+// Only confirmed, delivered promotional gifts; no codes or customer credentials.
+async function scanSmartoneGifts(env,c,now){
+ const db=env.PAYMENTS_DB;
+ const table=await one(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='smartone_gift_claims'");
+ if(!table)return 0;
+ const rows=await all(db,"SELECT g.order_id,g.owner_user_id,g.slot,g.updated_at_ms,(SELECT COUNT(*) FROM smartone_gift_claims) AS claimed FROM smartone_gift_claims g JOIN smartone_gift_campaign p ON p.id=1 WHERE g.status='delivered' AND g.created_at_ms>=p.starts_at_ms AND p.starts_at_ms>0 AND g.updated_at_ms>=g.created_at_ms AND g.updated_at_ms<=? ORDER BY g.slot LIMIT 5",now);
+ let sent=0;
+ for(const r of rows){
+  if(!idOk(r.order_id)||!idOk(r.owner_user_id)||!Number.isInteger(r.slot)||r.slot<1||r.slot>5||!Number.isInteger(r.claimed)||r.claimed<r.slot||r.claimed>5)throw Error("invalid_gift");
+  const profile=await one(env.MIGRATION_DB,"SELECT display_name,username FROM migration_users_stage WHERE user_id=?",r.owner_user_id);
+  sent+=await enqueue(env,c,r,"smartone-gift","delivered",profile?.display_name||profile?.username,now);
+ }
+ return sent;
+}
 export async function run(env,now=Date.now()){
  const c=await config(env);
  if(!c){await meta(env.TELEGRAM_DB,"admin_purchase_last_tick_v1",{at:new Date(now).toISOString(),status:"blocked"});return;}
  let enqueued=0;
  for(const product of ["activation","tvplus"])for(const event of ["paid","review"])enqueued+=await scan(env,c,product,event,now);
  enqueued+=await scanAnnual(env,c,now);
+ enqueued+=await scanSmartoneGifts(env,c,now);
  await meta(env.TELEGRAM_DB,"admin_purchase_last_tick_v1",{at:new Date(now).toISOString(),status:"completed",enqueued});
 }
 export default {async fetch(){return new Response("Not found",{status:404,headers:{"cache-control":"no-store"}})},async scheduled(_e,env,ctx){ctx.waitUntil(run(env).catch(async()=>{await meta(env.TELEGRAM_DB,"admin_purchase_last_tick_v1",{at:new Date().toISOString(),status:"error"})}))}};
