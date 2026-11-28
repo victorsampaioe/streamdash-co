@@ -1,3 +1,4 @@
+import {fallbackReady,selectRail,createMpOrder,mpLink,verifyMpOrder} from "./mp-contingency.mjs";
 import {annualApi,annualScheduled} from "./annual-dns.mjs";
 import {tvplusApi,handleTvplusWebhook,tvplusScheduled} from "./tvplus-express.mjs";
 /**
@@ -293,8 +294,9 @@ function dueDate(){
   const part=k=>fields.find(p=>p.type===k)?.value||"";
   return part("year")+"-"+part("month")+"-"+part("day");
 }
-async function createCheckout(env,userId,input,adminCanary=false,trial=null){
-  if(!await merchantReady(env,adminCanary))return{status:503,body:{error:"checkout_indisponivel",charged:false}};
+async function createCheckout(env,userId,input,adminCanary=false,trial=null,email=null){
+  const asaasReady=await merchantReady(env,adminCanary);
+  if(!asaasReady&&!await fallbackReady(env))return{status:503,body:{error:"checkout_indisponivel",charged:false}};
   const appId=typeof input?.appId==="string"&&/^[A-Za-z0-9_-]{5,90}$/.test(input.appId)?
     input.appId:null;
   const mac=macAddress(input?.mac);
@@ -335,14 +337,8 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null){
   if(Number(count?.n||0)>=4)return{status:429,body:{error:"Limite de pedidos. Tente mais tarde.",charged:false}};
   // A unique customerless static Pix QR creates a payer on receipt (Asaas official flow).
   // Only use a registered ACTIVE key belonging to this authenticated merchant.
-  let activePixKey;
-  try{
-    const keys=await paymentCall(env,"/pix/addressKeys?status=ACTIVE&limit=100");
-    const items=Array.isArray(keys?.data)?keys.data:[];
-    const selected=items.find(x=>x?.status==="ACTIVE"&&typeof(x.key||x.addressKey)==="string"&&String(x.key||x.addressKey).length>=5);
-    activePixKey=selected?.key||selected?.addressKey;
-  }catch{return {status:503,body:{error:"Não foi possível consultar a chave Pix da conta recebedora. Tente novamente.",charged:false}};}
-  if(!activePixKey)return {status:503,body:{error:"A conta Asaas ainda não possui chave Pix ativa para emitir o QR Code. Nenhuma cobrança foi criada.",charged:false}};
+  const rail=await selectRail(env,asaasReady,(path,opts)=>paymentCall(env,path,opts),email);
+  if(!rail)return {status:503,body:{error:"Pix indisponível. Nenhuma cobrança foi criada.",charged:false}};
   const orderId=crypto.randomUUID(),now=Date.now();
   const environment=asaasHost(env).includes("sandbox")?"sandbox":"production";
   const baseInsert="INSERT OR IGNORE INTO pix_orders(order_id,activation_request_id,owner_user_id,app_id,"+
@@ -367,8 +363,13 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null){
   try{
     await db.prepare("UPDATE pix_orders SET status='creating_payment',updated_at_ms=? WHERE order_id=? AND status='prepared'")
       .bind(Date.now(),orderId).run();
+    if(rail.collector){
+      const charge=await createMpOrder(env,db,"activation",orderId,app.cents,rail,c=>db.prepare("UPDATE pix_orders SET status='awaiting_payment',pix_payload=?,pix_expires_at=?,updated_at_ms=? WHERE order_id=? AND status='creating_payment'").bind(c.payload,c.expiresAt,Date.now(),orderId));
+      const current=await db.prepare("SELECT * FROM pix_orders WHERE order_id=?").bind(orderId).first();
+      return{status:201,body:{...await summarizeOrder(env,current,false),qrImage:charge.image}};
+    }
     const qr=await paymentCall(env,"/pix/qrCodes/static",{method:"POST",body:{
-      addressKey:activePixKey,description:"Ativação",
+      addressKey:rail.key,description:"Ativação",
       value:app.cents/100,format:"ALL",expirationSeconds:1800,allowsMultiplePayments:false,
       externalReference:orderId
     }});
@@ -433,7 +434,16 @@ async function locateStaticPayment(env,o){
 async function reconcilePaidPayment(env,orderId){
   const db=env.NEW_ASAAS_DB;
   const o=await db.prepare("SELECT * FROM pix_orders WHERE order_id=?").bind(orderId).first();
-  if(!o||!o.asaas_payment_id||(!o.static_qr_id&&!o.asaas_customer_id))return;
+  if(!o)return;
+  const mp=await mpLink(db,"activation",orderId);
+  if(mp){
+    if(["activated","cancelled","refunded"].includes(o.status))return;
+    const v=await verifyMpOrder(env,db,"activation",o,mp);
+    if(v?.refunded){await db.prepare("UPDATE pix_orders SET status='needs_review',last_error_code='refunded_or_disputed',updated_at_ms=? WHERE order_id=?").bind(Date.now(),orderId).run();return;}
+    if(v?.paid)return fulfillConfirmedActivation(env,o);
+    return;
+  }
+  if(!o.asaas_payment_id||(!o.static_qr_id&&!o.asaas_customer_id))return;
   if(["activated","cancelled","refunded"].includes(o.status))return;
   const p=await paymentCall(env,"/payments/"+encodeURIComponent(o.asaas_payment_id));
   const currentMerchant=await db.prepare(
@@ -455,6 +465,10 @@ async function reconcilePaidPayment(env,orderId){
       .bind(Date.now(),orderId).run();return;
   }
   if(p.status!=="RECEIVED"&&p.status!=="CONFIRMED")return;
+  return fulfillConfirmedActivation(env,o);
+}
+async function fulfillConfirmedActivation(env,o){
+  const db=env.NEW_ASAAS_DB,orderId=o.order_id;
   if(o.supplier_state!=="not_submitted")return;
   const now=Date.now();
   await db.prepare(
@@ -516,9 +530,9 @@ async function resumeVerifiedPendingActivations(env){
     ).bind(p.order_id).run();
   }
 }
-function annualDependencies(env){return {authenticatedOwner,hasPaidAppEntitlement,isAuthorizedAdmin,merchantReady,asaasHost,paymentCall:(path,opts)=>paymentCall(env,path,opts)};}
+function annualDependencies(env){return {authenticatedAccount,authenticatedOwner,hasPaidAppEntitlement,isAuthorizedAdmin,merchantReady,asaasHost,paymentCall:(path,opts)=>paymentCall(env,path,opts)};}
 function tvplusDependencies(env) {
-  return {authenticatedOwner,hasPaidAppEntitlement,merchantReady,asaasHost,dueDate,
+  return {authenticatedAccount,authenticatedOwner,hasPaidAppEntitlement,merchantReady,asaasHost,dueDate,
     paymentCall:(path,opts)=>paymentCall(env,path,opts)};
 }
 export default {
@@ -526,6 +540,7 @@ export default {
     if(event?.cron==='*/1 * * * *'){
       ctx.waitUntil(resumeVerifiedPendingActivations(env).catch(()=>{}));
       ctx.waitUntil(annualScheduled(env,ctx,annualDependencies(env)).catch(()=>{}));
+      ctx.waitUntil((async()=>{const q=await env.NEW_ASAAS_DB.prepare("SELECT p.order_id FROM pix_orders p JOIN mp_fallback_orders m ON m.order_id=p.order_id AND m.product='activation' WHERE p.status IN('awaiting_payment','paid_pending_activation') AND p.supplier_state='not_submitted' AND m.payment_id IS NOT NULL ORDER BY COALESCE(p.last_payment_check_at_ms,0) LIMIT 10").all();for(const row of q.results||[]){await env.NEW_ASAAS_DB.prepare("UPDATE pix_orders SET last_payment_check_at_ms=? WHERE order_id=?").bind(Date.now(),row.order_id).run();await reconcilePaidPayment(env,row.order_id).catch(()=>{});}})().catch(()=>{}));
     }
     else ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
     if(env.TVPLUS_DB)ctx.waitUntil(tvplusScheduled(env,ctx,tvplusDependencies(env)).catch(()=>{}));
@@ -595,7 +610,7 @@ export default {
       }
       const result=await createCheckout(env,data.ownerId,{
         appId:data.appId,mac:data.mac,requestId:data.requestId,acknowledged:data.acknowledged
-      },false);
+       },false,null,typeof data.email==="string"?data.email:null);
       return json(result.body,result.status);
     }
     if(url.pathname.startsWith("/v1/annual/")){
@@ -619,7 +634,7 @@ export default {
       }
       if(request.method==="GET"&&url.pathname==="/v1/pix/ready"){
         const admin=await isAuthorizedAdmin(request,userId);
-        return checkoutReply({ready:await merchantReady(env,admin),canary:admin},200,origin);
+        return checkoutReply({ready:(await merchantReady(env,admin)||await fallbackReady(env)),canary:admin},200,origin);
       }
       if(request.method==="POST"&&url.pathname==="/v1/pix/create"){
         const adminCanary=await isAuthorizedAdmin(request,userId);
@@ -635,7 +650,7 @@ export default {
           if(access.kind==="trial"||access.kind==="trial_limit")trial=access;
         }
         const data=await request.json().catch(()=>null);
-        const result=await createCheckout(env,userId,data,adminCanary,trial);
+        const result=await createCheckout(env,userId,data,adminCanary,trial,account.email);
         return checkoutReply(result.body,result.status,origin);
       }
       if(request.method==="GET"&&url.pathname==="/v1/pix/orders"){
@@ -676,6 +691,7 @@ export default {
       // Public probe must not reveal provider, credential status, environment or merchant data.
       return json({status:"ok"});
     }
+    if(url.pathname==="/webhooks/mp-fallback"&&request.method==="POST")return json({accepted:true},202);
     const isWebhook=url.pathname==="/webhooks/asaas/ativacoes" ||
       url.pathname==="/eventos/pagamentos";
     if(isWebhook&&request.method==="POST"){
