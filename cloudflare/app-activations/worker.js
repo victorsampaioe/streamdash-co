@@ -305,6 +305,12 @@ async function reconcileActivationResults(env) {
     }).catch(()=>{});
   }
 }
+async function fallbackCatalogReady(env){
+ if(!env.PAYMENTS_DB)return false;
+ const r=await env.PAYMENTS_DB.prepare("SELECT value FROM merchant_config WHERE key='mp_fallback_ready_until_ms'").first();
+ const n=Number(r?.value||0),now=Date.now();
+ return Number.isSafeInteger(n)&&n>now&&n<=now+180000;
+}
 async function publicCommerceReady(env) {
   if(!env.APP_DB||!env.PAYMENTS_DB||!env.ATIVEAPP_API_KEY)return false;
   const site=await getConfig(env.APP_DB);
@@ -319,7 +325,7 @@ async function publicCommerceReady(env) {
   return m.merchant_authorized==="true"&&m.merchant_verified==="true"&&
     m.payment_creation_enabled==="true"&&m.activation_auto_delivery_enabled==="true"&&
     m.environment===m.provider_key_env_detected&&
-    m.provider_account_http_status==="200"&&m.provider_webhook_enabled==="true";
+    ((m.provider_account_http_status==="200"&&m.provider_webhook_enabled==="true")||await fallbackCatalogReady(env));
 }
 async function verifyAdminRole(request, userId) {
   const bearer = request.headers.get("authorization") || "";
@@ -521,7 +527,7 @@ export default {
         financialEnabled=cfg.merchant_authorized==="true"&&cfg.merchant_verified==="true"&&
           cfg.payment_creation_enabled==="true"&&cfg.activation_auto_delivery_enabled==="true"&&
           cfg.environment===cfg.provider_key_env_detected&&
-          cfg.provider_account_http_status==="200"&&cfg.provider_webhook_enabled==="true";
+          ((cfg.provider_account_http_status==="200"&&cfg.provider_webhook_enabled==="true")||await fallbackCatalogReady(env));
       }
       const liveForEveryone=settings.live_activations_enabled === true &&
         settings.sale_prices_approved === true && !!env.ATIVEAPP_API_KEY && financialEnabled;
