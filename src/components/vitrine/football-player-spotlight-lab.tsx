@@ -45,19 +45,29 @@ function fit(ctx:CanvasRenderingContext2D,img:HTMLImageElement,x:number,y:number
  const iw=img.naturalWidth*scale,ih=img.naturalHeight*scale;
  ctx.drawImage(img,x+(w-iw)/2,y+(h-ih),iw,ih);
 }
+// A few transparent pixels do not prove the background was removed.
 async function hasAlpha(img:HTMLImageElement){
- const c=document.createElement("canvas");c.width=c.height=80;
- const ctx=c.getContext("2d");if(!ctx)return false;
- ctx.drawImage(img,0,0,80,80);
- const p=ctx.getImageData(0,0,80,80).data;
- let transparent=0;for(let i=3;i<p.length;i+=4)if(p[i]<60)transparent++;
- return transparent>80;
+ const c=document.createElement("canvas");c.width=c.height=128;
+ const ctx=c.getContext("2d",{willReadFrequently:true});if(!ctx)return false;
+ try{
+  ctx.drawImage(img,0,0,128,128);
+  const p=ctx.getImageData(0,0,128,128).data;
+  let clear=0,solid=0,edges=0,edgeCount=0;
+  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+   const alpha=p[(y*128+x)*4+3];
+   if(alpha<=24)clear++;if(alpha>=220)solid++;
+   // Allow the body to touch the bottom edge; inspect top and upper side margins.
+   if(y<8||(y<96&&(x<8||x>=120))){edgeCount++;if(alpha<=24)edges++;}
+  }
+  return clear>=128*128*.10&&solid>=128*128*.05&&edges>=edgeCount*.55;
+ }finally{c.width=c.height=0;}
 }
 export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,crestImages}:Props){
  const searchPlayers=useServerFn(getVitrineFootballPlayers),fetchPhoto=useServerFn(getVitrineFootballImage),lookupRoster=useServerFn(getVitrineSpotlightRoster);
  const [fixture,setFixture]=useState(""),[side,setSide]=useState<"home"|"away">("home");
  const [query,setQuery]=useState(""),[players,setPlayers]=useState<FootballPlayer[]>([]);
  const [photo,setPhoto]=useState(""),[player,setPlayer]=useState(""),[headline,setHeadline]=useState("");
+ const [originalPhoto,setOriginalPhoto]=useState(""),[cutoutStatus,setCutoutStatus]=useState("");
  const [rights,setRights]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[preview,setPreview]=useState("");
  const [theme,setTheme]=useState<Theme>("blue"),[mode,setMode]=useState<"player"|"crests">("crests");
  const [importStatus,setImportStatus]=useState("");
@@ -105,31 +115,43 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
  const team=match?.[side]??"";
  const rosterKey=JSON.stringify([...new Set(featured.flatMap(m=>[m.home,m.away]))].slice(0,12));
  useEffect(()=>{if(mode!=="player")return;let cancelled=false;const teams=JSON.parse(rosterKey) as string[];setSuggested({});if(!teams.length)return;setRosterStatus("Buscando fotos de corpo dos elencos…");void lookupRoster({data:{teams}}).then(r=>{if(cancelled)return;setSuggested(r.players);setRosterStatus(!r.configured?"Busca automática de elenco exige uma chave esportiva habilitada. As artes com escudos continuam disponíveis.":Object.values(r.players).some(p=>p.length)?"Sugestões de atletas disponíveis. Confirme a foto e os direitos antes de utilizá-la.":"Não há recortes disponíveis para os clubes selecionados.");}).catch(()=>{if(!cancelled)setRosterStatus("Não foi possível consultar elencos. Mantendo a versão com escudos.");});return()=>{cancelled=true};},[mode,rosterKey,day]);
- useEffect(()=>{setPhoto("");setPlayer("");setPlayers([]);setQuery("");setHeadline("");setRights(false);setBodyConfirmed(false);setPreview("");setError("");},[match?.id,side,day]);
+ useEffect(()=>{setPhoto("");setOriginalPhoto("");setCutoutStatus("");setPlayer("");setPlayers([]);setQuery("");setHeadline("");setRights(false);setBodyConfirmed(false);setPreview("");setError("");},[match?.id,side,day]);
  useEffect(()=>{setPreview("");},[photo,headline,theme,mode,background,logo,contact,brandName,rights,bodyConfirmed,zoom,offset]);
  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview);},[preview]);
  async function run(task:()=>Promise<void>){setError("");setBusy(true);try{await task();}catch(e){setError(e instanceof Error?e.message:"Falha na operação.");}finally{setBusy(false);}}
- async function acceptPhoto(src:string,name:string){
+ async function acceptPhoto(src:string,name:string,force=false){
   const img=await decode(src);
   if(img.naturalWidth*img.naturalHeight>16000000)throw Error("Imagem muito grande.");
+  setOriginalPhoto(src);setPlayer(name);setPhoto("");setBodyConfirmed(false);setPreview("");
+  // Remove previously approved art for this team so a failed re-cut cannot reuse the stale image.
+  if(team)setApproved(v=>{const next={...v};delete next[teamKey(team)];return next;});
   let prepared=src;
-  if(!await hasAlpha(img)){
-   const c=document.createElement("canvas"),scale=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
-   const cx=c.getContext("2d");if(!cx)throw Error("Canvas indisponível.");
-   cx.drawImage(img,0,0,c.width,c.height);const input=c.toDataURL("image/jpeg",.88);c.width=c.height=0;
-   const {data:{session},error}=await supabase.auth.getSession();const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-   if(error||!session?.access_token||!key)throw Error("Sessão indisponível. Entre novamente.");
-   const res=await fetch("https://streammonitor-spotlight-cutout-lab.victorsampaio133.workers.dev/",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+session.access_token,apikey:key},body:JSON.stringify({image:input,rightsConfirmed:true}),signal:AbortSignal.timeout(120000)});
-   if(!res.ok){const info=await res.json().catch(()=>null);throw Error(info?.error||"Falha ao recortar a foto pela IA.");}
-   const blob=await res.blob();prepared=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(Error("Falha na leitura do recorte."));reader.readAsDataURL(blob);});
-   if(!await hasAlpha(await decode(prepared)))throw Error("A IA não devolveu fundo transparente. Tente outra foto.");
+  if(force||!await hasAlpha(img)){
+   setCutoutStatus("Removendo o fundo da fotografia…");
+   try{
+    const c=document.createElement("canvas"),scale=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const cx=c.getContext("2d");if(!cx)throw Error("Canvas indisponível.");
+    cx.drawImage(img,0,0,c.width,c.height);
+    // PNG preserves transparency that may already exist in a partial cutout.
+    let input=c.toDataURL("image/png");
+    if(input.length>4000000){cx.globalCompositeOperation="destination-over";cx.fillStyle="#fff";cx.fillRect(0,0,c.width,c.height);input=c.toDataURL("image/jpeg",.88);}
+    c.width=c.height=0;
+    const {data:{session},error}=await supabase.auth.getSession();const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+    if(error||!session?.access_token||!key)throw Error("Sessão indisponível. Entre novamente.");
+    const res=await fetch("https://streammonitor-spotlight-cutout-lab.victorsampaio133.workers.dev/",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+session.access_token,apikey:key},body:JSON.stringify({image:input,rightsConfirmed:true}),signal:AbortSignal.timeout(120000)});
+    if(!res.ok){const info=await res.json().catch(()=>null);throw Error(info?.error||"Falha ao recortar a foto pela IA.");}
+    const blob=await res.blob();if(!blob.type.startsWith("image/png"))throw Error("O recorte não está em PNG.");
+    prepared=await dataUrl(blob);
+    if(!await hasAlpha(await decode(prepared)))throw Error("Não foi possível confirmar um recorte limpo. Tente outra foto ou um PNG transparente.");
+   }catch(e){setCutoutStatus("Recorte não confirmado. A arte usará apenas escudos.");throw e;}
   }
-  setPhoto(prepared);setPlayer(name);setBodyConfirmed(false);setPreview("");
+  setPhoto(prepared);setCutoutStatus("Fundo transparente validado. Confira o recorte antes de autorizar.");
  }
  async function renderPoster(match:FootballMatch,mode:"player"|"crests",photo:string,team:string,headline:string,scale=2){
   if(!background)throw Error("O fundo oficial ainda não carregou. Atualize a galeria.");
   const bg=await decode(background);
   const img=mode==="player"&&photo?await decode(photo):null;
+  if(img&&!await hasAlpha(img))throw Error("A foto precisa estar sem fundo antes de gerar a arte.");
   const brand=(logo&&logo!=="/favicon.ico"?await decode(logo).catch(()=>null):null)||await getOfficialSpotlightLogo();
   const loadCrest=async(url:string)=>crestImages[url]?decode(crestImages[url]).catch(()=>null):null;
   const [home,away]=await Promise.all([loadCrest(match.homeBadge),loadCrest(match.awayBadge)]);
@@ -307,7 +329,9 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
   {rosterStatus&&<p className="text-xs text-muted-foreground">{rosterStatus}</p>}
   {(players.length?players:suggested[team]||[]).length>0&&<div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{(players.length?players:suggested[team]||[]).map((p,i)=><Button key={p.id+"-"+i} variant="outline" className="h-auto min-h-12 whitespace-normal" disabled={busy||!rights||!p.image} onClick={()=>void run(async()=>{const r=await fetchPhoto({data:{url:p.image,rightsConfirmed:true}});if(r.error||!r.dataUrl)throw Error(r.error||"Foto indisponível.");await acceptPhoto(r.dataUrl,p.name);})}><span className="flex flex-col"><strong>{p.name}</strong><span className="text-xs text-muted-foreground">{p.team||"Clube não informado — conferir"}</span></span></Button>)}</div>}
   <label className="block text-sm">Ou envie uma foto autorizada (a IA recorta automaticamente)<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||!rights} className="mt-1 block w-full text-xs" onChange={e=>{const f=e.target.files?.[0];if(!f)return;void run(async()=>{if(!["image/png","image/jpeg","image/webp"].includes(f.type)||f.size>5*1024*1024)throw Error("Use PNG, JPG ou WebP de até 5 MB.");const src=await new Promise<string>((res,rej)=>{const reader=new FileReader();reader.onload=()=>res(String(reader.result));reader.onerror=()=>rej(Error("Falha na leitura."));reader.readAsDataURL(f);});await acceptPhoto(src,query.trim()||"Foto enviada");});}}/></label>
-  {photo&&<div className="flex items-center gap-3"><img src={photo} alt="Foto recortada selecionada" className="h-24 w-24 object-contain"/><span className="text-sm">{player}</span></div>}
+  {cutoutStatus&&<p role="status" className="text-xs text-muted-foreground">{cutoutStatus}</p>}
+  {photo&&<div className="flex items-center gap-3"><div className="h-36 w-36 shrink-0 overflow-hidden rounded-lg border" style={{backgroundColor:"#fff",backgroundImage:"conic-gradient(#cbd5e1 25%, #fff 0 50%, #cbd5e1 0 75%, #fff 0)",backgroundSize:"20px 20px"}}><img src={photo} alt="Foto recortada sobre fundo quadriculado" className="h-full w-full object-contain"/></div><span className="text-sm">{player}</span></div>}
+  {originalPhoto&&<Button type="button" variant="outline" disabled={busy||!rights} onClick={()=>void run(()=>acceptPhoto(originalPhoto,player,true))}>Remover fundo novamente</Button>}
   {photo&&<><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={bodyConfirmed} onChange={e=>setBodyConfirmed(e.target.checked)}/>A foto mostra o atleta com camisa e corpo visíveis, não apenas o rosto.</label><label className="block text-xs">Zoom do jogador<input type="range" min="0.8" max="1.6" step="0.05" value={zoom} onChange={e=>setZoom(Number(e.target.value))} className="block w-full"/></label><label className="block text-xs">Posição horizontal<input type="range" min="-200" max="200" step="10" value={offset} onChange={e=>setOffset(Number(e.target.value))} className="block w-full"/></label></>}
   {photo&&<Button variant="outline" disabled={busy||!rights||!bodyConfirmed} onClick={approveForDay}>Autorizar foto para os destaques do dia</Button>}
   <p className="text-xs text-muted-foreground">Busca experimental de recortes: TheSportsDB. Confirme a imagem e os direitos de uso.</p></>}
