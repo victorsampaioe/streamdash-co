@@ -1,3 +1,4 @@
+import {annualApi,annualScheduled} from "./annual-dns.mjs";
 import {tvplusApi,handleTvplusWebhook,tvplusScheduled} from "./tvplus-express.mjs";
 /**
  * Stream Monitor / AtiveAPP: NEW, dedicated Asaas account (payment rail).
@@ -515,14 +516,17 @@ async function resumeVerifiedPendingActivations(env){
     ).bind(p.order_id).run();
   }
 }
+function annualDependencies(env){return {authenticatedOwner,hasPaidAppEntitlement,isAuthorizedAdmin,merchantReady,asaasHost,paymentCall:(path,opts)=>paymentCall(env,path,opts)};}
 function tvplusDependencies(env) {
   return {authenticatedOwner,hasPaidAppEntitlement,merchantReady,asaasHost,dueDate,
     paymentCall:(path,opts)=>paymentCall(env,path,opts)};
 }
 export default {
   async scheduled(event,env,ctx){
-    if(event?.cron==='*/1 * * * *')
+    if(event?.cron==='*/1 * * * *'){
       ctx.waitUntil(resumeVerifiedPendingActivations(env).catch(()=>{}));
+      ctx.waitUntil(annualScheduled(env,ctx,annualDependencies(env)).catch(()=>{}));
+    }
     else ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
     if(env.TVPLUS_DB)ctx.waitUntil(tvplusScheduled(env,ctx,tvplusDependencies(env)).catch(()=>{}));
   },
@@ -593,6 +597,11 @@ export default {
         appId:data.appId,mac:data.mac,requestId:data.requestId,acknowledged:data.acknowledged
       },false);
       return json(result.body,result.status);
+    }
+    if(url.pathname.startsWith("/v1/annual/")){
+      let response;try{response=await annualApi(request,env,ctx,annualDependencies(env));}catch{response=json({error:"Não foi possível consultar o pedido anual."},503);}
+      for(const [header,value] of Object.entries(financialHeaders(origin)))response.headers.set(header,value);
+      return response;
     }
     if(url.pathname.startsWith("/v1/tvplus/")){
       const response=await tvplusApi(request,env,ctx,tvplusDependencies(env));

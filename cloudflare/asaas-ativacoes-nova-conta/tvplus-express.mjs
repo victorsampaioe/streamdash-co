@@ -69,7 +69,7 @@ async function omc(env,path,{method="GET",body,idempotencyKey}={}){
 }
 async function periodAndPackageValid(env,periodIndex,packageId){
   const [periods,packages]=await Promise.all([omc(env,"/catalog/periods"),omc(env,"/catalog/packages")]);
-  if(!Array.isArray(periods?.data)||!periods.data.some(x=>x.periodIndex===periodIndex))return false;
+  if(periodIndex!==5||packageId!==316||!Array.isArray(periods?.data)||!periods.data.some(x=>x.periodIndex===5&&x.periodType==="DAY"&&x.quantity===30&&x.creditCost===1))return false;
   if(!Array.isArray(packages?.data))return false;
   if(packageId!==null&&!packages.data.some(x=>x.id===packageId))return false;
   if(packageId===null&&!packages.data.some(x=>x.isDefault===true))return false;
@@ -105,8 +105,8 @@ async function summary(env,row,paymentCall,{showQr=false,showCode=false}={}){
     periodIndex:row.period_index,day:row.day_brt,createdAt:row.created_at_ms,
     paid:!!row.paid_at_ms,delivered:row.status==="delivered",
     pix:row.status==="awaiting_payment"?row.asaas_qr_payload||null:null,
-    code:null,qrImage:null,expiresAt:row.asaas_qr_expires_at||null};
-  if(showQr&&row.status==="awaiting_payment"&&row.asaas_payment_id){
+    code:null,qrImage:row.status==="awaiting_payment"&&row.static_qr_id?row.asaas_qr_image||null:null,expiresAt:row.asaas_qr_expires_at||null};
+  if(showQr&&row.status==="awaiting_payment"&&!row.static_qr_id&&row.asaas_payment_id){
     try {
       const qr=await paymentCall("/payments/"+encodeURIComponent(row.asaas_payment_id)+"/pixQrCode");
       result.pix=typeof qr?.payload==="string"?qr.payload.slice(0,4096):result.pix;
@@ -146,12 +146,9 @@ async function createCheckout(env,userId,input,deps){
   const cfg=await settings(db);
   if(!configured(env,cfg)||!(await deps.merchantReady(env,false)))
     return {status:503,data:{error:"TV+ Express ainda não está disponível para compras.",charged:false}};
-  const name=safe(input?.payerName,100),email=safe(input?.payerEmail,120).toLowerCase(),
-    tax=String(input?.cpfCnpj||"").replace(/\D/g,"");
   const requestId=input?.requestId;
-  if(!UUID.test(requestId||"")||name.length<3||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||
-    ![11,14].includes(tax.length)||input?.acknowledged!==true)
-    return {status:400,data:{error:"Confirme nome, e-mail, CPF/CNPJ e condições da compra.",charged:false}};
+  if(!UUID.test(requestId||"")||input?.acknowledged!==true)
+    return {status:400,data:{error:"Confirme as condições da compra.",charged:false}};
   const old=await db.prepare("SELECT * FROM tvplus_orders WHERE owner_user_id=? AND request_id=?")
     .bind(userId,requestId).first();
   if(old)return {status:200,data:await summary(env,old,deps.paymentCall,{showQr:true,showCode:true})};
@@ -161,8 +158,14 @@ async function createCheckout(env,userId,input,deps){
     return {status:503,data:{error:"Pacote ainda não configurado."}};
   if(!(await periodAndPackageValid(env,period,pkg)))
     return {status:503,data:{error:"Período ou pacote não confirmado pelo fornecedor."}};
+  let supplierReady=false;
+  try{const me=await omc(env,"/me"),d=me?.data; supplierReady=Array.isArray(d?.key?.scopes)&&d.key.scopes.includes("write")&&Number.isFinite(d.balance)&&d.balance>=1&&Number.isFinite(d.usageToday?.creditsRemaining)&&d.usageToday.creditsRemaining>=1&&Number.isFinite(d.usageToday?.operationsRemaining)&&d.usageToday.operationsRemaining>=1;}catch{}
+  if(!supplierReady)return {status:503,data:{error:"Geração de código temporariamente indisponível. Nenhum Pix foi emitido.",charged:false}};
   const merchant=await currentMerchant(env);
   if(!merchant)return {status:503,data:{error:"Recebedor Asaas não validado."}};
+  let activePixKey;
+  try{const keys=await deps.paymentCall("/pix/addressKeys?status=ACTIVE&limit=100");const selected=(Array.isArray(keys?.data)?keys.data:[]).find(x=>x?.status==="ACTIVE"&&typeof(x.key||x.addressKey)==="string"&&String(x.key||x.addressKey).length>=5);activePixKey=selected?.key||selected?.addressKey;}catch{}
+  if(!activePixKey)return {status:503,data:{error:"Chave Pix indisponível. Nenhuma cobrança foi criada.",charged:false}};
   const now=Date.now(),day=dayBrasilia(now),id=crypto.randomUUID(),
     extRef="tvplus-"+id,idem="sm-tvp-"+id;
   if(!(await reserveOne(db,day)))
@@ -186,36 +189,15 @@ async function createCheckout(env,userId,input,deps){
     return {status:503,data:{error:"Não foi possível reservar esta compra. Nenhum Pix foi emitido."}};
   }
   try{
-    let customer=await env.NEW_ASAAS_DB.prepare(
-      "SELECT asaas_customer_id FROM customer_bindings WHERE owner_user_id=? "+
-      "AND environment=? AND merchant_fingerprint=?"
-    ).bind(userId,envName,merchant).first();
-    let customerId=customer?.asaas_customer_id;
-    if(!customerId){
-      await db.prepare("UPDATE tvplus_orders SET status='creating_customer',updated_at_ms=? WHERE order_id=?")
-        .bind(Date.now(),id).run();
-      const c=await deps.paymentCall("/customers",{method:"POST",body:{
-        name,email,cpfCnpj:tax,externalReference:"sm-tvplus-"+userId,notificationDisabled:true,
-      }});
-      if(!/^cus_[a-zA-Z0-9_-]+$/.test(c?.id||""))throw Error("customer_response_invalid");
-      customerId=c.id;
-      await env.NEW_ASAAS_DB.prepare(
-        "INSERT OR IGNORE INTO customer_bindings(owner_user_id,asaas_customer_id,environment,merchant_fingerprint,created_at_ms) VALUES(?,?,?,?,?)"
-      ).bind(userId,customerId,envName,merchant,Date.now()).run();
-    }
-    await db.prepare(
-      "UPDATE tvplus_orders SET status='creating_payment',asaas_customer_id=?,updated_at_ms=? WHERE order_id=?"
-    ).bind(customerId,Date.now(),id).run();
-    const payment=await deps.paymentCall("/payments",{method:"POST",body:{
-      customer:customerId,billingType:"PIX",value:price/100,
-      dueDate:deps.dueDate(),
-      description:"Código digital TV+ Express",
-      externalReference:extRef,postalService:false,
-    }});
-    if(!/^pay_[a-zA-Z0-9_-]+$/.test(payment?.id||""))throw Error("payment_response_invalid");
-    await db.prepare("UPDATE tvplus_orders SET status='awaiting_payment',asaas_payment_id=?,"+
-      "updated_at_ms=? WHERE order_id=? AND status='creating_payment'")
-      .bind(payment.id,Date.now(),id).run();
+    const creating=await db.prepare("UPDATE tvplus_orders SET status='creating_payment',updated_at_ms=? WHERE order_id=? AND status='reserved'").bind(Date.now(),id).run();
+    if(creating.meta?.changes!==1)throw Error("unexpected_order_state");
+    const qr=await deps.paymentCall("/pix/qrCodes/static",{method:"POST",body:{addressKey:activePixKey,description:"Ativação",value:price/100,format:"ALL",expirationSeconds:1800,allowsMultiplePayments:false,externalReference:extRef}});
+    const qrId=typeof qr?.id==="string"&&qr.id.length>=8&&qr.id.length<=120?qr.id:null;
+    const payload=typeof qr?.payload==="string"&&qr.payload.length>=40&&qr.payload.length<=4096?qr.payload:null;
+    const image=typeof qr?.encodedImage==="string"&&qr.encodedImage.length<50000?qr.encodedImage:null;
+    if(!qrId||!payload)throw Error("invalid_static_pix_response");
+    const saved=await db.prepare("UPDATE tvplus_orders SET status='awaiting_payment',static_qr_id=?,asaas_qr_payload=?,asaas_qr_image=?,asaas_qr_expires_at=?,updated_at_ms=? WHERE order_id=? AND status='creating_payment'").bind(qrId,payload,image,new Date(Date.now()+1800000).toISOString(),Date.now(),id).run();
+    if(saved.meta?.changes!==1)throw Error("unexpected_order_state");
     const current=await db.prepare("SELECT * FROM tvplus_orders WHERE order_id=?").bind(id).first();
     return {status:201,data:await summary(env,current,deps.paymentCall,{showQr:true})};
   }catch{
@@ -229,15 +211,23 @@ async function createCheckout(env,userId,input,deps){
 export async function reconcileTvplusPayment(env,orderId,deps){
   if(!env.TVPLUS_DB||!UUID.test(orderId||""))return;
   const db=env.TVPLUS_DB;
-  const order=await db.prepare("SELECT * FROM tvplus_orders WHERE order_id=?").bind(orderId).first();
-  if(!order||!order.asaas_payment_id||!order.asaas_customer_id||
-     ["cancelled","refunded","delivered"].includes(order.status))return;
+  let order=await db.prepare("SELECT * FROM tvplus_orders WHERE order_id=?").bind(orderId).first();
+  if(!order||["cancelled","refunded","delivered","needs_review"].includes(order.status))return;
+  if(order.static_qr_id&&!order.asaas_payment_id&&order.status==="awaiting_payment"){
+    if(await currentMerchant(env)!==order.asaas_merchant_fingerprint)return;
+    const list=await deps.paymentCall("/payments?pixQrCodeId="+encodeURIComponent(order.static_qr_id)+"&limit=10");
+    const matches=(Array.isArray(list?.data)?list.data:[]).filter(p=>p?.pixQrCodeId===order.static_qr_id&&p.billingType==="PIX"&&Math.round(Number(p.value)*100)===order.amount_cents&&/^pay_[a-zA-Z0-9_-]+$/.test(p.id||""));
+    if(matches.length>1){await db.prepare("UPDATE tvplus_orders SET status='needs_review',provider_error_code='multiple_payments' WHERE order_id=? AND status='awaiting_payment'").bind(orderId).run();return;}
+    if(matches.length!==1)return;
+    await db.prepare("UPDATE tvplus_orders SET asaas_payment_id=?,updated_at_ms=? WHERE order_id=? AND static_qr_id=? AND asaas_payment_id IS NULL AND status='awaiting_payment'").bind(matches[0].id,Date.now(),orderId,order.static_qr_id).run();
+    order=await db.prepare("SELECT * FROM tvplus_orders WHERE order_id=?").bind(orderId).first();
+  }
+  if(!order?.asaas_payment_id||(!order.static_qr_id&&!order.asaas_customer_id))return;
   const payment=await deps.paymentCall("/payments/"+encodeURIComponent(order.asaas_payment_id));
   const merchant=await currentMerchant(env);
   if(merchant!==order.asaas_merchant_fingerprint||
      payment?.id!==order.asaas_payment_id||
-     payment?.externalReference!==order.external_reference||
-     payment?.customer!==order.asaas_customer_id||
+     (order.static_qr_id?payment?.pixQrCodeId!==order.static_qr_id:(payment?.externalReference!==order.external_reference||payment?.customer!==order.asaas_customer_id))||
      payment?.billingType!=="PIX"||
      Math.round(Number(payment?.value)*100)!==order.amount_cents){
     await db.prepare("UPDATE tvplus_orders SET status='needs_review',provider_error_code='payment_mismatch',updated_at_ms=? WHERE order_id=?")
@@ -288,8 +278,8 @@ export async function reconcileTvplusPayment(env,orderId,deps){
 export async function handleTvplusWebhook(env,event,ctx,deps){
   if(!env.TVPLUS_DB||!event?.paymentId)return false;
   const row=await env.TVPLUS_DB.prepare(
-    "SELECT order_id FROM tvplus_orders WHERE asaas_payment_id=? AND external_reference=?"
-  ).bind(event.paymentId,event.reference||"").first();
+    "SELECT order_id FROM tvplus_orders WHERE (asaas_payment_id=? AND external_reference=?) OR (static_qr_id IS NOT NULL AND static_qr_id=?)"
+  ).bind(event.paymentId,event.reference||"",event.qrId||"").first();
   if(!row)return false;
   const saved=await env.TVPLUS_DB.prepare(
     "INSERT OR IGNORE INTO tvplus_webhook_receipts(event_id,order_id,asaas_payment_id,"+
@@ -390,8 +380,8 @@ export async function tvplusCatalogProbe(env){
     const packages=await omc(env,"/catalog/packages");
     const p=array(periods).slice(0,35).map(x=>({
       periodIndex:n(x?.periodIndex),
-      label:clean(x?.name||x?.label||x?.duration),
-      days:n(x?.days),months:n(x?.months),
+      label:clean(x?.title||x?.name||x?.label||x?.duration),
+      days:n(x?.days??(x?.periodType==="DAY"?x?.quantity:null)),months:n(x?.months),
       costCredits:n(x?.costCredits||x?.creditCost||x?.price)
     }));
     const catalog=array(packages).slice(0,40).map(x=>({

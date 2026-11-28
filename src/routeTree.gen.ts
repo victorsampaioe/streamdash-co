@@ -81,6 +81,7 @@ import { Route as AuthenticatedAppStoreRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedAppStreamDoctorRouteImport } from './routes/_authenticated/app.stream-doctor'
 import { Route as AuthenticatedAppSubscriptionRouteImport } from './routes/_authenticated/app.subscription'
 import { Route as AuthenticatedAppTvplusExpressRouteImport } from './routes/_authenticated/app.tvplus-express'
+import { Route as AuthenticatedAppAtivacaoAnualRouteImport } from './routes/_authenticated/app.ativacao-anual'
 import { Route as ApiPublicAccountAvailabilityRouteImport } from './routes/api/public/account-availability'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicLoginRouteImport } from './routes/api/public/login'
@@ -536,6 +537,12 @@ const AuthenticatedAppTvplusExpressRoute =
   AuthenticatedAppTvplusExpressRouteImport.update({
     id: '/tvplus-express',
     path: '/tvplus-express',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
+const AuthenticatedAppAtivacaoAnualRoute =
+  AuthenticatedAppAtivacaoAnualRouteImport.update({
+    id: '/ativacao-anual',
+    path: '/ativacao-anual',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
 const ApiPublicAccountAvailabilityRoute =
@@ -1006,6 +1013,7 @@ export interface FileRoutesByFullPath {
   '/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/app/subscription': typeof AuthenticatedAppSubscriptionRoute
   '/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
+  '/app/ativacao-anual': typeof AuthenticatedAppAtivacaoAnualRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1149,6 +1157,7 @@ export interface FileRoutesByTo {
   '/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/app/subscription': typeof AuthenticatedAppSubscriptionRoute
   '/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
+  '/app/ativacao-anual': typeof AuthenticatedAppAtivacaoAnualRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1295,6 +1304,7 @@ export interface FileRoutesById {
   '/_authenticated/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/_authenticated/app/subscription': typeof AuthenticatedAppSubscriptionRoute
   '/_authenticated/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
+  '/_authenticated/app/ativacao-anual': typeof AuthenticatedAppAtivacaoAnualRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1441,6 +1451,7 @@ export interface FileRouteTypes {
     | '/app/stream-doctor'
     | '/app/subscription'
     | '/app/tvplus-express'
+    | '/app/ativacao-anual'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -1584,6 +1595,7 @@ export interface FileRouteTypes {
     | '/app/stream-doctor'
     | '/app/subscription'
     | '/app/tvplus-express'
+    | '/app/ativacao-anual'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -1729,6 +1741,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/stream-doctor'
     | '/_authenticated/app/subscription'
     | '/_authenticated/app/tvplus-express'
+    | '/_authenticated/app/ativacao-anual'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -2399,6 +2412,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppTvplusExpressRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/ativacao-anual': {
+      id: '/_authenticated/app/ativacao-anual'
+      path: '/ativacao-anual'
+      fullPath: '/app/ativacao-anual'
+      preLoaderRoute: typeof AuthenticatedAppAtivacaoAnualRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/api/public/account-availability': {
       id: '/api/public/account-availability'
       path: '/api/public/account-availability'
@@ -2947,6 +2967,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppStreamDoctorRoute: typeof AuthenticatedAppStreamDoctorRoute
   AuthenticatedAppSubscriptionRoute: typeof AuthenticatedAppSubscriptionRoute
   AuthenticatedAppTvplusExpressRoute: typeof AuthenticatedAppTvplusExpressRoute
+  AuthenticatedAppAtivacaoAnualRoute: typeof AuthenticatedAppAtivacaoAnualRoute
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
   AuthenticatedAppAdminAplicativosParceirosRoute: typeof AuthenticatedAppAdminAplicativosParceirosRoute
   AuthenticatedAppAdminAtivacoesRoute: typeof AuthenticatedAppAdminAtivacoesRoute
@@ -2994,6 +3015,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppStreamDoctorRoute: AuthenticatedAppStreamDoctorRoute,
   AuthenticatedAppSubscriptionRoute: AuthenticatedAppSubscriptionRoute,
   AuthenticatedAppTvplusExpressRoute: AuthenticatedAppTvplusExpressRoute,
+  AuthenticatedAppAtivacaoAnualRoute: AuthenticatedAppAtivacaoAnualRoute,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,
   AuthenticatedAppAdminAplicativosParceirosRoute:
     AuthenticatedAppAdminAplicativosParceirosRoute,

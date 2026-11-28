@@ -282,6 +282,7 @@ export default function AppActivationPage() {
         </div>
       </div>
     </header>
+
     <div className="grid gap-3 md:grid-cols-2">
       <div className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
         <p className="flex items-center gap-2 text-sm font-extrabold text-amber-500"><AlertTriangle size={18}/> Confira o MAC antes de ativar</p>
