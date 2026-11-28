@@ -293,7 +293,7 @@ function dueDate(){
   const part=k=>fields.find(p=>p.type===k)?.value||"";
   return part("year")+"-"+part("month")+"-"+part("day");
 }
-async function createCheckout(env,userId,input,adminCanary=false,trial=null){
+async function createCheckout(env,userId,input,adminCanary=false,trial=null,giftExpiresAt=0){
   if(!await merchantReady(env,adminCanary))return{status:503,body:{error:"checkout_indisponivel",charged:false}};
   const appId=typeof input?.appId==="string"&&/^[A-Za-z0-9_-]{5,90}$/.test(input.appId)?
     input.appId:null;
@@ -347,22 +347,22 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null){
   const environment=asaasHost(env).includes("sandbox")?"sandbox":"production";
   const baseInsert="INSERT OR IGNORE INTO pix_orders(order_id,activation_request_id,owner_user_id,app_id,"+
     "mac_normalized,amount_cents,asaas_environment,merchant_fingerprint,external_reference,"+
-    "status,created_at_ms,updated_at_ms,idempotency_token,smartone_gift_eligible) ";
-  const args=[orderId,orderId,userId,appId,mac,app.cents,environment,fingerprint,orderId,"prepared",now,now,token,(!trial&&!adminCanary&&appId==="1704894303347x184932924313636160")?1:0];
+    "status,created_at_ms,updated_at_ms,idempotency_token,smartone_gift_eligible,smartone_gift_entitlement_until_ms) ";
+  const args=[orderId,orderId,userId,appId,mac,app.cents,environment,fingerprint,orderId,"prepared",now,now,token,(!trial&&!adminCanary&&appId==="1704894303347x184932924313636160"&&giftExpiresAt>now)?1:0,Number.isSafeInteger(giftExpiresAt)?giftExpiresAt:0];
   let write;
   if(trial){
     const start=Number(trial.trialStartMs),end=Date.parse(trial.expiresAt);
     if(!Number.isFinite(start)||!Number.isFinite(end)||now<start||now>=end)
       return {status:403,body:{error:"Seu teste terminou. Ative a assinatura para continuar.",charged:false,requiresSubscription:true}};
     // D1 executes the count and insert as one atomic SQL statement, including concurrent requests.
-    write=await db.prepare(baseInsert+"SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM pix_orders WHERE "+TRIAL_ORDER_FILTER+") < ?")
+    write=await db.prepare(baseInsert+"SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM pix_orders WHERE "+TRIAL_ORDER_FILTER+") < ?")
       .bind(...args,userId,start,end,TRIAL_APP_LIMIT).run();
     if(!write.meta?.changes){
       const same=await db.prepare("SELECT * FROM pix_orders WHERE owner_user_id=? AND idempotency_token=?").bind(userId,token).first();
       if(same&&same.app_id===appId&&same.mac_normalized===mac)return {status:200,body:await summarizeOrder(env,same,true)};
       return {status:403,body:{error:"Limite de 3 ativações do teste atingido. Ative sua assinatura para continuar. Pedidos Pix em aberto reservam uma vaga.",charged:false,requiresSubscription:true,trialLimit:3}};
     }
-  }else write=await db.prepare(baseInsert+"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(...args).run();
+  }else write=await db.prepare(baseInsert+"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(...args).run();
   if(!write.meta?.changes)return{status:409,body:{error:"Pedido em andamento.",charged:false}};
   try{
     await db.prepare("UPDATE pix_orders SET status='creating_payment',updated_at_ms=? WHERE order_id=? AND status='prepared'")
@@ -636,7 +636,17 @@ export default {
           if(access.kind==="trial"||access.kind==="trial_limit")trial=access;
         }
         const data=await request.json().catch(()=>null);
-        const result=await createCheckout(env,userId,data,adminCanary,trial);
+        let giftExpiresAt=0;
+        if(!trial&&!adminCanary&&data?.appId==="1704894303347x184932924313636160"){
+          try{
+            const r=await fetch("https://yiwyfiaqehhmngqngxvx.supabase.co/rest/v1/subscriptions?select=plan,status,expires_at&user_id=eq."+encodeURIComponent(userId),{
+              headers:{authorization:request.headers.get("authorization")||"",apikey:request.headers.get("x-sm-public-key")||"",accept:"application/json"},
+              signal:AbortSignal.timeout(7000),cf:{cacheTtl:0,cacheEverything:false}
+            });
+            if(r.ok){const rows=await r.json();if(Array.isArray(rows))for(const sub of rows)if(sub?.status==="active"&&["monthly","yearly","basic","reseller"].includes(sub.plan)){const expiry=Date.parse(sub.expires_at);if(Number.isSafeInteger(expiry)&&expiry>Date.now())giftExpiresAt=Math.max(giftExpiresAt,expiry);}}
+          }catch{}
+        }
+        const result=await createCheckout(env,userId,data,adminCanary,trial,giftExpiresAt);
         return checkoutReply(result.body,result.status,origin);
       }
       if(request.method==="GET"&&url.pathname==="/v1/pix/orders"){
