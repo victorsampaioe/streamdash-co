@@ -636,15 +636,11 @@ export default {
           if(access.kind==="trial"||access.kind==="trial_limit")trial=access;
         }
         const data=await request.json().catch(()=>null);
+        // Reuse the same server-side paid entitlement as normal app checkout.
+        // Resellers with available credits qualify; trials and admin canaries do not.
         let giftExpiresAt=0;
         if(!trial&&!adminCanary&&data?.appId==="1704894303347x184932924313636160"){
-          try{
-            const r=await fetch("https://yiwyfiaqehhmngqngxvx.supabase.co/rest/v1/subscriptions?select=plan,status,expires_at&user_id=eq."+encodeURIComponent(userId),{
-              headers:{authorization:request.headers.get("authorization")||"",apikey:request.headers.get("x-sm-public-key")||"",accept:"application/json"},
-              signal:AbortSignal.timeout(7000),cf:{cacheTtl:0,cacheEverything:false}
-            });
-            if(r.ok){const rows=await r.json();if(Array.isArray(rows))for(const sub of rows)if(sub?.status==="active"&&["monthly","yearly","basic","reseller"].includes(sub.plan)){const expiry=Date.parse(sub.expires_at);if(Number.isSafeInteger(expiry)&&expiry>Date.now())giftExpiresAt=Math.max(giftExpiresAt,expiry);}}
-          }catch{}
+          try{if(await hasPaidAppEntitlement(request,userId))giftExpiresAt=Date.now()+31*60_000;}catch{}
         }
         const result=await createCheckout(env,userId,data,adminCanary,trial,giftExpiresAt);
         return checkoutReply(result.body,result.status,origin);
