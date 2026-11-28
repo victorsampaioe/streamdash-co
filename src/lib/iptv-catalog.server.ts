@@ -271,7 +271,8 @@ export async function syncCatalog(
 
   // 7. Sincronização com o Radar Inteligente Global
   if (changes.length > 0 || firstRun) {
-    const { notifyNewContent } = await import("./iptv-notify.server");
+    const { notifyNewContents } = await import("./iptv-notify.server");
+    const notices: {kind:string;name:string;category:string|null}[]=[];
     
     // Processamos todos os itens atuais (no firstRun) ou apenas as mudanças
     const itemsToProcess = firstRun 
@@ -309,25 +310,11 @@ export async function syncCatalog(
             detected_at: nowIso
           } as never, { onConflict: 'catalog_id,server_id' });
 
-        // Notifica se for novidade real (não apenas no firstRun do app, mas first_detected_at recente)
-        const isNewGlobal = globalItem.first_detected_at === nowIso;
-        
-        if (isNewGlobal && !firstRun) {
-          await notifyNewContent(serverId, {
-            kind: item.kind as string,
-            name: item.name as string,
-            category: item.category as string | null
-          }, { isFirst: true });
-        } else if (!firstRun && itemsToProcess.length < 20) {
-          // Notifica como atualização se não houver muitos itens (evita flood)
-          await notifyNewContent(serverId, {
-            kind: item.kind as string,
-            name: item.name as string,
-            category: item.category as string | null
-          });
-        }
+        // Do not replay the initial catalogue; include every subsequent addition.
+        if(!firstRun)notices.push({kind:item.kind as string,name:item.name as string,category:(item.category as string|null)??null});
       }
     }
+    if(notices.length)await notifyNewContents(serverId,notices,nowIso+":"+hash);
   }
 
   return {

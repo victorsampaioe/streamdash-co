@@ -18,11 +18,12 @@ export async function rawTelegramSend(target:string,text:string){
     body:JSON.stringify({chat_id:chat,text,parse_mode:"HTML",disable_web_page_preview:true}),
     signal:AbortSignal.timeout(10000)
   });
-  if(!response.ok){
-    const info=await response.json().catch(()=>null);
-    throw new TelegramSendError(response.status,
+  const info=await response.json().catch(()=>null);
+  if(!response.ok||info?.ok!==true){
+    const status=Number.isInteger(info?.error_code)?info.error_code:response.ok?502:response.status;
+    throw new TelegramSendError(status,
       Number.isFinite(Number(info?.parameters?.retry_after))?Number(info.parameters.retry_after):null,
-      `telegram_http_${response.status}`);
+      `telegram_http_${status}`);
   }
 }
 /**
@@ -94,6 +95,18 @@ export async function processTelegramOutbox(limit=12){
         if(expireError)throw new Error("telegram_promotion_expiry_write_failed");
         dead++;
         continue;
+      }
+      // A queued catalogue update must respect disconnection or opt-out after enqueue.
+      if(item.source==="iptv_catalog_update"){
+        const {data:channel,error:channelError}=await supabaseAdmin.from("alert_channels")
+          .select("owner_id,enabled,kind,target").eq("id",item.channel_id!).maybeSingle();
+        if(channelError)throw new Error("telegram_channel_lookup_failed");
+        if(!channel||!channel.enabled||channel.kind!=="telegram"||channel.target.trim()!==item.target.trim()){
+          const {error:saveError}=await supabaseAdmin.from("telegram_outbox" as any)
+            .update({status:"dead",last_error:"channel_disabled_or_changed",updated_at:new Date().toISOString()}).eq("id",item.id);
+          if(saveError)throw new Error("telegram_queue_state_write_failed");
+          dead++;continue;
+        }
       }
       if(item.source===BANNER_RELEASE_EVENT){
         await sendBannerReleasePhoto(item.target,item.text);
