@@ -40,6 +40,44 @@ async function loadLocalBrand(path:string):Promise<HTMLImageElement|null>{
 }
 function getOfficialSpotlightLogo(){return officialSpotlightLogo??=(loadLocalBrand(OFFICIAL_SPOTLIGHT_LOGO));}
 function getSpotlightIcon(){return spotlightIcon??=(loadLocalBrand("/favicon.ico"));}
+// Normalize only the image used by Spotlight, never overwrite the saved reseller logo.
+const spotlightLogoCache=new Map<string,Promise<HTMLImageElement|null>>();
+async function transparentSpotlightLogo(img:HTMLImageElement):Promise<HTMLImageElement>{
+ const c=document.createElement("canvas"),scale=Math.min(1,1200/Math.max(img.naturalWidth,img.naturalHeight));
+ c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+ const ctx=c.getContext("2d",{willReadFrequently:true});if(!ctx)throw Error("Canvas indisponível.");
+ try{
+  const w=c.width,h=c.height;ctx.drawImage(img,0,0,w,h);
+  const pixels=ctx.getImageData(0,0,w,h),p=pixels.data;
+  // Remove a solid, matching matte connected to the outside, not the white/black details inside the mark.
+  const corners=[0,w-1,(h-1)*w,h*w-1];
+  const rgb=(i:number)=>[p[i*4],p[i*4+1],p[i*4+2]];
+  const same=(a:number[],b:number[],t:number)=>a.every((v,i)=>Math.abs(v-b[i])<=t);
+  const matte=corners.filter(i=>p[i*4+3]>=230).map(rgb).find(v=>corners.filter(i=>p[i*4+3]>=230&&same(rgb(i),v,20)).length>=3);
+  if(matte){
+   const seen=new Uint8Array(w*h),queue=new Int32Array(w*h);let head=0,tail=0;
+   const push=(i:number)=>{if(i<0||i>=seen.length||seen[i])return;const o=i*4;if(p[o+3]>24&&!same([p[o],p[o+1],p[o+2]],matte,25))return;seen[i]=1;queue[tail++]=i;};
+   for(let x=0;x<w;x++){push(x);push((h-1)*w+x);}
+   for(let y=0;y<h;y++){push(y*w);push(y*w+w-1);}
+   while(head<tail){const i=queue[head++];p[i*4+3]=0;const x=i%w;if(x>0)push(i-1);if(x<w-1)push(i+1);if(i>=w)push(i-w);if(i<w*(h-1))push(i+w);}
+   let visible=0;for(let i=3;i<p.length;i+=4)if(p[i]>32)visible++;
+   if(visible>=w*h*.005)ctx.putImageData(pixels,0,0);
+   else throw Error("Logo sem conteúdo visível.");
+  }
+  return await decode(c.toDataURL("image/png"));
+ }finally{c.width=c.height=0;}
+}
+function getCleanSpotlightLogo(source:string){
+ const key=source||OFFICIAL_SPOTLIGHT_LOGO;
+ const cached=spotlightLogoCache.get(key);if(cached)return cached;
+ const task=(async()=>{
+  const configured=source&&source!=="/favicon.ico"?await decode(source).catch(()=>null):null;
+  if(configured){const clean=await transparentSpotlightLogo(configured).catch(()=>null);if(clean)return clean;}
+  const official=await getOfficialSpotlightLogo();return official?await transparentSpotlightLogo(official).catch(()=>null):null;
+ })();
+ if(spotlightLogoCache.size>=6)spotlightLogoCache.clear();
+ spotlightLogoCache.set(key,task);void task.then(v=>{if(!v)spotlightLogoCache.delete(key);});return task;
+}
 function fit(ctx:CanvasRenderingContext2D,img:HTMLImageElement,x:number,y:number,w:number,h:number){
  const scale=Math.min(w/img.naturalWidth,h/img.naturalHeight);
  const iw=img.naturalWidth*scale,ih=img.naturalHeight*scale;
@@ -152,7 +190,7 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
   const bg=await decode(background);
   const img=mode==="player"&&photo?await decode(photo):null;
   if(img&&!await hasAlpha(img))throw Error("A foto precisa estar sem fundo antes de gerar a arte.");
-  const brand=(logo&&logo!=="/favicon.ico"?await decode(logo).catch(()=>null):null)||await getOfficialSpotlightLogo();
+  const brand=await getCleanSpotlightLogo(logo);
   const loadCrest=async(url:string)=>crestImages[url]?decode(crestImages[url]).catch(()=>null):null;
   const [home,away]=await Promise.all([loadCrest(match.homeBadge),loadCrest(match.awayBadge)]);
   // Use the real team names while an official crest is unavailable; never invent an emblem.
@@ -191,7 +229,7 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,brandName,c
     if(!drawn)fit(ctx,brand,309,42,462,122);
     probe.width=probe.height=0;
    }else{
-    const icon=await getSpotlightIcon();
+    const rawIcon=await getSpotlightIcon();const icon=rawIcon?await transparentSpotlightLogo(rawIcon).catch(()=>null):null;
     if(icon){fit(ctx,icon,324,59,86,86);shadowText("STREAM",565,82,40,305);shadowText("MONITOR",565,125,40,305,"#55b8ff");}
     else{shadowText("STREAM MONITOR",540,103,45,650);}
    }
