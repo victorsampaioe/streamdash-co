@@ -1,4 +1,4 @@
-import {tvplusApi,handleTvplusWebhook,tvplusScheduled} from "./tvplus-express.mjs";
+import {tvplusApi,handleTvplusWebhook,tvplusScheduled,reconcileTvplusPayment} from "./tvplus-express.mjs";
 import {createV3PayOrder,verifyV3PayOrder,webhookOrderId} from "./v3pay.mjs";
 /**
  * Stream Monitor / AtiveAPP: NEW, dedicated Asaas account (payment rail).
@@ -558,10 +558,14 @@ async function handleV3PayWebhook(request,env){
   providerId=webhookOrderId(JSON.parse(new TextDecoder().decode(bytes)));
  }catch{return json({error:"invalid_payload"},400);}
  // Unknown IDs never trigger external API requests. The API, not the callback status, authorizes fulfillment.
- const link=await env.NEW_ASAAS_DB.prepare("SELECT order_id FROM v3pay_orders WHERE provider_order_id=?").bind(providerId).first();
- if(!link)return json({status:"unmatched"},200);
+ const [link,tv]=await Promise.all([
+   env.NEW_ASAAS_DB.prepare("SELECT order_id FROM v3pay_orders WHERE provider_order_id=?").bind(providerId).first(),
+   env.TVPLUS_DB?env.TVPLUS_DB.prepare("SELECT order_id FROM v3pay_orders WHERE provider_order_id=?").bind(providerId).first():null
+ ]);
+ if(link&&tv)return json({error:"ambiguous_order"},503);
+ if(!link&&!tv)return json({status:"unmatched"},200);
  try{
-  const confirmed=await reconcilePaidPayment(env,link.order_id);
+  const confirmed=link?await reconcilePaidPayment(env,link.order_id):await reconcileTvplusPayment(env,tv.order_id,tvplusDependencies(env));
   return confirmed===false?json({status:"retry"},503):json({status:"ok"},200);
  }catch{return json({error:"verification_failed"},503);}
 }
@@ -592,7 +596,7 @@ async function resumeVerifiedPendingActivations(env){
   }
 }
 function tvplusDependencies(env) {
-  return {authenticatedOwner,hasPaidAppEntitlement,merchantReady,asaasHost,dueDate,
+  return {authenticatedOwner,hasPaidAppEntitlement,isAuthorizedAdmin,merchantReady,asaasHost,dueDate,
     paymentCall:(path,opts)=>paymentCall(env,path,opts)};
 }
 export default {
