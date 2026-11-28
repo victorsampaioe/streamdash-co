@@ -13,11 +13,14 @@ async function create(env,userId,input,deps){
  if(pending)return reply(summary(pending));
  if(env.ANNUAL_DNS_CHECKOUT_ENABLED!=="true"||!await deps.merchantReady(env,false)||!deps.asaasHost(env)?.startsWith("https://api.asaas.com/"))return reply({error:"Venda anual em preparação. Nenhuma cobrança criada."},503);
  const fp=await merchant(db);if(!fp)return reply({error:"Recebedor não verificado."},503);
- const keyData=await deps.paymentCall("/pix/addressKeys?status=ACTIVE&limit=100");
+ let keyData;
+ try{keyData=await deps.paymentCall("/pix/addressKeys?status=ACTIVE&limit=100");}
+ catch(e){const code=/^gateway_http_\d{3}$/.test(String(e?.message))?String(e.message):"gateway_unavailable";console.warn("[annual] Pix key lookup",code);return reply({error:"Não foi possível consultar a chave Pix no Asaas. Nenhuma cobrança foi criada. Tente novamente.",code,charged:false},503);}
  const key=(Array.isArray(keyData?.data)?keyData.data:[]).find(k=>k?.status==="ACTIVE"&&typeof(k.key||k.addressKey)==="string"&&String(k.key||k.addressKey).length>=5);
  if(!key)return reply({error:"Chave Pix indisponível."},503);
  const id=crypto.randomUUID(),now=Date.now();
- const inserted=await db.prepare("INSERT OR IGNORE INTO annual_dns_orders(order_id,owner_user_id,request_id,amount_cents,monthly_per_active_cents,merchant_fingerprint,status,created_at_ms,updated_at_ms) VALUES(?,?,?,?,?,?,'creating',?,?)").bind(id,userId,input.requestId,PRICE,PER_ACTIVE,fp,now,now).run();
+ let inserted;
+ try{inserted=await db.prepare("INSERT OR IGNORE INTO annual_dns_orders(order_id,owner_user_id,request_id,amount_cents,monthly_per_active_cents,merchant_fingerprint,status,created_at_ms,updated_at_ms) VALUES(?,?,?,?,?,?,'creating',?,?)").bind(id,userId,input.requestId,PRICE,PER_ACTIVE,fp,now,now).run();}catch(e){console.warn("[annual] reservation",String(e?.name||"Error"));return reply({error:"Não foi possível registrar o pedido anual. Nenhum Pix foi solicitado ao Asaas.",code:"annual_reservation_failed",charged:false},503);}
  if(!inserted.meta?.changes)return reply({error:"Já existe pedido em andamento. Consulte o histórico."},409);
  try{
   const q=await deps.paymentCall("/pix/qrCodes/static",{method:"POST",body:{addressKey:key.key||key.addressKey,description:"Licença anual DNS Stream Monitor",value:PRICE/100,format:"ALL",expirationSeconds:1800,allowsMultiplePayments:false,externalReference:id}});
@@ -55,17 +58,19 @@ export async function reconcileAnnual(env,id,deps){
 export async function annualApi(request,env,ctx,deps){
  const path=new URL(request.url).pathname,db=env.NEW_ASAAS_DB;
  if(!db)return reply({error:"Indisponível."},503);
- const owner=await deps.authenticatedOwner(request);if(!owner)return reply({error:"Entre na sua conta."},401);
+ let owner;try{owner=await deps.authenticatedOwner(request);}catch{return reply({error:"Não foi possível validar sua sessão. Atualize a página e tente novamente.",code:"annual_auth_unavailable",charged:false},503);}
+ if(!owner)return reply({error:"Entre na sua conta."},401);
+ const entitled=async()=>{if(await deps.isAuthorizedAdmin(request,owner))return true;return deps.hasPaidAppEntitlement(request,owner);};
  if(request.method==="GET"&&path==="/v1/annual/ready"){
-  const entitled=await deps.hasPaidAppEntitlement(request,owner)||await deps.isAuthorizedAdmin(request,owner);
-  return reply({ready:entitled&&env.ANNUAL_DNS_CHECKOUT_ENABLED==="true"&&deps.asaasHost(env)?.startsWith("https://api.asaas.com/")&&!!(await merchant(db))&&await deps.merchantReady(env,false),entitled,amountCents:PRICE,monthlyPerActiveCents:PER_ACTIVE});
+  let allowed;try{allowed=await entitled();}catch{return reply({error:"Não foi possível verificar sua assinatura.",code:"annual_entitlement_unavailable"},503);}
+  return reply({ready:allowed&&env.ANNUAL_DNS_CHECKOUT_ENABLED==="true"&&deps.asaasHost(env)?.startsWith("https://api.asaas.com/")&&!!(await merchant(db))&&await deps.merchantReady(env,false),entitled:allowed,amountCents:PRICE,monthlyPerActiveCents:PER_ACTIVE});
  }
  if(request.method==="POST"&&path==="/v1/annual/create"){
-  if(!await deps.hasPaidAppEntitlement(request,owner)&&!await deps.isAuthorizedAdmin(request,owner))return reply({error:"Exclusivo para assinantes ativos."},403);
+  let allowed;try{allowed=await entitled();}catch{return reply({error:"Não foi possível verificar sua assinatura. Nenhuma cobrança foi criada.",code:"annual_entitlement_unavailable",charged:false},503);}if(!allowed)return reply({error:"Exclusivo para assinantes ativos."},403);
   if(Number(request.headers.get("content-length")||0)>1024)return reply({error:"Pedido inválido."},413);
   const raw=await request.text();if(raw.length>1024)return reply({error:"Pedido inválido."},413);
   let input;try{input=JSON.parse(raw)}catch{return reply({error:"Pedido inválido."},400)}
-  return create(env,owner,input,deps);
+  return await create(env,owner,input,deps);
  }
  if(request.method==="GET"&&path==="/v1/annual/orders"){
   const result=await db.prepare("SELECT * FROM annual_dns_orders WHERE owner_user_id=? ORDER BY created_at_ms DESC LIMIT 25").bind(owner).all();
