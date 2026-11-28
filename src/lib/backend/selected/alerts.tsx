@@ -13,8 +13,6 @@ import { PremiumGate } from "@/components/subscription/premium-gate";
 import { useServerFn } from "@tanstack/react-start";
 import { sendMyDigestNow } from "@/lib/digest.functions";
 import { testTelegramChat } from "@/lib/telegram-verify.functions";
-import { updateTelegramStyle } from "@/lib/profile-settings.functions";
-import { Check, CheckSquare, Square } from "lucide-react";
 
 
 
@@ -33,16 +31,6 @@ export default function AlertsPage() {
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
   const test = useServerFn(testTelegramChat);
-
-  const { data: profile } = useQuery({
-    queryKey: ["profile-style"],
-    queryFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) return null;
-      const { data } = await supabase.from("profiles").select("telegram_iptv_style, telegram_alert_style").eq("id", u.user.id).maybeSingle();
-      return data;
-    },
-  });
 
   const { data: channels = [] } = useQuery({
     queryKey: ["alert-channels"],
@@ -185,7 +173,7 @@ export default function AlertsPage() {
                     <div className="flex items-center gap-2">
                       <span className="font-medium">{c.name}</span>
                       {valid ? (
-                        <span className="inline-flex items-center gap-1 text-xs text-emerald-500"><CheckCircle2 className="h-3.5 w-3.5" /> válido</span>
+                        <span className="inline-flex items-center gap-1 text-xs text-emerald-500"><CheckCircle2 className="h-3.5 w-3.5" /> ID cadastrado</span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-xs text-destructive"><AlertTriangle className="h-3.5 w-3.5" /> código errado</span>
                       )}
@@ -210,84 +198,23 @@ export default function AlertsPage() {
       </Card>
 
       <DigestCard />
-      <div className="grid md:grid-cols-2 gap-6">
-        <TelegramStyleCard 
-          title="Configuração Telegram: IPTV"
-          currentStyle={profile?.telegram_iptv_style || undefined} 
-          scope="iptv"
-        />
-        <TelegramStyleCard 
-          title="Configuração Telegram: Monitoramento"
-          currentStyle={profile?.telegram_alert_style || undefined} 
-          scope="monitoring"
-          summaryLabel="Agrupar recuperações (10min)"
-          summaryDesc="Envia um resumo de todos os servidores que voltaram online nos últimos 10 minutos."
-        />
+      <div className="grid md:grid-cols-2 gap-4">
+        <Card className="p-5 space-y-4">
+          <div className="flex items-center gap-2 font-semibold"><Bell className="h-5 w-5 text-primary"/> Atualizações de conteúdo</div>
+          <p className="text-sm text-muted-foreground">Todos os novos conteúdos detectados nos seus servidores são incluídos nos alertas. As novidades são agrupadas para evitar excesso de mensagens.</p>
+          {["Novos filmes","Novas séries","Novos canais"].map(label=><div key={label} className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4 text-emerald-500"/>{label}</div>)}
+        </Card>
+        <Card className="p-5 space-y-4">
+          <div className="flex items-center gap-2 font-semibold"><Bell className="h-5 w-5 text-primary"/> Monitoramento dos servidores</div>
+          <p className="text-sm text-muted-foreground">Os alertas do monitoramento não dependem de escolher um tipo de conteúdo.</p>
+          {["Quedas e indisponibilidade","Instabilidade e incidentes detectados","Normalização dos servidores"].map(label=><div key={label} className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4 text-emerald-500"/>{label}</div>)}
+        </Card>
       </div>
+      <Card className="p-4 border-primary/30">
+        <p className="font-semibold text-sm">Recebimento pelo Telegram</p>
+        <p className="mt-1 text-sm text-muted-foreground">{hasValid?"Seu canal está habilitado. Use Testar para confirmar que o bot consegue entregar mensagens.":"Conecte seu Telegram, envie /start ao bot oficial e teste o recebimento."} Os alertas são destinados aos servidores da sua conta, enquanto seu acesso estiver ativo. Você pode desativar seu canal quando desejar.</p>
+      </Card>
     </div>
-  );
-}
-
-function TelegramStyleCard({ 
-  currentStyle, 
-  title, 
-  scope,
-  summaryLabel = "Receber resumo de novidades",
-  summaryDesc = "Agrupa novos conteúdos e envia um relatório a cada 15 minutos."
-}: { 
-  currentStyle?: string; 
-  title: string;
-  scope: "iptv" | "monitoring";
-  summaryLabel?: string;
-  summaryDesc?: string;
-}) {
-  const qc = useQueryClient();
-  const updateStyle = useServerFn(updateTelegramStyle);
-  const m = useMutation({
-    mutationFn: async (style: "summary" | "important" | "individual") => 
-      await updateStyle({ data: { style, scope } }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["profile-style"] });
-      toast.success("Preferência atualizada");
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const styles = [
-    { id: "summary", label: summaryLabel, desc: summaryDesc },
-    { id: "important", label: "Receber alertas importantes", desc: "Mensagens imediatas apenas para conteúdos raros ou grandes atualizações." },
-    { id: "individual", label: "Receber cada conteúdo individualmente", desc: "Alerta em tempo real para cada novo filme, série ou canal encontrado." },
-  ];
-
-  const styleValue = currentStyle || "summary";
-
-  return (
-    <Card className="p-4 space-y-4">
-      <div className="flex items-center gap-2 text-sm font-medium">
-        <Bell className="h-4 w-4" /> {title}
-      </div>
-      <div className="space-y-3">
-        {styles.map((s) => (
-          <button
-            key={s.id}
-            onClick={() => m.mutate(s.id as any)}
-            className="flex w-full items-start gap-3 p-2 rounded-lg hover:bg-muted/50 transition-colors text-left"
-          >
-            <div className="mt-0.5">
-              {styleValue === s.id ? (
-                <CheckSquare className="h-4 w-4 text-primary" />
-              ) : (
-                <Square className="h-4 w-4 text-muted-foreground" />
-              )}
-            </div>
-            <div className="space-y-0.5">
-              <p className="text-sm font-medium leading-none">{s.label}</p>
-              <p className="text-xs text-muted-foreground">{s.desc}</p>
-            </div>
-          </button>
-        ))}
-      </div>
-    </Card>
   );
 }
 
