@@ -8,7 +8,7 @@ export function message(row,product,event,name){
  const who=clean(name)||"Cliente "+String(row.owner_user_id).slice(-8);
  const status=product==="annual"?"Pagamento confirmado · aguardando solicitação da DNS":product==="tvplus"?(row.status==="delivered"?"Código entregue":row.status==="needs_review"?"Pedido em análise":"Entrega em processamento"):(row.status==="activated"?"Ativação concluída":row.status==="needs_review"||row.status==="failed"?"Ativação em análise":"Ativação em processamento");
  const detail=event==="review"?"⚠️ COMPRA PAGA — NECESSITA CONFERÊNCIA":"💰 NOVA COMPRA — STREAM MONITOR";
- return [detail,"","📱 Produto: "+(product==="annual"?"Ativação anual · 14 aplicativos / 1 DNS":product==="tvplus"?"TV+ Express":clean(row.app_name)||"Ativação de aplicativo"),"👤 Cliente: "+who,"💵 Valor: "+fmt(row.amount_cents),"💳 Pagamento: Pix registrado como confirmado","📌 "+status,...(product==="annual"?["🔖 Pedido: "+clean(row.order_id),"➡️ Orientar o cliente no suporte sobre a solicitação da DNS."]:[]),"🕒 "+new Date(row.paid_at_ms).toLocaleString("pt-BR",{timeZone:"America/Fortaleza"})].join("\n");
+ return [detail,"","📱 Produto: "+(product==="annual"?"Ativação anual · 14 aplicativos / 1 DNS":product==="tvplus"?"TV+ Express":clean(row.app_name)||"Ativação de aplicativo"),"👤 Cliente: "+who,"💵 Valor: "+fmt(row.amount_cents),"💳 Pagamento: Pix confirmado"+(row.mp_provider?" · Mercado Pago":" · Asaas"),"📌 "+status,...(product==="annual"?["🔖 Pedido: "+clean(row.order_id),"➡️ Orientar o cliente no suporte sobre a solicitação da DNS."]:[]),"🕒 "+new Date(row.paid_at_ms).toLocaleString("pt-BR",{timeZone:"America/Fortaleza"})].join("\n");
 }
 export function eligible(r,start,now){return r.asaas_environment==="production"&&idOk(r.order_id)&&idOk(r.owner_user_id)&&typeof r.asaas_payment_id==="string"&&!!r.asaas_payment_id&&Number.isSafeInteger(r.amount_cents)&&r.amount_cents>=100&&Number.isSafeInteger(r.paid_at_ms)&&r.paid_at_ms>=start&&r.paid_at_ms<=now&&Number.isSafeInteger(r.updated_at_ms)&&r.updated_at_ms<=now+60000;}
 async function one(db,sql,...args){return db.prepare(sql).bind(...args).first()}
@@ -80,12 +80,31 @@ async function scanAnnual(env,c,now){
  if(rows.length)await meta(t,cursorKey,last);
  return sent;
 }
+async function scanMp(env,c,product,now){
+ const db=product==="tvplus"?env.TVPLUS_DB:env.PAYMENTS_DB;
+ if(!await one(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='mp_fallback_orders'"))return 0;
+ const table=product==="annual"?"annual_dns_orders":product==="tvplus"?"tvplus_orders":"pix_orders";
+ const cursorKey="admin_purchase_cursor_v1:mp:"+product+":paid",saved=await one(env.TELEGRAM_DB,"SELECT value FROM service_meta WHERE key=?",cursorKey);
+ const cursor=saved?JSON.parse(saved.value):{ms:c.start_ms-1,id:""};
+ const rows=await all(db,"SELECT p.order_id,p.owner_user_id,p.amount_cents,p.status,p.paid_at_ms,p.updated_at_ms,m.payment_id,m.collector_id"+(product==="activation"?",p.app_id":"")+" FROM "+table+" p JOIN mp_fallback_orders m ON m.order_id=p.order_id AND m.product=? WHERE m.state='paid' AND m.payment_id IS NOT NULL AND p.paid_at_ms>=? AND (p.paid_at_ms>? OR (p.paid_at_ms=? AND p.order_id>?)) AND p.paid_at_ms<=? ORDER BY p.paid_at_ms,p.order_id LIMIT 100",product,c.start_ms,cursor.ms,cursor.ms,cursor.id,now);
+ let sent=0,last=cursor;
+ for(const r of rows){
+  if(r.collector_id!=="1723451119"||!/^\d{1,25}$/.test(r.payment_id)||!eligible({...r,asaas_environment:"production",asaas_payment_id:r.payment_id},c.start_ms,now)||(product==="annual"&&r.amount_cents!==15000))throw Error("invalid_mp_paid_order");
+  if(product==="activation"){const app=await one(env.APP_DB,"SELECT name FROM app_catalog WHERE app_id=?",r.app_id);r.app_name=app?.name;}
+  const profile=await one(env.MIGRATION_DB,"SELECT display_name,username FROM migration_users_stage WHERE user_id=?",r.owner_user_id);
+  sent+=await enqueue(env,c,{...r,mp_provider:true},product,"paid",profile?.display_name||profile?.username,now);
+  last={ms:r.paid_at_ms,id:r.order_id};
+ }
+ if(rows.length)await meta(env.TELEGRAM_DB,cursorKey,last);
+ return sent;
+}
 export async function run(env,now=Date.now()){
  const c=await config(env);
  if(!c){await meta(env.TELEGRAM_DB,"admin_purchase_last_tick_v1",{at:new Date(now).toISOString(),status:"blocked"});return;}
  let enqueued=0;
  for(const product of ["activation","tvplus"])for(const event of ["paid","review"])enqueued+=await scan(env,c,product,event,now);
  enqueued+=await scanAnnual(env,c,now);
+ for(const product of ['annual','activation','tvplus'])enqueued+=await scanMp(env,c,product,now);
  await meta(env.TELEGRAM_DB,"admin_purchase_last_tick_v1",{at:new Date(now).toISOString(),status:"completed",enqueued});
 }
 export default {async fetch(){return new Response("Not found",{status:404,headers:{"cache-control":"no-store"}})},async scheduled(_e,env,ctx){ctx.waitUntil(run(env).catch(async()=>{await meta(env.TELEGRAM_DB,"admin_purchase_last_tick_v1",{at:new Date().toISOString(),status:"error"})}))}};
