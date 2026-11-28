@@ -45,8 +45,8 @@ export function TelegramBanner() {
           </p>
           <p className="text-muted-foreground text-xs sm:text-sm">
             {hasInvalid
-              ? "O código informado não é um chat_id válido — você não receberá alertas nem o resumo diário."
-              : "Cadastre seu Telegram para receber alertas de queda e o resumo inteligente dos seus servidores."}
+              ? "Confira se o canal está habilitado, se o ID está correto e se o bot não está bloqueado."
+              : "Conecte o Telegram e envie /start ao bot oficial para receber alertas de queda, normalização e novidades de conteúdo."}
           </p>
         </div>
       </div>
