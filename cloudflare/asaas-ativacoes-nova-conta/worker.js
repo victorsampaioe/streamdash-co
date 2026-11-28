@@ -1,4 +1,4 @@
-import {fallbackReady,selectRail,createMpOrder,mpLink,verifyMpOrder} from "./mp-contingency.mjs";
+import {fallbackReady,selectRail,createMpOrder,mpLink,verifyMpOrder,probeMpFallback} from "./mp-contingency.mjs";
 import {annualApi,annualScheduled} from "./annual-dns.mjs";
 import {tvplusApi,handleTvplusWebhook,tvplusScheduled} from "./tvplus-express.mjs";
 /**
@@ -540,6 +540,7 @@ export default {
     if(event?.cron==='*/1 * * * *'){
       ctx.waitUntil(resumeVerifiedPendingActivations(env).catch(()=>{}));
       ctx.waitUntil(annualScheduled(env,ctx,annualDependencies(env)).catch(()=>{}));
+      ctx.waitUntil(probeMpFallback(env).catch(()=>{}));
       ctx.waitUntil((async()=>{const q=await env.NEW_ASAAS_DB.prepare("SELECT p.order_id FROM pix_orders p JOIN mp_fallback_orders m ON m.order_id=p.order_id AND m.product='activation' WHERE p.status IN('awaiting_payment','paid_pending_activation') AND p.supplier_state='not_submitted' AND m.payment_id IS NOT NULL ORDER BY COALESCE(p.last_payment_check_at_ms,0) LIMIT 10").all();for(const row of q.results||[]){await env.NEW_ASAAS_DB.prepare("UPDATE pix_orders SET last_payment_check_at_ms=? WHERE order_id=?").bind(Date.now(),row.order_id).run();await reconcilePaidPayment(env,row.order_id).catch(()=>{});}})().catch(()=>{}));
     }
     else ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
