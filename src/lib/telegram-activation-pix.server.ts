@@ -42,7 +42,7 @@ async function privateFinancialRequest(path: string, ownerId: string, data: Reco
  * Runs server-side against the authenticated chat -> owner binding.
  * Existing order status checks stay available even after expiry.
  */
-async function canCreateActivationOrder(ownerId:string):Promise<boolean> {
+async function canCreateActivationOrder(ownerId:string):Promise<{allowed:boolean;giftEligible:boolean}> {
   const [{data:roles,error:rolesError},{data:sub,error:subError},
     {data:wallet,error:walletError},{data:profile,error:profileError}]=await Promise.all([
     supabaseAdmin.from("user_roles").select("role").eq("user_id",ownerId),
@@ -52,13 +52,14 @@ async function canCreateActivationOrder(ownerId:string):Promise<boolean> {
   ]);
   if(rolesError||subError||walletError||profileError)throw new Error("entitlement_unavailable");
   const isAdmin=roles?.some(r=>r.role==="admin")===true;
-  if(isAdmin)return true;
+  if(isAdmin)return {allowed:true,giftEligible:false};
   const paid=!!sub&&sub.status==="active"&&
     ["monthly","yearly","basic","reseller"].includes(sub.plan)&&
     Date.parse(sub.expires_at)>Date.now();
-  if(paid)return true;
+  if(paid)return {allowed:true,giftEligible:true};
   const reseller=roles?.some(r=>r.role==="reseller"||r.role==="sub_reseller")===true||profile?.is_reseller===true;
-  return reseller&&Math.max(Number(wallet?.credits||0),Number(profile?.credits||0))>0;
+  const funded=reseller&&Math.max(Number(wallet?.credits||0),Number(profile?.credits||0))>0;
+  return {allowed:funded,giftEligible:funded};
 }
 function stableRequestId(chat: string, messageId: number, appId: string, mac: string): string {
   const hash = createHash("sha256")
@@ -90,8 +91,11 @@ export async function createTelegramActivationPix(
     return errorReply("Vincule seu Telegram à sua conta do Stream Monitor em Alertas.");
   // Never create a new Pix from Telegram without rechecking paid entitlement.
   // The bot may continue showing the public app catalog to unpaid accounts.
+  let giftEligible=false;
   try {
-    if(!(await canCreateActivationOrder(owner)))
+    const access=await canCreateActivationOrder(owner);
+    giftEligible=access.giftEligible;
+    if(!access.allowed)
       return errorReply("Ativação disponível somente para contas com assinatura ativa ou revenda com créditos. Veja os planos em https://streammonitor.site/app/subscription");
   } catch {
     return errorReply("Não foi possível verificar sua assinatura agora. Nenhuma cobrança foi criada. Tente novamente mais tarde.");
@@ -99,7 +103,7 @@ export async function createTelegramActivationPix(
   const requestId = stableRequestId(chat, botMessageId, appId, mac);
   try {
     const result = await privateFinancialRequest("/internal/telegram/pix/create", owner, {
-      appId, mac, requestId, acknowledged: true,
+      appId, mac, requestId, acknowledged: true, giftEligible,
     });
     if (result.status >= 400)
       return errorReply("Não foi possível confirmar a emissão do Pix. Confira seus pedidos antes de tentar novamente. "

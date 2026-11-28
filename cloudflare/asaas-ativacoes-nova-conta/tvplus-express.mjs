@@ -289,11 +289,49 @@ export async function handleTvplusWebhook(env,event,ctx,deps){
     ctx?.waitUntil(reconcileTvplusPayment(env,row.order_id,deps).catch(()=>{}));
   return true;
 }
+
+// The promotional ledger is separate from paid TV+ purchases. Five atomic
+// slots are claimed in the same D1 transaction that confirms a SmartOne Pix.
+async function smartoneGiftState(env,userId){
+  const db=env.NEW_ASAAS_DB;
+  const cfg=await db.prepare("SELECT enabled FROM smartone_gift_campaign WHERE id=1").first();
+  const count=await db.prepare("SELECT COUNT(*) AS n FROM smartone_gift_claims").first();
+  const gift=await db.prepare("SELECT order_id,status,code_ciphertext,code_nonce FROM smartone_gift_claims WHERE owner_user_id=?").bind(userId).first();
+  const remaining=Math.max(0,5-Number(count?.n||0));
+  return {active:cfg?.enabled===1&&remaining>0,remaining,limit:5,
+    gift:gift?{status:gift.status,code:gift.status==="delivered"?await decryptCode(gift,env.TVPLUS_CODE_AES_KEY):null}:null};
+}
+async function fulfillSmartoneGift(env){
+  const db=env.NEW_ASAAS_DB;
+  if(!db||!env.TVPLUS_DB)return;
+  const order=await db.prepare("SELECT g.order_id,g.slot FROM smartone_gift_claims g JOIN pix_orders p ON p.order_id=g.order_id WHERE g.status='reserved' AND p.paid_at_ms IS NOT NULL AND p.status IN('paid_pending_activation','activated') ORDER BY g.slot LIMIT 1").first();
+  if(!order)return;
+  const cfg=await settings(env.TVPLUS_DB);
+  if(!configured(env,cfg,"fulfillment")||Number(cfg.period_index)!==5||Number(cfg.package_id)!==316)return;
+  if(!await periodAndPackageValid(env,5,316))return;
+  const me=await omc(env,"/me"),d=me?.data;
+  if(!Array.isArray(d?.key?.scopes)||!d.key.scopes.includes("write")||!Number.isFinite(d.balance)||d.balance<1||!Number.isFinite(d.usageToday?.creditsRemaining)||d.usageToday.creditsRemaining<1||!Number.isFinite(d.usageToday?.operationsRemaining)||d.usageToday.operationsRemaining<1)return;
+  const claim=await db.prepare("UPDATE smartone_gift_claims SET status='fulfilling',updated_at_ms=? WHERE slot=? AND status='reserved' AND EXISTS(SELECT 1 FROM pix_orders p WHERE p.order_id=smartone_gift_claims.order_id AND p.paid_at_ms IS NOT NULL AND p.status IN('paid_pending_activation','activated'))").bind(Date.now(),order.slot).run();
+  if(claim.meta?.changes!==1)return;
+  try{
+    const response=await omc(env,"/codes",{method:"POST",body:{quantity:1,periodIndex:5,packageId:316},idempotencyKey:"sm-smartone-gift-"+order.order_id});
+    const codes=response?.data?.codes;
+    if(response?.data?.requested!==1||response?.data?.generated!==1||response?.data?.failed!==0||!Array.isArray(codes)||codes.length!==1||!CODE.test(codes[0]))throw Error("unexpected_provider_reply");
+    const encrypted=await encryptCode(codes[0],order.order_id,env.TVPLUS_CODE_AES_KEY);
+    const saved=await db.prepare("UPDATE smartone_gift_claims SET status='delivered',code_ciphertext=?,code_nonce=?,provider_request_id=?,updated_at_ms=? WHERE slot=? AND status='fulfilling'").bind(encrypted.cipher,encrypted.nonce,safe(response.meta?.requestId,80)||null,Date.now(),order.slot).run();
+    if(saved.meta?.changes!==1)throw Error("gift_save_uncertain");
+  }catch{
+    // Never buy another code after an ambiguous upstream outcome.
+    await db.prepare("UPDATE smartone_gift_claims SET status='needs_review',updated_at_ms=? WHERE slot=? AND status='fulfilling'").bind(Date.now(),order.slot).run().catch(()=>{});
+  }
+}
+
 export async function tvplusApi(request,env,ctx,deps){
   const origin=request.headers.get("origin")||"",path=new URL(request.url).pathname;
   if(!env.TVPLUS_DB)return reply({error:"tvplus_unavailable"},503);
   let userId;try{userId=await deps.authenticatedOwner(request);}catch{return reply({error:"auth_unavailable"},503);}
   if(!userId)return reply({error:"login_required"},401);
+  if(request.method==="GET"&&path==="/v1/tvplus/smartone-gift")return reply(await smartoneGiftState(env,userId));
   if(request.method==="GET"&&path==="/v1/tvplus/ready"){
     const cfg=await settings(env.TVPLUS_DB);
     const period=Number(cfg.period_index),price=Number(cfg.price_cents);
@@ -420,6 +458,8 @@ export async function tvplusCatalogProbe(env){
 export async function tvplusScheduled(env,ctx,deps){
   if(!env.TVPLUS_DB)return;
   await tvplusCatalogProbe(env).catch(()=>{});
+  ctx.waitUntil(fulfillSmartoneGift(env).catch(()=>{}));
+  await env.NEW_ASAAS_DB?.prepare("UPDATE smartone_gift_claims SET status='needs_review',updated_at_ms=? WHERE status='fulfilling' AND updated_at_ms<?").bind(Date.now(),Date.now()-300000).run().catch(()=>{});
   const r=await env.TVPLUS_DB.prepare(
     "SELECT order_id FROM tvplus_orders WHERE status IN ('awaiting_payment','paid') "+
     "AND updated_at_ms>? ORDER BY updated_at_ms ASC LIMIT 5"
