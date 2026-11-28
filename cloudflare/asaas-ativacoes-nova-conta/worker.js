@@ -523,7 +523,8 @@ function tvplusDependencies(env) {
 }
 export default {
   async scheduled(event,env,ctx){
-    if(event?.cron==='*/1 * * * *'){
+    if(event?.cron==='*/1 * * * *'||event?.cron==='* * * * *'){
+      ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
       ctx.waitUntil(resumeVerifiedPendingActivations(env).catch(()=>{}));
       ctx.waitUntil(annualScheduled(env,ctx,annualDependencies(env)).catch(()=>{}));
     }

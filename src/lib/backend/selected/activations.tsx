@@ -193,7 +193,9 @@ export default function AppActivationPage() {
   const { data: catalog, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["ativeapp-catalog"],
     queryFn: () => edge<Catalog>("/v1/catalog"),
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
     retry: 1,
   });
   const { data: history, isLoading: historyLoading } = useQuery({
@@ -208,7 +210,7 @@ export default function AppActivationPage() {
     queryFn:()=>edge<{items:Array<PixOrder & {createdAt:number}>}>("/v1/pix/orders",undefined,PAYMENTS_API),
     enabled:tab==="historico",staleTime:30_000,retry:1,
   });
-  const live = catalog?.live === true;
+  const live = !error && catalog?.live === true;
   const list = catalog?.items ?? [];
   const count = (app: CatalogApp) => Number.isSafeInteger(app.activationCount) && (app.activationCount ?? 0) > 0 ? app.activationCount! : 0;
   const popular = list.filter(a => count(a)>0 && (a.priceCents ?? 0)>0).sort((a,b)=>count(b)-count(a)||a.name.localeCompare(b.name,"pt-BR")||a.id.localeCompare(b.id)).slice(0,8);
@@ -250,7 +252,7 @@ export default function AppActivationPage() {
       void cache.invalidateQueries({queryKey:["activation-tool-access"]});
     }catch(error){
       toast.error(error instanceof Error?error.message:"Não foi possível confirmar o Pix. Confira Meus pedidos antes de tentar novamente.");
-    }finally{setSending(false);void cache.invalidateQueries({queryKey:["activation-tool-access"]});}
+    }finally{setSending(false);void cache.invalidateQueries({queryKey:["activation-tool-access"]});void cache.invalidateQueries({queryKey:["ativeapp-catalog"]});}
   }
   async function verifyPix() {
     if (!pixOrder || checkingPix) return;
@@ -322,9 +324,9 @@ export default function AppActivationPage() {
         Clientes comuns ainda não podem comprar.
       </p>
     </div>}
-    {!live && <div className="flex flex-col gap-2 rounded-2xl border border-blue-400/20 bg-blue-400/5 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div><p className="text-sm font-bold">Integração em preparação</p>
-        <p className="mt-1 text-xs text-muted-foreground">O catálogo está disponível para conferir aplicativos e MAC. O Pix e a ativação automática estão em validação. Nenhum valor será cobrado nesta prévia.</p>
+    {!isLoading && !live && <div role="status" className="flex flex-col gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div><p className="text-sm font-bold">🔧 Pagamentos em manutenção — voltamos já!</p>
+        <p className="mt-1 text-xs text-muted-foreground">A emissão de novos Pix está temporariamente indisponível. Consulte os aplicativos, preços e pedidos anteriores. As compras serão liberadas automaticamente quando o serviço normalizar.</p>
       </div><Badge variant="outline" className="w-fit border-blue-400/30 text-blue-400">Sem cobranças</Badge>
     </div>}
     <div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-3">
