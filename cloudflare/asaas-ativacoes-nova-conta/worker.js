@@ -596,7 +596,7 @@ export default {
       }
       const result=await createCheckout(env,data.ownerId,{
         appId:data.appId,mac:data.mac,requestId:data.requestId,acknowledged:data.acknowledged
-      },false);
+      },false,null,data.giftEligible===true?Date.now()+31*60_000:0);
       return json(result.body,result.status);
     }
     if(url.pathname.startsWith("/v1/annual/")){
