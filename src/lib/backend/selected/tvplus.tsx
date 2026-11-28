@@ -42,7 +42,7 @@ export default function TVPlusExpressStore(){
   const [sending,setSending]=useState(false),[selected,setSelected]=useState<string>("");
   const [feedback,setFeedback]=useState("");
   const ready=useQuery({queryKey:["tvplus-ready"],queryFn:()=>request<Ready>("/v1/tvplus/ready"),
-    staleTime:15_000,refetchOnWindowFocus:true,retry:1});
+    staleTime:15_000,refetchInterval:30_000,refetchOnWindowFocus:true,retry:1});
   const orders=useQuery({queryKey:["tvplus-orders"],queryFn:()=>request<{items:Previous[]}>("/v1/tvplus/orders"),
     staleTime:30_000,refetchInterval:45_000,refetchOnWindowFocus:false});
   const detail=useQuery({queryKey:["tvplus-status",selected],
@@ -51,10 +51,11 @@ export default function TVPlusExpressStore(){
       const status=q.state.data?.status;
       return status&&["delivered","needs_review","refunded","cancelled"].includes(status)?false:12_000;
     },refetchOnWindowFocus:false,retry:1});
+  const checkoutReady=ready.isSuccess && !ready.isError && ready.data?.ready === true;
   const openOrder=orders.data?.items.some(x=>
     ["reserved","creating_customer","creating_payment","awaiting_payment","paid","fulfilling","needs_review"].includes(x.status));
   async function buy(){
-    if(!ready.data?.ready||sending||openOrder)return;
+    if(!checkoutReady||sending||openOrder)return;
     if(!ack){setFeedback("Confirme as condições da compra.");return;}
     setSending(true);setFeedback("");
     requestId.current??=crypto.randomUUID();
@@ -67,7 +68,7 @@ export default function TVPlusExpressStore(){
       await cache.invalidateQueries({queryKey:["tvplus-orders"]});
       await cache.invalidateQueries({queryKey:["tvplus-ready"]});
     }catch(e){setFeedback(e instanceof Error?e.message:"Não foi possível iniciar a compra. Verifique seu histórico antes de tentar novamente.");}
-    finally{setSending(false);}
+    finally{setSending(false);void cache.invalidateQueries({queryKey:["tvplus-ready"]});}
   }
   async function copy(value:string){
     try{await navigator.clipboard.writeText(value);setFeedback("Copiado com sucesso.");}
@@ -100,7 +101,7 @@ export default function TVPlusExpressStore(){
       <Card className="space-y-4 p-5 sm:p-6">
         <h2 className="text-xl font-bold">Comprar código</h2>
         {ready.isLoading&&<p className="text-sm text-muted-foreground">Consultando disponibilidade...</p>}
-        {ready.isError&&<p className="text-sm text-amber-400">Não foi possível confirmar a disponibilidade. Nenhuma cobrança foi gerada.</p>}
+
         {ready.data?.priceCents!=null&&<div className="space-y-1 text-sm">
           <p className="text-xs font-semibold uppercase tracking-widest text-blue-400">Preço por código · 30 dias</p>
           <p className="text-2xl font-black">{money(ready.data.priceCents)}</p>
@@ -108,16 +109,15 @@ export default function TVPlusExpressStore(){
             {ready.data.remaining} de {ready.data.limit} compras restantes hoje (Brasília)
           </p>}
         </div>}
-        {!ready.data?.ready&&<div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-4">
+        {!ready.isLoading&&!checkoutReady&&<div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
           <p className="flex items-center gap-2 font-semibold text-blue-300">
-            <LockKeyhole size={18}/> Venda em preparação
+            <LockKeyhole size={18}/> Pagamentos em manutenção — voltamos já!
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            A integração do fornecedor e a validade do código estão em validação.
-            As compras por Pix só serão liberadas após confirmação dos dados.
+            A emissão de novos Pix está temporariamente indisponível. As compras serão liberadas automaticamente quando o serviço normalizar. Consulte seus pedidos anteriores no histórico.
           </p>
         </div>}
-        {ready.data?.ready&&<div className="space-y-3">
+        {checkoutReady&&ready.data&&<div className="space-y-3">
           <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 p-3 text-sm">
             <p className="font-semibold">Compra vinculada à sua conta</p>
             <p className="mt-1 text-xs text-muted-foreground">Não é necessário informar nome, e-mail ou CPF. Gere o Pix e pague pelo seu banco.</p>
