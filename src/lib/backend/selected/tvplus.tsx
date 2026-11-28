@@ -11,7 +11,7 @@ type Ready={ready:boolean;limit:number;remaining:number;priceCents:number|null;
   periodIndex:number|null;label:string;message:string};
 type Order={orderId:string;status:string;amountCents:number;periodIndex:number;
   day:string;createdAt:number;paid:boolean;delivered:boolean;pix:string|null;
-  qrImage:string|null;code:string|null;expiresAt:string|null};
+  qrImage:string|null;code:string|null;expiresAt:string|null;provider?:string;checkoutUrl?:string|null};
 type Previous={orderId:string;status:string;amountCents:number;periodIndex:number;createdAt:number};
 async function request<T>(path:string,body?:unknown):Promise<T>{
   const {data:{session},error}=await supabase.auth.getSession();
@@ -27,6 +27,10 @@ async function request<T>(path:string,body?:unknown):Promise<T>{
   const data=await r.json().catch(()=>null);
   if(!r.ok)throw Error(String(data?.error||"O pedido não pôde ser concluído. Consulte o histórico."));
   return data as T;
+}
+function safeCheckout(value?:string|null){
+  if(!value)return null;
+  try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="app.v3pay.com.br"&&!u.port&&!u.username&&!u.password&&u.pathname==="/payment"&&u.searchParams.getAll("order_id").length===1&&/^[1-9][0-9]{0,19}$/.test(u.searchParams.get("order_id")||"")&&!u.hash?u.href:null;}catch{return null;}
 }
 const money=(cents:number)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(cents/100);
 const states:Record<string,string>={
@@ -63,9 +67,11 @@ export default function TVPlusExpressStore(){
         requestId:requestId.current,acknowledged:true
       });
       setSelected(order.orderId);
-      setFeedback("Pix preparado. Confira os dados e efetue o pagamento pelo seu banco.");
+      const checkout=order.provider==="v3pay"&&order.status==="awaiting_payment"?safeCheckout(order.checkoutUrl):null;
+      setFeedback(checkout?"Pedido registrado. Abrindo checkout seguro.":"Confira os dados do pedido antes de pagar.");
       await cache.invalidateQueries({queryKey:["tvplus-orders"]});
       await cache.invalidateQueries({queryKey:["tvplus-ready"]});
+      if(checkout)window.location.assign(checkout);
     }catch(e){setFeedback(e instanceof Error?e.message:"Não foi possível iniciar a compra. Verifique seu histórico antes de tentar novamente.");}
     finally{setSending(false);}
   }
@@ -82,7 +88,7 @@ export default function TVPlusExpressStore(){
       <h1 className="mt-3 text-3xl font-black sm:text-4xl">TV+ Express</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">
         1 código de 16 dígitos por compra. A liberação ocorre somente após a confirmação
-        do Pix Asaas e a geração pelo fornecedor. A validade começa no resgate do código.
+        do pagamento e a geração pelo fornecedor. A validade começa no resgate do código.
       </p>
       <div className="mt-5 flex flex-wrap gap-3">
         <span className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs">
@@ -157,6 +163,7 @@ export default function TVPlusExpressStore(){
           <p className="text-sm font-semibold">{states[order.status]||"Em processamento"}</p>
           <p className="text-sm">Valor: <strong>{money(order.amountCents)}</strong></p>
           {order.status==="awaiting_payment"&&<>
+            {order.provider==="v3pay"&&safeCheckout(order.checkoutUrl)&&<Button className="w-full" onClick={()=>{const url=safeCheckout(order.checkoutUrl);if(url)window.location.assign(url);}}>Abrir checkout V3Pay</Button>}
             {order.qrImage&&<img alt="QR Code Pix deste pedido" className="mx-auto h-48 w-48 rounded-xl bg-white p-2"
               src={"data:image/png;base64,"+order.qrImage}/>}
             {order.pix&&<div className="space-y-2">
@@ -167,7 +174,7 @@ export default function TVPlusExpressStore(){
               </Button>
             </div>}
             <p className="text-xs text-muted-foreground">Não é necessário enviar comprovante.
-              O sistema consulta a confirmação diretamente na Asaas.</p>
+              O sistema verifica a confirmação diretamente no provedor de pagamento.</p>
           </>}
           {order.delivered&&order.code&&<div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
             <p className="flex items-center gap-2 text-sm font-bold text-emerald-400">
