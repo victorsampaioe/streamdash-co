@@ -1,7 +1,6 @@
 // Annual product: Pix Asaas, manual fulfillment through the official support team.
 const PRICE=15000,PER_ACTIVE=200,UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const SUPPORT="https://t.me/StreamMonitorOfc";
-const OPEN=["creating","awaiting_payment","needs_review"];
 function reply(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json;charset=utf-8","cache-control":"private,no-store"}});}
 async function merchant(db){const r=await db.prepare("SELECT value FROM merchant_config WHERE key='merchant_fingerprint'").first();return /^[a-f0-9]{24}$/.test(r?.value||"")?r.value:null;}
 function summary(row){return {orderId:row.order_id,amountCents:row.amount_cents,monthlyPerActiveCents:row.monthly_per_active_cents,status:row.status,createdAt:row.created_at_ms,paidAt:row.paid_at_ms,expiresAt:row.expires_at,pix:row.status==="awaiting_payment"?row.pix_payload:null,qrImage:row.status==="awaiting_payment"?row.pix_image:null,supportUrl:row.status==="paid"?SUPPORT:null};}
@@ -15,7 +14,7 @@ async function create(env,userId,input,deps){
  if(env.ANNUAL_DNS_CHECKOUT_ENABLED!=="true"||!await deps.merchantReady(env,false)||!deps.asaasHost(env)?.startsWith("https://api.asaas.com/"))return reply({error:"Venda anual em preparação. Nenhuma cobrança criada."},503);
  const fp=await merchant(db);if(!fp)return reply({error:"Recebedor não verificado."},503);
  const keyData=await deps.paymentCall("/pix/addressKeys?status=ACTIVE&limit=100");
- const key=(keyData?.data||[]).find(k=>k?.status==="ACTIVE"&&typeof(k.key||k.addressKey)==="string");
+ const key=(Array.isArray(keyData?.data)?keyData.data:[]).find(k=>k?.status==="ACTIVE"&&typeof(k.key||k.addressKey)==="string"&&String(k.key||k.addressKey).length>=5);
  if(!key)return reply({error:"Chave Pix indisponível."},503);
  const id=crypto.randomUUID(),now=Date.now();
  const inserted=await db.prepare("INSERT OR IGNORE INTO annual_dns_orders(order_id,owner_user_id,request_id,amount_cents,monthly_per_active_cents,merchant_fingerprint,status,created_at_ms,updated_at_ms) VALUES(?,?,?,?,?,?,'creating',?,?)").bind(id,userId,input.requestId,PRICE,PER_ACTIVE,fp,now,now).run();
@@ -59,7 +58,7 @@ export async function annualApi(request,env,ctx,deps){
  const owner=await deps.authenticatedOwner(request);if(!owner)return reply({error:"Entre na sua conta."},401);
  if(request.method==="GET"&&path==="/v1/annual/ready"){
   const entitled=await deps.hasPaidAppEntitlement(request,owner)||await deps.isAuthorizedAdmin(request,owner);
-  return reply({ready:entitled&&env.ANNUAL_DNS_CHECKOUT_ENABLED==="true"&&await deps.merchantReady(env,false),entitled,amountCents:PRICE,monthlyPerActiveCents:PER_ACTIVE});
+  return reply({ready:entitled&&env.ANNUAL_DNS_CHECKOUT_ENABLED==="true"&&deps.asaasHost(env)?.startsWith("https://api.asaas.com/")&&!!(await merchant(db))&&await deps.merchantReady(env,false),entitled,amountCents:PRICE,monthlyPerActiveCents:PER_ACTIVE});
  }
  if(request.method==="POST"&&path==="/v1/annual/create"){
   if(!await deps.hasPaidAppEntitlement(request,owner)&&!await deps.isAuthorizedAdmin(request,owner))return reply({error:"Exclusivo para assinantes ativos."},403);
@@ -83,5 +82,5 @@ export async function annualApi(request,env,ctx,deps){
 export async function annualScheduled(env,ctx,deps){
  if(!env.NEW_ASAAS_DB)return;
  const rows=await env.NEW_ASAAS_DB.prepare("SELECT order_id FROM annual_dns_orders WHERE status='awaiting_payment' AND static_qr_id IS NOT NULL ORDER BY COALESCE(last_check_at_ms,0) LIMIT 10").all();
- for(const row of rows.results||[])ctx.waitUntil(reconcileAnnual(env,row.order_id,deps).catch(()=>{}));
+ await Promise.allSettled((rows.results||[]).map(row=>reconcileAnnual(env,row.order_id,deps)));
 }
