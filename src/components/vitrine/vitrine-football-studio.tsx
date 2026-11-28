@@ -96,9 +96,10 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   const [savingBackground,setSavingBackground]=useState(false);
   const ufc=sport==="ufc";
   const basketball=sport!=="football"; // shared fixed-background arena workflow
-  const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red">("classic");
+  const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight">("classic");
   const [posterMode,setPosterMode]=useState<"today"|"finished">("today");
   const footballArena=sport==="football"&&posterMode==="today"&&(todayLayout==="arena"||todayLayout==="arena-purple"||todayLayout==="arena-red");
+  const spotlight=sport==="football"&&posterMode==="today"&&todayLayout==="spotlight";
   const arenaTheme=todayLayout==="arena-purple"?"purple":todayLayout==="arena-red"?"red":"blue";
   const arenaLabel=arenaTheme==="purple"?"Modelo 4 · Arena Roxa":arenaTheme==="red"?"Modelo 5 · Arena Vermelha":"Modelo 3 · Arena Premium";
   const squareArt=basketball||footballArena;
@@ -302,6 +303,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     :{visible:[] as FootballMatch[],missingImages:0,matchesWithMissingImages:0},
     [matchesToShow,crestsReady,crestMedia.images,ufc,sourceMatches]);
   const groups=useMemo(()=>{
+    if(spotlight)return [];
     if(posterMode==="finished")return selectedFinal&&selectedBadges.visible.length?[selectedBadges.visible]:[];
     if(squareArt&&(!basketballBackground||!games.isSuccess||games.isFetching))return [];
     if(squareArt&&games.isSuccess&&sourceMatches.length===0)return [[]] as FootballMatch[][];
@@ -310,7 +312,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     for(let i=0;i<selectedBadges.visible.length;i+=chunkSize)
       chunks.push(selectedBadges.visible.slice(i,i+chunkSize));
     return chunks;
-  },[squareArt,footballArena,basketball,basketballBackground,games.isSuccess,games.isFetching,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible]);
+  },[spotlight,squareArt,footballArena,basketball,basketballBackground,games.isSuccess,games.isFetching,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible]);
   const exportSignature=useMemo(()=>JSON.stringify({
     owner:authenticatedUser.id,brandReady:globalBrand.isSuccess,logoReady,savingLogo,day,sport,basketballBackground,posterMode,todayLayout,accent,brand,transparentLogo,groups,validatedPhotos,
     crestKey,crestsReady,crestImages:crestMedia.images
@@ -489,7 +491,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
         <details className="group rounded-xl border border-sky-400/15 bg-slate-950/20 px-3 py-2 text-xs text-slate-300">
           <summary className="cursor-pointer font-semibold text-sky-200">Detalhes da ferramenta</summary>
           <p className="mt-2 leading-relaxed">
-            {footballArena?"Até 8 jogos por arte. PNG em 3240 × 3546 pixels.":basketball?"Até 3 eventos por arte. PNG em 3240 × 3240 pixels.":posterMode==="finished"
+            {spotlight?"Artes individuais dos principais confrontos. PNG em 2160 × 2880 pixels.":footballArena?"Até 8 jogos por arte. PNG em 3240 × 3546 pixels.":basketball?"Até 3 eventos por arte. PNG em 3240 × 3240 pixels.":posterMode==="finished"
               ?"A arte usa um placar final confirmado e identifica os dois times."
               :todayLayout==="grid"
                 ?"Modelo Grade: até 10 jogos em duas colunas. A arte PNG tem 2160 × 2700 pixels."
@@ -540,7 +542,6 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
         🏆 Fim de jogo
       </Button>
     </div>}
-    {sport==="football"&&posterMode==="today"&&adminAccess.data===true&&<FootballPlayerSpotlightLab key={authenticatedUser.id} matches={sourceMatches} day={day} logo={transparentLogo} contact={brand.contact} brandName={brand.name} accent={accent} crestImages={crestMedia.images}/>}
     {!basketball&&posterMode==="today"&&
       <Card className="space-y-4 rounded-2xl border-sky-500/20 bg-card/80 p-4 sm:p-5" aria-label="Modelo do banner de jogos do dia">
         <div>
@@ -577,6 +578,10 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
               <span aria-hidden="true" className="mb-3 flex aspect-[4/3] flex-col gap-1 rounded-xl border p-2 text-center" style={{borderColor:theme.border,background:"linear-gradient("+theme.fill+","+theme.bg+")"}}><span className="text-xs font-extrabold text-white">⚽ {theme.name}</span><span className="grid flex-1 grid-cols-2 gap-1">{Array.from({length:8},(_,i)=><span key={i} className="rounded border" style={{borderColor:theme.border,background:theme.bg}}/>)}</span></span>
               <span className="block text-sm font-bold">{theme.label}</span><span className="mt-1 block text-xs text-muted-foreground">8 jogos por arte · 2 colunas.</span>
             </button>)}
+          <button type="button" aria-pressed={spotlight} onClick={()=>setTodayLayout("spotlight")} className={"min-w-0 rounded-2xl border p-3 text-left transition-colors "+(spotlight?"border-violet-400 bg-violet-500/15":"border-border bg-background/50 hover:border-violet-400/50")}>
+            <span aria-hidden="true" className="mb-3 flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-xl border border-violet-400/60 bg-gradient-to-br from-blue-950 via-violet-950 to-slate-950 p-2 text-center"><span className="text-xs font-extrabold text-white">DESTAQUE DA RODADA</span><span className="flex items-center gap-3"><span className="h-8 w-7 rounded-md border-2 border-sky-300/80 bg-sky-500/20"/><span className="text-xs font-bold text-white">VS</span><span className="h-8 w-7 rounded-md border-2 border-violet-300/80 bg-violet-500/20"/></span><span className="h-1 w-20 rounded bg-white/40"/></span>
+            <span className="block text-sm font-bold">Modelo 6 · Destaque da Rodada</span><span className="mt-1 block text-xs text-muted-foreground">Artes individuais automáticas · 4 cores.</span>
+          </button>
         </div>
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-sm">
           <input type="checkbox" checked={onlyWithBroadcast} onChange={event=>setOnlyWithBroadcast(event.target.checked)}
@@ -585,8 +590,10 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
             <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Ative para ocultar partidas sem canais informados.</span>
           </span>
         </label>
-        <p className="text-xs leading-relaxed text-muted-foreground">Os cinco modelos utilizam os jogos reais e a marca da revenda. As arenas Roxa e Vermelha têm cores próprias. A prévia e o PNG serão atualizados após a mudança.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">Os seis modelos utilizam os jogos reais e a marca da revenda. As arenas Roxa e Vermelha têm cores próprias. A prévia e o PNG serão atualizados após a mudança.</p>
       </Card>}
+    {spotlight&&games.isSuccess&&crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&<FootballPlayerSpotlightLab key={authenticatedUser.id} matches={matchesToShow} day={day} logo={transparentLogo} contact={brand.contact} brandName={brand.name} accent={accent} crestImages={crestMedia.images}/>}
+    {spotlight&&games.isSuccess&&(!crestsReady||!globalBrand.isSuccess||!logoReady||savingLogo)&&<Card className="p-4 text-sm text-muted-foreground">Preparando escudos e identidade da revenda…</Card>}
     {squareArt&&<Card className="space-y-3 border-orange-500/40 p-4">
       <h2 className="font-bold text-orange-400">{footballArena?arenaLabel:ufc?"Modelo Octógono":"Modelo Arena"} · Fundo oficial</h2>
       <p className="text-sm text-muted-foreground">{footballArena?"8 confrontos em duas colunas · PNG 3240 × 3546 pixels · logo da revenda. Os temas Roxa e Vermelha usam a base oficial com paleta própria.":"Fundo original preservado, sem moldura extra. PNG quadrado de 3240 × 3240 pixels, com logo e WhatsApp integrados. Sem eventos confirmados: SEM EVENTOS HOJE."}</p>
@@ -647,7 +654,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
         A arte usará este placar sem alterações.
       </p>}
     </Card>}
-    {!basketball&&<div className="flex flex-wrap items-center gap-3 rounded-2xl border border-sky-500/20 bg-card/80 px-4 py-4 sm:px-5" aria-label="Personalizar cor da arte">
+    {!basketball&&!spotlight&&!footballArena&&<div className="flex flex-wrap items-center gap-3 rounded-2xl border border-sky-500/20 bg-card/80 px-4 py-4 sm:px-5" aria-label="Personalizar cor da arte">
       <span className="w-full text-sm font-bold sm:w-auto">Personalizar cor da arte</span>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cores disponíveis">
         {FOOTBALL_POSTER_PALETTES.map(option=><button
@@ -670,7 +677,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     {games.isError&&<Card className="p-8 text-center text-destructive" role="alert">
       {games.error instanceof Error?games.error.message:"Não foi possível consultar os jogos de hoje."}
     </Card>}
-    {(!squareArt||footballArena&&!!basketballBackground)&&games.isSuccess&&crestsReady&&posterMode==="today"&&groups.length===0&&<Card className="p-8 text-center">
+    {!spotlight&&(!squareArt||footballArena&&!!basketballBackground)&&games.isSuccess&&crestsReady&&posterMode==="today"&&groups.length===0&&<Card className="p-8 text-center">
       {onlyWithBroadcast && sourceMatches.length>0
         ?"Não há partidas com canal identificado para este filtro. Desmarque a opção para mostrar todos os confrontos ou toque em Atualizar eventos."
         :"A fonte de jogos não retornou partidas das competições selecionadas para esta data. Toque em Atualizar eventos para consultar novamente."}
@@ -679,7 +686,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       <Card className="p-8 text-center text-muted-foreground">
         Escolha um dos jogos finalizados acima para gerar o novo banner Fim de Jogo.
       </Card>}
-    {games.isSuccess&&groups.length>0&&<div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+    {!spotlight&&games.isSuccess&&groups.length>0&&<div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
       {groups.map((group,index)=><Card className="min-w-0 overflow-hidden p-3 sm:p-4"
         key={group.map(m=>m.id).join("|")}>
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
