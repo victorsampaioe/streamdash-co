@@ -68,7 +68,7 @@ function PixLiveProgress({order, refreshing, hasError}: {
   const phase = activated ? 3 : supplierAccepted ? 2 : paid ? 1 : 0;
   const steps = [
     { title: "Pix gerado", detail: "Pedido registrado com segurança" },
-    { title: paid ? "Pagamento confirmado" : "Aguardando pagamento", detail: paid ? "A Asaas reconheceu o pagamento" : "Reconhecimento automático da Asaas" },
+    { title: paid ? "Pagamento confirmado" : "Aguardando pagamento", detail: paid ? "O provedor confirmou o pagamento" : "Confirmação automática do Pix" },
     { title: supplierAccepted ? "Solicitação enviada" : "Aguardando envio para ativação", detail: supplierAccepted ? "Fornecedor recebeu seu pedido" : "Enviado somente após confirmar o Pix" },
     { title: activated ? "Aplicativo ativado!" : "Aguardando ativação", detail: activated ? "Licença confirmada pelo fornecedor" : "Consultando o resultado da licença" },
   ];
