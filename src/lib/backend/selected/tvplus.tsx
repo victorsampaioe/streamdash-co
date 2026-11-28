@@ -43,6 +43,7 @@ export default function TVPlusExpressStore(){
   const [feedback,setFeedback]=useState("");
   const ready=useQuery({queryKey:["tvplus-ready"],queryFn:()=>request<Ready>("/v1/tvplus/ready"),
     staleTime:15_000,refetchInterval:30_000,refetchOnWindowFocus:true,retry:1});
+  const giftPromo=useQuery({queryKey:["smartone-gift-promo"],queryFn:()=>request<{active:boolean;remaining:number;gift:{status:string;code:string|null}|null}>("/v1/tvplus/smartone-gift"),refetchInterval:15000,staleTime:5000,retry:false});
   const orders=useQuery({queryKey:["tvplus-orders"],queryFn:()=>request<{items:Previous[]}>("/v1/tvplus/orders"),
     staleTime:30_000,refetchInterval:45_000,refetchOnWindowFocus:false});
   const detail=useQuery({queryKey:["tvplus-status",selected],
@@ -97,6 +98,7 @@ export default function TVPlusExpressStore(){
         </span>
       </div>
     </header>
+    {giftPromo.data?.gift&&<Card className="space-y-3 border-emerald-400/40 bg-emerald-500/10 p-5"><p className="text-xs font-bold uppercase text-emerald-400">Brinde SmartOne IPTV · 30 dias · R$ 0,00</p><h2 className="font-bold text-xl">Seu código TV+ Express grátis</h2>{giftPromo.data.gift.status==="delivered"&&giftPromo.data.gift.code?<><p className="font-mono text-lg break-all select-all">{giftPromo.data.gift.code}</p><Button onClick={()=>void copy(giftPromo.data!.gift!.code!)}><Copy size={16}/> Copiar código</Button></>:<p className="text-sm text-muted-foreground">{giftPromo.data.gift.status==="needs_review"?"Brinde em conferência. Entre em contato com o suporte.":giftPromo.data.gift.status==="delivered"?"Não foi possível exibir seu código. Entre em contato com o suporte.":"Brinde garantido! Aguardando geração do código pelo fornecedor."}</p>}</Card>}
     <div className="grid gap-5 lg:grid-cols-[1fr_.85fr]">
       <Card className="space-y-4 p-5 sm:p-6">
         <h2 className="text-xl font-bold">Comprar código</h2>
