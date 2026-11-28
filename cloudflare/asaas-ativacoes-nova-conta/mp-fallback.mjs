@@ -5,7 +5,7 @@ const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export function fallbackConfigured(env){return typeof env.MERCADOPAGO_ACCESS_TOKEN==="string"&&env.MERCADOPAGO_ACCESS_TOKEN.startsWith("APP_USR-")&&env.MP_FALLBACK_ENABLED==="true";}
 export function asaasUnavailable(error){
  const code=String(error?.message||"");
- return /^gateway_http_(429|5\d\d)$/.test(code)||["TimeoutError","AbortError","TypeError"].includes(error?.name);
+ return /^gateway_http_(401|429|5\d\d)$/.test(code)||["TimeoutError","AbortError","TypeError"].includes(error?.name);
 }
 function id(v){if(typeof v==="number"&&!Number.isSafeInteger(v))throw Error("mp_invalid_id");const s=String(v??"");if(!ID.test(s))throw Error("mp_invalid_id");return s;}
 function reference(product,orderId){if(!["annual","activation","tvplus"].includes(product)||!UUID.test(orderId))throw Error("mp_invalid_reference");return "sm-"+product+"-"+orderId;}
