@@ -6,6 +6,13 @@ async function flags(env){
  return {allowed:env.MP_FALLBACK_ENABLED==="true"&&!!env.MP_FALLBACK&&f.merchant_authorized==="true"&&f.merchant_verified==="true"&&f.payment_creation_enabled==="true"&&f.activation_auto_delivery_enabled==="true"&&f.environment==="production"&&/^[a-f0-9]{24}$/.test(f.merchant_fingerprint||""),outage:/^(401|429|5\d\d)$/.test(f.provider_account_http_status||"")};
 }
 export async function fallbackReady(env){const f=await flags(env);return f.allowed&&f.outage;}
+export async function probeMpFallback(env){
+ let ready=false;
+ try{const f=await flags(env);ready=f.allowed&&f.outage&&await env.MP_FALLBACK.collector()===EXPECTED;}catch{}
+ // A short-lived readiness signal for the separate public app catalog.
+ await env.NEW_ASAAS_DB.prepare("INSERT INTO merchant_config(key,value) VALUES('mp_fallback_ready_until_ms',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(String(ready?Date.now()+180000:0)).run();
+ return ready;
+}
 export async function selectRail(env,asaasReady,paymentCall,email){
  const f=await flags(env);
  if(asaasReady){
@@ -24,7 +31,8 @@ export async function createMpOrder(env,db,product,orderId,amountCents,rail,save
  await db.prepare("INSERT INTO mp_fallback_orders(order_id,product,collector_id,state,created_at_ms,updated_at_ms) VALUES(?,?,?,'creating',?,?)").bind(orderId,product,rail.collector,now,now).run();
  try{
   const charge=await env.MP_FALLBACK.create({product,orderId,amountCents,email:rail.email,collectorId:rail.collector});
-  await db.batch([db.prepare("UPDATE mp_fallback_orders SET payment_id=?,state='pending',updated_at_ms=? WHERE order_id=? AND state='creating'").bind(charge.paymentId,Date.now(),orderId),save(charge)]);
+  const saved=await db.batch([db.prepare("UPDATE mp_fallback_orders SET payment_id=?,state='pending',updated_at_ms=? WHERE order_id=? AND state='creating'").bind(charge.paymentId,Date.now(),orderId),save(charge)]);
+  if(saved.some(x=>x.meta?.changes!==1))throw Error('mp_order_save_uncertain');
   return charge;
  }catch(e){await db.prepare("UPDATE mp_fallback_orders SET state='unknown',updated_at_ms=? WHERE order_id=? AND state='creating'").bind(Date.now(),orderId).run().catch(()=>{});throw e;}
 }
