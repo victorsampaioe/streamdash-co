@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_pages",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_pages">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -142,6 +142,39 @@ async function readResource(resource: Resource, page: number) {
       disabled: user.banned_until && Date.parse(user.banned_until) > Date.now() ? 1 : 0,
     }));
     return { records, has_more: records.length === PAGE_SIZE, total_count: null };
+  }
+
+  if (resource === "public_reseller_pages") {
+    if (page !== 0) throw new Error("public_pages_page_invalid");
+    const api = supabaseAdmin as any;
+    const [sites, statuses] = await Promise.all([
+      api.from("reseller_pages").select("slug", {count:"exact"}).eq("published",true).order("slug").limit(100),
+      api.from("reseller_status_pages").select("slug", {count:"exact"}).eq("is_public",true).order("slug").limit(100),
+    ]);
+    if ([sites,statuses].some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length)) throw new Error("public_pages_incomplete");
+    const entries = [
+      ...sites.data.map((r:{slug:string})=>({kind:"site" as const,slug:r.slug})),
+      ...statuses.data.map((r:{slug:string})=>({kind:"status" as const,slug:r.slug})),
+    ];
+    const records: {kind:"site"|"status";slug:string;payload:unknown}[] = [];
+    // Only call the existing public allowlisted RPCs. No private owner or server columns.
+    for(let i=0;i<entries.length;i+=8){
+      const part=await Promise.all(entries.slice(i,i+8).map(async (entry)=>{
+        if(!/^[a-z0-9][a-z0-9-]{1,79}$/.test(entry.slug))throw new Error("public_slug_invalid");
+        const result=await api.rpc(entry.kind==="site"?"get_reseller_page":"get_public_reseller_status",{_slug:entry.slug});
+        if(result.error||!result.data)throw new Error("public_page_changed");
+        return {...entry,payload:result.data};
+      }));
+      records.push(...part);
+    }
+    // Recheck the publication membership, so revocations during the scan fail closed.
+    const [sitesAfter,statusesAfter]=await Promise.all([
+      api.from("reseller_pages").select("slug",{count:"exact"}).eq("published",true).order("slug").limit(100),
+      api.from("reseller_status_pages").select("slug",{count:"exact"}).eq("is_public",true).order("slug").limit(100),
+    ]);
+    if([sitesAfter,statusesAfter].some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length)||
+       JSON.stringify(sites.data)!==JSON.stringify(sitesAfter.data)||JSON.stringify(statuses.data)!==JSON.stringify(statusesAfter.data))throw new Error("public_pages_changed");
+    return {records,has_more:false,total_count:records.length};
   }
 
   if (resource === "public_dns_directory") {
