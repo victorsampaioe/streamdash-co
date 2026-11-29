@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {useRouteContext} from "@tanstack/react-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
-import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
+import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand,useVitrineBrand} from "@/lib/backend/selected/vitrine-brand";
 import {useServerFn} from "@tanstack/react-start";
 import {toast} from "sonner";
 import {
@@ -11,7 +11,7 @@ import {
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {getVitrineTmdbFeed} from "@/lib/vitrine-catalog.functions";
-import {getCinematicTmdbDetail,getCinematicBrands,getCinematicBannerDetail,getCinematicBannerBrand,getCinematicRenderControls,saveCinematicRenderControls,recordCinematicRender,type CinematicBrand} from "@/lib/vitrine-cinematic.functions";
+import {getCinematicTmdbDetail,getCinematicBrands,getCinematicBannerDetail,getCinematicRenderControls,saveCinematicRenderControls,recordCinematicRender,type CinematicBrand} from "@/lib/vitrine-cinematic.functions";
 import {
   renderCinematic,formatCinematicWhatsApp,cinematicVideoFrameRect,cinematicFormats,type CinematicOptions,
   type CinematicFormat,type CinematicMode
@@ -67,7 +67,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   const getDetail=useServerFn(getCinematicTmdbDetail);
   const getBannerDetail=useServerFn(getCinematicBannerDetail);
   const getBrands=useServerFn(getCinematicBrands);
-  const getBannerBrand=useServerFn(getCinematicBannerBrand);
+  const getBannerBrand=useVitrineBrand();
   const getControls=useServerFn(getCinematicRenderControls);
   const saveControls=useServerFn(saveCinematicRenderControls);
   const recordRender=useServerFn(recordCinematicRender);
