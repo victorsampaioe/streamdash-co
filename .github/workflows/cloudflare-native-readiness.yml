@@ -18,10 +18,13 @@ jobs:
       - name: Inventory and independent build
         run: bun run build:cloudflare
       - name: TypeScript verification
+        if: ${{ !cancelled() }}
         run: bunx tsc --noEmit
       - name: Unit tests
+        if: ${{ !cancelled() }}
         run: bunx vitest run
       - name: Finance isolated tests
+        if: ${{ !cancelled() }}
         run: node --test cloudflare/finance-staging/*.test.mjs
       - name: Upload dependency inventory
         if: always()
