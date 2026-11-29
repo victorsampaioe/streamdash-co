@@ -4,8 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toPng } from "html-to-image";
 import { useEffect, useRef, useState } from "react";
 import { getVitrineTmdbFeed, getVitrineTmdbDetail } from "@/lib/vitrine-catalog.functions";
-import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
-import {getCinematicBannerBrand} from "@/lib/vitrine-cinematic.functions";
+import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand,useVitrineBrand} from "@/lib/backend/selected/vitrine-brand";
 import { prepareTransparentLogo } from "@/lib/vitrine-image";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
@@ -199,7 +198,7 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
   const runFeed = useServerFn(getVitrineTmdbFeed);
   const runDetail = useServerFn(getVitrineTmdbDetail);
   const qc = useQueryClient();
-  const loadGlobalBrand=useServerFn(getCinematicBannerBrand);
+  const loadGlobalBrand=useVitrineBrand();
   const artRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const [previewWidth, setPreviewWidth] = useState(540);
