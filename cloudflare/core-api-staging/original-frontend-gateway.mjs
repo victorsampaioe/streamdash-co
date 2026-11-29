@@ -1,3 +1,4 @@
+import {handleAccessRead} from "./access-read.mjs";
 import {readAchievements} from "../migration-reconcile/achievement-snapshot.mjs";
 import {readRanking} from "../migration-reconcile/ranking-snapshot.mjs";
 import {handleNativeAdminRadar} from "./admin-radar.mjs";
@@ -274,6 +275,21 @@ export default {
    if(["/cf-api/v1/activation-catalog","/cf-api/v1/admin/activation-catalog"].includes(url.pathname)){try{return await activationRead(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/tvplus/orders"){try{return await tvplusRead(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/admin/radar"){try{return await handleNativeAdminRadar(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/vitrines/access"){
+    try{
+     if(request.method!=="GET")return fail(405);
+     if(url.search)return fail(400);
+     const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers:{cookie:request.headers.get("cookie")||"",Accept:"application/json"}}));
+     if(!auth.ok)return fail(auth.status===401?401:503);
+     const s=await auth.json();
+     if(typeof s?.user?.id!=="string"||!s.user.id)return fail(401);
+     const result=await handleAccessRead(env.MIGRATION_DB,s.user.id,Date.now(),"premium");
+     if(result.status!==200)return fail(result.status);
+     const state=result.body.state;
+     if(state==="unknown")return fail(503);
+     return Response.json({ok:true,mode:"STAGING_READ_ONLY",allowed:["admin","subscription_active","reseller_credits"].includes(state),preview:state==="inactive"},{headers:PRIVATE});
+    }catch{return fail(503);}
+   }
    if(url.pathname==="/cf-api/v1/achievements"){
     try{
      if(request.method!=="GET")return fail(405);
