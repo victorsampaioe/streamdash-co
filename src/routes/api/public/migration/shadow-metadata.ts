@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_pages", "ranking_snapshot", "achievement_snapshot",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_pages", "ranking_snapshot", "achievement_snapshot", "vitrine_brands",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_pages" | "ranking_snapshot" | "achievement_snapshot">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_pages" | "ranking_snapshot" | "achievement_snapshot" | "vitrine_brands">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -144,6 +144,11 @@ async function readResource(resource: Resource, page: number) {
     return { records, has_more: records.length === PAGE_SIZE, total_count: null };
   }
 
+  if(resource==="vitrine_brands"){
+    const result=await (supabaseAdmin as any).rpc("get_migration_vitrine_brands").order("owner_id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data))throw Error("vitrine_brand_snapshot_unavailable");
+    return {records:result.data,has_more:result.data.length===PAGE_SIZE,total_count:null};
+  }
   if (resource === "achievement_snapshot") {
     if(page!==0)throw new Error("achievement_page_invalid");
     const result=await (supabaseAdmin as any).rpc("get_migration_achievement_snapshot");
