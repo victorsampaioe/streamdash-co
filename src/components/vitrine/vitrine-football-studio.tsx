@@ -303,7 +303,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     :{visible:[] as FootballMatch[],missingImages:0,matchesWithMissingImages:0},
     [matchesToShow,crestsReady,crestMedia.images,ufc,sourceMatches]);
   const groups=useMemo(()=>{
-    if(spotlight||footballArena)return [];
+    if(spotlight)return [];
     if(posterMode==="finished")return selectedFinal&&selectedBadges.visible.length?[selectedBadges.visible]:[];
     if(squareArt&&(!basketballBackground||!games.isSuccess||games.isFetching))return [];
     if(squareArt&&games.isSuccess&&sourceMatches.length===0)return [[]] as FootballMatch[][];
@@ -594,18 +594,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       </Card>}
     {spotlight&&games.isSuccess&&crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&<FootballPlayerSpotlightLab key={authenticatedUser.id} matches={matchesToShow} day={day} logo={transparentLogo} contact={brand.contact} brandName={brand.name} accent={accent} crestImages={crestMedia.images}/>}
     {spotlight&&games.isSuccess&&(!crestsReady||!globalBrand.isSuccess||!logoReady||savingLogo)&&<Card className="p-4 text-sm text-muted-foreground">Preparando escudos e identidade da revenda…</Card>}
-    {footballArena&&<Card role="status" className="relative overflow-hidden rounded-3xl border border-amber-400/40 bg-gradient-to-br from-slate-950 via-blue-950 to-slate-950 p-8 text-center shadow-2xl sm:p-12">
-      <div aria-hidden="true" className="pointer-events-none absolute -top-24 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-amber-400/20 blur-3xl"/>
-      <div className="relative mx-auto max-w-xl space-y-4">
-        <div aria-hidden="true" className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-400/50 bg-amber-500/10 text-3xl">🛠️</div>
-        <span className="inline-block rounded-full border border-sky-400/40 bg-sky-500/10 px-4 py-1 text-xs font-semibold text-sky-300">Modelo em manutenção: {arenaTheme==="purple"?"Arena Roxa":arenaTheme==="red"?"Arena Vermelha":"Arena Premium"}</span>
-        <h2 className="text-2xl font-extrabold text-foreground sm:text-3xl">Temporariamente em manutenção</h2>
-        <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">Estamos ajustando o layout da Arena para entregar artes mais bonitas, organizadas e estáveis.</p>
-        <p className="text-sm font-semibold text-amber-300">Em breve este modelo estará disponível novamente.</p>
-        <p className="pt-4 text-xs text-muted-foreground/70">Stream Monitor • Sempre inovando</p>
-      </div>
-    </Card>}
-    {squareArt&&!footballArena&&<Card className="space-y-3 border-orange-500/40 p-4">
+    {squareArt&&<Card className="space-y-3 border-orange-500/40 p-4">
       <h2 className="font-bold text-orange-400">{footballArena?arenaLabel:ufc?"Modelo Octógono":"Modelo Arena"} · Fundo oficial</h2>
       <p className="text-sm text-muted-foreground">{footballArena?"8 confrontos em duas colunas · PNG 3240 × 3546 pixels · logo da revenda. Os temas Roxa e Vermelha usam a base oficial com paleta própria.":"Fundo original preservado, sem moldura extra. PNG quadrado de 3240 × 3240 pixels, com logo e WhatsApp integrados. Sem eventos confirmados: SEM EVENTOS HOJE."}</p>
       {basketballTemplate.isPending&&<p className="text-sm">Carregando modelo oficial…</p>}
@@ -688,7 +677,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     {games.isError&&<Card className="p-8 text-center text-destructive" role="alert">
       {games.error instanceof Error?games.error.message:"Não foi possível consultar os jogos de hoje."}
     </Card>}
-    {!spotlight&&!footballArena&&!squareArt&&games.isSuccess&&crestsReady&&posterMode==="today"&&groups.length===0&&<Card className="p-8 text-center">
+    {!spotlight&&(!squareArt||footballArena&&!!basketballBackground)&&games.isSuccess&&crestsReady&&posterMode==="today"&&groups.length===0&&<Card className="p-8 text-center">
       {onlyWithBroadcast && sourceMatches.length>0
         ?"Não há partidas com canal identificado para este filtro. Desmarque a opção para mostrar todos os confrontos ou toque em Atualizar eventos."
         :"A fonte de jogos não retornou partidas das competições selecionadas para esta data. Toque em Atualizar eventos para consultar novamente."}
