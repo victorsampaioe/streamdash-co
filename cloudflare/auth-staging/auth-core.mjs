@@ -95,9 +95,13 @@ export function createAuth({ store, secret, now = () => Date.now(), allowedEmail
         // Never bind a verified origin password to another mirrored identity.
         if (src?.ok && src.sourceUserId && (!user || user.id === src.sourceUserId)) {
           const hash = await hashPassword(password);
-          if (user) await store.setPasswordHash(user.id, hash, "transferred");
-          else { user = { id: src.sourceUserId, email, password_hash: hash, source: "transferred", parent_id: null, created_at: now() }; await store.insertUser(user); await store.addRole(user.id, "user"); }
-          ok = true;
+          if (user) {
+            // Compare-and-set: a concurrent recovery, disable or transfer wins over this stale verification.
+            ok = await store.setPasswordHash(user.id, hash, "transferred");
+          } else {
+            user = { id: src.sourceUserId, email, password_hash: hash, source: "transferred", parent_id: null, created_at: now() };
+            await store.insertUser(user); await store.addRole(user.id, "user"); ok = true;
+          }
         }
       }
       if (!ok || !user) { await store.recordFailure(email, now()); return { ok: false, error: "invalid_credentials" }; }
