@@ -654,7 +654,7 @@ export const ARENA_PREMIUM_WIDTH=3240;
 export const ARENA_PREMIUM_HEIGHT=3546;
 export function arenaPremiumCardGeometry(index:number){
  const column=index%2,row=Math.floor(index/2);
- return {x:22+column*524,y:369+row*174,w:512,h:158};
+ return {x:22+column*524,y:400+row*174,w:512,h:158};
 }
 export const ARENA_THEME_PALETTES={
  blue:{accent:"#37a9ff",glass:["#102c49","#030c1d","#071428","#122f50"],caps:["#143657","#061223"],strip:["#142c49","#071323"],title:["#0b295b","#03132d"],ink:"#0a193b",light:"#b7dbff",gold:"#f8cb58"},
@@ -663,6 +663,7 @@ export const ARENA_THEME_PALETTES={
 } as const;
 /** Normalize blue, purple and red accents, preserving green grass and warm gold. */
 function drawArenaThemedBackground(ctx:CanvasRenderingContext2D,background:HTMLImageElement,theme:"blue"|"purple"|"red"){
+ if(theme==="blue"){ctx.drawImage(background,0,0,1080,1182);return;}
  const layer=document.createElement("canvas");layer.width=1080;layer.height=1182;
  try{
   const lc=layer.getContext("2d",{willReadFrequently:true});if(!lc)throw Error("Canvas indisponível.");
@@ -671,10 +672,11 @@ function drawArenaThemedBackground(ctx:CanvasRenderingContext2D,background:HTMLI
    const r=p[i],g=p[i+1],b=p[i+2],max=Math.max(r,g,b),min=Math.min(r,g,b),delta=max-min;
    if(delta<7||max===0)continue;
    let h=max===r?(g-b)/delta:max===g?2+(b-r)/delta:4+(r-g)/delta;h=(h*60+360)%360;
-   const weight=Math.max(0,Math.min(1,Math.max((h-155)/25,(24-h)/15)));
+   // Recolor blue/cyan/purple lights and surfaces only; retain the gold title/crown, grass and neutral white.
+   const weight=Math.max(0,Math.min(1,(h-155)/25,(285-h)/25));
    if(weight===0)continue;
-   const nr=theme==="blue"?min:theme==="purple"?min+delta*.72:max;
-   const ng=theme==="blue"?min+delta*.44:min;
+   const nr=theme==="purple"?min+delta*.72:max;
+   const ng=min;
    const nb=theme==="red"?min+delta*.13:max;
    p[i]=Math.round(r*(1-weight)+nr*weight);p[i+1]=Math.round(g*(1-weight)+ng*weight);p[i+2]=Math.round(b*(1-weight)+nb*weight);
   }
@@ -726,26 +728,21 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
    while(ctx.measureText(value).width>width&&font>11)setFont(ctx,--font,weight);
    ctx.fillText(value,x,y,width);ctx.restore();
   };
-  // Replace the reference's printed date, preserving its white outer rim.
-  const dateFill=ctx.createLinearGradient(0,237,0,286);
+  // Reference background already contains the metallic title, ball, crown, date frame and neon heading.
+  // Never paint over the artwork; replace only the date's printed interior.
+  const dateFill=ctx.createLinearGradient(0,235,0,287);
   dateFill.addColorStop(0,"#ffffff");dateFill.addColorStop(.5,"#edf2fb");dateFill.addColorStop(1,"#ffffff");
-  ctx.fillStyle=dateFill;rounded(ctx,327,237,488,49,21);ctx.fill();
-  write(stampDate(data.day),573,261,466,33,palette.ink,950);
+  ctx.fillStyle=dateFill;rounded(ctx,325,235,497,52,24);ctx.fill();
+  write(stampDate(data.day),573.5,261,474,33,palette.ink,950);
   const now=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-  // Compact title, independent of the uploaded background. Keep the reseller logo clear.
-  const header=ctx.createLinearGradient(0,46,0,208);
-  header.addColorStop(0,palette.title[0]);header.addColorStop(1,palette.title[1]);
-  ctx.save();ctx.shadowColor=color;ctx.shadowBlur=10;ctx.fillStyle=header;
-  rounded(ctx,280,46,704,162,30);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle=color;ctx.lineWidth=2.8;ctx.stroke();ctx.restore();
-  write("JOGOS DE",632,85,620,48,"#ffffff",950);
-  write("FUTEBOL",632,151,648,76,palette.gold,950);
-  const title=ctx.createLinearGradient(0,301,0,350);
-  title.addColorStop(0,palette.title[0]);title.addColorStop(1,palette.title[1]);
-  ctx.fillStyle=title;rounded(ctx,324,302,431,48,23);ctx.fill();
-  ctx.strokeStyle=color;ctx.lineWidth=1.8;ctx.stroke();
-  const tomorrowDate=new Date(Date.now()+86400000);
-  const tomorrow=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(tomorrowDate);
-  write(data.day===now?"JOGOS DE HOJE":data.day===tomorrow?"JOGOS DE AMANHÃ":"JOGOS DO DIA",540,326,405,34,"#ffffff",950);
+  if(data.day!==now){
+   // Change the label inside its existing neon outline only for dates other than today.
+   const tomorrow=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+86400000));
+   const title=ctx.createLinearGradient(0,320,0,369);
+   title.addColorStop(0,palette.title[0]);title.addColorStop(1,palette.title[1]);
+   ctx.fillStyle=title;rounded(ctx,329,320,420,49,22);ctx.fill();
+   write(data.day===tomorrow?"JOGOS DE AMANHÃ":"JOGOS DO DIA",539,344.5,397,34,"#ffffff",950);
+  }
   if(brand){ctx.save();ctx.shadowColor="#001024";ctx.shadowBlur=10;arenaLogo(ctx,brand,35,119,225,86);ctx.restore();}
   // Reference: a bright matchup panel, white championship/time capsule and diagonal black TV panel.
   // Keep the same 8-card geometry and the user's official background for every theme.
@@ -803,18 +800,14 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
    write("·",px+337,py+14,12,21,"#111827",950);
    write(kickoff,px+380,py+14,80,21,"#111827",950);
   }
-  // Mask the baked contact placeholder only in the footer area. A single green contact badge,
-  // aligned left like the reference, never overlaps the last row and uses the reseller's number.
+  // Clean stadium reference has no contact placeholder. Draw only the reseller's contact badge.
   const phone=formatBrazilianWhatsApp(data.contact);
-  const footer=ctx.createLinearGradient(0,1067,0,1170);
-  footer.addColorStop(0,palette.caps[0]);footer.addColorStop(1,palette.caps[1]);
-  ctx.fillStyle=footer;rounded(ctx,24,1067,596,103,17);ctx.fill();
   if(phone){
-   ctx.save();ctx.fillStyle="#052d22";rounded(ctx,34,1088,528,72,16);ctx.fill();
+   ctx.save();ctx.fillStyle="#052d22";rounded(ctx,34,1100,528,68,16);ctx.fill();
    ctx.strokeStyle="#58ce88";ctx.lineWidth=1.6;ctx.stroke();ctx.restore();
-   whatsappIcon(ctx,47,1100);
-   write("FALE PELO WHATSAPP",111,1106,430,15,"#baffd0",850,"left");
-   write(phone,111,1135,430,30,"#ffffff",950,"left");
+   whatsappIcon(ctx,47,1110);
+   write("FALE PELO WHATSAPP",111,1116,430,15,"#baffd0",850,"left");
+   write(phone,111,1144,430,30,"#ffffff",950,"left");
   }
   const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error("PNG indisponível")),"image/png"));
   await validatedPng(blob,ARENA_PREMIUM_WIDTH,ARENA_PREMIUM_HEIGHT);return new File([blob],data.filename,{type:"image/png"});
