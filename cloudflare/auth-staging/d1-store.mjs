@@ -6,7 +6,7 @@ export function d1Store(db) {
     getUserByEmail: (e) => one("SELECT * FROM auth_users WHERE email=?", e),
     getUserById: (id) => one("SELECT * FROM auth_users WHERE id=?", id),
     insertUser: (u) => run("INSERT INTO auth_users(id,email,password_hash,source,parent_id,created_at) VALUES(?,?,?,?,?,?)", u.id, u.email, u.password_hash, u.source, u.parent_id, u.created_at),
-    setPasswordHash: (id, h, s) => run("UPDATE auth_users SET password_hash=?, source=? WHERE id=?", h, s, id),
+    setPasswordHash: async (id, h, s) => (await run("UPDATE auth_users SET password_hash=?, source=? WHERE id=? AND password_hash IS NULL AND disabled=0", h, s, id))?.meta?.changes === 1,
     addRole: (u, r) => run("INSERT OR IGNORE INTO auth_user_roles(user_id,role) VALUES(?,?)", u, r),
     getRoles: async (u) => ((await db.prepare("SELECT role FROM auth_user_roles WHERE user_id=?").bind(u).all()).results ?? []).map((r) => r.role),
     insertSession: (s) => run("INSERT INTO auth_sessions(id,user_id,family,created_at,last_seen_at,expires_at) VALUES(?,?,?,?,?,?)", s.id, s.user_id, s.family, s.created_at, s.last_seen_at, s.expires_at),
