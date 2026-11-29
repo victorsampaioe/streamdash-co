@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import {loadRanking} from "@/lib/backend/selected/ranking";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -48,23 +48,15 @@ const content = (r: IptvRow) => (r.channels ?? 0) + (r.movies ?? 0) + (r.series 
 function RankingPage() {
   const [filter, setFilter] = useState<Filter>("stable");
 
-  const { data: iptv = [], isLoading } = useQuery({
+  const { data: iptv = [], isLoading, isError:iptvError } = useQuery({
     queryKey: ["iptv-ranking"],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_iptv_ranking", { _limit: 100 });
-      if (error) throw error;
-      return (data ?? []) as IptvRow[];
-    },
+    queryFn:()=>loadRanking<IptvRow>("iptv"),
     refetchInterval: 60_000,
   });
 
-  const { data: stability = [] } = useQuery({
+  const { data: stability = [], isError:stabilityError } = useQuery({
     queryKey: ["stability-ranking"],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_stability_ranking", { _limit: 10 });
-      if (error) throw error;
-      return (data ?? []) as StabilityRow[];
-    },
+    queryFn:()=>loadRanking<StabilityRow>("stability"),
     refetchInterval: 60_000,
   });
 
@@ -145,7 +137,7 @@ function RankingPage() {
         </Card>
       )}
 
-      {isLoading ? (
+      {iptvError ? (<Card className="p-5" role="alert">Não foi possível consultar o ranking atualizado. Tente novamente.</Card>) : isLoading ? (
         <Card className="p-12 text-center text-muted-foreground">Carregando ranking...</Card>
       ) : rows.length === 0 ? (
         <Card className="p-12 text-center border-dashed">
@@ -201,7 +193,8 @@ function RankingPage() {
         </Card>
       )}
 
-      {stability.length > 0 && (
+      {stabilityError&&<Card className="p-5" role="alert">Ranking de instabilidade temporariamente indisponível.</Card>}
+      {!stabilityError&&stability.length > 0 && (
         <div className="space-y-3">
           <h2 className="text-lg font-semibold flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-warning" /> Ranking de Instabilidade (24h)
