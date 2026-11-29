@@ -3,7 +3,7 @@ import {useRouteContext} from "@tanstack/react-router";
 import {getCinematicBannerBrand} from "@/lib/vitrine-cinematic.functions";
 import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
 import { useQuery,useQueryClient } from "@tanstack/react-query";
-import {readArenaBackground,saveArenaBackground} from "@/lib/vitrine-basketball-background-client";
+import {readArenaBackground,saveArenaBackground} from "@/lib/backend/selected/arena-background";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { prepareTransparentLogo } from "@/lib/vitrine-image";
