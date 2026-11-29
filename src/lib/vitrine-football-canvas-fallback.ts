@@ -739,14 +739,14 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
    write("JOGOS DE AMANHÃ",540,326,405,34,"#ffffff",950);
   }
   if(brand){ctx.save();ctx.shadowColor="#001024";ctx.shadowBlur=10;arenaLogo(ctx,brand,35,119,225,86);ctx.restore();}
-  function trophy(x:number,y:number){
+  const trophy=(x:number,y:number)=>{
    ctx.save();ctx.strokeStyle=gold;ctx.fillStyle=gold;ctx.lineWidth=1.5;ctx.lineCap="round";
    rounded(ctx,x+4,y,9,9,2);ctx.fill();
    ctx.beginPath();ctx.moveTo(x+4,y+2);ctx.lineTo(x,y+2);ctx.lineTo(x+2,y+7);ctx.lineTo(x+5,y+7);
    ctx.moveTo(x+13,y+2);ctx.lineTo(x+17,y+2);ctx.lineTo(x+15,y+7);ctx.lineTo(x+12,y+7);
    ctx.moveTo(x+8.5,y+9);ctx.lineTo(x+8.5,y+13);ctx.moveTo(x+4,y+14);ctx.lineTo(x+13,y+14);ctx.stroke();ctx.restore();
   }
-  function tv(x:number,y:number){
+  const tv=(x:number,y:number)=>{
    ctx.save();ctx.strokeStyle=palette.light;ctx.lineWidth=1.6;ctx.lineCap="round";
    rounded(ctx,x,y+3,16,11,2);ctx.stroke();ctx.beginPath();ctx.moveTo(x+4,y);ctx.lineTo(x+8,y+3);ctx.lineTo(x+12,y);ctx.moveTo(x+5,y+17);ctx.lineTo(x+11,y+17);ctx.stroke();ctx.restore();
   }
