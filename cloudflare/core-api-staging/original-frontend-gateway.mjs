@@ -37,6 +37,22 @@ async function alertChannels(request,env,url){
  return Response.json({ok:true,mode:"STAGING_READ_ONLY",synced_at:sync.last_checked_at,channels:result.results.map(({channel_id,name,enabled})=>({channel_id,name,enabled}))},{headers:PRIVATE});
 }
 
+// The banner needs only boolean configuration state; never return a chat ID.
+async function telegramConfiguration(request,env,url){
+ if(request.method!=="GET")return fail(405);
+ if(url.search)return fail(400);
+ const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers:{cookie:request.headers.get("cookie")||"",Accept:"application/json"}}));
+ if(!auth.ok)return fail(auth.status===401?401:503);
+ const session=await auth.json(),id=session?.user?.id;
+ if(typeof id!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))return fail(401);
+ const db=env.MIGRATION_DB;if(!db)return fail(503);
+ const sync=await db.prepare("SELECT count(*) AS n FROM migration_module_audit WHERE module IN ('auto_shadow_alert_channels','auto_shadow_telegram_registry') AND status='metadata_synced' AND julianday(last_checked_at) BETWEEN julianday('now','-30 minutes') AND julianday('now','+1 minute')").first();
+ if(sync?.n!==2)return fail(503);
+ const data=await db.prepare("SELECT count(*) AS registered, sum(CASE WHEN a.enabled=1 AND r.enabled=1 AND r.chat_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='telegram_registry' AND t.source_id=r.channel_id) THEN 1 ELSE 0 END) AS valid FROM migration_alert_channels_stage a LEFT JOIN migration_telegram_registry_stage r ON r.channel_id=a.channel_id AND r.owner_id=a.owner_id WHERE a.owner_id=? AND a.kind='telegram' AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='alert_channels' AND t.source_id=a.channel_id)").bind(id).first();
+ if(!data||!Number.isSafeInteger(data.registered)||data.registered<0)return fail(503);
+ return Response.json({ok:true,registered:data.registered>0,valid:Number(data.valid||0)>0},{headers:PRIVATE});
+}
+
 // Administrative read model: authorize through the private core before D1 access.
 async function telegramOutbox(request,env,url){
  if(request.method!=="GET")return fail(405);
@@ -244,6 +260,7 @@ export default {
      }catch{return fail(503);}
    }
    if(url.pathname==="/cf-api/v1/public/dns-directory"){try{return await publicDnsDirectory(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/telegram-configuration"){try{return await telegramConfiguration(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/alert-channels"){try{return await alertChannels(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/admin/telegram-outbox"){try{return await telegramOutbox(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/dns-history"){try{return await dnsHistory(request,env,url);}catch{return fail(503);}}
