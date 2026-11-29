@@ -6,7 +6,7 @@ export function memoryStore() {
     async getUserByEmail(e) { return [...users.values()].find((u) => u.email === e) ?? null; },
     async getUserById(id) { return users.get(id) ?? null; },
     async insertUser(u) { users.set(u.id, { ...u }); },
-    async setPasswordHash(id, h, source) { const u = users.get(id); if (u) { u.password_hash = h; u.source = source; } },
+    async setPasswordHash(id, h, source) { const u = users.get(id); if (!u || u.disabled || u.password_hash != null) return false; u.password_hash = h; u.source = source; return true; },
     async addRole(user_id, role) { if (!roles.some((r) => r.user_id === user_id && r.role === role)) roles.push({ user_id, role }); },
     async getRoles(id) { return roles.filter((r) => r.user_id === id).map((r) => r.role); },
     async insertSession(s) { sessions.set(s.id, { ...s, rotated: 0 }); },
