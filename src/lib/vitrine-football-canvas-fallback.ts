@@ -654,7 +654,7 @@ export const ARENA_PREMIUM_WIDTH=3240;
 export const ARENA_PREMIUM_HEIGHT=3546;
 export function arenaPremiumCardGeometry(index:number){
  const column=index%2,row=Math.floor(index/2);
- return {x:22+column*524,y:397+row*174,w:512,h:158};
+ return {x:22+column*524,y:369+row*174,w:512,h:158};
 }
 export const ARENA_THEME_PALETTES={
  blue:{accent:"#37a9ff",glass:["#102c49","#030c1d","#071428","#122f50"],caps:["#143657","#061223"],strip:["#142c49","#071323"],title:["#0b295b","#03132d"],ink:"#0a193b",light:"#b7dbff",gold:"#f8cb58"},
@@ -734,9 +734,9 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
   write(stampDate(data.day),573,261,466,33,palette.ink,950);
   const now=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   if(data.day!==now){
-   const title=ctx.createLinearGradient(0,317,0,370);title.addColorStop(0,palette.title[0]);title.addColorStop(1,palette.title[1]);
-   ctx.fillStyle=title;rounded(ctx,324,318,431,51,23);ctx.fill();
-   write("JOGOS DE AMANHÃ",540,344,405,34,"#ffffff",950);
+   const title=ctx.createLinearGradient(0,301,0,350);title.addColorStop(0,palette.title[0]);title.addColorStop(1,palette.title[1]);
+   ctx.fillStyle=title;rounded(ctx,324,302,431,48,23);ctx.fill();
+   write("JOGOS DE AMANHÃ",540,326,405,34,"#ffffff",950);
   }
   if(brand){ctx.save();ctx.shadowColor="#001024";ctx.shadowBlur=10;arenaLogo(ctx,brand,35,119,225,86);ctx.restore();}
   function trophy(x:number,y:number){
@@ -805,8 +805,11 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
     write(channels.slice(split).join(" • "),textX,barY+27,maxChannelWidth,19,"#fff",850,"left");
    }else write(line,textX,barY+18,maxChannelWidth,22,"#fff",850,"left");
   }
+  // Cover the printed contact placeholder in the supplied background once; keep it clear of all eight cards.
   const phone=formatBrazilianWhatsApp(data.contact);
-  if(phone){ctx.save();ctx.shadowColor="#001023";ctx.shadowBlur=10;ctx.fillStyle="#052d22ee";rounded(ctx,34,1100,510,66,18);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle="#58ce88";ctx.lineWidth=1.5;ctx.stroke();ctx.restore();whatsappIcon(ctx,48,1109);write("FALE PELO WHATSAPP",111,1115,412,14,"#baffd0",800,"left");write(phone,111,1142,412,28,"#fff",900,"left");}
+  const footer=ctx.createLinearGradient(0,1057,0,1168);footer.addColorStop(0,palette.caps[0]);footer.addColorStop(1,palette.caps[1]);
+  ctx.save();ctx.fillStyle=footer;rounded(ctx,30,1057,1020,111,19);ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.stroke();ctx.restore();
+  if(phone){whatsappIcon(ctx,291,1090);write("FALE PELO WHATSAPP",354,1095,430,17,"#baffd0",800,"left");write(phone,354,1130,430,36,"#fff",900,"left");}
   const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error("PNG indisponível")),"image/png"));
   await validatedPng(blob,ARENA_PREMIUM_WIDTH,ARENA_PREMIUM_HEIGHT);return new File([blob],data.filename,{type:"image/png"});
  }finally{canvas.width=canvas.height=0;}
