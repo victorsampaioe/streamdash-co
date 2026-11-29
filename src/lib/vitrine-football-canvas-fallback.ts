@@ -649,7 +649,7 @@ export async function drawUfcPng(data:FootballCanvasData):Promise<File>{
 }
 
 /** Square football model: original gold stadium with dynamic fixtures and brand. */
-/** Arena Premium: portrait background, eight fixtures in two equal columns. */
+/** Official Arena reference shared by Premium, Roxa and Vermelha: eight fixtures in two equal columns. */
 export const ARENA_PREMIUM_WIDTH=3240;
 export const ARENA_PREMIUM_HEIGHT=3546;
 export function arenaPremiumCardGeometry(index:number){
