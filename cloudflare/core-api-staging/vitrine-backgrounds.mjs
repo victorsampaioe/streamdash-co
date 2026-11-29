@@ -1,11 +1,12 @@
 // Native staging backgrounds. Preserve production objects; staging edits use a separate prefix.
-const keys={"basketball":"basketball/arena/original-v2","ufc":"ufc/octagon/original-v2","football-arena":"football/arena-gold/original-v2"};
+import {handleAccessRead} from "./access-read.mjs";
+const keys={"spotlight-blue":"spotlight-lab/v1/blue","spotlight-red":"spotlight-lab/v1/red","spotlight-black":"spotlight-lab/v1/black","spotlight-purple":"spotlight-lab/v1/purple","basketball":"basketball/arena/original-v2","ufc":"ufc/octagon/original-v2","football-arena":"football/arena-gold/original-v2"};
 const types=["image/jpeg","image/png","image/webp"];
 const limit=15*1024*1024;
 const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 const json=(body,status=200)=>Response.json(body,{status,headers});
 export async function handleVitrineBackground(request,env,url){
- const m=/^\/cf-api\/v1\/vitrine\/background\/(basketball|ufc|football-arena)$/.exec(url.pathname);
+ const m=/^\/cf-api\/v1\/vitrine\/background\/(basketball|ufc|football-arena|spotlight-blue|spotlight-red|spotlight-black|spotlight-purple)$/.exec(url.pathname);
  if(!m)return json({error:"not_found"},404);
  if(!["GET","PUT"].includes(request.method))return json({error:"method_not_allowed"},405);
  if(url.search&&!(request.method==="GET"&&url.search==="?image=1"))return json({error:"invalid_query"},400);
@@ -15,12 +16,13 @@ export async function handleVitrineBackground(request,env,url){
  const session=await auth.json();
  if(!session?.user?.id||!Array.isArray(session.roles))return json({error:"unauthorized"},401);
  const admin=session.roles.includes("admin");
- const access=await env.CORE.fetch(new Request(new URL("/v1/account/access",url.origin),{headers:sessionHeaders}));
- if(!access.ok)return json({error:"access_unavailable"},503);
- const entitlement=await access.json();
- if(entitlement.ok!==true||entitlement.mode!=="STAGING_READ_ONLY"||!["admin","subscription_active","reseller_credits"].includes(entitlement.state))return json({error:"subscription_required"},403);
+ const access=await handleAccessRead(env.MIGRATION_DB,session.user.id,Date.now(),"premium");
+ if(access.status!==200)return json({error:"access_unavailable"},access.status);
+ const entitlement=access.body;
+ if(!["admin","subscription_active","reseller_credits"].includes(entitlement.state))return json({error:"subscription_required"},403);
  if(entitlement.state==="admin"&&!admin)return json({error:"role_mismatch"},403);
  if(entitlement.state==="reseller_credits"&&!session.roles.some(r=>["reseller","sub_reseller","admin"].includes(r)))return json({error:"subscription_required"},403);
+ if(m[1].startsWith("spotlight-")&&request.method!=="GET")return json({error:"method_not_allowed"},405);
  const bucket=env.VITRINE_ASSETS;if(!bucket)return json({error:"storage_unavailable"},503);
  const original=keys[m[1]],stage="migration-staging/v1/"+original;
  if(request.method==="GET"){
