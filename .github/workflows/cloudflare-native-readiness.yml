@@ -17,6 +17,11 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Inventory and independent build
         run: bun run build:cloudflare
+      # Route generator runs in the normal build even if the native dependency guard blocks.
+      # This is a compile-only check; it never deploys or proves native independence.
+      - name: Generate route types and verify compatibility build
+        if: ${{ !cancelled() }}
+        run: bun run build
       - name: TypeScript verification
         if: ${{ !cancelled() }}
         run: bunx tsc --noEmit
