@@ -1,3 +1,4 @@
+import {handleNativeAdminRadar} from "./admin-radar.mjs";
 import {handleVitrineBackground} from "./vitrine-backgrounds.mjs";
 import {readPublicResellerPage} from "../migration-reconcile/public-reseller-pages.mjs";
 // Same-origin gateway for the original application's Cloudflare migration.
@@ -270,6 +271,7 @@ export default {
    if(url.pathname==="/cf-api/v1/admin/monitoring"){try{return await adminMonitor(request,env,url);}catch{return fail(503);}}
    if(["/cf-api/v1/activation-catalog","/cf-api/v1/admin/activation-catalog"].includes(url.pathname)){try{return await activationRead(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/tvplus/orders"){try{return await tvplusRead(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/admin/radar"){try{return await handleNativeAdminRadar(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/radar/mine"){try{return await radarRead(request,env,url);}catch{return fail(503);}}
    const route=API.get(url.pathname);
    const confirmation=url.pathname==="/auth/consume" && ["GET","POST"].includes(request.method);
