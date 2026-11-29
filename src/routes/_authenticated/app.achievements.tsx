@@ -1,11 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import {achievementPreview,loadAchievementCatalog,loadUnlockedAchievements,useEvaluateAchievements} from "@/lib/backend/selected/achievements";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Trophy, Lock, Sparkles } from "lucide-react";
-import { useServerFn } from "@tanstack/react-start";
-import { evaluateMyAchievements } from "@/lib/achievements.functions";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/app/achievements")({
@@ -23,23 +21,24 @@ type Unlocked = { achievement_code: string; unlocked_at: string; server_id: stri
 
 function AchievementsPage() {
   const qc = useQueryClient();
-  const evalFn = useServerFn(evaluateMyAchievements);
+  const evalFn = useEvaluateAchievements();
 
-  const { data: catalog = [] } = useQuery({
+  const { data: catalog = [], isError:catalogError } = useQuery({
     queryKey: ["achievements-catalog"],
-    queryFn: async () => ((await supabase.from("achievements").select("*").order("code")).data ?? []) as Achievement[],
+    queryFn: ()=>loadAchievementCatalog<Achievement>(),
   });
 
-  const { data: unlocked = [] } = useQuery({
+  const { data: unlocked = [], isError:unlockedError } = useQuery({
     queryKey: ["my-achievements"],
-    queryFn: async () => ((await supabase.from("user_achievements").select("achievement_code, unlocked_at, server_id")).data ?? []) as Unlocked[],
+    queryFn: ()=>loadUnlockedAchievements<Unlocked>(),
   });
 
   const evaluate = useMutation({
     mutationFn: () => evalFn(),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["my-achievements"] });
-      if (r.granted > 0) toast.success(`Parabéns! Você desbloqueou ${r.granted} conquista(s).`);
+      if (r.preview) toast.info(`Prévia: ${r.eligibleCount} conquista(s) elegível(is). A concessão e o Telegram continuam no sistema atual.`);
+      else if (r.granted > 0) toast.success(`Parabéns! Você desbloqueou ${r.granted} conquista(s).`);
       else toast.info("Nenhuma nova conquista no momento. Continue monitorando!");
     },
     onError: (e: Error) => toast.error(e.message),
@@ -60,10 +59,12 @@ function AchievementsPage() {
         </div>
         <Button onClick={() => evaluate.mutate()} disabled={evaluate.isPending}>
           <Sparkles className="h-4 w-4 mr-1" />
-          {evaluate.isPending ? "Verificando..." : "Verificar agora"}
+          {evaluate.isPending ? "Verificando..." : achievementPreview ? "Simular avaliação" : "Verificar agora"}
         </Button>
       </div>
 
+      {achievementPreview&&<Card className="p-4 text-sm">Homologação: conquistas históricas sincronizadas; a avaliação não concede prêmios nem envia notificações.</Card>}
+      {(catalogError||unlockedError)&&<Card role="alert" className="p-4">Não foi possível consultar as conquistas atualizadas.</Card>}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {catalog.map((a) => {
           const isOn = unlockedSet.has(a.code);
