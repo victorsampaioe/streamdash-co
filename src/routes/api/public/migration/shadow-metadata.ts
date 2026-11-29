@@ -147,33 +147,54 @@ async function readResource(resource: Resource, page: number) {
   if (resource === "public_reseller_pages") {
     if (page !== 0) throw new Error("public_pages_page_invalid");
     const api = supabaseAdmin as any;
-    const [sites, statuses] = await Promise.all([
+    const membership = () => Promise.all([
       api.from("reseller_pages").select("slug", {count:"exact"}).eq("published",true).order("slug").limit(100),
       api.from("reseller_status_pages").select("slug", {count:"exact"}).eq("is_public",true).order("slug").limit(100),
+      api.from("reseller_help_settings").select("slug,owner_id", {count:"exact"}).eq("enabled",true).order("slug").limit(100),
     ]);
-    if ([sites,statuses].some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length)) throw new Error("public_pages_incomplete");
+    const before = await membership();
+    if(before.some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length)) throw new Error("public_pages_incomplete");
+    const [sites,statuses,helps]=before;
     const entries = [
-      ...sites.data.map((r:{slug:string})=>({kind:"site" as const,slug:r.slug})),
-      ...statuses.data.map((r:{slug:string})=>({kind:"status" as const,slug:r.slug})),
+      ...sites.data.map((r:{slug:string})=>({kind:"site" as const,slug:r.slug,owner:null})),
+      ...statuses.data.map((r:{slug:string})=>({kind:"status" as const,slug:r.slug,owner:null})),
+      ...helps.data.map((r:{slug:string;owner_id:string})=>({kind:"help" as const,slug:r.slug,owner:r.owner_id})),
     ];
-    const records: {kind:"site"|"status";slug:string;payload:unknown}[] = [];
-    // Only call the existing public allowlisted RPCs. No private owner or server columns.
-    for(let i=0;i<entries.length;i+=8){
-      const part=await Promise.all(entries.slice(i,i+8).map(async (entry)=>{
+    const records: {kind:"site"|"status"|"help";slug:string;payload:unknown}[] = [];
+    const errors=["buffer","black","login","vod","live","audio","other"];
+    for(let i=0;i<entries.length;i+=4){
+      const part=await Promise.all(entries.slice(i,i+4).map(async (entry)=>{
         if(!/^[a-z0-9][a-z0-9-]{1,79}$/.test(entry.slug))throw new Error("public_slug_invalid");
-        const result=await api.rpc(entry.kind==="site"?"get_reseller_page":"get_public_reseller_status",{_slug:entry.slug});
+        const rpc=entry.kind==="site"?"get_reseller_page":entry.kind==="status"?"get_public_reseller_status":"get_public_reseller_help";
+        const result=await api.rpc(rpc,{_slug:entry.slug});
         if(result.error||!result.data)throw new Error("public_page_changed");
-        return {...entry,payload:result.data};
+        if(entry.kind!=="help")return {kind:entry.kind,slug:entry.slug,payload:result.data};
+        // Candidate identifiers never leave the source. Public RPC enforces consent,
+        // anonymization, membership, resolved outcome and the per-symptom limit.
+        const candidates=await api.from("diagnostic_case_memory").select("server_id,error_kind",{count:"exact"})
+          .eq("owner_id",entry.owner).eq("consented",true).eq("anonymized",true).eq("outcome","resolved").limit(1000);
+        if(candidates.error||!Array.isArray(candidates.data)||candidates.count!==candidates.data.length)throw new Error("help_memory_incomplete");
+        if(!Array.isArray(result.data.servers)||result.data.servers.length>80)throw new Error("help_servers_invalid");
+        const pairs:{server_id:string;error_kind:string}[]=[];
+        for(const server of result.data.servers)for(const error_kind of errors){
+          if(candidates.data.some((c:{server_id:string|null;error_kind:string})=>c.error_kind===error_kind&&(c.server_id===null||c.server_id===server.id)))pairs.push({server_id:server.id,error_kind});
+        }
+        const resolutions=[];
+        for(let j=0;j<pairs.length;j+=8){
+          const batch=await Promise.all(pairs.slice(j,j+8).map(async pair=>{
+            const r=await api.rpc("get_public_help_resolutions",{_slug:entry.slug,_server_id:pair.server_id,_error_kind:pair.error_kind});
+            if(r.error||!Array.isArray(r.data)||r.data.length>3)throw new Error("help_memory_unavailable");
+            return {...pair,items:r.data};
+          }));
+          resolutions.push(...batch.filter(r=>r.items.length));
+        }
+        return {kind:entry.kind,slug:entry.slug,payload:{page:result.data,resolutions}};
       }));
       records.push(...part);
     }
-    // Recheck the publication membership, so revocations during the scan fail closed.
-    const [sitesAfter,statusesAfter]=await Promise.all([
-      api.from("reseller_pages").select("slug",{count:"exact"}).eq("published",true).order("slug").limit(100),
-      api.from("reseller_status_pages").select("slug",{count:"exact"}).eq("is_public",true).order("slug").limit(100),
-    ]);
-    if([sitesAfter,statusesAfter].some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length)||
-       JSON.stringify(sites.data)!==JSON.stringify(sitesAfter.data)||JSON.stringify(statuses.data)!==JSON.stringify(statusesAfter.data))throw new Error("public_pages_changed");
+    const after=await membership();
+    if(after.some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length)||
+      before.some((r,i)=>JSON.stringify(r.data)!==JSON.stringify(after[i].data)))throw new Error("public_pages_changed");
     return {records,has_more:false,total_count:records.length};
   }
 
