@@ -54,7 +54,7 @@ describe("Cloudflare pesquisa transmissões por confronto",()=>{
     expect(result.results.find(r=>r.id===two.id)?.channels).toEqual(["SporTV"]);
     expect(result.results.find(r=>r.id===three.id)?.channels).toEqual([]);
     expect(ai.run).toHaveBeenCalledTimes(1);
-    expect(kv.size).toBe(3);
+    expect(kv.size).toBe(2); // Never cache an inconclusive result as confirmed.
     const again=await worker.fetch(request(),env);
     expect(again.status).toBe(200);
     expect(ai.run).toHaveBeenCalledTimes(1);
@@ -70,7 +70,7 @@ describe("Cloudflare pesquisa transmissões por confronto",()=>{
     const normalized=value=>value.normalize("NFD").replace(/[\u0300-\u036f]/g,"")
       .toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
     const kv=new Map(lineup.map((m,index)=>[
-      "v3:"+date+":"+[normalized(m.home),normalized(m.away)].sort().join(":"),
+      "v4:"+date+":"+[normalized(m.home),normalized(m.away)].sort().join(":"),
       {channels:[["Disney+"],["SporTV 2"],["SporTV"],["Globo","SporTV","ge tv"]][index],
         provider:"Fontes verificadas",sourceCount:2}
     ]));
