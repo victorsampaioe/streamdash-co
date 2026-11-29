@@ -136,3 +136,31 @@ describe("native public DNS directory",()=>{
   expect(r.status).toBe(200);expect(await r.json()).toEqual({ok:true,mode:"STAGING_READ_ONLY",rows:[{name:"Public server",current_status:"up",last_checked_at:null}]});
  });
 });
+
+describe("native Telegram configuration banner",()=>{
+ const req=new Request(origin+"/cf-api/v1/telegram-configuration");
+ it("denies anonymous and caller-supplied tenant scope before data access",async()=>{
+  const prepare=vi.fn();
+  const env={CORE:{fetch:async()=>new Response(null,{status:401})},MIGRATION_DB:{prepare}};
+  expect((await worker.fetch(req,env)).status).toBe(401);
+  expect((await worker.fetch(new Request(req.url+"?owner_id=other"),env)).status).toBe(400);
+  expect((await worker.fetch(new Request(req.url,{method:"POST"}),env)).status).toBe(405);
+  expect(prepare).not.toHaveBeenCalled();
+ });
+ it("returns only configuration booleans using session ownership and both fresh audits",async()=>{
+  const bind=vi.fn(()=>({first:async()=>({registered:1,valid:1,chat_id:"private"})}));
+  const prepare=vi.fn(sql=>sql.includes("module_audit")?{first:async()=>({n:2})}:{bind});
+  const env={CORE:{fetch:async()=>Response.json({user:{id}})},MIGRATION_DB:{prepare}};
+  const r=await worker.fetch(req,env);
+  expect(r.status).toBe(200);
+  expect(bind).toHaveBeenCalledWith(id);
+  expect(prepare.mock.calls[1][0]).toContain("r.owner_id=a.owner_id");
+  expect(await r.json()).toEqual({ok:true,registered:true,valid:true});
+ });
+ it("fails closed on an incomplete mirror instead of reporting an invalid channel",async()=>{
+  const prepare=vi.fn(()=>({first:async()=>({n:1})}));
+  const env={CORE:{fetch:async()=>Response.json({user:{id}})},MIGRATION_DB:{prepare}};
+  expect((await worker.fetch(req,env)).status).toBe(503);
+  expect(prepare).toHaveBeenCalledTimes(1);
+ });
+});
