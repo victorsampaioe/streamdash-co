@@ -1,3 +1,4 @@
+import {readAchievements} from "../migration-reconcile/achievement-snapshot.mjs";
 import {readRanking} from "../migration-reconcile/ranking-snapshot.mjs";
 import {handleNativeAdminRadar} from "./admin-radar.mjs";
 import {handleVitrineBackground} from "./vitrine-backgrounds.mjs";
@@ -273,6 +274,23 @@ export default {
    if(["/cf-api/v1/activation-catalog","/cf-api/v1/admin/activation-catalog"].includes(url.pathname)){try{return await activationRead(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/tvplus/orders"){try{return await tvplusRead(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/admin/radar"){try{return await handleNativeAdminRadar(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/achievements"){
+    try{
+     if(request.method!=="GET")return fail(405);
+     if(url.search)return fail(400);
+     const headers={cookie:request.headers.get("cookie")||"",Accept:"application/json"};
+     const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers}));
+     if(!auth.ok)return fail(auth.status===401?401:503);
+     const s=await auth.json();
+     if(!s?.user?.id)return fail(401);
+     const access=await env.CORE.fetch(new Request(new URL("/v1/account/access",url.origin),{headers}));
+     if(!access.ok)return fail(503);
+     const a=await access.json();
+     if(a.ok!==true||a.mode!=="STAGING_READ_ONLY"||!["admin","subscription_active","reseller_credits"].includes(a.state))return fail(403);
+     const result=await readAchievements(env.MIGRATION_DB,s.user.id);
+     return Response.json({ok:true,mode:"STAGING_READ_ONLY",...result},{headers:PRIVATE});
+    }catch{return fail(503);}
+   }
    if(url.pathname==="/cf-api/v1/ranking"){
     try{
      if(request.method!=="GET")return fail(405);
