@@ -236,10 +236,10 @@ export default {
    if(url.pathname.startsWith("/cf-api/v1/public/reseller/")){
      if(request.method!=="GET")return fail(405);
      if(url.search)return fail(400);
-     const match=/^\/cf-api\/v1\/public\/reseller\/(site|status)\/([a-z0-9][a-z0-9-]{1,79})$/.exec(url.pathname);
-     if(!match)return fail(404);
+     const match=/^\/cf-api\/v1\/public\/reseller\/(site|status|help)\/([a-z0-9][a-z0-9-]{1,79})(?:\/([a-f0-9-]{36})\/(buffer|black|login|vod|live|audio|other))?$/.exec(url.pathname);
+     if(!match||(match[3]&&match[1]!=="help"))return fail(404);
      try{
-       const result=await readPublicResellerPage(env.MIGRATION_DB,match[1],match[2]);
+       const result=await readPublicResellerPage(env.MIGRATION_DB,match[1],match[2],Date.now(),match[3]?{server_id:match[3],error_kind:match[4]}:null);
        return result.status===200?Response.json({ok:true,page:result.page},{headers:PRIVATE}):fail(result.status);
      }catch{return fail(503);}
    }
