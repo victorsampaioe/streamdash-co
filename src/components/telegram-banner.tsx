@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Send, AlertTriangle } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { loadTelegramConfiguration } from "@/lib/backend/selected/telegram-configuration";
 import { Button } from "@/components/ui/button";
 
 /** Avisa, no painel, quem ainda não cadastrou (ou cadastrou errado) o Telegram. */
@@ -9,25 +9,11 @@ export function TelegramBanner() {
   const { data, isLoading } = useQuery({
     queryKey: ["telegram-channels-banner"],
     staleTime: 60_000,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("alert_channels")
-        .select("target, enabled")
-        .eq("kind", "telegram");
-      return data ?? [];
-    },
+    queryFn: loadTelegramConfiguration,
   });
 
-  if (isLoading || !data) return null;
-
-  const valid = data.filter((c) => {
-    const raw = String(c.target ?? "").trim();
-    const id = raw.includes(":") ? raw.split(":").slice(-1)[0] : raw;
-    return c.enabled && /^-?\d{5,20}$/.test(id);
-  });
-  if (valid.length > 0) return null;
-
-  const hasInvalid = data.length > 0;
+  if (isLoading || !data || data.valid) return null;
+  const hasInvalid = data.registered;
 
   return (
     <div className="mx-4 mt-4 sm:mx-6 md:mx-8 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3">
