@@ -25,12 +25,25 @@ function list(value,limit,spec){
  return value.map(v=>project(v,spec));
 }
 export function sanitizePublicPages(rows){
- if(!Array.isArray(rows)||rows.length>200)throw Error("public_pages_invalid");
+ if(!Array.isArray(rows)||rows.length>300)throw Error("public_pages_invalid");
  const keys=new Set();
  return rows.map(entry=>{
-  if(!obj(entry)||!slug(entry.slug)||!["site","status"].includes(entry.kind)||!obj(entry.payload))throw Error("public_page_invalid");
+  if(!obj(entry)||!slug(entry.slug)||!["site","status","help"].includes(entry.kind)||!obj(entry.payload))throw Error("public_page_invalid");
   const key=entry.kind+":"+entry.slug;if(keys.has(key))throw Error("public_page_duplicate");keys.add(key);
   const p=entry.payload;
+  if(entry.kind==="help"){
+   const page=project(p.page,{name:text,tagline:optText,logo_url:optText,whatsapp:optText});
+   const servers=list(p.page.servers,80,{id,name:text,status:v=>["unknown","down","dns_issue","unstable","up"].includes(v),checked_at:optDate});
+   const ids=new Set(servers.map(v=>v.id));
+   const pairs=new Set();
+   if(!Array.isArray(p.resolutions)||p.resolutions.length>560)throw Error("help_memory_invalid");
+   const resolutions=p.resolutions.map(r=>{
+    if(!obj(r)||!ids.has(r.server_id)||!["buffer","black","login","vod","live","audio","other"].includes(r.error_kind))throw Error("help_memory_invalid");
+    const key=r.server_id+":"+r.error_kind;if(pairs.has(key))throw Error("help_memory_duplicate");pairs.add(key);
+    return {server_id:r.server_id,error_kind:r.error_kind,items:list(r.items,3,{solution:v=>str(v,800)&&v.length>=10,outcome:v=>v==="resolved"})};
+   });
+   return {kind:entry.kind,slug:entry.slug,payload:{page:{...page,servers},resolutions}};
+  }
   if(entry.kind==="status"){
    const head=project(p,{name:text,description:text,checked_at:date});
    return {kind:entry.kind,slug:entry.slug,payload:{...head,servers:list(p.servers,50,{id,name:text,description:optText,current_status:state,dns_status:state,dns_enabled:bool,last_checked_at:optDate,last_dns_check_at:optDate,monitoring_paused:bool,last_latency_ms:optNumber})}};
@@ -58,11 +71,20 @@ export async function refreshPublicResellerPages(env,fetchImpl=fetch){
  await db.prepare("INSERT INTO migration_public_reseller_pages(id,source_time_ms,rows_json) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET source_time_ms=excluded.source_time_ms,rows_json=excluded.rows_json WHERE excluded.source_time_ms>=migration_public_reseller_pages.source_time_ms").bind(data.source_time_ms,JSON.stringify(rows)).run();
  return rows.length;
 }
-export async function readPublicResellerPage(db,kind,requestedSlug,now=Date.now()){
- if(!["site","status"].includes(kind)||!slug(requestedSlug))return {status:404};
+export async function readPublicResellerPage(db,kind,requestedSlug,now=Date.now(),memory=null){
+ if(!["site","status","help"].includes(kind)||!slug(requestedSlug))return {status:404};
  if(!db)return {status:503};
  const row=await db.prepare("SELECT rows_json,source_time_ms FROM migration_public_reseller_pages WHERE id=1 AND source_time_ms BETWEEN ? AND ?").bind(now-90000,now+5000).first();
  if(!row||!Number.isSafeInteger(row.source_time_ms)||row.source_time_ms<now-90000||row.source_time_ms>now+5000||!str(row.rows_json,750000))return {status:503};
  const entry=sanitizePublicPages(JSON.parse(row.rows_json)).find(r=>r.kind===kind&&r.slug===requestedSlug);
- return entry?{status:200,page:entry.payload}:{status:404};
+ if(!entry)return {status:404};
+ if(kind==="help"){
+  if(memory){
+   if(!id(memory.server_id)||!["buffer","black","login","vod","live","audio","other"].includes(memory.error_kind))return {status:400};
+   if(!entry.payload.page.servers.some(s=>s.id===memory.server_id))return {status:404};
+   return {status:200,page:entry.payload.resolutions.find(r=>r.server_id===memory.server_id&&r.error_kind===memory.error_kind)?.items??[]};
+  }
+  return {status:200,page:entry.payload.page};
+ }
+ return {status:200,page:entry.payload};
 }
