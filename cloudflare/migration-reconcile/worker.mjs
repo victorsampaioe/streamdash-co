@@ -398,17 +398,33 @@ async function refreshSignedMetadata(env){
         " WHERE ("+spec.id+") NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table=?)"
       ).bind(resource).first();
       const status=Number(count?.n)===identities.size?"metadata_synced":"parity_pending";
-      if(resource==="auth_users"&&status==="metadata_synced"){
-        // Keep the recovery worklist current. Never send mail or enable production here.
-        await env.MIGRATION_DB.prepare(
-          "INSERT INTO migration_account_recovery_queue(user_id,reason,status,created_at,updated_at) "+
-          "SELECT a.user_id,'missing_imported_credential','awaiting_verified_delivery',datetime('now'),datetime('now') "+
-          "FROM migration_auth_accounts_stage a WHERE a.email_confirmed=1 AND a.disabled=0 "+
-          "AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table IN ('auth_users','profiles') AND t.source_id=a.user_id) "+
-          "AND NOT EXISTS(SELECT 1 FROM migration_auth_rsa_stage r WHERE r.user_id=a.user_id AND r.verification_status='verified') "+
-          "AND NOT EXISTS(SELECT 1 FROM migration_auth_secret_envelopes e WHERE e.user_id=a.user_id) "+
-          "AND (SELECT enabled FROM migration_cutover_control WHERE id=1)=0 ON CONFLICT(user_id) DO NOTHING"
-        ).run();
+      // Subscription and role mirrors must be current before prioritizing credentials.
+      // Never erase a source account or send recovery messages from this worker.
+      if(resource==="subscriptions"&&status==="metadata_synced"){
+        const db=env.MIGRATION_DB;
+        const ready=await db.prepare(
+          "SELECT count(*) AS n FROM migration_module_audit WHERE module IN ('auto_shadow_auth_users','auto_shadow_roles') "+
+          "AND status='metadata_synced' AND last_checked_at>=datetime('now','-20 minutes')"
+        ).first();
+        if(Number(ready?.n)===2){
+          await db.prepare(
+            "INSERT INTO migration_account_recovery_queue(user_id,reason,status,created_at,updated_at) "+
+            "SELECT a.user_id,'missing_imported_credential','awaiting_verified_delivery',datetime('now'),datetime('now') "+
+            "FROM migration_auth_accounts_stage a WHERE a.email_confirmed=1 AND a.disabled=0 "+
+            "AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table IN ('auth_users','profiles') AND t.source_id=a.user_id) "+
+            "AND NOT EXISTS(SELECT 1 FROM migration_auth_rsa_stage r WHERE r.user_id=a.user_id AND r.verification_status='verified') "+
+            "AND NOT EXISTS(SELECT 1 FROM migration_auth_secret_envelopes e WHERE e.user_id=a.user_id) "+
+            "AND (EXISTS(SELECT 1 FROM migration_subscriptions_stage s WHERE s.user_id=a.user_id "+
+            "AND ((s.status='active' AND s.plan<>'trial' AND (s.expires_at IS NULL OR julianday(s.expires_at)>julianday('now'))) "+
+            "OR (s.status='trial' AND julianday(s.expires_at)>julianday('now'))) "+
+            "AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='subscriptions' AND t.source_id=s.subscription_id)) "+
+            "OR EXISTS(SELECT 1 FROM migration_roles_stage r WHERE r.user_id=a.user_id AND r.role IN ('admin','reseller','sub_reseller') "+
+            "AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='roles' AND t.source_id=r.user_id||':'||r.role))) "+
+            "AND (SELECT enabled FROM migration_cutover_control WHERE id=1)=0 "+
+            "ON CONFLICT(user_id) DO UPDATE SET status='awaiting_verified_delivery',updated_at=datetime('now') "+
+            "WHERE migration_account_recovery_queue.status='no_longer_needed'"
+          ).run();
+        }
       }
       await env.MIGRATION_DB.prepare(
         "INSERT INTO migration_module_audit(module,status,source_count,edge_count,last_checked_at,blocker) "+
