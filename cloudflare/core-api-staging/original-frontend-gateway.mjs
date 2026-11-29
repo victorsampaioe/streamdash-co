@@ -1,3 +1,4 @@
+import {readPublicResellerPage} from "../migration-reconcile/public-reseller-pages.mjs";
 // Same-origin gateway for the original application's Cloudflare migration.
 // Deploy only on the staging hostname, using the existing private CORE service.
 // No production DNS, no public worker.dev endpoint, no arbitrary proxying.
@@ -232,6 +233,16 @@ export default {
  async fetch(request, env) {
    const url=new URL(request.url);
    if(url.protocol!=="https:" || url.hostname!=="staging.streammonitor.site" || request.headers.has("authorization"))return fail(404);
+   if(url.pathname.startsWith("/cf-api/v1/public/reseller/")){
+     if(request.method!=="GET")return fail(405);
+     if(url.search)return fail(400);
+     const match=/^\/cf-api\/v1\/public\/reseller\/(site|status)\/([a-z0-9][a-z0-9-]{1,79})$/.exec(url.pathname);
+     if(!match)return fail(404);
+     try{
+       const result=await readPublicResellerPage(env.MIGRATION_DB,match[1],match[2]);
+       return result.status===200?Response.json({ok:true,page:result.page},{headers:PRIVATE}):fail(result.status);
+     }catch{return fail(503);}
+   }
    if(url.pathname==="/cf-api/v1/public/dns-directory"){try{return await publicDnsDirectory(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/alert-channels"){try{return await alertChannels(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/admin/telegram-outbox"){try{return await telegramOutbox(request,env,url);}catch{return fail(503);}}
