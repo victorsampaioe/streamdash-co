@@ -332,8 +332,47 @@ async function refreshSignedMetadata(env){
         throw Error("source_incomplete_snapshot");
       // Only commit a completed source snapshot; no partial-page source writes.
       const sql=metadataUpsertSql(spec);
-      for(let i=0;i<rows.length;i+=35){
-        await env.MIGRATION_DB.prepare(sql).bind(snapshot,JSON.stringify(rows.slice(i,i+35))).run();
+      if(resource==="auth_users"){
+        // Validate the complete signed identity set before touching the staging mirror.
+        // Duplicate current emails or an email swap between live identities must fail closed.
+        const emails=new Set();
+        for(const row of rows){
+          if(typeof row.email!=="string"||!row.email.trim())throw Error("source_auth_email_invalid");
+          const key=row.email.toLowerCase();
+          if(emails.has(key))throw Error("source_auth_email_duplicate");
+          emails.add(key);
+        }
+        const db=env.MIGRATION_DB,statements=[],collisions=new Set();
+        for(let i=0;i<rows.length;i+=35){
+          const payload=JSON.stringify(rows.slice(i,i+35));
+          const found=await db.prepare(
+            "SELECT a.user_id FROM json_each(?) j JOIN migration_auth_accounts_stage a "+
+            "ON a.email=json_extract(j.value,'$.email') COLLATE NOCASE "+
+            "WHERE a.user_id<>json_extract(j.value,'$.user_id')"
+          ).bind(payload).all();
+          for(const {user_id} of found.results||[]){
+            if(identities.has(user_id))throw Error("source_auth_live_identity_collision");
+            collisions.add(user_id);
+          }
+          statements.push(db.prepare(sql).bind(snapshot,payload));
+        }
+        const archive=[...collisions].map(id=>db.prepare(
+          "UPDATE migration_auth_accounts_stage SET email='archived-'||user_id||'@migration.invalid',disabled=1 "+
+          "WHERE user_id=? AND EXISTS(SELECT 1 FROM migration_shadow_tombstones WHERE source_table='auth_users' AND source_id=migration_auth_accounts_stage.user_id) "+
+          "AND NOT EXISTS(SELECT 1 FROM migration_auth_sessions_stage WHERE user_id=migration_auth_accounts_stage.user_id AND revoked_at IS NULL) "+
+          "AND NOT EXISTS(SELECT 1 FROM auth_users WHERE id=migration_auth_accounts_stage.user_id) "+
+          "AND (SELECT enabled FROM migration_cutover_control WHERE id=1)=0 "+
+          "AND (SELECT enabled FROM migration_alert_dispatch_control WHERE id=1)=0 "+
+          "AND (SELECT enabled FROM migration_password_pilot_control WHERE id=1)=0"
+        ).bind(id));
+        // D1 batches are transactional: an unresolvable collision rolls back ALL auth writes,
+        // including any archive operation. Never reassign a credential or user ID.
+        if(archive.length+statements.length>100)throw Error("auth_snapshot_requires_bounded_transaction");
+        if(statements.length)await db.batch([...archive,...statements]);
+      }else{
+        for(let i=0;i<rows.length;i+=35){
+          await env.MIGRATION_DB.prepare(sql).bind(snapshot,JSON.stringify(rows.slice(i,i+35))).run();
+        }
       }
       // Soft tombstones are reversible, and never delete the historical row.
       const current=await env.MIGRATION_DB.prepare(
@@ -359,6 +398,18 @@ async function refreshSignedMetadata(env){
         " WHERE ("+spec.id+") NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table=?)"
       ).bind(resource).first();
       const status=Number(count?.n)===identities.size?"metadata_synced":"parity_pending";
+      if(resource==="auth_users"&&status==="metadata_synced"){
+        // Keep the recovery worklist current. Never send mail or enable production here.
+        await env.MIGRATION_DB.prepare(
+          "INSERT INTO migration_account_recovery_queue(user_id,reason,status,created_at,updated_at) "+
+          "SELECT a.user_id,'missing_imported_credential','awaiting_verified_delivery',datetime('now'),datetime('now') "+
+          "FROM migration_auth_accounts_stage a WHERE a.email_confirmed=1 AND a.disabled=0 "+
+          "AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table IN ('auth_users','profiles') AND t.source_id=a.user_id) "+
+          "AND NOT EXISTS(SELECT 1 FROM migration_auth_rsa_stage r WHERE r.user_id=a.user_id AND r.verification_status='verified') "+
+          "AND NOT EXISTS(SELECT 1 FROM migration_auth_secret_envelopes e WHERE e.user_id=a.user_id) "+
+          "AND (SELECT enabled FROM migration_cutover_control WHERE id=1)=0 ON CONFLICT(user_id) DO NOTHING"
+        ).run();
+      }
       await env.MIGRATION_DB.prepare(
         "INSERT INTO migration_module_audit(module,status,source_count,edge_count,last_checked_at,blocker) "+
         "VALUES(?,?,?,?,datetime('now'),?) "+
