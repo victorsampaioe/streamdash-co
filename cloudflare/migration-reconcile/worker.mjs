@@ -279,7 +279,7 @@ async function refreshSignedMetadata(env,profilesReady=true){
     for(let attempt=0;attempt<3;attempt++){
     const snapshot="signed-meta-"+resource+"-"+Date.now();
     try{
-      if(resource==="roles"&&!profilesReady)throw Error("profile_snapshot_not_verified");
+      if(["roles","auth_users"].includes(resource)&&!profilesReady)throw Error("profile_snapshot_not_verified");
       const rows=[],identities=new Set();
       let expectedTotal=null,complete=false;
       for(let page=0;page<100;page++){
@@ -366,9 +366,16 @@ async function refreshSignedMetadata(env,profilesReady=true){
         }
         const archive=[...collisions].map(id=>db.prepare(
           "UPDATE migration_auth_accounts_stage SET email='archived-'||user_id||'@migration.invalid',disabled=1 "+
-          "WHERE user_id=? AND EXISTS(SELECT 1 FROM migration_shadow_tombstones WHERE source_table='auth_users' AND source_id=migration_auth_accounts_stage.user_id) "+
+          "WHERE user_id=? AND disabled IN(0,1) "+
+          "AND (EXISTS(SELECT 1 FROM migration_shadow_tombstones WHERE source_table='auth_users' AND source_id=migration_auth_accounts_stage.user_id) "+
+          "OR (EXISTS(SELECT 1 FROM migration_shadow_tombstones WHERE source_table='profiles' AND source_id=migration_auth_accounts_stage.user_id AND last_verified_at>=datetime('now','-10 minutes')) "+
+          "AND EXISTS(SELECT 1 FROM migration_module_audit WHERE module='auto_shadow_profiles' AND status='metadata_synced' AND source_count=edge_count AND last_checked_at>=datetime('now','-10 minutes')))) "+
           "AND NOT EXISTS(SELECT 1 FROM migration_auth_sessions_stage WHERE user_id=migration_auth_accounts_stage.user_id AND revoked_at IS NULL) "+
           "AND NOT EXISTS(SELECT 1 FROM auth_users WHERE id=migration_auth_accounts_stage.user_id) "+
+          "AND NOT EXISTS(SELECT 1 FROM migration_auth_rsa_stage WHERE user_id=migration_auth_accounts_stage.user_id) "+
+          "AND NOT EXISTS(SELECT 1 FROM migration_auth_secret_envelopes WHERE user_id=migration_auth_accounts_stage.user_id) "+
+          "AND NOT EXISTS(SELECT 1 FROM migration_subscriptions_stage s WHERE s.user_id=migration_auth_accounts_stage.user_id AND s.status IN ('active','trial') AND (s.expires_at IS NULL OR julianday(s.expires_at)>julianday('now'))) "+
+          "AND NOT EXISTS(SELECT 1 FROM migration_roles_stage r WHERE r.user_id=migration_auth_accounts_stage.user_id AND r.role IN ('admin','reseller','sub_reseller') AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='roles' AND t.source_id=r.user_id||':'||r.role)) "+
           "AND (SELECT enabled FROM migration_cutover_control WHERE id=1)=0 "+
           "AND (SELECT enabled FROM migration_alert_dispatch_control WHERE id=1)=0 "+
           "AND (SELECT enabled FROM migration_password_pilot_control WHERE id=1)=0"
