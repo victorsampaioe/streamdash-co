@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { useServerFn } from "@tanstack/react-start";
+import { getMyMcpActivity } from "@/lib/mcp-activity.functions";
 import { useSubscription } from "@/hooks/use-subscription";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -27,19 +28,12 @@ function AiIntegrationPage() {
   const sub = useSubscription();
   const isActive = !!sub.data?.isActive;
 
+  const { user } = Route.useRouteContext();
+  const loadActivity = useServerFn(getMyMcpActivity);
   const activity = useQuery({
-    queryKey: ["mcp-activity"],
+    queryKey: ["mcp-activity", user.id],
     enabled: isActive,
-    queryFn: async () => {
-      const { data: userRes } = await supabase.auth.getUser();
-      if (!userRes.user) return [];
-      const { data } = await (supabase as any)
-        .from("mcp_activity_log")
-        .select("id, tool, outcome, detail, client_id, created_at")
-        .order("created_at", { ascending: false })
-        .limit(50);
-      return (data ?? []) as Array<{ id: string; tool: string; outcome: string; detail: string | null; client_id: string | null; created_at: string }>;
-    },
+    queryFn: () => loadActivity(),
     refetchInterval: 20_000,
   });
 
@@ -157,6 +151,7 @@ function AiIntegrationPage() {
           <Card className="p-5 space-y-3">
             <h2 className="font-semibold flex items-center gap-2"><Bot className="h-4 w-4" /> Histórico de ações executadas pela IA</h2>
             {activity.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
+            {activity.isError && <p role="alert" className="text-sm text-destructive">Não foi possível carregar o histórico. <button type="button" className="underline" onClick={() => void activity.refetch()}>Tentar novamente</button></p>}
             {activity.data && activity.data.length === 0 && (
               <p className="text-sm text-muted-foreground">Nenhuma ação registrada ainda.</p>
             )}
