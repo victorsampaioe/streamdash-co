@@ -3,7 +3,7 @@ import {formatBrazilianWhatsApp} from "@/lib/vitrine-football-phone";
 import {footballTeamNamePtBR} from "@/lib/vitrine-football-ptbr";
 import {Button} from "@/components/ui/button";
 import {Card} from "@/components/ui/card";
-import {supabase} from "@/integrations/supabase/client";
+import {loadSpotlightBackground} from "@/lib/backend/selected/spotlight-background";
 import type {FootballMatch} from "@/lib/vitrine-football.functions";
 
 type Props={matches:FootballMatch[];day:string;logo:string;contact:string;brandName:string;accent:string;crestImages:Record<string,string>};
@@ -11,15 +11,9 @@ type Theme="blue"|"red"|"black"|"purple";
 const THEMES={blue:{label:"Azul",color:"#37adff"},red:{label:"Vermelho",color:"#ff4242"},black:{label:"Preto",color:"#e7e8eb"},purple:{label:"Roxo",color:"#dc67ff"}} as const;
 type GalleryArt={id:string;title:string;url:string;notice:string};
 function teamKey(t:string){return t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");}
-const TEMPLATE_ENDPOINT="https://streammonitor-spotlight-backgrounds-lab.victorsampaio133.workers.dev/";
 function priority(m:FootballMatch){
  const league=m.league.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  return (/libertadores|champions league|copa do mundo/.test(league)?100:/brasileirao serie a|copa do brasil|premier league|la liga/.test(league)?80:/sul-americana|bundesliga|serie a italiana|ligue 1/.test(league)?60:20)+(m.broadcasts?.length?5:0)+(/final|classico/.test(league)?20:0);
-}
-async function headers(){
- const {data:{session},error}=await supabase.auth.getSession();const apikey=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
- if(error||!session?.access_token||!apikey)throw Error("Sessão indisponível. Entre novamente.");
- return {authorization:"Bearer "+session.access_token,apikey};
 }
 function dataUrl(blob:Blob):Promise<string>{return new Promise((res,rej)=>{const reader=new FileReader();reader.onload=()=>res(String(reader.result));reader.onerror=()=>rej(Error("Imagem inválida."));reader.readAsDataURL(blob);});}
 function decode(src:string):Promise<HTMLImageElement>{
@@ -92,7 +86,7 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,crestImages
  const background=backgrounds[theme]||"";
  const chooseTheme=(next:Theme)=>{setError("");setTheme(next);};
  useEffect(()=>{let stopped=false;setLoadingBackground(true);
-  void (async()=>{try{const h=await headers();const res=await fetch(TEMPLATE_ENDPOINT+theme,{headers:h,signal:AbortSignal.timeout(20000)});if(res.status===404)return;if(!res.ok)throw Error("Falha ao carregar o fundo.");const src=await dataUrl(await res.blob());if(!stopped)setBackgrounds(v=>({...v,[theme]:src}));}catch(e){if(!stopped)setError(e instanceof Error?e.message:"Falha no fundo.");}finally{if(!stopped)setLoadingBackground(false);}})();
+  void (async()=>{try{const background=await loadSpotlightBackground(theme);if(!background)return;const src=await dataUrl(background);if(!stopped)setBackgrounds(v=>({...v,[theme]:src}));}catch(e){if(!stopped)setError(e instanceof Error?e.message:"Falha no fundo.");}finally{if(!stopped)setLoadingBackground(false);}})();
   return ()=>{stopped=true};
  },[theme,galleryRefresh]);
  async function run(task:()=>Promise<void>){setError("");setBusy(true);try{await task();}catch(e){setError(e instanceof Error?e.message:"Falha na operação.");}finally{setBusy(false);}}
