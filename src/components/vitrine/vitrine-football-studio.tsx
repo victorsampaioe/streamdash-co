@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {useRouteContext} from "@tanstack/react-router";
-import {getCinematicBannerBrand} from "@/lib/vitrine-cinematic.functions";
-import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
+import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand,useVitrineBrand} from "@/lib/backend/selected/vitrine-brand";
 import { useQuery,useQueryClient } from "@tanstack/react-query";
 import {readArenaBackground,saveArenaBackground} from "@/lib/backend/selected/arena-background";
 import { useServerFn } from "@tanstack/react-start";
@@ -75,7 +74,7 @@ function preserveFootballChannels<T extends {matches:FootballMatch[]}>(data:T,_d
 export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"football"|"basketball"|"ufc"}={}) {
   const {user:authenticatedUser}=useRouteContext({from:"/_authenticated"});
   const qc=useQueryClient();
-  const loadBrand=useServerFn(getCinematicBannerBrand);
+  const loadBrand=useVitrineBrand();
   const globalBrand=useQuery({queryKey:["vitrine-global-brand",authenticatedUser.id],queryFn:()=>loadBrand(),staleTime:0,refetchOnWindowFocus:true,refetchOnMount:"always"});
   const [savingLogo,setSavingLogo]=useState(false);
   const load = useServerFn(getVitrineFootballMatches);
