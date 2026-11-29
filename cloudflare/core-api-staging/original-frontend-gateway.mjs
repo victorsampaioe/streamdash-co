@@ -1,3 +1,4 @@
+import {handleVitrineBackground} from "./vitrine-backgrounds.mjs";
 import {readPublicResellerPage} from "../migration-reconcile/public-reseller-pages.mjs";
 // Same-origin gateway for the original application's Cloudflare migration.
 // Deploy only on the staging hostname, using the existing private CORE service.
@@ -249,6 +250,7 @@ export default {
  async fetch(request, env) {
    const url=new URL(request.url);
    if(url.protocol!=="https:" || url.hostname!=="staging.streammonitor.site" || request.headers.has("authorization"))return fail(404);
+   if(url.pathname.startsWith("/cf-api/v1/vitrine/background/")){try{return await handleVitrineBackground(request,env,url);}catch{return fail(503);}}
    if(url.pathname.startsWith("/cf-api/v1/public/reseller/")){
      if(request.method!=="GET")return fail(405);
      if(url.search)return fail(400);
