@@ -4,6 +4,7 @@ import { SubscriptionBanner } from "@/components/subscription/subscription-banne
 import { ConversionReminders } from "@/components/subscription/conversion-reminders";
 import { TelegramBanner } from "@/components/telegram-banner";
 import { UnpaidPreview } from "@/components/subscription/unpaid-preview";
+import {OfficialBrandMark} from "@/components/vitrine/football-model-gallery";
 
 
 
@@ -300,8 +301,8 @@ function Sidebar() {
   return (
     <aside className="sm-command-sidebar hidden lg:flex w-[272px] xl:w-[290px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="p-6 flex items-center gap-3 border-b border-sidebar-border">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 ring-1 ring-primary/30"><Activity className="h-5 w-5 text-primary" /></div>
-        <div className="leading-tight"><div className="font-extrabold tracking-tight">stream<span className="text-primary">monitor</span></div><div className="text-[10px] uppercase tracking-[.2em] text-sky-300/80">BLUE EDITION</div></div>
+        <OfficialBrandMark className="h-10 w-10 shrink-0"/>
+        <div className="leading-tight"><div className="font-extrabold tracking-tight">stream<span className="text-primary">monitor</span></div><div className="text-[10px] uppercase tracking-[.2em] text-sky-300/80">MEU PAINEL</div></div>
       </div>
       <div className="flex-1 overflow-y-auto custom-scrollbar">
         <NavList />
@@ -339,7 +340,7 @@ function MobileNav() {
       <SheetContent side="left" className="w-72 p-0 bg-sidebar text-sidebar-foreground flex flex-col h-full overflow-hidden">
         <SheetHeader className="p-5 border-b border-sidebar-border">
           <SheetTitle className="flex items-center gap-2 text-left">
-            <Activity className="h-5 w-5 text-primary" />
+            <OfficialBrandMark className="h-8 w-8 shrink-0"/>
             <span className="font-bold tracking-tight">stream<span className="text-primary">monitor</span></span>
           </SheetTitle>
         </SheetHeader>
