@@ -230,6 +230,7 @@ const SHADOW_METADATA_RESOURCES = [
   "auth_users","roles","servers","subscriptions","payments","alert_channels","telegram_outbox","reseller_wallet","reseller_credit_history","credit_history","payment_finance","telegram_registry"
 ];
 const SHADOW_METADATA_SPEC = {
+  mcp_incidents:{table:"migration_mcp_incidents_stage",columns:["id","server_id","started_at","ended_at","incident_type"],pk:["id"],id:"id"},
   video_models:{table:"migration_video_models_stage",columns:["id","title","description","storage_path","duration_seconds","width","height","size_bytes","active","sort_order","created_at"],pk:["id"],id:"id"},
   reseller_site:{table:"migration_reseller_site_stage",columns:["owner_id","slug","display_name","tagline","intro","logo_url","primary_color","accent_color","whatsapp","telegram","show_servers","show_dns","show_novidades","published"],pk:["owner_id"],id:"owner_id"},
   reseller_status:{table:"migration_reseller_status_stage",columns:["owner_id","slug","display_name","description","is_public"],pk:["owner_id"],id:"owner_id"},
@@ -287,7 +288,7 @@ async function refreshSignedMetadata(env,profilesReady=true){
     "jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]
   );
   const path="/api/public/migration/shadow-metadata";
-  for(const resource of [...SHADOW_METADATA_RESOURCES,...(env.MIGRATION_VITRINE_BRANDS_ENABLED==="true"?["vitrine_brands"]:[]),...(env.MIGRATION_VISUAL_AUDIT_ENABLED==="true"?["visual_audit"]:[]),...(env.MIGRATION_VITRINE_STUDIO_ENABLED==="true"?["vitrine_history","vitrine_quota"]:[]),...(env.MIGRATION_VIDEO_MODELS_ENABLED==="true"?["video_models"]:[]),...(env.MIGRATION_RESELLER_EDITOR_ENABLED==="true"?["reseller_site","reseller_status","reseller_help","reseller_help_links","reseller_server_public"]:[])]){
+  for(const resource of [...SHADOW_METADATA_RESOURCES,...(env.MIGRATION_VITRINE_BRANDS_ENABLED==="true"?["vitrine_brands"]:[]),...(env.MIGRATION_VISUAL_AUDIT_ENABLED==="true"?["visual_audit"]:[]),...(env.MIGRATION_VITRINE_STUDIO_ENABLED==="true"?["vitrine_history","vitrine_quota"]:[]),...(env.MIGRATION_VIDEO_MODELS_ENABLED==="true"?["video_models"]:[]),...(env.MIGRATION_MCP_INCIDENTS_ENABLED==="true"?["mcp_incidents"]:[]),...(env.MIGRATION_RESELLER_EDITOR_ENABLED==="true"?["reseller_site","reseller_status","reseller_help","reseller_help_links","reseller_server_public"]:[])]){
     const spec=SHADOW_METADATA_SPEC[resource];
     for(let attempt=0;attempt<3;attempt++){
     const snapshot="signed-meta-"+resource+"-"+Date.now();
