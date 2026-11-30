@@ -157,11 +157,24 @@ describe("Vitrine Futebol: PNG nativo idêntico à prévia e Telegram",()=>{
     expect(file.name).toBe("banner-completo.png");
     expect(dimensions).toEqual([{width:2160,height:2700}]);
     const labels=fillText.mock.calls.map(c=>String(c[0]));
-    for(const text of ["FIM DE","JOGO","APITO FINAL","RESULTADO FINAL","3","1","Brasil","Singapura",
+    for(const text of ["FIM DE","JOGO","PARTIDA ENCERRADA","AMISTOSO INTERNACIONAL","3","1","Brasil","Singapura",
       "(85) 99854-5009"])expect(labels).toContain(text);
     const logos=drawImage.mock.calls.filter(c=>c[0]?.src==="data:image/png;base64,minha-logo");
-    expect(logos).toHaveLength(2);
+    expect(logos).toHaveLength(1);
     expect(canvas.toBlob).toHaveBeenCalledTimes(1);
+  });
+  it("usa o fundo oficial de fim de jogo e preenche apenas campos dinâmicos",async()=>{
+    const {config,fillText,drawImage,dimensions}=setup();
+    const finalBackground="data:image/png;base64,fundo-final";
+    const matches=[{...config.matches[0],status:"encerrado",scoreLabel:"10 × 0",league:"Copa do Brasil"}];
+    await drawFootballPngFallback({...config,matches,kind:"finished",finalBackground});
+    expect(dimensions).toEqual([{width:2160,height:2700}]);
+    expect(drawImage.mock.calls.some(c=>c[0]?.src===finalBackground&&c[1]===0&&c[2]===0&&c[3]===1080&&c[4]===1350)).toBe(true);
+    const labels=fillText.mock.calls.map(c=>c[0]);
+    expect(labels).toContain("COPA DO BRASIL");
+    expect(labels).toContain("10");expect(labels).toContain("0");
+    expect(labels).toContain("(85) 99854-5009");
+    expect(labels).not.toContain("FIM DE"); // already printed on official template
   });
   it("não permite placar de um jogo ao vivo, agendado ou sem resultado oficial",async()=>{
     const {config,canvas,dimensions}=setup();
