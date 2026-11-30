@@ -26,6 +26,6 @@ jobs:
       - name: Install pinned OAuth provider in isolated directory
         run: npm install --prefix cloudflare/oauth-staging --ignore-scripts --no-audit --no-fund
       - name: Build isolated Worker
-        run: bun build cloudflare/oauth-staging/worker.mjs --target=browser --format=esm --external=cloudflare:workers --outfile=/tmp/oauth-pilot.mjs
+        run: bun build cloudflare/oauth-staging/worker.mjs --target=browser --format=esm --external=cloudflare:workers --outfile=cloudflare/oauth-staging/.oauth-pilot-bundle.mjs
       - name: Run native OAuth protocol integration
-        run: node cloudflare/oauth-staging/integration-smoke.mjs /tmp/oauth-pilot.mjs
+        run: node cloudflare/oauth-staging/integration-smoke.mjs cloudflare/oauth-staging/.oauth-pilot-bundle.mjs
