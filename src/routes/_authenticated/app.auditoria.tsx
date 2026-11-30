@@ -1,9 +1,7 @@
 import {createFileRoute} from "@tanstack/react-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
-import {useServerFn} from "@tanstack/react-start";
 import {useState} from "react";
-import {supabase} from "@/integrations/supabase/client";
-import {runVisualAudit,saveVisualAuditBrowserProbe} from "@/lib/visual-audit.functions";
+import {loadVisualAudit,useRunVisualAudit,useSaveVisualAuditProbe,openVisualAuditCapture,visualAuditStorage} from "@/lib/backend/selected/visual-audit";
 import {Card} from "@/components/ui/card";
 import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
@@ -50,22 +48,12 @@ async function browserProbe(url:string){
 }
 
 function VisualAudit(){
-  const run=useServerFn(runVisualAudit);
-  const saveBrowserProbe=useServerFn(saveVisualAuditBrowserProbe);
+  const run=useRunVisualAudit();
+  const saveBrowserProbe=useSaveVisualAuditProbe();
   const qc=useQueryClient();
   const [working,setWorking]=useState(false);
   const [lastMode,setLastMode]=useState("");
-  const records=useQuery({queryKey:["visual-audit-history"],queryFn:async()=>{
-    const {data:{user}}=await supabase.auth.getUser();
-    if(!user)throw new Error("Entre na sua conta.");
-    const {data:roles,error:roleErr}=await supabase.rpc("has_role",{_user_id:user.id,_role:"admin"});
-    if(roleErr||roles!==true)throw new Error("Área exclusiva para administradores.");
-    const {data,error}=await supabase.from("visual_audit_checks")
-      .select("id,label,target_url,status,http_status,duration_ms,screenshot_storage_path,checked_at,diagnostic,probe_mode")
-      .eq("owner_id",user.id).order("checked_at",{ascending:false}).limit(75);
-    if(error)throw error;
-    return data??[];
-  },staleTime:30000});
+  const records=useQuery({queryKey:["visual-audit-history"],queryFn:loadVisualAudit,staleTime:30000});
   async function execute(){
     setWorking(true);
     try{
@@ -93,9 +81,7 @@ function VisualAudit(){
   }
   async function open(path:string|null){
     if(!path)return;
-    const {data,error}=await supabase.storage.from("stream-evidence").createSignedUrl(path,120);
-    if(error||!data?.signedUrl)return toast.error("Captura indisponível.");
-    window.open(data.signedUrl,"_blank","noopener,noreferrer");
+    try{await openVisualAuditCapture(path);}catch{toast.error("Captura indisponível.");}
   }
   const recent=records.data?.slice(0,4)??[];
   return <div className="space-y-5 max-w-6xl">
@@ -133,11 +119,11 @@ function VisualAudit(){
             {item.diagnostic&&<p className="text-xs text-amber-200/80 mt-1">{explainDiagnostic(item.diagnostic)}</p>}
           </div>
           <Button size="sm" variant="outline" disabled={!item.screenshot_storage_path} onClick={()=>open(item.screenshot_storage_path)}>
-            <Download size={15} className="mr-2"/>Captura
+            <Download size={15} className="mr-2"/>{item.legacy_capture?"Captura histórica (pendente)":"Captura"}
           </Button>
         </div>)}
       </div>
-      <p className="text-xs text-muted-foreground flex gap-2"><ShieldCheck size={15}/>Capturas, quando disponíveis via Cloudflare, ficam privadas no Lovable Cloud. A verificação HTTP pelo navegador é parcial e não gera captura.</p>
+      <p className="text-xs text-muted-foreground flex gap-2"><ShieldCheck size={15}/>{visualAuditStorage} A verificação HTTP pelo navegador é parcial e não gera captura.</p>
     </Card>
   </div>;
 }
