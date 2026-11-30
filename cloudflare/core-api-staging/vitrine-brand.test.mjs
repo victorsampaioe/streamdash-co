@@ -12,6 +12,7 @@ function env({roles=["admin"],brandOwner=owner,pilot=null,stale=false}={}){
   if(sql.includes("migration_cutover_control"))return {first:async()=>({enabled:0})};
   if(sql.includes("auto_shadow_vitrine_brands"))return {first:async()=>({status:"metadata_synced",source_count:1,edge_count:1,last_checked_at:stale?"2020-01-01 00:00:00":now})};
   if(sql.includes("FROM migration_vitrine_brands_stage"))return {bind:vi.fn(()=>({first:async()=>brand}))};
+  if(sql.includes("FROM migration_vitrine_brand_pilot"))return {bind:vi.fn(()=>({first:async()=>null}))};
   if(sql.includes("FROM migration_vitrine_brand_logo_pilot"))return {bind:vi.fn(()=>({first:async()=>pilot}))};
   if(sql.includes("INSERT INTO migration_vitrine_brand_logo_pilot"))return {bind};
   return {bind:()=>({})};
