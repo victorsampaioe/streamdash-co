@@ -7,6 +7,7 @@ import { extractFtwbBroadcasts } from "@/lib/vitrine-ftwb-broadcasts";
 import { cleanVerifiedBroadcasts } from "@/lib/vitrine-football-broadcast-cache";
 import { isFinishedFootballStatus,matchFinalScore,preferFootballFixture } from "@/lib/vitrine-football-results";
 import { ftwbTeamCrest } from "@/lib/vitrine-ftwb-crests";
+import { nbaTeamBadge } from "@/lib/vitrine-basketball-team-badges";
 
 /**
  * FTWB is the primary fixture provider for subscribed users.
@@ -301,7 +302,7 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
           const confirmed=/\b(?:basquete|basketball|basket|baloncesto|nba|wnba|fiba|nbb|ncaa|euroleague|eurocup|g league|liga acb|bcl|lbf)\b/.test(evidence)||
             /\b(?:lakers|celtics|knicks|warriors|nuggets|cavaliers|timberwolves|thunder|clippers|grizzlies|mavericks|76ers|pacers|pelicans|trail blazers|sacramento kings|phoenix suns|orlando magic|miami heat|chicago bulls|brooklyn nets|toronto raptors|milwaukee bucks|atlanta hawks|charlotte hornets|detroit pistons|houston rockets|utah jazz|washington wizards|san antonio spurs)\b/.test(teams);
           if(invalid||!confirmed||m.day!==data.date){excludedRecords++;continue;}
-          matches.push({...m,broadcasts:cleanVerifiedBroadcasts(m.broadcasts??[]),playerPhoto:undefined,playerName:undefined});
+          matches.push({...m,homeBadge:nbaTeamBadge(m.home,m.league)||m.homeBadge,awayBadge:nbaTeamBadge(m.away,m.league)||m.awayBadge,broadcasts:cleanVerifiedBroadcasts(m.broadcasts??[]),playerPhoto:undefined,playerName:undefined});
         }
         if(items.length&&matches.length===0)throw Error("no_verified_basketball");
         feed={matches,source:"FTWB",sport:"basketball",queriedDate:data.date,checkedAt:new Date().toISOString(),providerRecords:items.length,excludedRecords};
