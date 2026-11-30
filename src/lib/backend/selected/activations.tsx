@@ -6,9 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
+import {activationReceiptText,activationRequestedLabel,activationExpiryLabel} from "@/lib/activation-receipt";
 import {
   Smartphone, Search, ShieldCheck, Clock3, ArrowRight, AlertTriangle,
-  CheckCircle2, RefreshCw, History, CreditCard, Tv2, LockKeyhole, Zap, TrendingUp, Sparkles, Layers3, X
+  CheckCircle2, RefreshCw, History, CreditCard, Tv2, LockKeyhole, Zap, TrendingUp, Sparkles, Layers3, X, Copy
 } from "lucide-react";
 import { toast } from "sonner";
 import { NewUserTelegramSupport } from "@/components/subscription/new-user-telegram-support";
@@ -135,6 +137,14 @@ export default function AppActivationPage() {
   const canActivate=access?.allowed===true&&(access.kind==="paid"||trialActive);
   const countdown=[Math.floor(remaining/3600000),Math.floor(remaining/60000)%60,Math.floor(remaining/1000)%60].map(v=>String(v).padStart(2,"0")).join(":");
   const [tab, setTab] = useState<"catalogo" | "historico">("catalogo");
+  const [receipt,setReceipt]=useState<Item|null>(null);
+  const receiptRef=useRef<HTMLTextAreaElement|null>(null);
+  const receiptText=receipt?activationReceiptText(receipt):null;
+  async function copyReceipt(){
+    if(!receiptText)return;
+    try{await navigator.clipboard.writeText(receiptText);toast.success("Texto copiado com sucesso!");}
+    catch{receiptRef.current?.focus();receiptRef.current?.select();toast.info("Selecione e copie o texto para enviar ao cliente.");}
+  }
   const selectedApp=useSearch({from:"/_authenticated/app/ativacao-aplicativos"}).app;
   const [search, setSearch] = useState(selectedApp??"");
   const [selected, setSelected] = useState<CatalogApp | null>(null);
@@ -387,10 +397,10 @@ export default function AppActivationPage() {
       {historyLoading ? <p className="text-sm text-muted-foreground">Consultando histórico...</p> :
         !history?.items?.length ? <Card className="flex flex-col items-center gap-3 rounded-2xl border-dashed p-12 text-center">
           <History size={32} className="text-muted-foreground"/><p className="font-semibold">Nenhuma ativação solicitada</p><p className="text-xs text-muted-foreground">Quando suas ativações começarem, o acompanhamento aparecerá aqui.</p>
-        </Card> : <div className="space-y-3">{history.items.map(item => <Card key={item.id} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4">
-          <div><p className="font-semibold">{item.appName}</p><p className="mt-1 font-mono text-xs text-muted-foreground">MAC: {item.mac}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleString("pt-BR")}</p></div>
-          <Badge variant="outline">{statusLabel(item.status)}</Badge>
+        </Card> : <div className="space-y-3">{history.items.map(item => <Card key={item.id} className="flex items-start justify-between gap-3 rounded-2xl p-3 sm:p-4">
+          <div className="min-w-0 flex-1"><p className="break-words text-sm font-bold sm:text-base">{item.appName}</p><p className="mt-1 break-all font-mono text-xs text-muted-foreground">MAC: {item.mac}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{activationRequestedLabel(item.createdAt)}</p></div>
+          {item.status==="activated"?<Button type="button" size="sm" variant="outline" onClick={()=>setReceipt(item)} aria-label={"Ativado · copiar comprovante de "+item.appName} className="h-auto shrink-0 flex-col gap-1 rounded-xl border-emerald-400/30 bg-emerald-500/10 px-2.5 py-2 text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300"><span className="flex items-center gap-1.5 font-bold"><CheckCircle2 size={14}/>Ativado</span><span className="flex items-center gap-1 text-[10px]"><Copy size={11}/>Copiar dados</span></Button>:<Badge variant="outline" className="shrink-0">{statusLabel(item.status)}</Badge>}
         </Card>)}</div>}
     </section>}
     {selected && (canActivate || !!pixOrder) && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label="Confirmar ativação">
@@ -444,6 +454,20 @@ export default function AppActivationPage() {
         </div>
       </Card>
     </div>}
+    <Dialog open={!!receipt&&!!receiptText} onOpenChange={open=>{if(!open)setReceipt(null)}}>
+      <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
+        <DialogHeader><DialogTitle className="flex items-center gap-2 text-emerald-400"><CheckCircle2 size={20}/>Aplicativo ativado com sucesso!</DialogTitle><DialogDescription>Copie os dados para enviar ao seu cliente.</DialogDescription></DialogHeader>
+        {receipt&&receiptText&&<div className="space-y-3 rounded-xl border border-border border-l-4 border-l-emerald-400 bg-muted/30 p-4 text-sm">
+          <p><span className="text-muted-foreground">App ativado:</span> <strong>{receipt.appName}</strong></p>
+          <p className="break-all"><span className="text-muted-foreground">MAC:</span> <span className="font-mono">{receipt.mac}</span></p>
+          <p><span className="text-muted-foreground">Solicitado em:</span> {activationRequestedLabel(receipt.createdAt)}</p>
+          <p><span className="text-muted-foreground">Data de expiração:</span> {activationExpiryLabel(receipt.expiresAt)}</p>
+        </div>}
+        <Button type="button" className="w-full gap-2" onClick={()=>void copyReceipt()}><Copy size={16}/>Copiar texto</Button>
+        <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Texto para copiar manualmente</summary><textarea ref={receiptRef} readOnly value={receiptText||""} onFocus={e=>e.currentTarget.select()} className="mt-2 min-h-40 w-full rounded-lg border bg-background p-2 text-xs text-foreground" aria-label="Comprovante da ativação"/></details>
+        <Button type="button" variant="outline" className="w-full" onClick={()=>setReceipt(null)}>Fechar</Button>
+      </DialogContent>
+    </Dialog>
     <footer className="flex items-center gap-2 text-xs text-muted-foreground"><CheckCircle2 size={16} className="text-blue-400"/> Serviços de licenciamento de aplicativos. A disponibilidade e o conteúdo dependem de fornecedores externos.</footer>
   </div>;
 }
