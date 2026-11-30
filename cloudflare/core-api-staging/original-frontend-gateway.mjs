@@ -14,6 +14,7 @@ import {readPublicResellerPage} from "../migration-reconcile/public-reseller-pag
 // Deploy only on the staging hostname, using the existing private CORE service.
 // No production DNS, no public worker.dev endpoint, no arbitrary proxying.
 const API = new Map([
+  ["/cf-api/auth/capabilities", ["GET", "/auth/capabilities"]],
   ["/cf-api/auth/me", ["GET", "/auth/me"]],
   ["/cf-api/auth/csrf", ["GET", "/auth/csrf"]],
   ["/cf-api/auth/request", ["POST", "/auth/request"]],
