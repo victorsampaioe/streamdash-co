@@ -195,11 +195,11 @@ function paintFallbackBadge(ctx:CanvasRenderingContext2D,x:number,y:number,
   ctx.fillText(label,x+size/2,y+size/2+1);
   ctx.restore();
 }
-function whatsappIcon(ctx:CanvasRenderingContext2D,x:number,y:number){
-  ctx.save();ctx.fillStyle="#11b96d";rounded(ctx,x,y,48,48,12);ctx.fill();
+function whatsappIcon(ctx:CanvasRenderingContext2D,x:number,y:number,round=false){
+  ctx.save();ctx.fillStyle=round?"#25D366":"#11b96d";if(round){ctx.shadowColor="#25d366";ctx.shadowBlur=10;ctx.beginPath();ctx.arc(x+24,y+24,23,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;}else{rounded(ctx,x,y,48,48,12);ctx.fill();}
   try{
     const svgPath="M16 3C8.82 3 3 8.78 3 15.94c0 2.28.6 4.5 1.72 6.47L3 29l6.77-1.77a13.06 13.06 0 0 0 6.23 1.57c7.18 0 13-5.79 13-12.94S23.18 3 16 3Zm0 23.44c-1.94 0-3.84-.52-5.49-1.5l-.39-.23-4.02 1.05 1.07-3.9-.25-.4a10.47 10.47 0 0 1-1.6-5.52c0-5.84 4.8-10.59 10.7-10.59 5.9 0 10.7 4.75 10.7 10.59S21.9 26.44 16 26.44Zm5.88-7.94c-.32-.16-1.88-.92-2.18-1.02-.29-.11-.5-.16-.71.16-.21.32-.82 1.02-1.22.18-.21-.37-.24-.69-.08-.32.16-1.35.49-2.58-1.57-.95-.84-1.59-1.87-1.77-2.19-.18-.31-.02-.48.14-.64.15-.14.32-.37.48-.55.16-.19.21-.32.32-.53.11-.21.05-.4-.03-.56-.08-.16-.71-1.71-.97-2.34-.26-.61-.52-.52-.72-.53h-.61c-.21 0-.55.08-.84.4-.29.32-1.1 1.07-1.1 2.62s1.13 3.05 1.29 3.26c.16.21 2.23 3.39 5.41 4.75.76.32 1.35.52 1.81.66.76.24 1.46.2 2.01.12.61-.09 1.88-.77 2.14-1.52.26-.75.26-1.39.18-1.53-.08-.13-.29-.21-.61-.37Z";
-    ctx.save();ctx.translate(x+3,y+3);ctx.scale(1.3,1.3);ctx.fillStyle="#fff";
+    ctx.save();ctx.translate(x+(round?2:3),y+(round?2:3));ctx.scale(round?1.375:1.3,round?1.375:1.3);ctx.fillStyle="#fff";
     ctx.fill(new Path2D(svgPath));ctx.restore();
   }catch{
     ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.beginPath();
@@ -242,7 +242,14 @@ function drawFinalNeon(ctx:CanvasRenderingContext2D,data:FootballCanvasData,matc
   }
   if(brand)contain(ctx,brand,385,14,310,122);
   else write(data.name||"Stream Monitor",540,78,440,30);
-  write(match.league.toUpperCase(),584,437,414,34);
+  // Keep the competition inside the usable space to the right of the trophy.
+  // Fit font size naturally rather than horizontally compressing the lettering.
+  const league=match.league.trim().toUpperCase();
+  const round=league.match(/^(.*?)\s*[·•–-]\s*(\d+[ªº°]?\s*(?:RODADA|ROUND))$/u);
+  const leagueWidth=400,leagueCenter=584;
+  const fit=(value:string,max:number,size:number)=>{ctx.save();setFont(ctx,size,900);const w=ctx.measureText(value).width;ctx.restore();return Math.max(17,Math.min(size,Math.floor(size*max/Math.max(w,1))));};
+  if(round){write(round[1],leagueCenter,421,leagueWidth,fit(round[1],leagueWidth,31));write(round[2],leagueCenter,453,leagueWidth,23,gold);}
+  else write(league,leagueCenter,437,leagueWidth,fit(league,leagueWidth,32));
   const teams=[{team:match.home,badge:homeBadge,cx:224},{team:match.away,badge:awayBadge,cx:856}];
   teams.forEach(({team,badge,cx})=>{
     if(badge)contain(ctx,badge,cx-94,556,188,177);
@@ -252,7 +259,7 @@ function drawFinalNeon(ctx:CanvasRenderingContext2D,data:FootballCanvasData,matc
   write(String(homeGoals),445,680,116,116);write("×",540,680,65,72,gold);write(String(awayGoals),635,680,116,116);
   write(stampDate(data.day),324,912,362,28);write("PARTIDA ENCERRADA",756,912,363,29,blue);
   const phone=formatBrazilianWhatsApp(data.contact);
-  if(phone){write("ASSINE AGORA PELO",298,1178,370,23);write("WHATSAPP",298,1212,370,35,blue);whatsappIcon(ctx,563,1169);write(phone,793,1194,343,37);}
+  if(phone){write("ASSINE AGORA PELO",298,1178,370,23);write("WHATSAPP",298,1212,370,35,blue);ctx.save();ctx.translate(548,1161);ctx.scale(1.34,1.34);whatsappIcon(ctx,0,0,true);ctx.restore();write(phone,793,1194,343,37);}
   else write("RESULTADO FINAL",540,1195,700,35);
 }
 
