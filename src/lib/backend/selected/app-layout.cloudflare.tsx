@@ -1,5 +1,5 @@
 import {Link,Outlet,useNavigate,useRouterState} from "@tanstack/react-router";
-import {Activity,LayoutDashboard,ServerIcon,Bell,Users,LogOut,Sun,Moon,Menu,Send,Sparkles,BookOpen,Globe,ShoppingBag,Gauge,Smartphone,Wallet,KeyRound,Film,ChevronDown,ChevronRight,Settings2,ShieldAlert,Trophy,CreditCard,Radio,Gift,Lock} from "lucide-react";
+import {Activity,LayoutDashboard,ServerIcon,Bell,Users,LogOut,Sun,Moon,Menu,Send,Sparkles,BookOpen,Globe,ShoppingBag,Gauge,Smartphone,Wallet,KeyRound,Film,ChevronDown,ChevronRight,Settings2,ShieldAlert,Trophy,CreditCard,Radio,Gift,Lock,Search,Home,Grid2X2,ArrowUpRight} from "lucide-react";
 import {useEffect,useState,useSyncExternalStore} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
@@ -60,46 +60,37 @@ function useNavItems(){
  ];return items;
 }
 const NAV_GROUPS = [
- {name:"Visão geral", labels:["Dashboard"]},
- {name:"Servidores e monitoramento",labels:["Servidores","Radar de Falhas","Radar Inteligente DNS","Alertas","Diagnóstico","Ranking","Performance","Status dos Aplicativos","Biblioteca de Evidências","Evidências"]},
- {name:"Ativação de Aplicativos",labels:["Ativação de Aplicativos","TV+ Express"]},
- {name:"Ativação Anual",labels:["Ativação Anual"]},
+ {name:"Início", labels:["Dashboard"]},
+ {name:"Monitoramento",labels:["Servidores","Radar de Falhas","Radar Inteligente DNS","Alertas","Diagnóstico","Ranking","Performance","Status dos Aplicativos","Biblioteca de Evidências","Evidências"]},
+ {name:"Ativações",labels:["Ativação de Aplicativos","TV+ Express","Ativação Anual"]},
  {name:"Inteligência e conteúdo",labels:["Central Inteligente","Radar Brasil","Inteligência de Conteúdo","Conteúdo do Servidor"]},
  {name:"Vitrine e artes",labels:["Designer IA Pro","Vitrine IA Futebol","Vitrine Basquete","Vitrine UFC","Vitrine Banner","Vitrine IA","Vitrine Vídeos","Admin · Vitrine Vídeo MP4","Admin · Biblioteca de Vídeos"]},
  {name:"Revenda",labels:["Painel Revendedor","Minha Página","Indique e Ganhe","Conquistas","Portal de Parceiros","Portal do Aplicativo"]},
- {name:"Assinatura e créditos",labels:["Minha Assinatura"]},
+ {name:"Financeiro",labels:["Minha Assinatura"]},
  {name:"Ajuda e suporte",labels:["Central de Ajuda","Ajuda para Clientes"]},
  {name:"Configurações",labels:["Identidade visual"]},
  {name:"Administração",labels:["Admin ·","Auditoria Visual"]},
 ] as const;
 
+const sectionIcons=[Home,ServerIcon,Smartphone,Sparkles,Film,ShoppingBag,Wallet,BookOpen,Settings2,ShieldAlert];
 function NavList({onNavigate}:{onNavigate?:()=>void}){
  const pathname=useRouterState({select:r=>r.location.pathname}).replace(/\/$/,"");
  const items=useNavItems();
- const groups=NAV_GROUPS.map(g=>({...g,items:items.filter(i=>g.labels.some(l=>i.label===l||i.label.startsWith(l+" ·")||i.label.startsWith(l+" "))) }));
- const activeGroup=groups.find(g=>g.items.some(i=>i.to==="/app"?pathname==="/app":pathname===i.to||pathname.startsWith(i.to+"/")))?.name??"Visão geral";
+ const [search,setSearch]=useState("");
+ const normalized=search.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ const groups=NAV_GROUPS.map((g,n)=>({...g,icon:sectionIcons[n]??Grid2X2,items:items.filter(i=>g.labels.some(l=>i.label===l||i.label.startsWith(l+" ·")||i.label.startsWith(l+" "))).filter(i=>!normalized||(g.name+" "+i.label).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().includes(normalized))}));
+ const activeGroup=groups.find(g=>g.items.some(i=>i.to==="/app"?pathname==="/app":pathname===i.to||pathname.startsWith(i.to+"/")))?.name??"Início";
  const [open,setOpen]=useState<string[]>([activeGroup]);
  useEffect(()=>{setOpen(prev=>prev.includes(activeGroup)?prev:[...prev,activeGroup]);},[activeGroup]);
- return <nav className="sm-command-nav px-3 py-5 space-y-2 flex-1" aria-label="Navegação principal">{groups.filter(g=>g.items.length).map(g=><div key={g.name} className="rounded-lg"><button type="button" aria-expanded={open.includes(g.name)} onClick={()=>setOpen(v=>v.includes(g.name)?v.filter(x=>x!==g.name):[...v,g.name])} className="w-full flex items-center justify-between rounded-lg px-3 py-2 text-xs font-bold text-sidebar-foreground/75 hover:bg-sidebar-accent/60"><span>{g.name}</span>{open.includes(g.name)?<ChevronDown size={15}/>:<ChevronRight size={15}/>}</button>{open.includes(g.name)&&<div className="space-y-0.5 pl-1">{g.items.map(i=>{const active=i.to==="/app"?pathname==="/app":pathname===i.to||pathname.startsWith(i.to+"/");const cls=cn("sm-command-nav-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors",active?"bg-primary/15 text-primary font-semibold":"text-sidebar-foreground/65 hover:bg-sidebar-accent/65");return !available.has(i.to)?<span key={i.to} className={cls+" opacity-50"} title="Em migração" aria-disabled="true"><i.icon className="h-4 w-4 shrink-0"/><span className="flex-1">{i.label}</span><Lock size={12}/></span>:i.to==="/admin/designer-lab"?<a key={i.to} href={i.to} className={cls}><i.icon className="h-4 w-4"/>{i.label}</a>:<Link key={i.to} to={i.to} className={cls} aria-current={active?"page":undefined} onClick={onNavigate}><i.icon className="h-4 w-4 shrink-0"/><span>{i.label}</span></Link>})}</div>}</div>)}</nav>;
+ return <nav className="px-3 py-4 space-y-1.5" aria-label="Navegação principal">
+ <div className="relative mb-4"><Search size={16} className="absolute left-3 top-3 text-muted-foreground"/><input aria-label="Buscar ferramenta" placeholder="Buscar ferramenta..." value={search} onChange={e=>setSearch(e.target.value)} className="w-full h-10 rounded-xl border border-border bg-background/60 pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-primary/40"/></div>
+ <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[.18em] text-muted-foreground">Seu espaço de trabalho</p>
+ {groups.filter(g=>g.items.length).map(g=><div key={g.name}>{g.name==="Início"&&!normalized?<Link to="/app" onClick={onNavigate} aria-current={pathname==="/app"?"page":undefined} className={cn("flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold",pathname==="/app"?"bg-primary/15 text-primary":"text-foreground/80 hover:bg-muted")}><Home size={18}/>Início</Link>:<><button type="button" aria-expanded={!!normalized||open.includes(g.name)} onClick={()=>setOpen(v=>v.includes(g.name)?v.filter(x=>x!==g.name):[...v,g.name])} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-foreground/80 hover:bg-muted"><g.icon size={18} className="shrink-0 text-sky-500"/><span className="flex-1">{g.name}</span>{normalized||open.includes(g.name)?<ChevronDown size={14}/>:<ChevronRight size={14}/>}</button>{(normalized||open.includes(g.name))&&<div className="ml-5 space-y-1 border-l border-border pl-2">{g.items.map(i=>{const active=i.to==="/app"?pathname==="/app":pathname===i.to||pathname.startsWith(i.to+"/");const cls=cn("flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-[13px] leading-snug",active?"bg-primary/15 text-primary font-semibold":"text-muted-foreground hover:bg-muted hover:text-foreground");return !available.has(i.to)?<span key={i.to} className={cls+" opacity-60"} aria-disabled="true" title="Em migração"><i.icon size={15} className="shrink-0"/><span className="flex-1">{i.label}</span><Lock size={12} className="shrink-0"/></span>:i.to==="/admin/designer-lab"?<a key={i.to} href={i.to} className={cls}><i.icon size={15}/>{i.label}</a>:<Link key={i.to} to={i.to} className={cls} aria-current={active?"page":undefined} onClick={onNavigate}><i.icon size={15} className="shrink-0"/><span>{i.label}</span></Link>})}</div>}</>}</div>)}
+ {normalized&&!groups.some(g=>g.items.length)&&<p className="px-3 py-4 text-xs text-muted-foreground">Nenhuma ferramenta encontrada.</p>}
+ </nav>;
 }
-function Sidebar() {
-  return (
-    <aside className="sm-command-sidebar hidden lg:flex w-[272px] xl:w-[290px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
-      <div className="p-6 flex items-center gap-3 border-b border-sidebar-border">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 ring-1 ring-primary/30"><Activity className="h-5 w-5 text-primary" /></div>
-        <div className="leading-tight"><div className="font-extrabold tracking-tight">stream<span className="text-primary">monitor</span></div><div className="text-[10px] uppercase tracking-[.2em] text-sky-300/80">BLUE EDITION</div></div>
-      </div>
-      <div className="flex-1 overflow-y-auto custom-scrollbar">
-        <NavList />
-      </div>
-      <div className="p-4 border-t border-sidebar-border mt-auto space-y-2">
-        <TelegramLink />
-        <SignOutButton />
-      </div>
-    </aside>
-  );
-}
-
+function Brand(){return <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-gradient-to-br from-sky-400 to-blue-700 text-white shadow-lg shadow-blue-500/20"><Activity size={23}/></span><div className="leading-tight"><div className="text-[17px] font-extrabold tracking-tight">stream<span className="text-sky-500">monitor</span></div><div className="text-[9px] font-bold uppercase tracking-[.2em] text-muted-foreground">Workspace</div></div></div>}
+function Sidebar(){return <aside className="sticky top-0 hidden h-dvh w-[262px] shrink-0 flex-col border-r border-border bg-card lg:flex xl:w-[278px]"><div className="px-5 py-6"><Brand/></div><div className="min-h-0 flex-1 overflow-y-auto"><NavList/></div><div className="border-t border-border p-3"><TelegramLink/><SignOutButton/></div></aside>}
 function TelegramLink() {
   return (
     <a
@@ -113,38 +104,21 @@ function TelegramLink() {
   );
 }
 
-function MobileNav() {
-  const [open, setOpen] = useState(false);
-  return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="lg:hidden h-10 w-10 rounded-xl border border-sky-400/20 bg-sky-400/[0.06] text-sky-100 hover:bg-sky-400/15" aria-label="Abrir menu">
-          <Menu className="h-5 w-5" />
-        </Button>
-      </SheetTrigger>
-      <SheetContent side="left" className="w-72 p-0 bg-sidebar text-sidebar-foreground flex flex-col h-full overflow-hidden">
-        <SheetHeader className="p-5 border-b border-sidebar-border">
-          <SheetTitle className="flex items-center gap-2 text-left">
-            <Activity className="h-5 w-5 text-primary" />
-            <span className="font-bold tracking-tight">stream<span className="text-primary">monitor</span></span>
-          </SheetTitle>
-        </SheetHeader>
-        <div className="flex-1 overflow-y-auto custom-scrollbar">
-          <NavList onNavigate={() => setOpen(false)} />
-        </div>
-        <div className="p-3 border-t border-sidebar-border mt-auto space-y-1">
-          <TelegramLink />
-          <SignOutButton />
-        </div>
-      </SheetContent>
-    </Sheet>
-  );
+function MobileNav({bottom=false}:{bottom?:boolean}){
+ const [open,setOpen]=useState(false);
+ return <Sheet open={open} onOpenChange={setOpen}><SheetTrigger asChild>{bottom?<button type="button" className="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-1 text-[10px] font-medium text-muted-foreground" aria-label="Todas as ferramentas"><Grid2X2 size={21}/>Mais</button>:<Button variant="ghost" size="icon" className="lg:hidden rounded-xl" aria-label="Abrir menu"><Menu size={23}/></Button>}</SheetTrigger><SheetContent side="left" className="flex h-full w-[min(88vw,330px)] flex-col overflow-hidden border-border bg-card p-0 text-foreground"><SheetHeader className="border-b border-border p-5"><SheetTitle className="text-left"><Brand/></SheetTitle></SheetHeader><div className="min-h-0 flex-1 overflow-y-auto"><NavList onNavigate={()=>setOpen(false)}/></div><div className="border-t border-border p-3"><TelegramLink/><SignOutButton/></div></SheetContent></Sheet>;
 }
-
-
 function Topbar(){
- const {theme,toggle}=useTheme();const admin=useSession().data?.roles.includes("admin");
- return <header className={["sm-command-topbar sticky top-0 z-30 flex min-h-[72px] items-center gap-2 border-b px-4 backdrop-blur-xl lg:px-8",theme==="dark"?"border-sky-400/15 bg-[#071326]/95 text-slate-100":"border-border/60 bg-background/95"].join(" ")}><MobileNav/><div className="flex min-w-0 items-center gap-2 lg:hidden"><Activity className="h-6 w-6 shrink-0 text-sky-400"/><span className="truncate text-sm font-extrabold">Stream <span className="text-sky-400">Monitor</span></span></div><div className="hidden lg:flex flex-1 items-center gap-2 text-xs font-medium text-muted-foreground"><span className="h-2 w-2 rounded-full bg-primary"/>Centro de operações / Stream Monitor</div><div className="flex-1 lg:hidden"/>{admin&&<Link to="/app/admin" aria-label="Abrir painel administrativo"><Button size="sm" variant="outline" className="h-10 rounded-xl"><ShieldAlert className="h-4 w-4"/><span className="hidden sm:inline">Admin</span></Button></Link>}<Button variant="ghost" size="icon" onClick={toggle} aria-label="Alternar tema" className="h-10 w-10 rounded-xl border border-sky-400/15">{theme==="dark"?<Sun size={16}/>:<Moon size={16}/>}</Button></header>;
+ const {theme,toggle}=useTheme(),session=useSession().data;
+ const pathname=useRouterState({select:r=>r.location.pathname}).replace(/\/$/,"");
+ const items=useNavItems();
+ const title=items.find(i=>i.to===pathname)?.label??"Seu painel";
+ return <header className="sticky top-0 z-30 flex min-h-[66px] items-center gap-2 border-b border-border bg-background/95 px-4 backdrop-blur-lg sm:px-6"><MobileNav/><div className="flex items-center gap-2 lg:hidden"><Activity size={23} className="text-sky-500"/><span className="text-sm font-extrabold">Stream<span className="text-sky-500">Monitor</span></span></div><div className="hidden lg:block"><p className="text-xs text-muted-foreground">Seu espaço / Stream Monitor</p><p className="text-sm font-semibold">{title}</p></div><div className="flex-1"/>{session?.roles.includes("admin")&&<Link to="/app/admin" aria-label="Administração" className="rounded-xl border border-border p-2.5 text-primary"><ShieldAlert size={18}/></Link>}<Link to="/app/alerts" aria-label="Alertas" className="rounded-xl border border-border p-2.5"><Bell size={18}/></Link><Button variant="ghost" size="icon" onClick={toggle} aria-label="Alternar tema" className="rounded-xl border border-border">{theme==="dark"?<Sun size={17}/>:<Moon size={17}/>}</Button><div className="hidden h-9 w-9 items-center justify-center rounded-full bg-primary/15 text-sm font-bold uppercase text-primary sm:flex" title={session?.user.email??"Conta"}>{session?.user.email?.slice(0,1)??"S"}</div></header>
+}
+function BottomNav(){
+ const pathname=useRouterState({select:r=>r.location.pathname}).replace(/\/$/,"");
+ const items=[{to:"/app",label:"Início",icon:Home},{to:"/app/servers",label:"Servidores",icon:ServerIcon},{to:"/app/ativacao-aplicativos",label:"Ativar apps",icon:Smartphone},{to:"/app/subscription",label:"Plano",icon:Wallet}];
+ return <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"><nav aria-label="Atalhos principais" className="flex items-stretch">{items.map(i=>{const active=i.to==="/app"?pathname==="/app":pathname===i.to||pathname.startsWith(i.to+"/");return <Link key={i.to} to={i.to} aria-current={active?"page":undefined} className={cn("flex min-h-[55px] min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[10px] font-medium",active?"text-primary":"text-muted-foreground")}><span className={cn("rounded-xl px-2.5 py-1",active&&"bg-primary/15")}><i.icon size={20}/></span>{i.label}</Link>})}<MobileNav bottom/></nav></div>;
 }
 function SignOutButton(){
  const qc=useQueryClient(),navigate=useNavigate();const [busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -153,5 +127,5 @@ function SignOutButton(){
 }
 export default function AppOutletShell(){
  const desktop=useSyncExternalStore(subscribeDesktop,desktopSnapshot,()=>false);
- return <div className="sm-app-shell min-h-dvh flex min-w-0 bg-background text-foreground">{desktop&&<Sidebar/>}<div className="sm-app-body flex-1 flex flex-col min-w-0"><Topbar/><main id="main-content" className="sm-command-content flex-1 min-w-0 px-4 py-5 sm:px-6 sm:py-7 xl:px-10 xl:py-9 max-w-[1720px] w-full mx-auto"><Outlet/></main></div></div>;
+ return <div className="min-h-dvh flex min-w-0 bg-background text-foreground">{desktop&&<Sidebar/>}<div className="min-w-0 flex-1 flex flex-col"><Topbar/><main id="main-content" className="flex-1 min-w-0 w-full max-w-[1440px] mx-auto px-4 pt-5 pb-[calc(90px+env(safe-area-inset-bottom))] sm:px-6 lg:p-8"><Outlet/></main></div><BottomNav/></div>;
 }
