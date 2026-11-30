@@ -1,11 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import {loadPublicServerStatus,PublicStatusDetails} from "@/lib/backend/selected/public-server-status";
 import { Activity, ShieldCheck, Clock, Gauge } from "lucide-react";
 import { StatusDot, StatusLabel } from "@/components/status-dot";
 import { UptimeSparkline } from "@/components/uptime-sparkline";
 import { Card } from "@/components/ui/card";
-import { GlobalCheckMap } from "@/components/global-check-map";
 import { effectiveAccessStatus, accessStatusLabel, DNS_STALE_AFTER_MS } from "@/lib/dns-state";
 
 
@@ -25,26 +24,8 @@ export const Route = createFileRoute("/status/$slug")({
 
 function PublicStatus() {
   const { slug } = Route.useParams();
-  const { data: server, isLoading, isError } = useQuery({
-    queryKey: ["public-server", slug],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc("get_public_status_v2", { _slug: slug });
-      if (error) throw error;
-      return (data as any[])?.[0] ?? null;
-    },
-    refetchInterval: 20000,
-  });
-
-  const { data: checks = [] } = useQuery({
-    enabled: !!server?.id,
-    queryKey: ["public-checks", slug],
-    queryFn: async () => {
-      const { data } = await supabase.rpc("get_public_checks", { _slug: slug, _limit: 60 });
-      return (data as any[]) ?? [];
-    },
-    refetchInterval: 20000,
-  });
-
+  const {data,isLoading,isError}=useQuery({queryKey:["public-server-status",slug],queryFn:()=>loadPublicServerStatus(slug),refetchInterval:20000});
+  const server=data?.server??null,checks=data?.checks??[];
   const upCount = checks.filter((c: any) => c.status === "up").length;
   const uptimePct = checks.length ? (upCount / checks.length) * 100 : null;
   const lastIncident = checks.find((c: any) => c.status !== "up") ?? null;
@@ -129,7 +110,7 @@ function PublicStatus() {
             </Card>
 
             <div className="mt-6">
-              <GlobalCheckMap serverId={server.id} />
+              <PublicStatusDetails serverId={server.id} />
             </div>
 
           </>

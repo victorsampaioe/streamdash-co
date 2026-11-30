@@ -1,0 +1,40 @@
+name: Cloudflare native readiness
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  independent-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.0"
+      - run: bun install --frozen-lockfile
+      - name: Inventory and independent build
+        run: bun run build:cloudflare
+      # Route generator runs in the normal build even if the native dependency guard blocks.
+      # This is a compile-only check; it never deploys or proves native independence.
+      - name: Generate route types and verify compatibility build
+        if: ${{ !cancelled() }}
+        run: bun run build
+      - name: TypeScript verification
+        if: ${{ !cancelled() }}
+        run: bunx tsc --noEmit
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: bunx vitest run
+      - name: Finance isolated tests
+        if: ${{ !cancelled() }}
+        run: node --test cloudflare/finance-staging/*.test.mjs
+      - name: Upload dependency inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudflare-route-inventory
+          path: /tmp/route-runtime-inventory.json
+          if-no-files-found: warn

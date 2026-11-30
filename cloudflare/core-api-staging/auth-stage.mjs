@@ -53,7 +53,7 @@ export async function verifyOpaqueSession(request,env,now=Date.now()){
   "SELECT s.user_id,s.expires_at,a.disabled FROM migration_auth_sessions_stage s "+
   "JOIN migration_auth_accounts_stage a ON a.user_id=s.user_id "+
   "JOIN migration_auth_pilot_allowlist l ON l.user_id=a.user_id "+
-  "WHERE s.refresh_token_hash=? AND s.revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table IN ('auth_users','profiles') AND t.source_id=a.user_id) AND a.email_confirmed=1 AND (SELECT count(*) FROM migration_module_audit WHERE module IN ('auto_shadow_auth_users','auto_shadow_profiles','auto_shadow_roles') AND status='metadata_synced' AND last_checked_at>=datetime('now','-30 minutes'))=3"
+  "WHERE s.refresh_token_hash=? AND s.revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table IN ('auth_users','profiles') AND t.source_id=a.user_id) AND a.email_confirmed=1 AND (SELECT count(*) FROM migration_module_audit WHERE module IN ('auto_shadow_auth_users','auto_shadow_profiles','auto_shadow_roles') AND status='metadata_synced' AND source_count=edge_count AND julianday(last_checked_at) BETWEEN julianday('now','-30 minutes') AND julianday('now','+1 minute'))=3"
  ).bind(key).first();
  if(!session||session.disabled!==0||!Number.isFinite(Date.parse(session.expires_at))||Date.parse(session.expires_at)<=now)return null;
  return {userId:session.user_id};
@@ -86,7 +86,7 @@ async function sendMagicLink(request,env){
  const generic={ok:true,message:"Se o endereço estiver habilitado, enviaremos um link de acesso."};
  if(!emailAllowed||!ipAllowed)return done(generic);
  const account=await env.MIGRATION_DB.prepare(
-  "SELECT a.user_id,a.email FROM migration_auth_accounts_stage a JOIN migration_auth_pilot_allowlist l ON l.user_id=a.user_id WHERE a.email=? COLLATE NOCASE AND a.disabled=0 AND NOT EXISTS (SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table IN ('auth_users','profiles') AND t.source_id=a.user_id) AND a.email_confirmed=1 AND (SELECT count(*) FROM migration_module_audit WHERE module IN ('auto_shadow_auth_users','auto_shadow_profiles','auto_shadow_roles') AND status='metadata_synced' AND last_checked_at>=datetime('now','-30 minutes'))=3"
+  "SELECT a.user_id,a.email FROM migration_auth_accounts_stage a JOIN migration_auth_pilot_allowlist l ON l.user_id=a.user_id WHERE a.email=? COLLATE NOCASE AND a.disabled=0 AND NOT EXISTS (SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table IN ('auth_users','profiles') AND t.source_id=a.user_id) AND a.email_confirmed=1 AND (SELECT count(*) FROM migration_module_audit WHERE module IN ('auto_shadow_auth_users','auto_shadow_profiles','auto_shadow_roles') AND status='metadata_synced' AND source_count=edge_count AND julianday(last_checked_at) BETWEEN julianday('now','-30 minutes') AND julianday('now','+1 minute'))=3"
  ).bind(email).first();
  if(!account)return done(generic);
  const token=randomToken(),digest=await hash(token);
@@ -142,7 +142,7 @@ async function consume(request,env){
    "INSERT INTO migration_auth_sessions_stage(session_id,user_id,refresh_token_hash,created_at,expires_at,rotation_counter) "+
    "SELECT ?,c.user_id,?,?,?,0 FROM migration_auth_challenges_stage c "+
    "JOIN migration_auth_accounts_stage a ON a.user_id=c.user_id JOIN migration_auth_pilot_allowlist l ON l.user_id=a.user_id "+
-   "WHERE c.token_hash=? AND c.consumed_at_ms IS NULL AND c.send_status='sent' AND c.expires_at_ms>? AND a.disabled=0 AND NOT EXISTS (SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table IN ('auth_users','profiles') AND t.source_id=a.user_id) AND a.email_confirmed=1 AND (SELECT count(*) FROM migration_module_audit WHERE module IN ('auto_shadow_auth_users','auto_shadow_profiles','auto_shadow_roles') AND status='metadata_synced' AND last_checked_at>=datetime('now','-30 minutes'))=3"
+   "WHERE c.token_hash=? AND c.consumed_at_ms IS NULL AND c.send_status='sent' AND c.expires_at_ms>? AND a.disabled=0 AND NOT EXISTS (SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table IN ('auth_users','profiles') AND t.source_id=a.user_id) AND a.email_confirmed=1 AND (SELECT count(*) FROM migration_module_audit WHERE module IN ('auto_shadow_auth_users','auto_shadow_profiles','auto_shadow_roles') AND status='metadata_synced' AND source_count=edge_count AND julianday(last_checked_at) BETWEEN julianday('now','-30 minutes') AND julianday('now','+1 minute'))=3"
   ).bind(sessionId,sessionHash,new Date(now).toISOString(),expiresAt,digest,now),
   env.MIGRATION_DB.prepare(
    "UPDATE migration_auth_challenges_stage SET consumed_at_ms=? WHERE token_hash=? AND consumed_at_ms IS NULL "+
@@ -182,10 +182,18 @@ async function passwordLogin(request,env){
  if(verified?.ok!==true||typeof verified.userId!=="string"||typeof verified.sourceVersion!=="string")return reply(401,{error:"invalid_credentials"});
  const token=randomToken(),id=crypto.randomUUID(),at=new Date().toISOString();
  // Password pilot sessions expire with the short-lived authorization, not after 12 hours.
- const result=await db.prepare("INSERT INTO migration_auth_sessions_stage(session_id,user_id,refresh_token_hash,created_at,expires_at,rotation_counter) SELECT ?,a.user_id,?,?,min(c.expires_at,?),0 FROM migration_auth_accounts_stage a JOIN migration_auth_pilot_allowlist l ON l.user_id=a.user_id JOIN migration_auth_rsa_stage s ON s.user_id=a.user_id JOIN migration_password_pilot_control c ON c.id=1 WHERE a.user_id=? AND a.email=? COLLATE NOCASE AND a.email_confirmed=1 AND a.disabled=0 AND s.verification_status='verified' AND s.source_version=? AND c.enabled=1 AND c.expires_at>? AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table IN ('auth_users','profiles') AND t.source_id=a.user_id) AND (SELECT count(*) FROM migration_module_audit WHERE module IN ('auto_shadow_auth_users','auto_shadow_profiles','auto_shadow_roles') AND status='metadata_synced' AND last_checked_at>=datetime('now','-30 minutes'))=3 AND EXISTS(SELECT 1 FROM migration_cutover_control WHERE id=1 AND enabled=0) AND EXISTS(SELECT 1 FROM migration_auth_staging_control WHERE id=1 AND enabled=1)").bind(id,await hash(token),at,new Date(now+3600000).toISOString(),verified.userId,email,verified.sourceVersion,at).run();
+ const result=await db.prepare("INSERT INTO migration_auth_sessions_stage(session_id,user_id,refresh_token_hash,created_at,expires_at,rotation_counter) SELECT ?,a.user_id,?,?,min(c.expires_at,?),0 FROM migration_auth_accounts_stage a JOIN migration_auth_pilot_allowlist l ON l.user_id=a.user_id JOIN migration_auth_rsa_stage s ON s.user_id=a.user_id JOIN migration_password_pilot_control c ON c.id=1 WHERE a.user_id=? AND a.email=? COLLATE NOCASE AND a.email_confirmed=1 AND a.disabled=0 AND s.verification_status='verified' AND s.source_version=? AND c.enabled=1 AND c.expires_at>? AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table IN ('auth_users','profiles') AND t.source_id=a.user_id) AND (SELECT count(*) FROM migration_module_audit WHERE module IN ('auto_shadow_auth_users','auto_shadow_profiles','auto_shadow_roles') AND status='metadata_synced' AND source_count=edge_count AND julianday(last_checked_at) BETWEEN julianday('now','-30 minutes') AND julianday('now','+1 minute'))=3 AND EXISTS(SELECT 1 FROM migration_cutover_control WHERE id=1 AND enabled=0) AND EXISTS(SELECT 1 FROM migration_auth_staging_control WHERE id=1 AND enabled=1)").bind(id,await hash(token),at,new Date(now+3600000).toISOString(),verified.userId,email,verified.sourceVersion,at).run();
  if(result.meta?.changes!==1)return reply(401,{error:"invalid_credentials"});
  const headers={...H,"set-cookie":SESSION_COOKIE+"="+token+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=3600"};
  return type==="application/x-www-form-urlencoded"?new Response(null,{status:303,headers:{...headers,location:"/dashboard"}}):reply(200,{ok:true,staging:true},headers);
+}
+export async function stageAuthCapabilities(env,now=Date.now()){
+ if(!await staged(env))return {status:503,body:{error:"staging_auth_disabled"}};
+ const db=env.MIGRATION_DB;
+ const fresh=await db.prepare("SELECT count(*) AS n FROM migration_module_audit WHERE module IN ('auto_shadow_auth_users','auto_shadow_profiles','auto_shadow_roles') AND status='metadata_synced' AND source_count=edge_count AND julianday(last_checked_at) BETWEEN julianday('now','-30 minutes') AND julianday('now','+1 minute')").first();
+ if(fresh?.n!==3)return {status:503,body:{error:"auth_snapshot_unavailable"}};
+ const pw=await db.prepare("SELECT 1 AS ok FROM migration_password_pilot_control WHERE id=1 AND enabled=1 AND expires_at>?").bind(new Date(now).toISOString()).first();
+ return {status:200,body:{mode:"STAGING_PILOT",mailLink:typeof env.EMAIL?.send==="function",password:!!pw&&!!env.PASSWORD_VERIFIER,signup:false,recovery:false,productionReady:false}};
 }
 async function loginPage(env){
  const pilot=await env.MIGRATION_DB.prepare("SELECT 1 AS ok FROM migration_password_pilot_control WHERE id=1 AND enabled=1 AND expires_at>?").bind(new Date().toISOString()).first();
@@ -199,9 +207,10 @@ async function loginPage(env){
 }
 export async function handleStageAuth(request,env,url){
  const path=url.pathname,method=request.method;
- if(!["/auth/login","/auth/request","/auth/password","/auth/consume","/auth/me","/auth/csrf","/auth/logout","/auth/welcome"].includes(path))return null;
+ if(!["/auth/capabilities","/auth/login","/auth/request","/auth/password","/auth/consume","/auth/me","/auth/csrf","/auth/logout","/auth/welcome"].includes(path))return null;
  if(!await staged(env))return reply(503,{error:"staging_auth_disabled"});
  try{
+  if(path==="/auth/capabilities"&&method==="GET"){if(url.search)return reply(400,{error:"invalid_query"});const c=await stageAuthCapabilities(env);return reply(c.status,c.body);}
   if(path==="/auth/login"&&method==="GET")return await loginPage(env);
   if(path==="/auth/password"&&method==="POST")return await passwordLogin(request,env);
   if(path==="/auth/request"&&method==="POST")return await sendMagicLink(request,env);

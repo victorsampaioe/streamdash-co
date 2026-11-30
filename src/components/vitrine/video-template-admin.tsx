@@ -1,16 +1,12 @@
 import {useState} from "react";
 import {useMutation,useQuery,useQueryClient} from "@tanstack/react-query";
-import {useServerFn} from "@tanstack/react-start";
 import {Link} from "@tanstack/react-router";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Card} from "@/components/ui/card";
 import {toast} from "sonner";
 import {Trash2,Upload,RefreshCw,Video,Eye,EyeOff} from "lucide-react";
-import {
- listVideoModels,registerVideoModel,removeVideoModel,updateVideoModel
-} from "@/lib/vitrine-video-models.functions";
-import {uploadAdminVideoTemplate,validateVideoTemplateFile} from "@/lib/vitrine-video-template-upload";
+import {useVideoModels,useRegisterVideoModel,useRemoveVideoModel,useUpdateVideoModel,uploadAdminVideoTemplate,validateVideoTemplateFile,nativeVideoModels} from "@/lib/backend/selected/video-models";
 
 async function inspectVideo(file:File){
   const src=URL.createObjectURL(file);
@@ -38,10 +34,10 @@ async function inspectVideo(file:File){
 
 export function AdminVideoTemplatePanel(){
   const qc=useQueryClient();
-  const list=useServerFn(listVideoModels);
-  const register=useServerFn(registerVideoModel);
-  const toggle=useServerFn(updateVideoModel);
-  const remove=useServerFn(removeVideoModel);
+  const list=useVideoModels();
+  const register=useRegisterVideoModel();
+  const toggle=useUpdateVideoModel();
+  const remove=useRemoveVideoModel();
   const templates=useQuery({queryKey:["video-template-catalog"],queryFn:()=>list(),staleTime:0});
   const [title,setTitle]=useState("");
   const [description,setDescription]=useState("");
@@ -70,7 +66,7 @@ export function AdminVideoTemplatePanel(){
       const path=await uploadAdminVideoTemplate(file,setProgress);
       await register({data:{title:title.trim(),description:description.trim(),
         path,seconds:info.seconds,width:info.width,height:info.height,bytes:file.size}});
-      toast.success("Vídeo cadastrado para as revendas!");
+      toast.success(nativeVideoModels?"Vídeo cadastrado em homologação.":"Vídeo cadastrado para as revendas!");
       setTitle("");setDescription("");setFile(null);setProgress(0);
       await qc.invalidateQueries({queryKey:["video-template-catalog"]});
     }catch(err){
@@ -134,6 +130,7 @@ export function AdminVideoTemplatePanel(){
       </Button>
     </Card>
     <section className="space-y-3">
+      {nativeVideoModels&&<p className="text-sm text-amber-400">Homologação: não altera o catálogo de produção. {templates.data?.pending_count||0} vídeos históricos aguardam transferência verificada.</p>}
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-bold">Vídeos cadastrados</h2>
         <Button variant="outline" onClick={()=>void templates.refetch()} size="sm">

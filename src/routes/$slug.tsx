@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { loadPublicResellerPage } from "@/lib/backend/selected/public-reseller-pages";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusDot, StatusLabel } from "@/components/status-dot";
@@ -76,11 +76,10 @@ function CopyButton({ text, color, label = "Copiar" }: { text: string; color: st
 
 function ResellerPublicPage() {
   const { slug } = Route.useParams();
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["reseller-page", slug],
     queryFn: async () => {
-      const { data } = await (supabase as any).rpc("get_reseller_page", { _slug: slug });
-      return (data as PageData | null) ?? null;
+      return loadPublicResellerPage<PageData>("site", slug);
     },
     staleTime: 0,
     gcTime: 0,
@@ -93,6 +92,7 @@ function ResellerPublicPage() {
   if (isLoading) {
     return <div className="min-h-screen bg-background flex items-center justify-center text-muted-foreground">Carregando...</div>;
   }
+  if (isError) return <div role="alert" className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-6"><p>Não foi possível consultar esta página agora.</p><Button onClick={()=>void refetch()}>Tentar novamente</Button></div>;
   if (!data) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center px-6">

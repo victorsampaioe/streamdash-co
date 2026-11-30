@@ -17,7 +17,16 @@ export function projectAccess({roles,credits,subscriptions},now=Date.now()){
  if(s.status==="trial"&&s.plan==="trial")return {state:"inactive"};
  return {state:"unknown"};
 }
-export async function handleAccessRead(db,userId,now=Date.now()){
+export function projectPremiumAccess({roles,credits,subscriptions},now=Date.now()){
+ if(!Array.isArray(roles)||!Array.isArray(subscriptions)||!Number.isSafeInteger(credits)||credits<0)return {state:"unknown"};
+ if(roles.includes("admin"))return {state:"admin"};
+ if(subscriptions.length>1)return {state:"unknown"};
+ const sub=subscriptions[0];
+ if(sub&&sub.status==="active"&&["monthly","yearly","basic","reseller"].includes(sub.plan)&&time(sub.expires_at)>now)return {state:"subscription_active"};
+ if(credits>0&&roles.some(r=>["reseller","sub_reseller"].includes(r)))return {state:"reseller_credits"};
+ return {state:"inactive"};
+}
+export async function handleAccessRead(db,userId,now=Date.now(),policy="default"){
  const audit=await db.prepare("SELECT module,status,source_count,edge_count,last_checked_at FROM migration_module_audit WHERE module IN ("+modules.map(()=>"?").join(",")+")").bind(...modules).all();
  const fresh=audit.success&&audit.results.length===modules.length&&audit.results.every(r=>{const age=now-time(r.last_checked_at);return r.status==="metadata_synced"&&Number.isSafeInteger(r.source_count)&&r.source_count===r.edge_count&&age>=-60000&&age<30*60000});
  if(!fresh)return {status:503,body:{error:"access_snapshot_stale"}};
@@ -34,6 +43,7 @@ export async function handleAccessRead(db,userId,now=Date.now()){
  if(rows.length!==4||rows.some(r=>r.success!==true))return {status:503,body:{error:"access_read_failed"}};
  if(rows[0].results.length!==1)return {status:403,body:{error:"account_unavailable"}};
  if(rows[2].results.length>1)return {status:503,body:{error:"access_snapshot_inconsistent"}};
- const result=projectAccess({roles:rows[1].results.map(r=>r.role),credits:rows[2].results[0]?.credits??0,subscriptions:rows[3].results},now);
+ const project=policy==="premium"?projectPremiumAccess:projectAccess;
+ const result=project({roles:rows[1].results.map(r=>r.role),credits:rows[2].results[0]?.credits??0,subscriptions:rows[3].results},now);
  return {status:200,body:{ok:true,mode:"STAGING_READ_ONLY",authoritative:false,...result}};
 }

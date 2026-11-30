@@ -4,10 +4,10 @@ import { useServerFn } from "@tanstack/react-start";
 import { toPng } from "html-to-image";
 import { useEffect, useRef, useState } from "react";
 import { getVitrineTmdbFeed, getVitrineTmdbDetail } from "@/lib/vitrine-catalog.functions";
-import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
-import {getCinematicBannerBrand} from "@/lib/vitrine-cinematic.functions";
+import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand,useVitrineBrand} from "@/lib/backend/selected/vitrine-brand";
 import { prepareTransparentLogo } from "@/lib/vitrine-image";
-import { supabase } from "@/integrations/supabase/client";
+import {checkVitrineAdmin} from "@/lib/backend/selected/vitrine-access";
+import {nativeStudio,loadStudioHistory,loadStudioQuota,openStudioArtwork,generateStudioArtwork,saveStudioBrand,storeStudioArtwork} from "@/lib/backend/selected/vitrine-studio";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +31,7 @@ const aiStyles: { id: AiStyle; label: string }[] = [
   {id:"animacao",label:"Animação 3D original"},
   {id:"documentario",label:"Documentário"},
 ];
-const aiWorkerUrl = "https://streammonitor-vitrine-ai.victorsampaio133.workers.dev/generate";
+
 const todayFortaleza = () => new Intl.DateTimeFormat("sv-SE", {
   timeZone:"America/Fortaleza", year:"numeric", month:"2-digit", day:"2-digit"
 }).format(new Date());
@@ -199,7 +199,7 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
   const runFeed = useServerFn(getVitrineTmdbFeed);
   const runDetail = useServerFn(getVitrineTmdbDetail);
   const qc = useQueryClient();
-  const loadGlobalBrand=useServerFn(getCinematicBannerBrand);
+  const loadGlobalBrand=useVitrineBrand();
   const artRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const [previewWidth, setPreviewWidth] = useState(540);
@@ -244,13 +244,8 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
 
   const settings = useQuery({
     queryKey: ["vitrine-brand", authenticatedUser.id], queryFn: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user || user.id !== authenticatedUser.id) throw new Error("Sessão alterada. Atualize a página para consultar seus próprios créditos.");
-      const { data: adminAccess, error: adminError } = await supabase.rpc("has_role", {
-        _user_id: user.id, _role: "admin",
-      });
-      if (adminError) throw adminError;
-      const admin = adminAccess === true;
+      const admin=await checkVitrineAdmin(authenticatedUser.id);
+      const user=authenticatedUser;
       setIsMainAdmin(admin);
       const result=await loadGlobalBrand();
       const saved=result.brands[0];
@@ -277,11 +272,7 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
     enabled:!!settings.data,
     queryFn:async()=>{
       if (!settings.data) throw new Error("Sessão indisponível.");
-      const {data,error}=await supabase.from("promo_generations")
-        .select("id,title,format,storage_path,created_at").eq("owner_id",settings.data)
-        .order("created_at",{ascending:false}).limit(30);
-      if(error)throw error;
-      return data??[];
+      return loadStudioHistory(settings.data);
     },staleTime:mode === "banner" ? Infinity : 30000,
     refetchOnWindowFocus: mode !== "banner",
     refetchOnReconnect: mode !== "banner",
@@ -291,10 +282,7 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
     queryKey:["vitrine-ai-quota",settings.data,today],
     enabled: mode === "ai" && !!settings.data,
     queryFn: async () => {
-      const {data,error} = await supabase.from("vitrine_ai_daily_quota" as any)
-        .select("used_count").eq("owner_id",settings.data!).eq("quota_day",today).maybeSingle();
-      if (error) throw error;
-      return Number((data as {used_count?:number}|null)?.used_count ?? 0);
+      return loadStudioQuota(settings.data!,today);
     },
     staleTime:15000,
   });
@@ -303,9 +291,7 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
 
   async function openSaved(path:string|null){
     if(!path)return toast.error("Imagem não armazenada para este registro.");
-    const {data,error}=await supabase.storage.from("promo-arts").createSignedUrl(path,120);
-    if(error||!data?.signedUrl)return toast.error("Não foi possível abrir a arte.");
-    window.open(data.signedUrl,"_blank","noopener,noreferrer");
+    try{await openStudioArtwork(path);}catch(error){toast.error(error instanceof Error?error.message:"Não foi possível abrir a arte.");}
   }
   const sourceItems = ((feed.data?.items ?? []) as MediaItem[])
     .filter(x => x.poster_path && x.media_type === kind && (!confirmedOnly || (x.found_count ?? 0) > 0))
@@ -404,26 +390,14 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
     if (mode !== "ai" || !settings.data || generatingAi || shown.length !== 1) return;
     setGeneratingAi(true);
     try {
-      const {data:{session},error} = await supabase.auth.getSession();
-      if (error || !session?.access_token) throw new Error("Faça login novamente para usar a IA.");
       const item = shown[0];
       const overview = item.overview || (
         featuredDetail.data?.detail?.tmdb_id === item.tmdb_id
           ? featuredDetail.data.detail.overview : ""
       ) || "";
-      const response = await fetch(aiWorkerUrl,{
-        method:"POST",
-        headers:{
-          "Authorization":"Bearer " + session.access_token,
-          "apikey":import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-          "Content-Type":"application/json"
-        },
-        body:JSON.stringify({title:item.title,mediaType:item.media_type,overview,year:item.release_date?.slice(0,4),genre:featuredDetail.data?.detail?.genres?.join(", ") || "",style:aiStyle,format})
-      });
-      const result = await response.json().catch(() => ({})) as {image?:string;error?:string};
-      if (!response.ok || !result.image) throw new Error(result.error || "Não foi possível gerar esta arte.");
-      if (!/^data:image\/(png|jpeg);base64,/.test(result.image)) throw new Error("A IA retornou uma imagem inválida.");
-      setAiBackground(result.image);
+      const image=await generateStudioArtwork({title:item.title,mediaType:item.media_type,overview,year:item.release_date?.slice(0,4),genre:featuredDetail.data?.detail?.genres?.join(", ") || "",style:aiStyle,format});
+      if(!/^data:image\/(png|jpeg);base64,/.test(image))throw Error("A IA retornou uma imagem inválida.");
+      setAiBackground(image);
       // The Cloudflare Worker has already claimed the AI quota for this artwork.
       // Downloads, sharing and re-downloads must never claim again.
       toast.success("Arte criada com IA! Veja a prévia e baixe o PNG.");
@@ -529,9 +503,7 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
         updated_at: new Date().toISOString(),
       };
       if (!payload.brand_name) throw new Error("Informe o nome da sua marca.");
-      if (payload.logo_url && !/^https:\/\//i.test(payload.logo_url)) throw new Error("A logo precisa usar HTTPS.");
-      const { error } = await supabase.from("promo_brand_settings" as any).upsert(payload);
-      if (error) throw error;
+      await saveStudioBrand(payload);
       refreshGlobalVitrineBrand(qc);
       toast.success("Identidade padrão salva para todas as vitrines.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Erro ao salvar"); }
@@ -539,33 +511,7 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
   }
 
   async function storeCloudArtwork(art: CloudArtwork) {
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user || user.id !== art.ownerId) throw new Error("Sua sessão mudou. Faça login novamente antes de salvar.");
-    if (art.image.size > 12 * 1024 * 1024) throw new Error("PNG maior que o limite do Cloud (12 MB).");
-    const bucket = supabase.storage.from("promo-arts");
-    let uploaded = false;
-    for (let attempt = 0; attempt < 2 && !uploaded; attempt++) {
-      const { error } = await bucket.upload(art.path, art.image, { contentType: "image/png", upsert: false });
-      if (!error) {
-        uploaded = true;
-        break;
-      }
-      // A dropped response can mean the first upload completed despite an error.
-      if (/already.exists|already exists|duplicate|resourcealreadyexists/i.test(error.message)) {
-        const { data } = await bucket.createSignedUrl(art.path, 30);
-        if (data?.signedUrl) { uploaded = true; break; }
-      }
-      const code = Number(error.statusCode || 0);
-      if (attempt === 1 || (code >= 400 && code < 500 && code !== 408 && code !== 429)) throw error;
-      await new Promise(resolve => setTimeout(resolve, 650));
-    }
-    if (!uploaded) throw new Error("O Storage não confirmou o upload.");
-    const { error: insertError } = await supabase.from("promo_generations" as any).upsert({
-      id: art.recordId, owner_id: art.ownerId, media_type: art.mediaType,
-      template: art.template, format: art.format, title: art.title,
-      items: art.items, caption: art.caption, storage_path: art.path,
-    }, { onConflict: "id", ignoreDuplicates: true });
-    if (insertError) throw new Error("Arquivo enviado, mas o histórico recusou o registro: " + insertError.message);
+    await storeStudioArtwork(art);
     await qc.invalidateQueries({ queryKey: ["vitrine-history", art.ownerId] });
   }
 
@@ -878,9 +824,10 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
           {history.isError && <p className="text-sm text-destructive">Não foi possível carregar o histórico.</p>}
           {!history.isLoading && history.data?.length===0 && <p className="text-sm text-muted-foreground">Nenhuma arte salva até agora.</p>}
           <div className="grid sm:grid-cols-2 gap-2">
+            {nativeStudio&&<p className="text-xs text-amber-300">Homologação: histórico nativo; imagens antigas dependem da transferência dos arquivos. Geração IA liberada somente para contas de teste autorizadas.</p>}
             {history.data?.map(item=><div key={item.id} className="rounded-xl border p-3 flex justify-between items-center gap-3">
               <div className="min-w-0"><p className="text-sm font-semibold truncate">{item.title}</p><p className="text-xs text-muted-foreground">{new Date(item.created_at).toLocaleString("pt-BR")} · {item.format}</p></div>
-              <Button size="sm" variant="outline" disabled={!item.storage_path} onClick={()=>openSaved(item.storage_path)}><Download size={15}/></Button>
+              <Button size="sm" variant="outline" disabled={!item.storage_path} onClick={()=>openSaved(item.storage_path)}><Download size={15}/>{item.legacy_pending?"Arquivo pendente":""}</Button>
             </div>)}
           </div>
         </Card>

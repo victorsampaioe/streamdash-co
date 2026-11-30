@@ -1,7 +1,20 @@
+import {readPublicServerStatus} from "../migration-reconcile/public-server-status.mjs";
+import {handleVideoModels} from "./video-models.mjs";
+import {handleResellerEditor} from "./reseller-editor.mjs";
+import {handleVitrineStudio} from "./vitrine-studio.mjs";
+import {handleVisualAudit} from "./visual-audit.mjs";
+import {handleVitrineBrand} from "./vitrine-brand.mjs";
+import {handleAccessRead} from "./access-read.mjs";
+import {readAchievements} from "../migration-reconcile/achievement-snapshot.mjs";
+import {readRanking} from "../migration-reconcile/ranking-snapshot.mjs";
+import {handleNativeAdminRadar} from "./admin-radar.mjs";
+import {handleVitrineBackground} from "./vitrine-backgrounds.mjs";
+import {readPublicResellerPage} from "../migration-reconcile/public-reseller-pages.mjs";
 // Same-origin gateway for the original application's Cloudflare migration.
 // Deploy only on the staging hostname, using the existing private CORE service.
 // No production DNS, no public worker.dev endpoint, no arbitrary proxying.
 const API = new Map([
+  ["/cf-api/auth/capabilities", ["GET", "/auth/capabilities"]],
   ["/cf-api/auth/me", ["GET", "/auth/me"]],
   ["/cf-api/auth/csrf", ["GET", "/auth/csrf"]],
   ["/cf-api/auth/request", ["POST", "/auth/request"]],
@@ -34,6 +47,22 @@ async function alertChannels(request,env,url){
  const result=await db.prepare("SELECT channel_id,name,enabled FROM migration_alert_channels_stage a WHERE owner_id=? AND kind='telegram' AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='alert_channels' AND t.source_id=a.channel_id) ORDER BY channel_id LIMIT 201").bind(id).all();
  if(!result.success||!Array.isArray(result.results)||result.results.length>200)return fail(503);
  return Response.json({ok:true,mode:"STAGING_READ_ONLY",synced_at:sync.last_checked_at,channels:result.results.map(({channel_id,name,enabled})=>({channel_id,name,enabled}))},{headers:PRIVATE});
+}
+
+// The banner needs only boolean configuration state; never return a chat ID.
+async function telegramConfiguration(request,env,url){
+ if(request.method!=="GET")return fail(405);
+ if(url.search)return fail(400);
+ const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers:{cookie:request.headers.get("cookie")||"",Accept:"application/json"}}));
+ if(!auth.ok)return fail(auth.status===401?401:503);
+ const session=await auth.json(),id=session?.user?.id;
+ if(typeof id!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))return fail(401);
+ const db=env.MIGRATION_DB;if(!db)return fail(503);
+ const sync=await db.prepare("SELECT count(*) AS n FROM migration_module_audit WHERE module IN ('auto_shadow_alert_channels','auto_shadow_telegram_registry') AND status='metadata_synced' AND julianday(last_checked_at) BETWEEN julianday('now','-30 minutes') AND julianday('now','+1 minute')").first();
+ if(sync?.n!==2)return fail(503);
+ const data=await db.prepare("SELECT count(*) AS registered, sum(CASE WHEN a.enabled=1 AND r.enabled=1 AND r.chat_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='telegram_registry' AND t.source_id=r.channel_id) THEN 1 ELSE 0 END) AS valid FROM migration_alert_channels_stage a LEFT JOIN migration_telegram_registry_stage r ON r.channel_id=a.channel_id AND r.owner_id=a.owner_id WHERE a.owner_id=? AND a.kind='telegram' AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='alert_channels' AND t.source_id=a.channel_id)").bind(id).first();
+ if(!data||!Number.isSafeInteger(data.registered)||data.registered<0)return fail(503);
+ return Response.json({ok:true,registered:data.registered>0,valid:Number(data.valid||0)>0},{headers:PRIVATE});
 }
 
 // Administrative read model: authorize through the private core before D1 access.
@@ -232,7 +261,25 @@ export default {
  async fetch(request, env) {
    const url=new URL(request.url);
    if(url.protocol!=="https:" || url.hostname!=="staging.streammonitor.site" || request.headers.has("authorization"))return fail(404);
+   if(url.pathname==="/cf-api/v1/admin/visual-audit"||url.pathname.startsWith("/cf-api/v1/admin/visual-audit/")){try{return await handleVisualAudit(request,env,url);}catch{return fail(503);}}
+   if(url.pathname.startsWith("/cf-api/v1/video-models/")){try{return await handleVideoModels(request,env,url);}catch{return fail(503);}}
+   if(url.pathname.startsWith("/cf-api/v1/reseller-editor/")){try{return await handleResellerEditor(request,env,url);}catch{return fail(503);}}
+   if(url.pathname.startsWith("/cf-api/v1/vitrine/studio/")){try{return await handleVitrineStudio(request,env,url);}catch{return fail(503);}}
+   if(["/cf-api/v1/vitrine/brand","/cf-api/v1/vitrine/brand/logo"].includes(url.pathname)){try{return await handleVitrineBrand(request,env,url);}catch{return fail(503);}}
+   if(url.pathname.startsWith("/cf-api/v1/vitrine/background/")){try{return await handleVitrineBackground(request,env,url);}catch{return fail(503);}}
+   if(url.pathname.startsWith("/cf-api/v1/public/server-status/")){try{if(request.method!=="GET")return fail(405);if(url.search)return fail(400);const result=await readPublicServerStatus(env.MIGRATION_DB,url.pathname.split("/").pop());return result.status===200?Response.json({ok:true,server:result.server,checks:result.checks},{headers:PRIVATE}):fail(result.status);}catch{return fail(503);}}
+   if(url.pathname.startsWith("/cf-api/v1/public/reseller/")){
+     if(request.method!=="GET")return fail(405);
+     if(url.search)return fail(400);
+     const match=/^\/cf-api\/v1\/public\/reseller\/(site|status|help)\/([a-z0-9][a-z0-9-]{1,79})(?:\/([a-f0-9-]{36})\/(buffer|black|login|vod|live|audio|other))?$/.exec(url.pathname);
+     if(!match||(match[3]&&match[1]!=="help"))return fail(404);
+     try{
+       const result=await readPublicResellerPage(env.MIGRATION_DB,match[1],match[2],Date.now(),match[3]?{server_id:match[3],error_kind:match[4]}:null);
+       return result.status===200?Response.json({ok:true,page:result.page},{headers:PRIVATE}):fail(result.status);
+     }catch{return fail(503);}
+   }
    if(url.pathname==="/cf-api/v1/public/dns-directory"){try{return await publicDnsDirectory(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/telegram-configuration"){try{return await telegramConfiguration(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/alert-channels"){try{return await alertChannels(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/admin/telegram-outbox"){try{return await telegramOutbox(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/dns-history"){try{return await dnsHistory(request,env,url);}catch{return fail(503);}}
@@ -240,6 +287,56 @@ export default {
    if(url.pathname==="/cf-api/v1/admin/monitoring"){try{return await adminMonitor(request,env,url);}catch{return fail(503);}}
    if(["/cf-api/v1/activation-catalog","/cf-api/v1/admin/activation-catalog"].includes(url.pathname)){try{return await activationRead(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/tvplus/orders"){try{return await tvplusRead(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/admin/radar"){try{return await handleNativeAdminRadar(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/vitrines/access"){
+    try{
+     if(request.method!=="GET")return fail(405);
+     if(url.search)return fail(400);
+     const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers:{cookie:request.headers.get("cookie")||"",Accept:"application/json"}}));
+     if(!auth.ok)return fail(auth.status===401?401:503);
+     const s=await auth.json();
+     if(typeof s?.user?.id!=="string"||!s.user.id)return fail(401);
+     const result=await handleAccessRead(env.MIGRATION_DB,s.user.id,Date.now(),"premium");
+     if(result.status!==200)return fail(result.status);
+     const state=result.body.state;
+     if(state==="unknown")return fail(503);
+     return Response.json({ok:true,mode:"STAGING_READ_ONLY",allowed:["admin","subscription_active","reseller_credits"].includes(state),preview:state==="inactive"},{headers:PRIVATE});
+    }catch{return fail(503);}
+   }
+   if(url.pathname==="/cf-api/v1/achievements"){
+    try{
+     if(request.method!=="GET")return fail(405);
+     if(url.search)return fail(400);
+     const headers={cookie:request.headers.get("cookie")||"",Accept:"application/json"};
+     const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers}));
+     if(!auth.ok)return fail(auth.status===401?401:503);
+     const s=await auth.json();
+     if(!s?.user?.id)return fail(401);
+     const access=await env.CORE.fetch(new Request(new URL("/v1/account/access",url.origin),{headers}));
+     if(!access.ok)return fail(503);
+     const a=await access.json();
+     if(a.ok!==true||a.mode!=="STAGING_READ_ONLY"||!["admin","subscription_active","reseller_credits"].includes(a.state))return fail(403);
+     const result=await readAchievements(env.MIGRATION_DB,s.user.id);
+     return Response.json({ok:true,mode:"STAGING_READ_ONLY",...result},{headers:PRIVATE});
+    }catch{return fail(503);}
+   }
+   if(url.pathname==="/cf-api/v1/ranking"){
+    try{
+     if(request.method!=="GET")return fail(405);
+     if(url.search)return fail(400);
+     const headers={cookie:request.headers.get("cookie")||"",Accept:"application/json"};
+     const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers}));
+     if(!auth.ok)return fail(auth.status===401?401:503);
+     const s=await auth.json();
+     if(!s?.user?.id)return fail(401);
+     const access=await env.CORE.fetch(new Request(new URL("/v1/account/access",url.origin),{headers}));
+     if(!access.ok)return fail(503);
+     const a=await access.json();
+     if(a.ok!==true||a.mode!=="STAGING_READ_ONLY"||!["admin","subscription_active","reseller_credits"].includes(a.state))return fail(403);
+     const result=await readRanking(env.MIGRATION_DB,s.user.id);
+     return Response.json({ok:true,...result},{headers:PRIVATE});
+    }catch{return fail(503);}
+   }
    if(url.pathname==="/cf-api/v1/radar/mine"){try{return await radarRead(request,env,url);}catch{return fail(503);}}
    const route=API.get(url.pathname);
    const confirmation=url.pathname==="/auth/consume" && ["GET","POST"].includes(request.method);

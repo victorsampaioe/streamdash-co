@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_server_status", "public_reseller_pages", "ranking_snapshot", "achievement_snapshot", "vitrine_brands", "visual_audit", "vitrine_history", "vitrine_quota", "video_models", "mcp_incidents", "reseller_site", "reseller_status", "reseller_help", "reseller_help_links", "reseller_server_public",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_server_status" | "public_reseller_pages" | "ranking_snapshot" | "achievement_snapshot" | "vitrine_brands" | "visual_audit" | "vitrine_history" | "vitrine_quota" | "video_models" | "mcp_incidents" | "reseller_site" | "reseller_status" | "reseller_help" | "reseller_help_links" | "reseller_server_public">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -144,6 +144,142 @@ async function readResource(resource: Resource, page: number) {
     return { records, has_more: records.length === PAGE_SIZE, total_count: null };
   }
 
+  if(resource==="reseller_site"){
+    const result=await (supabaseAdmin as any).from("reseller_pages").select("owner_id,slug,display_name,tagline,intro,logo_url,primary_color,accent_color,whatsapp,telegram,show_servers,show_dns,show_novidades,published",{count:"exact"}).order("owner_id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("reseller_editor_unavailable");
+    const records=result.data.map((row:Record<string,unknown>)=>({...row,show_servers:row.show_servers?1:0,show_dns:row.show_dns?1:0,show_novidades:row.show_novidades?1:0,published:row.published?1:0}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="reseller_status"){
+    const result=await (supabaseAdmin as any).from("reseller_status_pages").select("owner_id,slug,display_name,description,is_public",{count:"exact"}).order("owner_id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("reseller_editor_unavailable");
+    const records=result.data.map((row:Record<string,unknown>)=>({...row,is_public:row.is_public?1:0}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="reseller_help"){
+    const result=await (supabaseAdmin as any).from("reseller_help_settings").select("owner_id,slug,display_name,tagline,logo_url,whatsapp,enabled",{count:"exact"}).order("owner_id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("reseller_editor_unavailable");
+    const records=result.data.map((row:Record<string,unknown>)=>({...row,enabled:row.enabled?1:0}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="reseller_help_links"){
+    const result=await (supabaseAdmin as any).from("reseller_help_servers").select("owner_id,server_id",{count:"exact"}).order("owner_id").order("server_id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("reseller_editor_unavailable");
+    const records=result.data.map((row:Record<string,unknown>)=>({...row,link_id:String(row.owner_id)+":"+String(row.server_id)}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="reseller_server_public"){
+    const result=await (supabaseAdmin as any).from("servers").select("id,owner_id,name,public_display_name,public_dns_label,show_on_reseller_page",{count:"exact"}).order("id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("reseller_editor_unavailable");
+    const records=result.data.map((row:Record<string,unknown>)=>({...row,show_on_reseller_page:row.show_on_reseller_page?1:0}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="mcp_incidents"){
+    const result=await (supabaseAdmin as any).from("incidents").select("id,server_id,started_at,ended_at,incident_type",{count:"exact"}).order("id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("mcp_incidents_unavailable");
+    return {records:result.data,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="video_models"){
+    const result=await (supabaseAdmin as any).from("vitrine_video_templates").select("id,title,description,storage_path,duration_seconds,width,height,size_bytes,active,sort_order,created_at",{count:"exact"}).order("id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("video_models_unavailable");
+    const records=result.data.map((r:Record<string,unknown>)=>({...r,active:r.active?1:0,size_bytes:Number(r.size_bytes)}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="vitrine_history"){
+    const result=await supabaseAdmin.from("promo_generations").select("id,owner_id,title,format,created_at,storage_path",{count:"exact"}).order("id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("vitrine_history_unavailable");
+    return {records:result.data,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="vitrine_quota"){
+    const result=await (supabaseAdmin as any).from("vitrine_ai_daily_quota").select("owner_id,quota_day,used_count",{count:"exact"}).order("owner_id").order("quota_day").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("vitrine_quota_unavailable");
+    const records=result.data.map((r:{owner_id:string;quota_day:string;used_count:number})=>({...r,quota_id:r.owner_id+":"+r.quota_day}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="visual_audit"){
+    const result=await supabaseAdmin.from("visual_audit_checks").select("id,owner_id,label,target_url,status,http_status,duration_ms,checked_at,diagnostic,probe_mode,screenshot_storage_path",{count:"exact"}).order("id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("visual_audit_snapshot_unavailable");
+    const records=result.data.map(({screenshot_storage_path,...row})=>({...row,has_capture:screenshot_storage_path?1:0}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="vitrine_brands"){
+    const result=await (supabaseAdmin as any).rpc("get_migration_vitrine_brands").order("owner_id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data))throw Error("vitrine_brand_snapshot_unavailable");
+    return {records:result.data,has_more:result.data.length===PAGE_SIZE,total_count:null};
+  }
+  if (resource === "achievement_snapshot") {
+    if(page!==0)throw new Error("achievement_page_invalid");
+    const result=await (supabaseAdmin as any).rpc("get_migration_achievement_snapshot");
+    if(result.error||!Array.isArray(result.data?.catalog)||!Array.isArray(result.data?.unlocked)||!Array.isArray(result.data?.eligible))throw new Error("achievement_snapshot_unavailable");
+    return {records:[result.data],has_more:false,total_count:1};
+  }
+
+  if (resource === "ranking_snapshot") {
+    if(page!==0)throw new Error("ranking_snapshot_page_invalid");
+    const result=await (supabaseAdmin as any).rpc("get_migration_ranking_snapshot");
+    if(result.error||!Array.isArray(result.data?.iptv)||!Array.isArray(result.data?.stability))throw new Error("ranking_snapshot_unavailable");
+    return {records:[result.data],has_more:false,total_count:1};
+  }
+
+  if (resource === "public_reseller_pages") {
+    if (page !== 0) throw new Error("public_pages_page_invalid");
+    const api = supabaseAdmin as any;
+    const membership = () => Promise.all([
+      api.from("reseller_pages").select("slug", {count:"exact"}).eq("published",true).order("slug").limit(100),
+      api.from("reseller_status_pages").select("slug", {count:"exact"}).eq("is_public",true).order("slug").limit(100),
+      api.from("reseller_help_settings").select("slug,owner_id", {count:"exact"}).eq("enabled",true).order("slug").limit(100),
+    ]);
+    const before = await membership();
+    if(before.some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length)) throw new Error("public_pages_incomplete");
+    const [sites,statuses,helps]=before;
+    const entries = [
+      ...sites.data.map((r:{slug:string})=>({kind:"site" as const,slug:r.slug,owner:null})),
+      ...statuses.data.map((r:{slug:string})=>({kind:"status" as const,slug:r.slug,owner:null})),
+      ...helps.data.map((r:{slug:string;owner_id:string})=>({kind:"help" as const,slug:r.slug,owner:r.owner_id})),
+    ];
+    const records: {kind:"site"|"status"|"help";slug:string;payload:unknown}[] = [];
+    const errors=["buffer","black","login","vod","live","audio","other"];
+    for(let i=0;i<entries.length;i+=4){
+      const part=await Promise.all(entries.slice(i,i+4).map(async (entry)=>{
+        if(!/^[a-z0-9][a-z0-9-]{1,79}$/.test(entry.slug))throw new Error("public_slug_invalid");
+        const rpc=entry.kind==="site"?"get_reseller_page":entry.kind==="status"?"get_public_reseller_status":"get_public_reseller_help";
+        const result=await api.rpc(rpc,{_slug:entry.slug});
+        if(result.error||!result.data)throw new Error("public_page_changed");
+        if(entry.kind!=="help")return {kind:entry.kind,slug:entry.slug,payload:result.data};
+        // Candidate identifiers never leave the source. Public RPC enforces consent,
+        // anonymization, membership, resolved outcome and the per-symptom limit.
+        const candidates=await api.from("diagnostic_case_memory").select("server_id,error_kind",{count:"exact"})
+          .eq("owner_id",entry.owner).eq("consented",true).eq("anonymized",true).eq("outcome","resolved").limit(1000);
+        if(candidates.error||!Array.isArray(candidates.data)||candidates.count!==candidates.data.length)throw new Error("help_memory_incomplete");
+        if(!Array.isArray(result.data.servers)||result.data.servers.length>80)throw new Error("help_servers_invalid");
+        const pairs:{server_id:string;error_kind:string}[]=[];
+        for(const server of result.data.servers)for(const error_kind of errors){
+          if(candidates.data.some((c:{server_id:string|null;error_kind:string})=>c.error_kind===error_kind&&(c.server_id===null||c.server_id===server.id)))pairs.push({server_id:server.id,error_kind});
+        }
+        const resolutions=[];
+        for(let j=0;j<pairs.length;j+=8){
+          const batch=await Promise.all(pairs.slice(j,j+8).map(async pair=>{
+            const r=await api.rpc("get_public_help_resolutions",{_slug:entry.slug,_server_id:pair.server_id,_error_kind:pair.error_kind});
+            if(r.error||!Array.isArray(r.data)||r.data.length>3)throw new Error("help_memory_unavailable");
+            return {...pair,items:r.data};
+          }));
+          resolutions.push(...batch.filter(r=>r.items.length));
+        }
+        return {kind:entry.kind,slug:entry.slug,payload:{page:result.data,resolutions}};
+      }));
+      records.push(...part);
+    }
+    const after=await membership();
+    if(after.some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length)||
+      before.some((r,i)=>JSON.stringify(r.data)!==JSON.stringify(after[i].data)))throw new Error("public_pages_changed");
+    return {records,has_more:false,total_count:records.length};
+  }
+
+  if(resource==="public_server_status"){
+    const result=await (supabaseAdmin as any).rpc("get_migration_public_server_status",{_offset:page*10});
+    if(result.error||!Array.isArray(result.data?.records)||!Number.isSafeInteger(result.data?.total_count))throw Error("public_status_unavailable");
+    return {records:result.data.records,has_more:(page+1)*10<result.data.total_count,total_count:result.data.total_count};
+  }
   if (resource === "public_dns_directory") {
     if (page !== 0) throw new Error("directory_page_invalid");
     // Explicit publication permission. No owner, DNS address, credentials or private metadata.

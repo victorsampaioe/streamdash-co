@@ -58,6 +58,21 @@ describe("auth staging", () => {
     await auth.login("t@x.com", "senha-origem");
     expect(calls).toBe(2);
   });
+  it("a concurrent recovery cannot be overwritten by a legacy password transfer", async () => {
+    let store;
+    const s = setup({ sourceVerifier: async () => {
+      const recovery = await store.getRecovery("recovery");
+      expect(recovery).toBeTruthy();
+      await store.completeRecovery("recovery", await hashPassword("nova-senha-1"), 1_000_000);
+      return { ok: true, sourceUserId: "mirror-1" };
+    }});
+    store=s.store;
+    await store.insertUser({ id:"mirror-1", email:"t@x.com", password_hash:null, source:"mirrored" });
+    await store.insertRecovery({id:"recovery",user_id:"mirror-1",expires_at:2_000_000,used_at:null});
+    expect((await s.auth.login("t@x.com","senha-origem")).ok).toBe(false);
+    expect(await verifyPassword("nova-senha-1",(await store.getUserById("mirror-1")).password_hash)).toBe(true);
+    expect(store.sessions.size).toBe(0);
+  });
   it("recovery is single-use, no enumeration, revokes sessions", async () => {
     const { auth } = setup();
     expect(await auth.requestRecovery("nao@existe.com")).toEqual({ ok: true });

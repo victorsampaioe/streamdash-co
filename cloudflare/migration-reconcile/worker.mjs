@@ -1,3 +1,7 @@
+import {refreshPublicServerStatus} from "./public-server-status.mjs";
+import {refreshAchievements} from "./achievement-snapshot.mjs";
+import {refreshRanking} from "./ranking-snapshot.mjs";
+import {refreshPublicResellerPages} from "./public-reseller-pages.mjs";
 /**
  * Stream Monitor migration read-only drift monitor.
  * This Worker DOES NOT perform database cutover, authenticate customers,
@@ -129,6 +133,7 @@ async function refreshSignedProfiles(env) {
   const path="/api/public/migration/shadow-profiles";
   const start=Date.now(),seen=new Set(),snapshot="signed-profile-"+start;
   let pages=0;
+  const profileWrites=[];
   for(let page=0;page<100;page++){
     const timestamp=String(Date.now());
     const signedText=["streammonitor-shadow-profiles-v1",timestamp,"GET",path,String(page)].join("\n");
@@ -161,11 +166,12 @@ async function refreshSignedProfiles(env) {
     for(const item of records){
       if(!item||typeof item.user_id!=="string"||
          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.user_id)||
-         seen.has(item.user_id)||!Number.isSafeInteger(Number(item.credits||0))||
+         !Number.isSafeInteger(Number(item.credits||0))||
          Number(item.credits||0)<0)throw Error("shadow_record_invalid");
       const columns=["username","email","display_name","parent_id","owner_account_id","source_updated_at"];
       if(columns.some(k=>item[k]!=null&&(typeof item[k]!=="string"||item[k].length>1000)))
         throw Error("shadow_field_invalid");
+      if(seen.has(item.user_id))throw Error("shadow_snapshot_changed");
       seen.add(item.user_id);
       clean.push({
         user_id:item.user_id,
@@ -179,7 +185,7 @@ async function refreshSignedProfiles(env) {
       });
     }
     if(clean.length){
-      await env.MIGRATION_DB.prepare(
+      profileWrites.push(env.MIGRATION_DB.prepare(
         "INSERT INTO migration_users_stage(user_id,username,email,display_name,parent_id,owner_account_id,"+
         "credits,source_updated_at,imported_at,source_snapshot_id) "+
         "SELECT json_extract(value,'$.user_id'),json_extract(value,'$.username'),"+
@@ -192,14 +198,16 @@ async function refreshSignedProfiles(env) {
         "owner_account_id=excluded.owner_account_id,credits=excluded.credits,"+
         "source_updated_at=excluded.source_updated_at,imported_at=excluded.imported_at,"+
         "source_snapshot_id=excluded.source_snapshot_id"
-      ).bind(snapshot,JSON.stringify(clean)).run();
+      ).bind(snapshot,JSON.stringify(clean)));
     }
     pages++;
     if(!data.has_more)break;
     if(page===99)throw Error("shadow_page_limit");
   }
   // Only tombstone after successful complete signed scan, never delete profile rows.
+  if(profileWrites.length>98)throw Error("profile_snapshot_requires_bounded_transaction");
   await env.MIGRATION_DB.batch([
+    ...profileWrites,
     env.MIGRATION_DB.prepare("INSERT INTO migration_shadow_tombstones(source_table,source_id,first_seen_missing_at,last_verified_at,source_snapshot_id) SELECT 'profiles',user_id,datetime('now'),datetime('now'),? FROM migration_users_stage WHERE source_snapshot_id IS NOT ? ON CONFLICT(source_table,source_id) DO UPDATE SET last_verified_at=excluded.last_verified_at,source_snapshot_id=excluded.source_snapshot_id").bind(snapshot,snapshot),
     env.MIGRATION_DB.prepare("DELETE FROM migration_shadow_tombstones WHERE source_table='profiles' AND source_id IN (SELECT user_id FROM migration_users_stage WHERE source_snapshot_id=?)").bind(snapshot)
   ]);
@@ -222,6 +230,17 @@ const SHADOW_METADATA_RESOURCES = [
   "auth_users","roles","servers","subscriptions","payments","alert_channels","telegram_outbox","reseller_wallet","reseller_credit_history","credit_history","payment_finance","telegram_registry"
 ];
 const SHADOW_METADATA_SPEC = {
+  mcp_incidents:{table:"migration_mcp_incidents_stage",columns:["id","server_id","started_at","ended_at","incident_type"],pk:["id"],id:"id"},
+  video_models:{table:"migration_video_models_stage",columns:["id","title","description","storage_path","duration_seconds","width","height","size_bytes","active","sort_order","created_at"],pk:["id"],id:"id"},
+  reseller_site:{table:"migration_reseller_site_stage",columns:["owner_id","slug","display_name","tagline","intro","logo_url","primary_color","accent_color","whatsapp","telegram","show_servers","show_dns","show_novidades","published"],pk:["owner_id"],id:"owner_id"},
+  reseller_status:{table:"migration_reseller_status_stage",columns:["owner_id","slug","display_name","description","is_public"],pk:["owner_id"],id:"owner_id"},
+  reseller_help:{table:"migration_reseller_help_stage",columns:["owner_id","slug","display_name","tagline","logo_url","whatsapp","enabled"],pk:["owner_id"],id:"owner_id"},
+  reseller_help_links:{table:"migration_reseller_help_links_stage",columns:["owner_id","server_id","link_id"],pk:["link_id"],id:"link_id"},
+  reseller_server_public:{table:"migration_reseller_server_public_stage",columns:["id","owner_id","name","public_display_name","public_dns_label","show_on_reseller_page"],pk:["id"],id:"id"},
+  vitrine_history:{table:"migration_vitrine_history_stage",columns:["id","owner_id","title","format","created_at","storage_path"],pk:["id"],id:"id"},
+  vitrine_quota:{table:"migration_vitrine_quota_stage",columns:["quota_id","owner_id","quota_day","used_count"],pk:["quota_id"],id:"quota_id"},
+  visual_audit:{table:"migration_visual_audit_stage",columns:["id","owner_id","label","target_url","status","http_status","duration_ms","checked_at","diagnostic","probe_mode","has_capture"],pk:["id"],id:"id"},
+  vitrine_brands:{table:"migration_vitrine_brands_stage",columns:["owner_id","name","logo_url","whatsapp","color"],pk:["owner_id"],id:"owner_id"},
   auth_users:{table:"migration_auth_accounts_stage",columns:["user_id","email","email_confirmed","disabled"],pk:["user_id"],id:"user_id",extras:{imported_at:"datetime('now')"}},
   roles:{table:"migration_roles_stage",columns:["user_id","role"],pk:["user_id","role"],id:"user_id||':'||role"},
   servers:{table:"migration_servers_stage",columns:["server_id","owner_id","name","host","category","current_status","dns_status","monitoring_paused","interval_seconds","failure_threshold","health_score","created_at","updated_at","credentials_present"],pk:["server_id"],id:"server_id",extras:{credentials_migrated:"0"},preserve:["credentials_migrated"]},
@@ -252,7 +271,7 @@ function metadataUpsertSql(spec){
     " FROM json_each(?) WHERE 1=1 ON CONFLICT("+spec.pk.join(",")+
     ") DO UPDATE SET "+updates.join(",");
 }
-async function refreshSignedMetadata(env){
+async function refreshSignedMetadata(env,profilesReady=true){
   if(env.MIGRATION_SHADOW_METADATA_ENABLED!=="true")return {skipped:true};
   if(!env.MIGRATION_DB||!env.MIGRATION_SNAPSHOT_SIGNING_JWK)
     throw Error("metadata_source_not_configured");
@@ -269,10 +288,12 @@ async function refreshSignedMetadata(env){
     "jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]
   );
   const path="/api/public/migration/shadow-metadata";
-  for(const resource of SHADOW_METADATA_RESOURCES){
+  for(const resource of [...SHADOW_METADATA_RESOURCES,...(env.MIGRATION_VITRINE_BRANDS_ENABLED==="true"?["vitrine_brands"]:[]),...(env.MIGRATION_VISUAL_AUDIT_ENABLED==="true"?["visual_audit"]:[]),...(env.MIGRATION_VITRINE_STUDIO_ENABLED==="true"?["vitrine_history","vitrine_quota"]:[]),...(env.MIGRATION_VIDEO_MODELS_ENABLED==="true"?["video_models"]:[]),...(env.MIGRATION_MCP_INCIDENTS_ENABLED==="true"?["mcp_incidents"]:[]),...(env.MIGRATION_RESELLER_EDITOR_ENABLED==="true"?["reseller_site","reseller_status","reseller_help","reseller_help_links","reseller_server_public"]:[])]){
     const spec=SHADOW_METADATA_SPEC[resource];
+    for(let attempt=0;attempt<3;attempt++){
     const snapshot="signed-meta-"+resource+"-"+Date.now();
     try{
+      if(["roles","auth_users"].includes(resource)&&!profilesReady)throw Error("profile_snapshot_not_verified");
       const rows=[],identities=new Set();
       let expectedTotal=null,complete=false;
       for(let page=0;page<100;page++){
@@ -315,8 +336,9 @@ async function refreshSignedMetadata(env){
              Object.keys(item).sort().join(",")!==spec.columns.slice().sort().join(","))
             throw Error("source_fields_mismatch");
           const id=stageIdentity(resource,item);
-          if(typeof id!=="string"||!id||id.length>230||identities.has(id))
-            throw Error("source_duplicate_or_bad_id");
+          if(typeof id!=="string"||!id||id.length>230)
+            throw Error("source_invalid_id");
+          if(identities.has(id))throw Error("source_snapshot_changed");
           if(spec.columns.some(c=>{
             const v=item[c];
             return v!==null&&v!==undefined&&
@@ -332,8 +354,54 @@ async function refreshSignedMetadata(env){
         throw Error("source_incomplete_snapshot");
       // Only commit a completed source snapshot; no partial-page source writes.
       const sql=metadataUpsertSql(spec);
-      for(let i=0;i<rows.length;i+=35){
-        await env.MIGRATION_DB.prepare(sql).bind(snapshot,JSON.stringify(rows.slice(i,i+35))).run();
+      if(resource==="auth_users"){
+        // Validate the complete signed identity set before touching the staging mirror.
+        // Duplicate current emails or an email swap between live identities must fail closed.
+        const emails=new Set();
+        for(const row of rows){
+          if(typeof row.email!=="string"||!row.email.trim())throw Error("source_auth_email_invalid");
+          const key=row.email.toLowerCase();
+          if(emails.has(key))throw Error("source_auth_email_duplicate");
+          emails.add(key);
+        }
+        const db=env.MIGRATION_DB,statements=[],collisions=new Set();
+        for(let i=0;i<rows.length;i+=35){
+          const payload=JSON.stringify(rows.slice(i,i+35));
+          const found=await db.prepare(
+            "SELECT a.user_id FROM json_each(?) j JOIN migration_auth_accounts_stage a "+
+            "ON a.email=json_extract(j.value,'$.email') COLLATE NOCASE "+
+            "WHERE a.user_id<>json_extract(j.value,'$.user_id')"
+          ).bind(payload).all();
+          for(const {user_id} of found.results||[]){
+            if(identities.has(user_id))throw Error("source_auth_live_identity_collision");
+            collisions.add(user_id);
+          }
+          statements.push(db.prepare(sql).bind(snapshot,payload));
+        }
+        const archive=[...collisions].map(id=>db.prepare(
+          "UPDATE migration_auth_accounts_stage SET email='archived-'||user_id||'@migration.invalid',disabled=1 "+
+          "WHERE user_id=? AND disabled IN(0,1) "+
+          "AND (EXISTS(SELECT 1 FROM migration_shadow_tombstones WHERE source_table='auth_users' AND source_id=migration_auth_accounts_stage.user_id) "+
+          "OR (EXISTS(SELECT 1 FROM migration_shadow_tombstones WHERE source_table='profiles' AND source_id=migration_auth_accounts_stage.user_id AND last_verified_at>=datetime('now','-10 minutes')) "+
+          "AND EXISTS(SELECT 1 FROM migration_module_audit WHERE module='auto_shadow_profiles' AND status='metadata_synced' AND source_count=edge_count AND last_checked_at>=datetime('now','-10 minutes')))) "+
+          "AND NOT EXISTS(SELECT 1 FROM migration_auth_sessions_stage WHERE user_id=migration_auth_accounts_stage.user_id AND revoked_at IS NULL) "+
+          "AND NOT EXISTS(SELECT 1 FROM auth_users WHERE id=migration_auth_accounts_stage.user_id) "+
+          "AND NOT EXISTS(SELECT 1 FROM migration_auth_rsa_stage WHERE user_id=migration_auth_accounts_stage.user_id) "+
+          "AND NOT EXISTS(SELECT 1 FROM migration_auth_secret_envelopes WHERE user_id=migration_auth_accounts_stage.user_id) "+
+          "AND NOT EXISTS(SELECT 1 FROM migration_subscriptions_stage s WHERE s.user_id=migration_auth_accounts_stage.user_id AND s.status IN ('active','trial') AND (s.expires_at IS NULL OR julianday(s.expires_at)>julianday('now'))) "+
+          "AND NOT EXISTS(SELECT 1 FROM migration_roles_stage r WHERE r.user_id=migration_auth_accounts_stage.user_id AND r.role IN ('admin','reseller','sub_reseller') AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='roles' AND t.source_id=r.user_id||':'||r.role)) "+
+          "AND (SELECT enabled FROM migration_cutover_control WHERE id=1)=0 "+
+          "AND (SELECT enabled FROM migration_alert_dispatch_control WHERE id=1)=0 "+
+          "AND (SELECT enabled FROM migration_password_pilot_control WHERE id=1)=0"
+        ).bind(id));
+        // D1 batches are transactional: an unresolvable collision rolls back ALL auth writes,
+        // including any archive operation. Never reassign a credential or user ID.
+        if(archive.length+statements.length>100)throw Error("auth_snapshot_requires_bounded_transaction");
+        if(statements.length)await db.batch([...archive,...statements]);
+      }else{
+        for(let i=0;i<rows.length;i+=35){
+          await env.MIGRATION_DB.prepare(sql).bind(snapshot,JSON.stringify(rows.slice(i,i+35))).run();
+        }
       }
       // Soft tombstones are reversible, and never delete the historical row.
       const current=await env.MIGRATION_DB.prepare(
@@ -359,6 +427,34 @@ async function refreshSignedMetadata(env){
         " WHERE ("+spec.id+") NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table=?)"
       ).bind(resource).first();
       const status=Number(count?.n)===identities.size?"metadata_synced":"parity_pending";
+      // Subscription and role mirrors must be current before prioritizing credentials.
+      // Never erase a source account or send recovery messages from this worker.
+      if(resource==="subscriptions"&&status==="metadata_synced"){
+        const db=env.MIGRATION_DB;
+        const ready=await db.prepare(
+          "SELECT count(*) AS n FROM migration_module_audit WHERE module IN ('auto_shadow_auth_users','auto_shadow_roles') "+
+          "AND status='metadata_synced' AND last_checked_at>=datetime('now','-20 minutes')"
+        ).first();
+        if(Number(ready?.n)===2){
+          await db.prepare(
+            "INSERT INTO migration_account_recovery_queue(user_id,reason,status,created_at,updated_at) "+
+            "SELECT a.user_id,'missing_imported_credential','awaiting_verified_delivery',datetime('now'),datetime('now') "+
+            "FROM migration_auth_accounts_stage a WHERE a.email_confirmed=1 AND a.disabled=0 "+
+            "AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table IN ('auth_users','profiles') AND t.source_id=a.user_id) "+
+            "AND NOT EXISTS(SELECT 1 FROM migration_auth_rsa_stage r WHERE r.user_id=a.user_id AND r.verification_status='verified') "+
+            "AND NOT EXISTS(SELECT 1 FROM migration_auth_secret_envelopes e WHERE e.user_id=a.user_id) "+
+            "AND (EXISTS(SELECT 1 FROM migration_subscriptions_stage s WHERE s.user_id=a.user_id "+
+            "AND ((s.status='active' AND s.plan<>'trial' AND (s.expires_at IS NULL OR julianday(s.expires_at)>julianday('now'))) "+
+            "OR (s.status='trial' AND julianday(s.expires_at)>julianday('now'))) "+
+            "AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='subscriptions' AND t.source_id=s.subscription_id)) "+
+            "OR EXISTS(SELECT 1 FROM migration_roles_stage r WHERE r.user_id=a.user_id AND r.role IN ('admin','reseller','sub_reseller') "+
+            "AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='roles' AND t.source_id=r.user_id||':'||r.role))) "+
+            "AND (SELECT enabled FROM migration_cutover_control WHERE id=1)=0 "+
+            "ON CONFLICT(user_id) DO UPDATE SET status='awaiting_verified_delivery',updated_at=datetime('now') "+
+            "WHERE migration_account_recovery_queue.status='no_longer_needed'"
+          ).run();
+        }
+      }
       await env.MIGRATION_DB.prepare(
         "INSERT INTO migration_module_audit(module,status,source_count,edge_count,last_checked_at,blocker) "+
         "VALUES(?,?,?,?,datetime('now'),?) "+
@@ -367,7 +463,9 @@ async function refreshSignedMetadata(env){
         "last_checked_at=excluded.last_checked_at,blocker=excluded.blocker"
       ).bind("auto_shadow_"+resource,status,identities.size,Number(count?.n),
         "Metadata only; production systems and encrypted secrets NOT migrated").run();
+      break;
     }catch(err){
+      if(attempt<2&&["source_snapshot_changed","source_changed_mid_scan","source_incomplete_snapshot","source_page_short"].includes(String(err?.message)))continue;
       const reason=String(err?.message||"metadata_sync_error").slice(0,100);
       console.warn("migration_shadow_metadata_failed",resource,reason);
       await env.MIGRATION_DB.prepare(
@@ -375,6 +473,8 @@ async function refreshSignedMetadata(env){
         "VALUES(?,'sync_failed',0,0,datetime('now'),?) "+
         "ON CONFLICT(module) DO UPDATE SET status=excluded.status,last_checked_at=excluded.last_checked_at,blocker=excluded.blocker"
       ).bind("auto_shadow_"+resource,reason).run().catch(()=>{});
+      break;
+    }
     }
   }
 }
@@ -528,25 +628,33 @@ async function refreshPublicDnsDirectory(env,fetchImpl=fetch){
 
 export default {
  async scheduled(_event,env,ctx){
+  if(_event.cron==="* * * * *"&&env.MIGRATION_ACHIEVEMENTS_ENABLED==="true")ctx.waitUntil(refreshAchievements(env).catch(()=>console.warn("achievement_sync_failed")));
+  if(_event.cron==="* * * * *"&&env.MIGRATION_RANKING_ENABLED==="true")ctx.waitUntil(refreshRanking(env).catch(()=>console.warn("ranking_sync_failed")));
+  if(_event.cron==="* * * * *"&&env.MIGRATION_PUBLIC_SERVER_STATUS_ENABLED==="true")ctx.waitUntil(refreshPublicServerStatus(env).catch(()=>console.warn("public_server_status_sync_failed")));
+  if(_event.cron==="* * * * *"&&env.MIGRATION_PUBLIC_RESELLER_PAGES_ENABLED==="true")ctx.waitUntil(refreshPublicResellerPages(env).catch(()=>console.warn("public_reseller_pages_sync_failed")));
   if(_event.cron==="* * * * *"){ctx.waitUntil(pullRsaCredentialExport(env));ctx.waitUntil(refreshPublicDnsDirectory(env).then(async()=>{await env.MIGRATION_DB.prepare("INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) SELECT 'auto_shadow_public_dns_directory','metadata_synced',json_array_length(rows_json),json_array_length(rows_json),'Published-only staging snapshot',datetime('now') FROM migration_public_dns_directory WHERE id=1 ON CONFLICT(module) DO UPDATE SET status=excluded.status,source_count=excluded.source_count,edge_count=excluded.edge_count,blocker=excluded.blocker,last_checked_at=excluded.last_checked_at").run()}).catch(async err=>{const reason=String(err?.message||"unknown").slice(0,100);await env.MIGRATION_DB.prepare("INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) VALUES('auto_shadow_public_dns_directory','sync_failed',0,0,?,datetime('now')) ON CONFLICT(module) DO UPDATE SET status=excluded.status,blocker=excluded.blocker,last_checked_at=excluded.last_checked_at").bind(reason).run().catch(()=>{})}));return;}
   ctx.waitUntil(internalGateScan(env).catch(()=>{}));
-  if(env.MIGRATION_SHADOW_PROFILES_ENABLED==="true"){
-    ctx.waitUntil(refreshSignedProfiles(env).catch(async (error)=>{
-      const message=String(error?.message||"shadow_profile_error").slice(0,100);
-      await env.MIGRATION_DB?.prepare(
-        "INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) "+
-        "VALUES('auto_shadow_profiles','sync_failed',0,0,?,datetime('now')) "+
-        "ON CONFLICT(module) DO UPDATE SET status=excluded.status,blocker=excluded.blocker,"+
-        "last_checked_at=datetime('now')"
-      ).bind(message).run().catch(()=>{});
-    }));
-  }
-
-  if(env.MIGRATION_SHADOW_METADATA_ENABLED==="true"){
-    ctx.waitUntil(refreshSignedMetadata(env).catch(err=>{
-      console.warn("migration_metadata_unavailable",String(err?.message||"unknown").slice(0,100));
-    }));
-  }
+  // Run profile import before dependent role import. Retry a changing source snapshot,
+  // but never accept duplicates or bypass a validation failure.
+  ctx.waitUntil((async()=>{
+    let profilesReady=false;
+    if(env.MIGRATION_SHADOW_PROFILES_ENABLED==="true"){
+      for(let attempt=0;attempt<3;attempt++){
+        try{await refreshSignedProfiles(env);profilesReady=true;break;}
+        catch(error){
+          const message=String(error?.message||"shadow_profile_error").slice(0,100);
+          if(attempt<2&&["shadow_snapshot_changed","shadow_pagination_inconsistent"].includes(message))continue;
+          await env.MIGRATION_DB?.prepare(
+            "INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) "+
+            "VALUES('auto_shadow_profiles','sync_failed',0,0,?,datetime('now')) "+
+            "ON CONFLICT(module) DO UPDATE SET status=excluded.status,blocker=excluded.blocker,last_checked_at=datetime('now')"
+          ).bind(message).run().catch(()=>{});
+          break;
+        }
+      }
+    }
+    if(env.MIGRATION_SHADOW_METADATA_ENABLED==="true")await refreshSignedMetadata(env,profilesReady);
+  })().catch(err=>console.warn("migration_metadata_unavailable",String(err?.message||"unknown").slice(0,100))));
   ctx.waitUntil((async()=>{
     try {
       await refreshSignedSourceCounts(env);

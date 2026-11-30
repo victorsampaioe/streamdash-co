@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { loadPublicResellerPage } from "@/lib/backend/selected/public-reseller-pages";
 import { Card } from "@/components/ui/card";
 import { Activity, Clock, ShieldCheck } from "lucide-react";
 import { DNS_STALE_AFTER_MS } from "@/lib/dns-state";
@@ -44,9 +44,7 @@ function ResellerStatusPage() {
   const query=useQuery<PublicPage|null>({
     queryKey:["reseller-public-status",slug],
     queryFn:async()=>{
-      const {data,error}=await (supabase as any).rpc("get_public_reseller_status",{_slug:slug});
-      if(error)throw error;
-      return data as PublicPage|null;
+      return loadPublicResellerPage<PublicPage>("status",slug);
     },
     refetchInterval:30_000,
     staleTime:15_000,

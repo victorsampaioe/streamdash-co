@@ -27,8 +27,8 @@ export function GlobalBrandSettingsDialog({open,onOpenChange}:{open:boolean;onOp
   if(!file||!current||busy.current)return;
   busy.current=true;setSaving(true);setError("");setSaved(false);
   try{
-   const logo=await saveGlobalVitrineLogo(file,user.id);
-   qc.setQueryData<typeof brand.data>(brandKey,old=>old?{...old,brands:old.brands.map(b=>b.owner_id===user.id?{...b,logo_url:logo}:b)}:old);
+   await saveGlobalVitrineLogo(file,user.id);
+   await qc.invalidateQueries({queryKey:brandKey});
    setImageError(false);setSaved(true);
    refreshGlobalVitrineBrand(qc);
    toast.success("Logo padrão salva para todas as vitrines.");

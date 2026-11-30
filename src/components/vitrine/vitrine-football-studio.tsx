@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {useRouteContext} from "@tanstack/react-router";
-import {getCinematicBannerBrand} from "@/lib/vitrine-cinematic.functions";
-import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
+import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand,useVitrineBrand} from "@/lib/backend/selected/vitrine-brand";
 import { useQuery,useQueryClient } from "@tanstack/react-query";
-import {readArenaBackground,saveArenaBackground} from "@/lib/vitrine-basketball-background-client";
+import {readArenaBackground,saveArenaBackground} from "@/lib/backend/selected/arena-background";
 import { useServerFn } from "@tanstack/react-start";
-import { supabase } from "@/integrations/supabase/client";
+import {checkVitrineAdmin} from "@/lib/backend/selected/vitrine-access";
 import { prepareTransparentLogo } from "@/lib/vitrine-image";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -75,7 +74,7 @@ function preserveFootballChannels<T extends {matches:FootballMatch[]}>(data:T,_d
 export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"football"|"basketball"|"ufc"}={}) {
   const {user:authenticatedUser}=useRouteContext({from:"/_authenticated"});
   const qc=useQueryClient();
-  const loadBrand=useServerFn(getCinematicBannerBrand);
+  const loadBrand=useVitrineBrand();
   const globalBrand=useQuery({queryKey:["vitrine-global-brand",authenticatedUser.id],queryFn:()=>loadBrand(),staleTime:0,refetchOnWindowFocus:true,refetchOnMount:"always"});
   const [savingLogo,setSavingLogo]=useState(false);
   const load = useServerFn(getVitrineFootballMatches);
@@ -116,9 +115,8 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   useEffect(() => {
     let active = true;
     async function fetchBrand() {
-      const {data:{user}} = await supabase.auth.getUser();
-      if (!user) return;
-      const storageKey="streammonitor-football-color:"+user.id;
+      if(!active)return;
+      const storageKey="streammonitor-football-color:"+authenticatedUser.id;
       setColorStorageKey(storageKey);
       try {
         const stored=window.localStorage.getItem(storageKey);
@@ -128,12 +126,11 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     }
     void fetchBrand();
     return () => {active=false;};
-  }, []);
+  }, [authenticatedUser.id]);
 
   useEffect(()=>{const p=globalBrand.data?.brands?.[0];if(p?.owner_id===authenticatedUser.id)setBrand({name:p.name,logo:p.logo_url,contact:p.whatsapp,accent:safeColor(p.color)});},[globalBrand.data,authenticatedUser.id]);
   const adminAccess=useQuery({queryKey:["vitrine-sports-admin",authenticatedUser.id],queryFn:async()=>{
-    const {data,error}=await supabase.rpc("has_role",{_user_id:authenticatedUser.id,_role:"admin"});
-    if(error)throw error;return data===true;
+    return checkVitrineAdmin(authenticatedUser.id);
   },staleTime:30000,retry:1});
   // Decode once, as origin-clean pixels. An img tag may display a remote logo
   // even when that host prevents Canvas export. Use the bounded image proxy

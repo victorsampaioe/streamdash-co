@@ -1,15 +1,13 @@
 import {useEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
-import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
-import {useServerFn} from "@tanstack/react-start";
+import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand,useVitrineBrand} from "@/lib/backend/selected/vitrine-brand";
 import {useRouteContext} from "@tanstack/react-router";
 import {toast} from "sonner";
 import {Check,CheckCircle2,Clapperboard,Clock3,Download,ImagePlus,Play,RefreshCw,Search,ShieldCheck,Smartphone,Sparkles,Volume2} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Card} from "@/components/ui/card";
-import {listVideoModels} from "@/lib/vitrine-video-models.functions";
-import {getCinematicBannerBrand} from "@/lib/vitrine-cinematic.functions";
+import {useVideoModels} from "@/lib/backend/selected/video-models";
 import {normalizeCinematicLogoPng} from "@/lib/vitrine-cinematic-logo";
 import {videoOverlayGeometry,VIDEO_WHATSAPP_MONO,type VideoOverlayBrand} from "@/lib/vitrine-video-template-render";
 import {
@@ -37,8 +35,8 @@ export function VideoTemplateLibrary(){
   const {user}=useRouteContext({from:"/_authenticated"});
   const qc=useQueryClient();
   const [savingLogo,setSavingLogo]=useState(false);
-  const list=useServerFn(listVideoModels);
-  const brandFn=useServerFn(getCinematicBannerBrand);
+  const list=useVideoModels();
+  const brandFn=useVitrineBrand();
   const templates=useQuery({
     queryKey:["video-template-catalog"],queryFn:()=>list(),
     staleTime:60_000,refetchOnWindowFocus:true
@@ -310,7 +308,7 @@ export function VideoTemplateLibrary(){
                 onChange={async e=>{
                   const f=e.target.files?.[0];if(!f||savingLogo)return;
                   setSavingLogo(true);
-                  try{const url=await saveGlobalVitrineLogo(f,user.id);qc.setQueryData<typeof brandQ.data>(["video-template-my-brand",user.id],old=>old?{...old,brands:old.brands.map(b=>b.owner_id===user.id?{...b,logo_url:url}:b)}:old);setOverrideLogo("");refreshGlobalVitrineBrand(qc);toast.success("Logo padrão salva para todas as vitrines.");}
+                  try{await saveGlobalVitrineLogo(f,user.id);await qc.invalidateQueries({queryKey:["video-template-my-brand",user.id]});setOverrideLogo("");refreshGlobalVitrineBrand(qc);toast.success("Logo padrão salva para todas as vitrines.");}
                   catch(error){toast.error(error instanceof Error?error.message:"Falha ao salvar logo.");}
                   finally{setSavingLogo(false);}
                 }}/>

@@ -1,33 +1,11 @@
 // Managed Supabase OAuth 2.1 consent page for MCP clients.
 // The path with a dot must be escaped: [.]lovable.oauth.consent → /.lovable/oauth/consent
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import {nativeOAuth,hasConsentSession,readConsent,decideConsent} from "@/lib/backend/selected/oauth-consent";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Activity, ShieldCheck, XCircle } from "lucide-react";
-
-type SupabaseOAuthAuthorizationDetails = {
-  redirect_url?: string | null;
-  redirect_to?: string | null;
-  client?: { name?: string | null } | null;
-  scope?: string[] | null;
-};
-
-type SupabaseOAuthResult = {
-  data: SupabaseOAuthAuthorizationDetails | null;
-  error: { message: string } | null;
-};
-
-type SupabaseOAuthClient = {
-  getAuthorizationDetails: (authorizationId: string) => Promise<SupabaseOAuthResult>;
-  approveAuthorization: (authorizationId: string) => Promise<SupabaseOAuthResult>;
-  denyAuthorization: (authorizationId: string) => Promise<SupabaseOAuthResult>;
-};
-
-function oauth(): SupabaseOAuthClient {
-  return (supabase.auth as unknown as { oauth: SupabaseOAuthClient }).oauth;
-}
 
 export const Route = createFileRoute("/.lovable/oauth/consent")({
   ssr: false,
@@ -35,17 +13,17 @@ export const Route = createFileRoute("/.lovable/oauth/consent")({
     authorization_id: typeof s.authorization_id === "string" ? s.authorization_id : "",
   }),
   beforeLoad: async ({ search, location }) => {
+    if(nativeOAuth)return;
     if (!search.authorization_id) throw new Error("Missing authorization_id");
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) {
+    if (!await hasConsentSession()) {
       const next = location.pathname + location.searchStr;
       throw redirect({ to: "/auth", search: { redirect: next } });
     }
   },
   loader: async ({ location }) => {
+    if(nativeOAuth)return null;
     const authorizationId = new URLSearchParams(location.search).get("authorization_id")!;
-    const { data, error } = await oauth().getAuthorizationDetails(authorizationId);
-    if (error) throw error;
+    const data=await readConsent(authorizationId);
     const immediate = data?.redirect_url ?? data?.redirect_to;
     if (immediate && !data?.client) throw redirect({ href: immediate });
     return data;
@@ -71,9 +49,7 @@ function Consent() {
   async function decide(approve: boolean) {
     setBusy(true);
     setError(null);
-    const { data, error } = approve
-      ? await oauth().approveAuthorization(authorization_id)
-      : await oauth().denyAuthorization(authorization_id);
+    const {data,error}=await decideConsent(authorization_id,approve);
     if (error) {
       setBusy(false);
       setError(error.message);
@@ -88,6 +64,7 @@ function Consent() {
     window.location.href = target;
   }
 
+  if(nativeOAuth)return <main className="min-h-screen flex items-center justify-center p-4"><Card className="max-w-md w-full p-6 space-y-4"><h1 className="text-xl font-semibold">Reconecte sua integração</h1><p className="text-sm text-muted-foreground">Esta solicitação foi emitida pelo provedor de autorização anterior. Ela não pode ser convertida em uma autorização Cloudflare. Nenhum acesso foi concedido. Consulte a integração de IA no painel para verificar a disponibilidade da nova conexão.</p><Link to="/app/ai-integration" className="text-primary underline">Integração com IA</Link></Card></main>;
   const clientName = details?.client?.name ?? "um aplicativo";
 
   return (
