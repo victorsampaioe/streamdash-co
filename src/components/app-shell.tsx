@@ -244,37 +244,56 @@ function useNavItems() {
   return items;
 }
 
-const NAV_GROUPS = [
- {name:"Visão geral", labels:["Dashboard"]},
- {name:"Servidores e monitoramento",labels:["Servidores","Radar de Falhas","Radar Inteligente DNS","Alertas","Diagnóstico","Ranking","Performance","Status dos Aplicativos","Biblioteca de Evidências","Evidências"]},
- {name:"Ativação de Aplicativos",labels:["Ativação de Aplicativos","TV+ Express"]},
- {name:"Ativação Anual",labels:["Ativação Anual"]},
- {name:"Inteligência e conteúdo",labels:["Central Inteligente","Radar Brasil","Inteligência de Conteúdo","Conteúdo do Servidor"]},
- {name:"Vitrine e artes",labels:["Designer IA Pro","Vitrine IA Futebol","Vitrine Basquete","Vitrine UFC","Vitrine Banner","Vitrine IA","Vitrine Vídeos","Admin · Vitrine Vídeo MP4","Admin · Biblioteca de Vídeos"]},
- {name:"Revenda",labels:["Painel Revendedor","Minha Página","Indique e Ganhe","Conquistas","Portal de Parceiros","Portal do Aplicativo"]},
- {name:"Assinatura e créditos",labels:["Minha Assinatura"]},
- {name:"Ajuda e suporte",labels:["Central de Ajuda","Ajuda para Clientes"]},
- {name:"Configurações",labels:["Identidade visual"]},
- {name:"Administração",labels:["Admin ·","Auditoria Visual"]},
+// Stable route-based grouping: each available destination is displayed exactly once.
+const MAIN_NAV=[
+ {to:"/app",label:"Início"},
+ {to:"/app/ativacao-aplicativos",label:"Ativar aplicativos"},
+ {to:"/app/tvplus-express",label:"TV+ Express"},
+ {to:"/app/ativacao-anual",label:"Ativação anual"},
+ {to:"/app/servers",label:"Meus servidores"},
 ] as const;
-function NavList({ onNavigate }: { onNavigate?: () => void }) {
- const pathname = useRouterState({ select: r => r.location.pathname });
- const items = useNavItems();
- const openDesigner=useContext(DesignerOpenContext);
- const openBrandSettings=useContext(BrandSettingsOpenContext);
- const groups = NAV_GROUPS.map(group=>({...group,items:items.filter(it=>group.labels.some(label=>it.label===label||it.label.startsWith(label+" ·")||it.label.startsWith(label+" ")))}));
- const used=new Set(groups.flatMap(g=>g.items.map(i=>i.to)));
- const other=items.filter(i=>!used.has(i.to));
- if(other.length)groups.push({name:"Outras ferramentas",labels:[],items:other} as any);
- const activeGroup=groups.find(g=>g.items.some(i=>i.to==="/app"?pathname==="/app":pathname===i.to||pathname.startsWith(i.to+"/")))?.name||"Visão geral";
- const [open,setOpen]=useState<string[]>(()=>[activeGroup]);
- useEffect(()=>{setOpen(prev=>prev.includes(activeGroup)?prev:[...prev,activeGroup]);},[activeGroup]);
- return <nav className="sm-command-nav px-3 py-5 space-y-2 flex-1" aria-label="Navegação principal">
- {groups.filter(g=>g.items.length).map(group=><div key={group.name} className="rounded-lg">
- <button type="button" aria-expanded={open.includes(group.name)} onClick={()=>setOpen(v=>v.includes(group.name)?v.filter(x=>x!==group.name):[...v,group.name])} className="w-full flex items-center justify-between rounded-lg px-3 py-2 text-xs font-bold text-sidebar-foreground/75 hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-primary">
- <span>{group.name}</span>{open.includes(group.name)?<ChevronDown size={15}/>:<ChevronRight size={15}/>}</button>
- {open.includes(group.name)&&<div className="space-y-0.5 pl-1">{group.items.map(it=>{const active=it.to==="/app"?pathname==="/app":pathname===it.to||pathname.startsWith(it.to+"/");if(it.to==="/app/configuracoes#identidade-visual")return <button type="button" key={it.to} onClick={()=>{onNavigate?.();openBrandSettings();}} className="sm-command-nav-item group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent/65"><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></button>;if(it.to==="https://streammonitor.site/admin/designer-lab")return <button type="button" key={it.to} onClick={()=>{onNavigate?.();openDesigner();}} className="sm-command-nav-item group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-semibold text-primary hover:bg-sidebar-accent/65"><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></button>;return <Link key={it.to} to={it.to} aria-current={active?"page":undefined} onClick={onNavigate} className={cn("sm-command-nav-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",active?"bg-primary/15 text-primary font-semibold":"text-sidebar-foreground/65 hover:bg-sidebar-accent/65 hover:text-sidebar-foreground")}><it.icon className="h-4 w-4 shrink-0"/><span>{it.label}</span></Link>})}</div>}
- </div>)}</nav>;
+const NAV_GROUPS=[
+ {name:"Artes e vitrines",icon:Sparkles,routes:["/vitrine-futebol","/vitrine-basquete","/vitrine-ufc","/vitrine-banner","/vitrine-ai","/vitrine-video-modelos"]},
+ {name:"Monitoramento DNS",icon:Activity,routes:["/app/alerts","/app/falhas","/app/radar-bloqueios","/app/diagnostico","/app/performance","/app/ranking","/aplicativos","/app/evidencias"]},
+ {name:"Inteligência e conteúdo",icon:Film,routes:["/app/central","/app/radar","/app/inteligencia","/app/conteudo-servidor"]},
+ {name:"Minha revenda",icon:ShoppingBag,routes:["/app/reseller","/app/pagina","/app/central-clientes","/app/indique","/app/achievements","/app/parceiro-aplicativo"]},
+ {name:"Minha conta",icon:Settings2,routes:["/app/subscription","/app/configuracoes#identidade-visual","/app/ajuda"]},
+] as const;
+const SHORT_LABELS:Record<string,string>={
+ "/vitrine-futebol":"Futebol","/vitrine-basquete":"Basquete","/vitrine-ufc":"UFC","/vitrine-banner":"Banners de filmes e séries","/vitrine-ai":"Artes com IA","/vitrine-video-modelos":"Vídeos personalizados",
+ "/app/radar-bloqueios":"Radar DNS","/app/central":"Central inteligente","/app/radar":"Radar Brasil","/app/inteligencia":"Inteligência de conteúdo","/app/conteudo-servidor":"Catálogo do servidor",
+ "/app/configuracoes#identidade-visual":"Minha logo","/app/ajuda":"Ajuda e suporte","/app/subscription":"Minha assinatura","/app/reseller":"Painel de revenda","/app/pagina":"Minha página",
+};
+function NavList({onNavigate}:{onNavigate?:()=>void}){
+ const pathname=useRouterState({select:r=>r.location.pathname});
+ const items=useNavItems();
+ const openDesigner=useContext(DesignerOpenContext),openBrandSettings=useContext(BrandSettingsOpenContext);
+ const matches=(to:string)=>to==="/app"?pathname==="/app":pathname===to||pathname.startsWith(to+"/");
+ const direct=MAIN_NAV.flatMap(entry=>{const item=items.find(it=>it.to===entry.to);return item?[{...item,label:entry.label}]:[]});
+ const used=new Set(direct.map(i=>i.to));
+ const groups=NAV_GROUPS.map(g=>({...g,items:g.routes.flatMap(to=>{const item=items.find(it=>it.to===to&&!used.has(to));if(!item)return [];used.add(to);return [{...item,label:SHORT_LABELS[to]||item.label.replace(/ · demonstração$/,"")}];})}));
+ const remaining=items.filter(i=>!used.has(i.to));
+ const admin=remaining.filter(i=>i.to.startsWith("/app/admin")||i.to==="/app/auditoria"||i.to==="/vitrine-video"||i.to.includes("/admin/designer-lab"));
+ const other=remaining.filter(i=>!admin.includes(i));
+ const allGroups=[...groups,{name:"Administração",icon:ShieldAlert,items:admin},{name:"Outras ferramentas",icon:Menu,items:other}].filter(g=>g.items.length);
+ const activeGroup=allGroups.find(g=>g.items.some(i=>matches(i.to)))?.name||null;
+ const [open,setOpen]=useState<string|null>(activeGroup);
+ useEffect(()=>{setOpen(activeGroup)},[activeGroup]);
+ function renderItem(it:typeof items[number],nested=false){
+  const active=matches(it.to);
+  const cls=cn("sm-command-nav-item group relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",active?"bg-primary/15 text-primary font-semibold":"text-sidebar-foreground/80 hover:bg-sidebar-accent/65 hover:text-sidebar-foreground",nested&&"text-xs");
+  const content=<><it.icon className="h-4 w-4 shrink-0"/><span className="min-w-0 flex-1">{it.label}</span></>;
+  if(it.to==="/app/configuracoes#identidade-visual")return <button type="button" key={it.to} className={cls} onClick={()=>{onNavigate?.();openBrandSettings()}}>{content}</button>;
+  if(it.to==="https://streammonitor.site/admin/designer-lab")return <button type="button" key={it.to} className={cls} onClick={()=>{onNavigate?.();openDesigner()}}>{content}</button>;
+  return <Link key={it.to} to={it.to} aria-current={active?"page":undefined} onClick={onNavigate} className={cls}>{content}</Link>;
+ }
+ return <nav className="sm-command-nav flex-1 space-y-1 px-3 py-4" aria-label="Navegação principal">
+  {direct.length>0&&<><p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-sidebar-foreground/50">Acesso rápido</p>{direct.map(i=>renderItem(i))}<div className="my-3 border-t border-sidebar-border"/></>}
+  {allGroups.map(g=><div key={g.name}>
+   <button type="button" aria-expanded={open===g.name} onClick={()=>setOpen(v=>v===g.name?null:g.name)} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-semibold text-sidebar-foreground/85 hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-primary"><g.icon className="h-4 w-4 shrink-0"/><span className="flex-1">{g.name}</span>{open===g.name?<ChevronDown size={14}/>:<ChevronRight size={14}/>}</button>
+   {open===g.name&&<div className="ml-5 space-y-0.5 border-l border-sidebar-border pl-2">{g.items.map(i=>renderItem(i,true))}</div>}
+  </div>)}
+ </nav>;
 }
 
 function Sidebar() {
@@ -352,7 +371,7 @@ function Topbar() {
         <Activity className="h-6 w-6 shrink-0 text-sky-400 drop-shadow-[0_0_9px_rgba(56,189,248,.45)]" />
         <span className="truncate text-sm font-extrabold tracking-tight min-[390px]:text-base">Stream <span className="font-semibold text-sky-400">Monitor</span></span>
       </div>
-      <div className="hidden lg:flex flex-1 items-center gap-2 text-xs font-medium text-muted-foreground"><span className="h-2 w-2 rounded-full bg-primary" /> Centro de operações <span className="mx-2 text-border">/</span> Stream Monitor</div>
+      <div className="hidden lg:flex flex-1 items-center gap-2 text-xs font-medium text-muted-foreground"><span className="h-2 w-2 rounded-full bg-primary" /> Stream Monitor · Meu painel</div>
       <div className="flex-1 lg:hidden" />
       <div className="flex items-center gap-1 sm:gap-2">
         {canOpenAdmin && <Link to="/app/admin" aria-label="Abrir painel administrativo">
