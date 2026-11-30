@@ -16,6 +16,18 @@ async function loadCatalog():Promise<App[]>{
  if(!Array.isArray(data.items)||data.items.length>300||data.items.some((a:App)=>!a||typeof a.name!=="string"||!Number.isSafeInteger(a.priceCents)||a.priceCents<100))throw Error("Catálogo indisponível");
  return data.items;
 }
+// The dashboard is authenticated: use the same priced catalogue as real checkout.
+// Public landing pages retain their isolated read-only endpoint.
+async function loadDashboardCatalog():Promise<App[]>{
+ const {data:{session}}=await supabase.auth.getSession();
+ const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+ if(!session?.access_token||!key)throw Error("Entre novamente.");
+ const response=await fetch("https://streammonitor-app-activations.victorsampaio133.workers.dev/v1/catalog",{headers:{Authorization:"Bearer "+session.access_token,"x-sm-public-key":key,Accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(30000)});
+ if(!response.ok)throw Error("Catálogo indisponível");
+ const data=await response.json();
+ if(!Array.isArray(data.items)||data.items.length>300||data.items.some((a:App)=>!a||typeof a.name!=="string"||!Number.isSafeInteger(a.priceCents)||a.priceCents<100))throw Error("Catálogo indisponível");
+ return data.items.map((a:App)=>({name:a.name,module:a.module??null,logoUrl:a.logoUrl??null,priceCents:a.priceCents}));
+}
 type DemoAccess={allowed:boolean;kind:string;trialRemaining?:number;trialLimit?:number;expiresAt:string|null};
 async function demoAccess():Promise<DemoAccess>{
  const {data:{session}}=await supabase.auth.getSession();
@@ -29,8 +41,8 @@ export function PublicActivationCatalog({demo=false}:{demo?:boolean}={}){
  const [term,setTerm]=useState(""),[selected,setSelected]=useState<App|null>(null);
  const navigate=useNavigate();
  const access=useSubscription();
- const q=useQuery({queryKey:["public-activation-catalog"],queryFn:loadCatalog,enabled:typeof window!=="undefined",staleTime:30000,retry:1});
  const profile=access.data?.profile,sub=access.data?.subscription;
+ const q=useQuery({queryKey:demo?["dashboard-activation-catalog",profile?.id]:["public-activation-catalog"],queryFn:demo?loadDashboardCatalog:loadCatalog,enabled:typeof window!=="undefined"&&(!demo||!!profile?.id),staleTime:30000,retry:1});
  const trial=useQuery({queryKey:["dashboard-demo-activation-access",profile?.id],queryFn:demoAccess,enabled:demo&&!!profile?.id,staleTime:0,refetchOnMount:"always",refetchOnWindowFocus:true,refetchInterval:15000,retry:1});
  const trialAvailable=trial.data?.allowed===true&&(trial.data.kind==="paid"||(trial.data.kind==="trial"&&(trial.data.trialRemaining??0)>0&&Date.parse(trial.data.expiresAt||"")>Date.now()));
  const trialBlocked=demo&&trial.isSuccess&&!trialAvailable;
