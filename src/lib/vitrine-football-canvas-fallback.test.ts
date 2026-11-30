@@ -256,16 +256,24 @@ describe("Arena Premium: layout com oito confrontos",()=>{
  });
 });
 
-describe("Arena PNG: shared layout",()=>{
- it("renders the eight fixtures, independent kickoff and league, full-width channels and contact",async()=>{
-  const {config,dimensions,fillText}=setup();
-  const matches=Array.from({length:8},(_,i)=>({...config.matches[i%4],id:"arena-"+i,home:"Time "+i,away:"Visitante "+i,broadcasts:["Globo","SporTV","Premiere","ESPN","Outro"]}));
-  const file=await drawFootballArenaPng({...config,matches,arenaTheme:"blue",basketballBackground:"data:image/png;base64,background"});
+describe("Arena PNG: original diagonal layout",()=>{
+ it.each(["blue","purple","red"] as const)("renders eight fixtures with silver league capsule and separate right TV column (%s)",async(arenaTheme)=>{
+  const {config,dimensions,fillText,ctx}=setup();
+  const matches=Array.from({length:8},(_,i)=>({...config.matches[i%4],id:"arena-"+i,home:"Time "+i,away:"Visitante "+i,broadcasts:["Globo","SporTV","Premiere","ESPN","Outro","Globo"]}));
+  const file=await drawFootballArenaPng({...config,matches,arenaTheme,basketballBackground:"data:image/png;base64,background"});
   expect(file.type).toBe("image/png");expect(dimensions).toEqual([{width:3240,height:3546}]);
   const labels=fillText.mock.calls.map(c=>String(c[0]));
-  for(let i=0;i<8;i++){expect(labels).toContain("TIME "+i);expect(labels).toContain("VISITANTE "+i);}
-  expect(labels.filter(x=>x==="16:45")).toHaveLength(8);
-  expect(labels.filter(x=>x==="Globo  •  SporTV  •  Premiere  •  ESPN  +1")).toHaveLength(8);
+  for(let i=0;i<8;i++){
+   expect(labels).toContain("TIME "+i);expect(labels).toContain("VISITANTE "+i);
+   const {x,y,w,h}=arenaPremiumCardGeometry(i);
+   for(const channel of ["GLOBO","SPORTV","PREMIERE","ESPN","+1"]){
+    expect(fillText.mock.calls.some(c=>c[0]===channel&&c[1]===x+426&&c[2]>y+18&&c[2]<y+h&&c[3]<=w-350)).toBe(true);
+   }
+   expect(ctx.moveTo).toHaveBeenCalledWith(x+350,y+18);
+   expect(ctx.lineTo).toHaveBeenCalledWith(x+313,y+h);
+  }
+  expect(labels.filter(x=>x==="LIGA DAS NAÇÕES  ·  16:45")).toHaveLength(8);
+  expect(labels.filter(x=>x==="X")).toHaveLength(8);
   expect(labels).toContain("(85) 99854-5009");
  });
 });
