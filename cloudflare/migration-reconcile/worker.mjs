@@ -229,6 +229,7 @@ const SHADOW_METADATA_RESOURCES = [
   "auth_users","roles","servers","subscriptions","payments","alert_channels","telegram_outbox","reseller_wallet","reseller_credit_history","credit_history","payment_finance","telegram_registry"
 ];
 const SHADOW_METADATA_SPEC = {
+  visual_audit:{table:"migration_visual_audit_stage",columns:["id","owner_id","label","target_url","status","http_status","duration_ms","checked_at","diagnostic","probe_mode","has_capture"],pk:["id"],id:"id"},
   vitrine_brands:{table:"migration_vitrine_brands_stage",columns:["owner_id","name","logo_url","whatsapp","color"],pk:["owner_id"],id:"owner_id"},
   auth_users:{table:"migration_auth_accounts_stage",columns:["user_id","email","email_confirmed","disabled"],pk:["user_id"],id:"user_id",extras:{imported_at:"datetime('now')"}},
   roles:{table:"migration_roles_stage",columns:["user_id","role"],pk:["user_id","role"],id:"user_id||':'||role"},
@@ -277,7 +278,7 @@ async function refreshSignedMetadata(env,profilesReady=true){
     "jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]
   );
   const path="/api/public/migration/shadow-metadata";
-  for(const resource of [...SHADOW_METADATA_RESOURCES,...(env.MIGRATION_VITRINE_BRANDS_ENABLED==="true"?["vitrine_brands"]:[])]){
+  for(const resource of [...SHADOW_METADATA_RESOURCES,...(env.MIGRATION_VITRINE_BRANDS_ENABLED==="true"?["vitrine_brands"]:[]),...(env.MIGRATION_VISUAL_AUDIT_ENABLED==="true"?["visual_audit"]:[])]){
     const spec=SHADOW_METADATA_SPEC[resource];
     for(let attempt=0;attempt<3;attempt++){
     const snapshot="signed-meta-"+resource+"-"+Date.now();
