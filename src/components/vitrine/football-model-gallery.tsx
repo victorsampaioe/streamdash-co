@@ -48,6 +48,33 @@ export async function officialLogo():Promise<string>{
  if(!res.ok||!res.headers.get("content-type")?.startsWith("image/"))throw Error("Logo oficial indisponível.");
  return prepareTransparentLogo(await readDataUrl(await res.blob()),true,true);
 }
+// Render the same official mark as an actual alpha PNG, without the original dark matte.
+export function OfficialBrandMark({className="h-12 w-12"}:{className?:string}){
+ const logo=useQuery({queryKey:["official-brand-alpha-v2"],queryFn:async()=>{
+  const res=await fetch(OFFICIAL_LOGO,{signal:AbortSignal.timeout(8000)});
+  if(!res.ok||!res.headers.get("content-type")?.startsWith("image/"))throw Error("Logo indisponível");
+  const src=await readDataUrl(await res.blob()),img=new Image();
+  img.src=src;await img.decode();
+  const scale=Math.min(1,400/Math.max(img.naturalWidth,img.naturalHeight));
+  const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});if(!ctx)throw Error("Canvas indisponível");
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height),p=pixels.data;
+  let left=canvas.width,top=canvas.height,right=-1,bottom=-1;
+  for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
+   const i=(y*canvas.width+x)*4,max=Math.max(p[i],p[i+1],p[i+2]),min=Math.min(p[i],p[i+1],p[i+2]);
+   if(max<45||(max<75&&max-min<32))p[i+3]=0;
+   if(p[i+3]>30){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}
+  }
+  if(right<left||bottom<top)throw Error("Logo vazia");
+  ctx.putImageData(pixels,0,0);
+  const out=document.createElement("canvas");out.width=right-left+1;out.height=bottom-top+1;
+  const oc=out.getContext("2d");if(!oc)throw Error("Canvas indisponível");
+  oc.drawImage(canvas,left,top,out.width,out.height,0,0,out.width,out.height);
+  return out.toDataURL("image/png");
+ },staleTime:Infinity,gcTime:600000,retry:1});
+ return logo.data?<img src={logo.data} alt="Stream Monitor" className={className+" object-contain"}/>:<span className={className+" inline-flex items-center justify-center text-sm font-black text-cyan-400"} aria-label="Stream Monitor">SM</span>;
+}
 type Gallery=Partial<Record<FootballModel,string>>;
 async function renderExamples(ids:FootballModel[],logo:string,background="",spotlightBackground="",signal?:AbortSignal):Promise<Gallery>{
  const result:Gallery={};
@@ -78,7 +105,7 @@ export function FootballModelGallery({value,onChange,readOnly=false}:{value:Foot
  const [expanded,setExpanded]=useState<{src:string;title:string}|null>(null);
  return <div className="space-y-3">
   <div className="flex items-center gap-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3">
-   <img src={OFFICIAL_LOGO} alt="Logo oficial Stream Monitor" className="h-10 w-24 shrink-0 object-contain" onError={e=>{e.currentTarget.hidden=true;}}/>
+   <OfficialBrandMark className="h-10 w-16 shrink-0"/>
    <div><p className="text-sm font-bold">Galeria de modelos · Stream Monitor</p><p className="text-xs text-muted-foreground">Exemplos ilustrativos. As artes finais usam os jogos reais e a sua logo padrão.</p></div>
   </div>
   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" role="group" aria-label="Modelos disponíveis">
