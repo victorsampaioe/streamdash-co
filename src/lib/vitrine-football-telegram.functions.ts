@@ -51,6 +51,7 @@ export const sendVitrineFootballToRegisteredTelegram=createServerFn({method:"POS
     posterKind:z.enum(["today","finished"]).optional().default("today"),
     sport:z.enum(["football","basketball","ufc"]).optional().default("football"),
     footballArena:z.boolean().optional().default(false),
+    personalOnly:z.boolean().optional().default(false),
   }).parse(raw))
   .handler(async({data,context})=>{
     await requirePaidFeature(context);
@@ -75,7 +76,9 @@ export const sendVitrineFootballToRegisteredTelegram=createServerFn({method:"POS
     }
     // Prefer a personal Telegram when registered, otherwise use the first
     // configured group/channel. Never broadcast to unrelated customers.
-    const chosen=valid.find(item=>/^[0-9]+$/.test(item.recipient!.chat))||valid[0];
+    const personal=valid.find(item=>/^[0-9]+$/.test(item.recipient!.chat));
+    if(data.personalOnly&&!personal)throw new Error("Cadastre seu Telegram pessoal em Alertas para receber este teste. Nenhum grupo será utilizado.");
+    const chosen=personal||valid[0];
     const destination=chosen.recipient!;
     const isArena=data.sport==="football"&&data.posterKind==="today"&&data.footballArena;
     const image=validateFootballPosterDataUrl(data.pngDataUrl,data.sport,isArena);
