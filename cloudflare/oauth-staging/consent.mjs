@@ -78,3 +78,13 @@ export async function nativeConsent(request,env,oauth,{readSession=session,check
  h.set("Location",completed.redirectTo);
  return new Response(null,{status:302,headers:h});
 }
+
+export async function pilotAccountStatus(request,env){
+ const u=new URL(request.url);
+ if(u.origin!=="https://staging.streammonitor.site"||u.pathname!=="/oauth-pilot/account"||u.search||request.method!=="GET")return error("Consulta inválida.",400);
+ if(env.MIGRATION_OAUTH_PILOT!=="true"||!env.CORE||!env.MIGRATION_DB)return error("Integração indisponível.",503);
+ const user=await session(request,env);
+ if(!user)return error("Sessão necessária.",401);
+ if(!await eligible(env,user.id))return error("Conta não autorizada para este teste.",403);
+ return Response.json({mode:"STAGING_PILOT",available:true,endpoint:"https://staging.streammonitor.site/mcp-pilot",syntheticWrites:writeEnabled(env,user.id)},{headers:H});
+}
