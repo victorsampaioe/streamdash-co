@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_pages", "ranking_snapshot", "achievement_snapshot", "vitrine_brands", "visual_audit", "vitrine_history", "vitrine_quota",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_pages", "ranking_snapshot", "achievement_snapshot", "vitrine_brands", "visual_audit", "vitrine_history", "vitrine_quota", "reseller_site", "reseller_status", "reseller_help", "reseller_help_links", "reseller_server_public",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_pages" | "ranking_snapshot" | "achievement_snapshot" | "vitrine_brands" | "visual_audit" | "vitrine_history" | "vitrine_quota">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_pages" | "ranking_snapshot" | "achievement_snapshot" | "vitrine_brands" | "visual_audit" | "vitrine_history" | "vitrine_quota" | "reseller_site" | "reseller_status" | "reseller_help" | "reseller_help_links" | "reseller_server_public">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -144,6 +144,36 @@ async function readResource(resource: Resource, page: number) {
     return { records, has_more: records.length === PAGE_SIZE, total_count: null };
   }
 
+  if(resource==="reseller_site"){
+    const result=await (supabaseAdmin as any).from("reseller_pages").select("owner_id,slug,display_name,tagline,intro,logo_url,primary_color,accent_color,whatsapp,telegram,show_servers,show_dns,show_novidades,published",{count:"exact"}).order("owner_id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("reseller_editor_unavailable");
+    const records=result.data.map((row:Record<string,unknown>)=>({...row,show_servers:row.show_servers?1:0,show_dns:row.show_dns?1:0,show_novidades:row.show_novidades?1:0,published:row.published?1:0}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="reseller_status"){
+    const result=await (supabaseAdmin as any).from("reseller_status_pages").select("owner_id,slug,display_name,description,is_public",{count:"exact"}).order("owner_id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("reseller_editor_unavailable");
+    const records=result.data.map((row:Record<string,unknown>)=>({...row,is_public:row.is_public?1:0}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="reseller_help"){
+    const result=await (supabaseAdmin as any).from("reseller_help_settings").select("owner_id,slug,display_name,tagline,logo_url,whatsapp,enabled",{count:"exact"}).order("owner_id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("reseller_editor_unavailable");
+    const records=result.data.map((row:Record<string,unknown>)=>({...row,enabled:row.enabled?1:0}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="reseller_help_links"){
+    const result=await (supabaseAdmin as any).from("reseller_help_servers").select("owner_id,server_id",{count:"exact"}).order("owner_id").order("server_id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("reseller_editor_unavailable");
+    const records=result.data.map((row:Record<string,unknown>)=>({...row,link_id:String(row.owner_id)+":"+String(row.server_id)}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="reseller_server_public"){
+    const result=await (supabaseAdmin as any).from("servers").select("id,owner_id,name,public_display_name,public_dns_label,show_on_reseller_page",{count:"exact"}).order("id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("reseller_editor_unavailable");
+    const records=result.data.map((row:Record<string,unknown>)=>({...row,show_on_reseller_page:row.show_on_reseller_page?1:0}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
   if(resource==="vitrine_history"){
     const result=await supabaseAdmin.from("promo_generations").select("id,owner_id,title,format,created_at,storage_path",{count:"exact"}).order("id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
     if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("vitrine_history_unavailable");
