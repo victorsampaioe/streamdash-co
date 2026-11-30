@@ -180,16 +180,34 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   });
   const transparentLogo=logoResult.data?.logo||"";
   const logoReady=logoResult.isSuccess&&!logoResult.isFetching;
+  // Historical QA example, externally confirmed on 29/11/2026.
+  // Kept separate from the daily provider feed; never inserted into live fixtures.
+  const finalDemoDate="2026-11-29";
   const finalDemo=useQuery({
-    queryKey:["football-final-admin-demo-v1",authenticatedUser.id,finalBackground,brand.contact],
-    enabled:adminPreview&&finalMode,
+    queryKey:["football-final-admin-real-demo-v2",authenticatedUser.id,finalBackground,brand.contact,brand.name,transparentLogo],
+    enabled:adminPreview&&finalMode&&logoReady&&globalBrand.isSuccess,
     queryFn:async()=>{
-      const logo=await officialLogo().catch(()=>"");
-      const example:FootballMatch={id:"admin-example",home:"Brasil",away:"Portugal",homeId:"br",awayId:"pt",homeBadge:offlineFootballFlag("br"),awayBadge:offlineFootballFlag("pt"),league:"Amistoso · Exemplo",time:"19:00",iso:"",day:"2026-11-17",status:"encerrado",scoreLabel:"2 × 1"};
-      const file=await drawFootballPngFallback({matches:[example],day:example.day,accent:"#146df2",logo,contact:brand.contact||"",name:"Stream Monitor",filename:"exemplo-fim-de-jogo.png",kind:"finished",finalBackground},true);
-      return readDataUrl(file);
+      const home="https://a.espncdn.com/i/teamlogos/soccer/500/3457.png";
+      const away="https://a.espncdn.com/i/teamlogos/soccer/500/2674.png";
+      const assets=await inlineAssets({data:{urls:[home,away]}});
+      if(!assets.images[home]||!assets.images[away])throw Error("Não foi possível carregar os escudos do jogo real.");
+      const logo=transparentLogo||await officialLogo();
+      const example:FootballMatch={id:"admin-real-20261129-vitoria-santos",home:"Vitória",away:"Santos",homeId:"3457",awayId:"2674",homeBadge:assets.images[home],awayBadge:assets.images[away],league:"Brasileirão Série A · 37ª rodada",time:"16:00",iso:"2026-11-29T19:00:00Z",day:finalDemoDate,status:"encerrado",scoreLabel:"2 × 3"};
+      const file=await drawFootballPngFallback({matches:[example],day:example.day,accent:"#146df2",logo,contact:brand.contact||"",name:brand.name||"Stream Monitor",filename:"fim-de-jogo-vitoria-santos-20261129.png",kind:"finished",finalBackground});
+      return {pngDataUrl:await readDataUrl(file),bytes:file.size};
     },staleTime:60000,retry:1,
   });
+  async function sendRealFinalDemo(){
+    if(telegramSending||!finalDemo.data||finalDemo.isFetching)return;
+    setTelegramSending(true);
+    try{
+      if(finalDemo.data.bytes>18*1024*1024)throw Error("PNG acima do limite de envio.");
+      const result=await sendRegisteredTelegram({data:{pngDataUrl:finalDemo.data.pngDataUrl,date:finalDemoDate,posterKind:"finished",sport:"football",footballArena:false,personalOnly:true}});
+      if(!result?.ok)throw Error("Telegram não confirmou a entrega.");
+      toast.success("Exemplo real enviado ao seu Telegram pessoal!");
+    }catch(error){toast.error(error instanceof Error?error.message:"Não foi possível enviar o exemplo.");}
+    finally{setTelegramSending(false);}
+  }
   const canManageBackground=adminAccess.data===true||basketballTemplate.data?.isAdmin===true;
 
   const accent=basketball?"#ff8500":footballArena&&arenaTheme!=="blue"?(arenaTheme==="purple"?"#d65bff":"#ff404c"):selectedColor||brand.accent;
@@ -600,9 +618,11 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       {basketballBackground&&(!footballArena||arenaTheme==="blue")&&<details><summary className="cursor-pointer text-sm">Ver fundo oficial</summary><img src={basketballBackground} alt={footballArena?"Fundo oficial da Arena Premium":ufc?"Fundo oficial da Vitrine UFC":"Fundo oficial da Vitrine Basquete"} className="mt-2 mx-auto max-w-xs w-full rounded-lg"/></details>}
     </Card>}
     {finalMode&&adminPreview&&<Card className="space-y-4 border-sky-500/40 p-4">
-      <div><h2 className="font-bold text-sky-300">Administrador · Novo Fim de Jogo Azul</h2><p className="text-sm text-muted-foreground">Prévia ilustrativa, independente da agenda real. A arte do revendedor usa o placar confirmado, campeonato, escudos, logo e WhatsApp da conta.</p></div>
-      {finalDemo.data?<img src={finalDemo.data} alt="Exemplo ilustrativo do novo Fim de Jogo" className="mx-auto w-full max-w-sm rounded-xl"/>:<p className="text-sm text-muted-foreground">{finalDemo.isError?"Não foi possível gerar o exemplo.":"Preparando exemplo…"}</p>}
+      <div><h2 className="font-bold text-sky-300">Administrador · Novo Fim de Jogo Azul</h2><p className="text-sm text-muted-foreground">Teste com resultado real de 29/11/2026: Vitória 2 × 3 Santos, Brasileirão Série A. Usa a logo e o WhatsApp da conta.</p></div>
+      {finalDemo.data?<img src={finalDemo.data.pngDataUrl} alt="Fim de Jogo: Vitória 2 × 3 Santos" className="mx-auto w-full max-w-sm rounded-xl"/>:<p className="text-sm text-muted-foreground">{finalDemo.isError?"Não foi possível gerar o exemplo.":"Preparando exemplo…"}</p>}
       {finalDemo.isError&&<Button variant="outline" size="sm" onClick={()=>void finalDemo.refetch()}>Gerar exemplo novamente</Button>}
+      <Button type="button" disabled={!finalDemo.data||finalDemo.isFetching||telegramSending} onClick={()=>void sendRealFinalDemo()}><Send size={16} className="mr-2"/>{telegramSending?"Enviando…":"Enviar exemplo real ao meu Telegram"}</Button>
+      <p className="text-xs text-muted-foreground">Envio de teste apenas para seu Telegram pessoal cadastrado, nunca para grupos.</p>
       <p className="text-xs text-muted-foreground">{finalBackground?"Fundo original cadastrado.":"Modelo azul recriado pelo renderizador. Para aplicar o arquivo original aprovado, cadastre o PNG abaixo."}</p>
       <label className="block text-sm font-semibold">Cadastrar fundo oficial de Fim de Jogo
         <input type="file" accept="image/png,image/jpeg,image/webp" disabled={savingBackground} className="mt-2 block w-full text-xs" onChange={async e=>{
