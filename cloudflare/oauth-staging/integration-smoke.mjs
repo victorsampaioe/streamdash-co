@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash,randomBytes} from "node:crypto";
 const origin="https://staging.streammonitor.site",issuer=origin+"/oauth-pilot",resource=origin+"/mcp-pilot",owner="11111111-2222-4333-8444-555555555555",other="22222222-3333-4444-8555-666666666666";
 const redirect="https://client.example/callback";
-const mf=new Miniflare({modules:true,scriptPath:process.argv[2],compatibilityDate:"2026-11-30",compatibilityFlags:["nodejs_compat"],kvNamespaces:["OAUTH_KV"],d1Databases:["MIGRATION_DB"],bindings:{MIGRATION_OAUTH_PILOT:"true",MIGRATION_OAUTH_TEST_OWNERS:owner},serviceBindings:{CORE:async req=>{const id=req.headers.get("cookie")?.includes("test-session=owner")?owner:null;return id?Response.json({user:{id,email:"owner@example.com"},roles:["admin"]}):new Response(null,{status:401});}}});
+const mf=new Miniflare({modules:true,scriptPath:process.argv[2],compatibilityDate:"2026-07-30",compatibilityFlags:["nodejs_compat"],kvNamespaces:["OAUTH_KV"],d1Databases:["MIGRATION_DB"],bindings:{MIGRATION_OAUTH_PILOT:"true",MIGRATION_OAUTH_TEST_OWNERS:owner},serviceBindings:{CORE:async req=>{const id=req.headers.get("cookie")?.includes("test-session=owner")?owner:null;return id?Response.json({user:{id,email:"owner@example.com"},roles:["admin"]}):new Response(null,{status:401});}}});
 try{
  const db=await mf.getD1Database("MIGRATION_DB");
  const sql=[
