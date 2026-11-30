@@ -36,6 +36,8 @@ try{
  await db.prepare("INSERT INTO migration_mcp_incidents_stage VALUES(?,?,?,NULL,\'server\')").bind(other,other,now).run();
  const readJson=async(r,label)=>{assert.ok(r.headers.get("content-type")?.includes("application/json"),label+" did not return JSON (HTTP "+r.status+")");const raw=await r.text();assert.ok(raw.length,label+" returned an empty response");return JSON.parse(raw);};
  const call=(path,init)=>mf.dispatchFetch(origin+path,init);
+ const availabilityAnon=await call("/oauth-pilot/account");assert.equal(availabilityAnon.status,401);
+ const availability=await call("/oauth-pilot/account",{headers:{cookie:"test-session=owner"}});assert.equal(availability.status,200);const available=await readJson(availability,"account availability");assert.equal(available.endpoint,resource);assert.equal(available.syntheticWrites,true);
  const unauthorized=await call("/mcp-pilot",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
  assert.equal(unauthorized.status,401);
  const meta=await call("/.well-known/oauth-protected-resource/mcp-pilot");
