@@ -1,9 +1,8 @@
-import {eligible} from "./consent.mjs";
+import {eligible,writeEnabled} from "./consent.mjs";
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const uuid=v=>typeof v==="string"&&UUID.test(v);
 const text=(v,n,min=0)=>typeof v==="string"&&v.trim().length>=min&&v.length<=n&&!/[\u0000-\u001f\u007f]/.test(v);
 const host=v=>typeof v==="string"&&v.length<=253&&/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+test$/i.test(v);
-export function writeEnabled(env,owner){return uuid(owner)&&env.MIGRATION_MCP_DNS_WRITE_PILOT==="true"&&String(env.MIGRATION_MCP_DNS_WRITE_TEST_OWNERS||"").split(",").includes(owner);}
 const props={name:{type:"string",minLength:2,maxLength:80},host:{type:"string",description:"Somente domínios reservados .test; nenhuma sondagem real."},description:{type:"string",maxLength:500}};
 const id={type:"string",format:"uuid"},revision={type:"integer",minimum:1},request_id={...id,description:"UUID único por operação, reutilizado em retentativas."};
 const tool=(name,description,properties,required,destructive=false)=>({name,description,inputSchema:{type:"object",properties,required,additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:destructive,idempotentHint:true,openWorldHint:false}});
