@@ -11,7 +11,7 @@ describe("MCP pilot",()=>{
  });
  it("lists only implemented read-only tools",async()=>{
   const r=await (await handlePilotMcp(request("tools/list"),env,ctx,allow)).json();
-  expect(r.result.tools).toEqual(tools);expect(tools).toHaveLength(4);
+  expect(r.result.tools).toEqual(tools);expect(tools).toHaveLength(6);
   expect(tools.every(t=>t.annotations.readOnlyHint)).toBe(true);
  });
  it("rejects mutations and caller supplied owner fields",async()=>{
@@ -19,6 +19,14 @@ describe("MCP pilot",()=>{
   expect((await runReadTool({MIGRATION_DB:db},owner,"delete_dns",{id:other},allow)).isError).toBe(true);
   expect((await runReadTool({MIGRATION_DB:db},owner,"list_dns",{owner_id:other},allow)).isError).toBe(true);
   expect(db.prepare).not.toHaveBeenCalled();
+ });
+ it("rejects invalid report and alert filters and requires fresh incident sync",async()=>{
+  const db={prepare:vi.fn(sql=>({bind:module=>({first:async()=>module==="auto_shadow_servers"?{last_checked_at:new Date().toISOString()}:null})}))};
+  expect((await runReadTool({MIGRATION_DB:db},owner,"list_alerts",{hours:721},allow)).isError).toBe(true);
+  expect((await runReadTool({MIGRATION_DB:db},owner,"generate_report",{days:91},allow)).isError).toBe(true);
+  expect(db.prepare).not.toHaveBeenCalled();
+  expect((await runReadTool({MIGRATION_DB:db},owner,"generate_report",{days:7},allow)).isError).toBe(true);
+  expect(db.prepare).toHaveBeenCalledTimes(2);
  });
  it("binds server queries to authorized account and fails closed on stale data",async()=>{
   const query=vi.fn(()=>({all:async()=>({success:true,results:[]})}));
