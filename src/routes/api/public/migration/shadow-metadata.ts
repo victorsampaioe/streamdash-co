@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_pages", "ranking_snapshot", "achievement_snapshot", "vitrine_brands", "visual_audit",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_pages", "ranking_snapshot", "achievement_snapshot", "vitrine_brands", "visual_audit", "vitrine_history", "vitrine_quota",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_pages" | "ranking_snapshot" | "achievement_snapshot" | "vitrine_brands" | "visual_audit">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_pages" | "ranking_snapshot" | "achievement_snapshot" | "vitrine_brands" | "visual_audit" | "vitrine_history" | "vitrine_quota">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -144,6 +144,17 @@ async function readResource(resource: Resource, page: number) {
     return { records, has_more: records.length === PAGE_SIZE, total_count: null };
   }
 
+  if(resource==="vitrine_history"){
+    const result=await supabaseAdmin.from("promo_generations").select("id,owner_id,title,format,created_at,storage_path",{count:"exact"}).order("id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("vitrine_history_unavailable");
+    return {records:result.data,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="vitrine_quota"){
+    const result=await (supabaseAdmin as any).from("vitrine_ai_daily_quota").select("owner_id,quota_day,used_count",{count:"exact"}).order("owner_id").order("quota_day").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("vitrine_quota_unavailable");
+    const records=result.data.map((r:{owner_id:string;quota_day:string;used_count:number})=>({...r,quota_id:r.owner_id+":"+r.quota_day}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
   if(resource==="visual_audit"){
     const result=await supabaseAdmin.from("visual_audit_checks").select("id,owner_id,label,target_url,status,http_status,duration_ms,checked_at,diagnostic,probe_mode,screenshot_storage_path",{count:"exact"}).order("id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
     if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("visual_audit_snapshot_unavailable");
