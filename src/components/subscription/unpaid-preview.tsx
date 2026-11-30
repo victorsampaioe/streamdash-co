@@ -2,7 +2,7 @@ import {Link} from "@tanstack/react-router";
 import {useState} from "react";
 import {ArrowRight,CheckCircle2,Eye,Server,Smartphone,Sparkles} from "lucide-react";
 import {PublicActivationCatalog} from "@/components/public-activation-catalog";
-import {FootballModelGallery,OFFICIAL_LOGO,type FootballModel} from "@/components/vitrine/football-model-gallery";
+import {FootballModelGallery,OfficialBrandMark,type FootballModel} from "@/components/vitrine/football-model-gallery";
 import {DemoServerCard} from "@/components/servers/dashboard-server-card-view";
 import {Dialog,DialogContent,DialogHeader,DialogTitle} from "@/components/ui/dialog";
 
@@ -36,7 +36,7 @@ export function UnpaidPreview(){
   <header className="relative overflow-hidden rounded-3xl border border-sky-400/30 bg-gradient-to-br from-[#102b50] via-[#0b1b34] to-[#071120] p-6 sm:p-9">
    <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-blue-500/15 blur-3xl"/>
    <div className="relative space-y-3">
-    <img src={OFFICIAL_LOGO} alt="Stream Monitor" className="h-14 w-36 object-contain object-left" onError={e=>{e.currentTarget.hidden=true}}/>
+    <div className="flex items-center gap-3"><OfficialBrandMark className="h-14 w-14 shrink-0"/><span className="text-xl font-extrabold tracking-tight text-white">Stream<span className="text-cyan-400">Monitor</span></span></div>
     <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-300"><Eye size={16}/> Modo demonstração</p>
     <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">Conheça o Stream Monitor na prática</h1>
     <p className="max-w-xl text-sm text-blue-100 sm:text-base">Ative aplicativos, crie artes para seus clientes e acompanhe seus servidores em um só lugar.</p>
