@@ -715,7 +715,8 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
  const [background,brand,...badges]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do futebol"),loadImage(data.logo,"logo",!!data.logo),...rows.flatMap(m=>[loadTeamBadge(m.homeBadge,m.home,m.league),loadTeamBadge(m.awayBadge,m.away,m.league)])]);
  if(!background)throw Error("O administrador precisa cadastrar o fundo oficial.");
  const canvas=document.createElement("canvas");canvas.width=ARENA_PREMIUM_WIDTH;canvas.height=ARENA_PREMIUM_HEIGHT;
- const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Canvas indisponível.");
+ const ctxOrNull=canvas.getContext("2d",{alpha:false});if(!ctxOrNull)throw Error("Canvas indisponível.");
+ const ctx:CanvasRenderingContext2D=ctxOrNull;
  try{
   ctx.scale(3,3);ctx.fillStyle="#031023";ctx.fillRect(0,0,1080,1182);
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
