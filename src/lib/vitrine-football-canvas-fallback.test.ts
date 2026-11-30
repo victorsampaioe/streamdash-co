@@ -34,10 +34,15 @@ function setup(blockedSource?:string){
   Object.assign(ctx,{canvas});
   const createElement=vi.fn().mockImplementationOnce(()=>canvas).mockImplementation(()=>{
     const scratch={width:0,height:0,getContext:vi.fn(()=>({
+      ...ctx,
+      canvas:scratch,
       drawImage:vi.fn(),
       getImageData:()=>({data:new Uint8ClampedArray(scratch.width*scratch.height*4)}),
       putImageData:vi.fn(),
-    }))};
+    })),toBlob:vi.fn((done:(value:Blob)=>void)=>{
+      dimensions.push({width:scratch.width,height:scratch.height});
+      done(validBlob(scratch.width,scratch.height));
+    })};
     return scratch;
   });
   vi.stubGlobal("document",{createElement});
@@ -159,7 +164,7 @@ describe("Vitrine Futebol: PNG nativo idêntico à prévia e Telegram",()=>{
     expect(canvas.toBlob).toHaveBeenCalledTimes(1);
   });
   it("não permite placar de um jogo ao vivo, agendado ou sem resultado oficial",async()=>{
-    const {config,canvas}=setup();
+    const {config,canvas,dimensions}=setup();
     const common={...config.matches[0],home:"Brazil",away:"Portugal"};
     for(const game of [
       {...common,status:"ao_vivo",scoreLabel:"2 × 1"},
@@ -170,6 +175,7 @@ describe("Vitrine Futebol: PNG nativo idêntico à prévia e Telegram",()=>{
         .rejects.toThrow("resultado ainda não foi confirmado");
     }
     expect(canvas.toBlob).not.toHaveBeenCalled();
+    expect(dimensions).toEqual([]);
   });
   it("gera Modelo 2 com 10 jogos em 2 colunas, 20 escudos e PNG 2160 × 2700",async()=>{
     const {config,dimensions,canvas,drawImage,fillText}=setup();
