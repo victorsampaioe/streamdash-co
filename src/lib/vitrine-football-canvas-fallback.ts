@@ -708,17 +708,17 @@ function arenaCleanCrest(ctx:CanvasRenderingContext2D,img:HTMLImageElement,x:num
   ctx.drawImage(c,l,t,sw,sh,x+(w-dw)/2,y+(h-dh)/2,dw,dh);
  }catch{contain(ctx,img,x,y,w,h);}finally{c.width=c.height=0;}
 }
-export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File>{
+export async function drawFootballArenaPng(data:FootballCanvasData,thumbnail=false):Promise<File>{
  if(document.fonts?.ready)await document.fonts.ready;
  if(data.matches.length>8)throw Error("O Modelo Arena Premium permite oito jogos por arte.");
  const rows=data.matches;
  const [background,brand,...badges]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do futebol"),loadImage(data.logo,"logo",!!data.logo),...rows.flatMap(m=>[loadTeamBadge(m.homeBadge,m.home,m.league),loadTeamBadge(m.awayBadge,m.away,m.league)])]);
  if(!background)throw Error("O administrador precisa cadastrar o fundo oficial.");
- const canvas=document.createElement("canvas");canvas.width=ARENA_PREMIUM_WIDTH;canvas.height=ARENA_PREMIUM_HEIGHT;
+ const canvas=document.createElement("canvas");const renderScale=thumbnail ? 0.5 : 3;canvas.width=1080*renderScale;canvas.height=1182*renderScale;
  const ctxOrNull=canvas.getContext("2d",{alpha:false});if(!ctxOrNull)throw Error("Canvas indisponível.");
  const ctx:CanvasRenderingContext2D=ctxOrNull;
  try{
-  ctx.scale(3,3);ctx.fillStyle="#031023";ctx.fillRect(0,0,1080,1182);
+  ctx.scale(renderScale,renderScale);ctx.fillStyle="#031023";ctx.fillRect(0,0,1080,1182);
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
   const theme=data.arenaTheme??"blue",palette=ARENA_THEME_PALETTES[theme];
   drawArenaThemedBackground(ctx,background,theme);
@@ -804,18 +804,19 @@ export async function drawFootballArenaPng(data:FootballCanvasData):Promise<File
    write(phone,111,1144,430,30,"#ffffff",950,"left");
   }
   const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error("PNG indisponível")),"image/png"));
-  await validatedPng(blob,ARENA_PREMIUM_WIDTH,ARENA_PREMIUM_HEIGHT);return new File([blob],data.filename,{type:"image/png"});
+  await validatedPng(blob,1080*renderScale,1182*renderScale);return new File([blob],data.filename,{type:"image/png"});
  }finally{canvas.width=canvas.height=0;}
 }
 
-export async function drawFootballPngFallback(data:FootballCanvasData):Promise<File>{
+export async function drawFootballPngFallback(data:FootballCanvasData,thumbnail=false):Promise<File>{
   if(typeof document!=="undefined"&&document.fonts?.ready)await document.fonts.ready;
   const canvas=document.createElement("canvas");
-  canvas.width=FOOTBALL_PNG_WIDTH;
-  canvas.height=FOOTBALL_PNG_HEIGHT;
+  const renderScale=thumbnail ? 0.5 : SCALE;
+  canvas.width=1080*renderScale;
+  canvas.height=1350*renderScale;
   const ctx=canvas.getContext("2d",{alpha:false});
   if(!ctx)throw new Error("Canvas indisponível para renderizar o banner em alta resolução.");
-  ctx.scale(SCALE,SCALE);
+  ctx.scale(renderScale,renderScale);
   const {matches,day,accent,logo,contact,filename,playerPhoto}=data;
   const kind=data.kind||"today";
   let rows=matches.slice(0,kind==="finished"?1:kind==="grid"?10:4);
@@ -971,7 +972,7 @@ export async function drawFootballPngFallback(data:FootballCanvasData):Promise<F
   const blob=await new Promise<Blob>((resolve,reject)=>
     canvas.toBlob(b=>b?resolve(b):reject(new Error("Canvas não gerou PNG.")),"image/png"));
   if(blob.size<1000)throw new Error("A imagem final está vazia.");
-  await validatedPng(blob);
+  await validatedPng(blob,1080*renderScale,1350*renderScale);
   canvas.width=canvas.height=0; // release ~24 MB on Safari
   return new File([blob],filename,{type:"image/png"});
 }

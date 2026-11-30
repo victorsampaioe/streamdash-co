@@ -277,3 +277,16 @@ describe("Arena PNG: original diagonal layout",()=>{
   expect(labels).toContain("(85) 99854-5009");
  });
 });
+
+describe("Football model demonstration resolution",()=>{
+ it.each(["today","grid"] as const)("uses a lightweight thumbnail without changing final dimensions (%s)",async(kind)=>{
+  const {config,dimensions}=setup();
+  await drawFootballPngFallback({...config,kind},true);
+  expect(dimensions).toEqual([{width:540,height:675}]);
+ });
+ it.each(["blue","purple","red"] as const)("renders the complete Arena example at a lighter resolution (%s)",async(arenaTheme)=>{
+  const {config,dimensions}=setup();
+  await drawFootballArenaPng({...config,arenaTheme,basketballBackground:"data:image/png;base64,background"},true);
+  expect(dimensions).toEqual([{width:540,height:591}]);
+ });
+});

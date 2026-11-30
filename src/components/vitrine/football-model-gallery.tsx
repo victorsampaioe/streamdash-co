@@ -1,0 +1,92 @@
+import {useQuery} from "@tanstack/react-query";
+import {useEffect,useState} from "react";
+import {drawFootballArenaPng,drawFootballPngFallback} from "@/lib/vitrine-football-canvas-fallback";
+import {offlineFootballFlag} from "@/lib/vitrine-football-offline-flags";
+import {prepareTransparentLogo} from "@/lib/vitrine-image";
+import {readArenaBackground} from "@/lib/vitrine-basketball-background-client";
+import {renderFootballSpotlightPoster,readFootballSpotlightDemoBackground} from "./football-player-spotlight-lab";
+import type {FootballMatch} from "@/lib/vitrine-football.functions";
+
+export type FootballModel="classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight";
+const MODELS=[
+ {id:"classic",name:"Modelo 1 · Clássico",description:"Até 4 jogos por arte.",color:"#38bdf8"},
+ {id:"grid",name:"Modelo 2 · Grade",description:"Até 10 jogos em 2 colunas.",color:"#38bdf8"},
+ {id:"arena",name:"Modelo 3 · Arena Premium",description:"8 jogos por arte · 2 colunas.",color:"#38bdf8"},
+ {id:"arena-purple",name:"Modelo 4 · Arena Roxa",description:"8 jogos por arte · 2 colunas.",color:"#d65bff"},
+ {id:"arena-red",name:"Modelo 5 · Arena Vermelha",description:"8 jogos por arte · 2 colunas.",color:"#ff404c"},
+ {id:"spotlight",name:"Modelo 6 · Destaque da Rodada",description:"Artes individuais · 4 cores.",color:"#a78bfa"},
+] as const;
+const OFFICIAL_LOGO="/__l5e/assets-v1/6c2c6658-faca-42c7-9e11-89b20a23a3dd/logo-official.png";
+const DEMO_DAY="2026-11-17";
+// Fixed, clearly illustrative examples are independent of the live fixture feed and reseller identity.
+const DEMO_TEAMS=[
+ ["Brasil","br","Portugal","pt"],["Argentina","ar","França","fr"],
+ ["Espanha","es","Alemanha","de"],["Itália","it","Inglaterra","gb-eng"],
+ ["Uruguai","uy","Japão","jp"],["México","mx","Colômbia","co"],
+ ["Bélgica","be","Suíça","ch"],["Noruega","no","Croácia","hr"],
+ ["Dinamarca","dk","Suécia","se"],["Polônia","pl","Irlanda","ie"],
+] as const;
+const DEMO_MATCHES:FootballMatch[]=DEMO_TEAMS.map(([home,h,away,a],i)=>({
+ id:"demo-"+i,home,away,homeId:h,awayId:a,homeBadge:offlineFootballFlag(h),awayBadge:offlineFootballFlag(a),
+ league:"Amistoso • Exemplo",time:String(10+i).padStart(2,"0")+":00",day:DEMO_DAY,iso:"",
+ broadcasts:i%2?["Canal 1"]:["Canal 1","Canal 2"],
+}));
+function readDataUrl(blob:Blob):Promise<string>{
+ return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(Error("Imagem indisponível."));reader.readAsDataURL(blob);});
+}
+async function officialLogo():Promise<string>{
+ const res=await fetch(OFFICIAL_LOGO,{signal:AbortSignal.timeout(8000)});
+ if(!res.ok||!res.headers.get("content-type")?.startsWith("image/"))throw Error("Logo oficial indisponível.");
+ return prepareTransparentLogo(await readDataUrl(await res.blob()),true,true);
+}
+type Gallery=Partial<Record<FootballModel,string>>;
+async function renderExamples(ids:FootballModel[],logo:string,background="",spotlightBackground="",signal?:AbortSignal):Promise<Gallery>{
+ const result:Gallery={};
+ for(const id of ids){
+  if(signal?.aborted)break;
+  try{
+   const data={matches:DEMO_MATCHES,day:DEMO_DAY,accent:"#146df2",logo,contact:"",name:"Stream Monitor",filename:"exemplo-"+id+".png"};
+   let image:Blob;
+   if(id==="classic"||id==="grid")image=await drawFootballPngFallback({...data,kind:id==="grid"?"grid":"today"},true);
+   else if(id==="spotlight")image=await renderFootballSpotlightPoster(DEMO_MATCHES[0],{background:spotlightBackground,theme:"blue",day:DEMO_DAY,logo,contact:"",crestImages:Object.fromEntries(DEMO_MATCHES.flatMap(m=>[[m.homeBadge,m.homeBadge],[m.awayBadge,m.awayBadge]]))},0.5);
+   else image=await drawFootballArenaPng({...data,matches:DEMO_MATCHES.slice(0,8),basketballBackground:background,arenaTheme:id==="arena-purple"?"purple":id==="arena-red"?"red":"blue"},true);
+   result[id]=await readDataUrl(image);
+  }catch{/* Other models remain available if one asset cannot load. */}
+ }
+ return result;
+}
+export function FootballModelGallery({value,onChange}:{value:FootballModel;onChange:(id:FootballModel)=>void}){
+ const logo=useQuery({queryKey:["football-demo-official-logo-v1"],queryFn:officialLogo,staleTime:Infinity,gcTime:600000,retry:1});
+ // Shares the existing authenticated official-background query with the selected Arena.
+ const arena=useQuery({queryKey:["arena-official-background-v3","football-arena"],queryFn:()=>readArenaBackground("football-arena"),staleTime:60000,retry:1});
+ const spotlight=useQuery({queryKey:["football-demo-spotlight-background-v1"],queryFn:readFootballSpotlightDemoBackground,staleTime:600000,retry:1});
+ const [arenaUrl,setArenaUrl]=useState("");
+ useEffect(()=>{const blob=arena.data?.background;if(!blob){setArenaUrl("");return;}const url=URL.createObjectURL(blob);setArenaUrl(url);return()=>URL.revokeObjectURL(url);},[arena.data?.background]);
+ const standard=useQuery({queryKey:["football-model-demo-standard-v1",Boolean(logo.data)],enabled:!!logo.data,queryFn:({signal})=>renderExamples(["classic","grid"],logo.data!,"","",signal),staleTime:Infinity,gcTime:600000});
+ const arenas=useQuery({queryKey:["football-model-demo-arena-v1",arena.data?.updatedAt,Boolean(logo.data)],enabled:!!logo.data&&!!arenaUrl,queryFn:({signal})=>renderExamples(["arena","arena-purple","arena-red"],logo.data!,arenaUrl,"",signal),staleTime:Infinity,gcTime:600000});
+ const highlight=useQuery({queryKey:["football-model-demo-spotlight-v1",spotlight.dataUpdatedAt,Boolean(logo.data)],enabled:!!logo.data&&!!spotlight.data,queryFn:({signal})=>renderExamples(["spotlight"],logo.data!,"",spotlight.data!,signal),staleTime:Infinity,gcTime:600000});
+ const images={...standard.data,...arenas.data,...highlight.data};
+ return <div className="space-y-3">
+  <div className="flex items-center gap-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3">
+   <img src={OFFICIAL_LOGO} alt="Logo oficial Stream Monitor" className="h-10 w-24 shrink-0 object-contain" onError={e=>{e.currentTarget.hidden=true;}}/>
+   <div><p className="text-sm font-bold">Galeria de modelos · Stream Monitor</p><p className="text-xs text-muted-foreground">Exemplos ilustrativos. As artes finais usam os jogos reais e a sua logo padrão.</p></div>
+  </div>
+  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" role="group" aria-label="Modelos disponíveis">
+   {MODELS.map(model=>{
+    const selected=value===model.id,src=images[model.id];
+    const state=model.id==="classic"||model.id==="grid"?standard:model.id==="spotlight"?highlight:arenas;
+    const assetPending=logo.isPending||(model.id==="spotlight"?spotlight.isPending:model.id.startsWith("arena")?arena.isPending:false);
+    return <button key={model.id} type="button" aria-pressed={selected} onClick={()=>onChange(model.id)}
+     className="min-w-0 overflow-hidden rounded-2xl border bg-background/50 p-2 text-left transition-colors hover:bg-sky-500/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 sm:p-3"
+     style={{borderColor:selected?model.color:undefined,boxShadow:selected?"0 0 0 1px "+model.color:undefined}}>
+      <span className="relative mb-3 flex aspect-[4/5] items-center justify-center overflow-hidden rounded-xl bg-slate-950">
+       {src?<img src={src} alt={"Exemplo de arte "+model.name+" com a logo oficial do Stream Monitor"} className="h-full w-full object-contain" decoding="async"/>:
+        <span className="px-3 text-center text-xs text-slate-300">{assetPending||state.isFetching?"Preparando exemplo…":"Exemplo indisponível"}</span>}
+       <span className="absolute right-2 top-2 rounded-full bg-black/75 px-2 py-1 text-[10px] font-semibold text-white">{selected?"Selecionado":"Exemplo"}</span>
+      </span>
+      <span className="block text-sm font-bold">{model.name}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{model.description}</span>
+    </button>;
+   })}
+  </div>
+ </div>;
+}

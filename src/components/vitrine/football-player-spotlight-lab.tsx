@@ -81,22 +81,13 @@ function fit(ctx:CanvasRenderingContext2D,img:HTMLImageElement,x:number,y:number
  const iw=img.naturalWidth*scale,ih=img.naturalHeight*scale;
  ctx.drawImage(img,x+(w-iw)/2,y+(h-ih),iw,ih);
 }
-export function FootballPlayerSpotlightLab({matches,day,logo,contact,crestImages}:Props){
- const [busy,setBusy]=useState(false),[error,setError]=useState("");
- const [theme,setTheme]=useState<Theme>("blue");
- const [backgrounds,setBackgrounds]=useState<Partial<Record<Theme,string>>>({}),[loadingBackground,setLoadingBackground]=useState(false);
- const [gallery,setGallery]=useState<GalleryArt[]>([]),[autoStatus,setAutoStatus]=useState("");
- const [galleryRefresh,setGalleryRefresh]=useState(0);
- const ordered=useMemo(()=>[...matches].sort((a,b)=>priority(b)-priority(a)||a.time.localeCompare(b.time)),[matches]);
- const featured=useMemo(()=>{const seen=new Set<string>();const valid=ordered.filter(m=>{const key=[teamKey(m.home),teamKey(m.away)].sort().join(":");if(seen.has(key)||/cancel|postpon|adiad/i.test(m.status||""))return false;seen.add(key);return true;});return valid.slice(0,Math.min(valid.length,Math.max(4,Math.min(6,valid.filter(m=>priority(m)>=80).length))));},[ordered]);
- const background=backgrounds[theme]||"";
- const chooseTheme=(next:Theme)=>{setError("");setTheme(next);};
- useEffect(()=>{let stopped=false;setLoadingBackground(true);
-  void (async()=>{try{const h=await headers();const res=await fetch(TEMPLATE_ENDPOINT+theme,{headers:h,signal:AbortSignal.timeout(20000)});if(res.status===404)return;if(!res.ok)throw Error("Falha ao carregar o fundo.");const src=await dataUrl(await res.blob());if(!stopped)setBackgrounds(v=>({...v,[theme]:src}));}catch(e){if(!stopped)setError(e instanceof Error?e.message:"Falha no fundo.");}finally{if(!stopped)setLoadingBackground(false);}})();
-  return ()=>{stopped=true};
- },[theme,galleryRefresh]);
- async function run(task:()=>Promise<void>){setError("");setBusy(true);try{await task();}catch(e){setError(e instanceof Error?e.message:"Falha na operação.");}finally{setBusy(false);}}
- async function renderPoster(match:FootballMatch,scale=2){
+export async function readFootballSpotlightDemoBackground():Promise<string>{
+ const h=await headers();
+ const res=await fetch(TEMPLATE_ENDPOINT+"blue",{headers:h,signal:AbortSignal.timeout(20000)});
+ if(!res.ok)throw Error("Fundo do destaque indisponível.");
+ return dataUrl(await res.blob());
+}
+export async function renderFootballSpotlightPoster(match:FootballMatch,{background,theme,day,logo,contact,crestImages}:{background:string;theme:Theme;day:string;logo:string;contact:string;crestImages:Record<string,string>},scale=2){
   if(!background)throw Error("O fundo oficial ainda não carregou. Atualize a galeria.");
   const bg=await decode(background);
   const brand=await getCleanSpotlightLogo(logo);
@@ -191,6 +182,22 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,crestImages
    return blob;
   }finally{canvas.width=canvas.height=0;}
  }
+export function FootballPlayerSpotlightLab({matches,day,logo,contact,crestImages}:Props){
+ const [busy,setBusy]=useState(false),[error,setError]=useState("");
+ const [theme,setTheme]=useState<Theme>("blue");
+ const [backgrounds,setBackgrounds]=useState<Partial<Record<Theme,string>>>({}),[loadingBackground,setLoadingBackground]=useState(false);
+ const [gallery,setGallery]=useState<GalleryArt[]>([]),[autoStatus,setAutoStatus]=useState("");
+ const [galleryRefresh,setGalleryRefresh]=useState(0);
+ const ordered=useMemo(()=>[...matches].sort((a,b)=>priority(b)-priority(a)||a.time.localeCompare(b.time)),[matches]);
+ const featured=useMemo(()=>{const seen=new Set<string>();const valid=ordered.filter(m=>{const key=[teamKey(m.home),teamKey(m.away)].sort().join(":");if(seen.has(key)||/cancel|postpon|adiad/i.test(m.status||""))return false;seen.add(key);return true;});return valid.slice(0,Math.min(valid.length,Math.max(4,Math.min(6,valid.filter(m=>priority(m)>=80).length))));},[ordered]);
+ const background=backgrounds[theme]||"";
+ const chooseTheme=(next:Theme)=>{setError("");setTheme(next);};
+ useEffect(()=>{let stopped=false;setLoadingBackground(true);
+  void (async()=>{try{const h=await headers();const res=await fetch(TEMPLATE_ENDPOINT+theme,{headers:h,signal:AbortSignal.timeout(20000)});if(res.status===404)return;if(!res.ok)throw Error("Falha ao carregar o fundo.");const src=await dataUrl(await res.blob());if(!stopped)setBackgrounds(v=>({...v,[theme]:src}));}catch(e){if(!stopped)setError(e instanceof Error?e.message:"Falha no fundo.");}finally{if(!stopped)setLoadingBackground(false);}})();
+  return ()=>{stopped=true};
+ },[theme,galleryRefresh]);
+ async function run(task:()=>Promise<void>){setError("");setBusy(true);try{await task();}catch(e){setError(e instanceof Error?e.message:"Falha na operação.");}finally{setBusy(false);}}
+ const renderPoster=(match:FootballMatch,scale=2)=>renderFootballSpotlightPoster(match,{background,theme,day,logo,contact,crestImages},scale);
  const featuredKey=JSON.stringify(featured.map(m=>[m.id,m.home,m.away,m.time,m.league,m.broadcasts,m.status,m.homeBadge,m.awayBadge,Boolean(crestImages[m.homeBadge]),Boolean(crestImages[m.awayBadge])]));
  useEffect(()=>{
   if(loadingBackground||!background){setGallery([]);setAutoStatus(loadingBackground?"Carregando fundo oficial…":"Fundo oficial indisponível. Atualize a galeria.");return;}

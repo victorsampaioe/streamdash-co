@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {FootballPlayerSpotlightLab} from "@/components/vitrine/football-player-spotlight-lab";
+import {FootballModelGallery} from "@/components/vitrine/football-model-gallery";
 import { Download, RefreshCw, Trophy, Send } from "lucide-react";
 import { FOOTBALL_POSTER_PALETTES } from "@/components/vitrine/football-schedule-poster";
 import { getVitrineFootballMatches, type FootballMatch } from "@/lib/vitrine-football.functions";
@@ -546,43 +547,9 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
       <Card className="space-y-4 rounded-2xl border-sky-500/20 bg-card/80 p-4 sm:p-5" aria-label="Modelo do banner de jogos do dia">
         <div>
           <h2 className="text-base font-bold">Escolha o modelo da arte</h2>
-          <p className="mt-1 text-xs text-muted-foreground">Toque em um modelo para ver a prévia. A escolha não altera os jogos.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Escolha pelo exemplo da arte. O modelo selecionado não altera os jogos.</p>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" role="group" aria-label="Modelos disponíveis">
-          <button type="button" aria-pressed={todayLayout==="classic"}
-            onClick={()=>setTodayLayout("classic")}
-            className={"min-w-0 rounded-2xl border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 "+
-              (todayLayout==="classic"?"border-sky-400 bg-sky-500/15":"border-border bg-background/50 hover:border-sky-400/50")}>
-            <span aria-hidden="true" className="mb-3 flex aspect-[4/3] flex-col gap-1 rounded-xl border border-sky-400/20 bg-gradient-to-br from-blue-900/70 to-slate-950 p-2">
-              {[0,1,2,3].map(i=><span key={i} className="flex h-1/4 items-center justify-around rounded bg-white/10 px-1"><span className="h-1.5 w-1.5 rounded-full bg-sky-400"/><span className="h-1 w-7 rounded bg-white/30"/><span className="h-1.5 w-1.5 rounded-full bg-sky-400"/></span>)}
-            </span>
-            <span className="block text-sm font-bold">Modelo 1 · Clássico</span>
-            <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Até 4 jogos por arte.</span>
-          </button>
-          <button type="button" aria-pressed={todayLayout==="grid"}
-            onClick={()=>setTodayLayout("grid")}
-            className={"min-w-0 rounded-2xl border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 "+
-              (todayLayout==="grid"?"border-sky-400 bg-sky-500/15":"border-border bg-background/50 hover:border-sky-400/50")}>
-            <span aria-hidden="true" className="mb-3 grid aspect-[4/3] grid-cols-2 gap-1 rounded-xl border border-sky-400/20 bg-gradient-to-br from-blue-900/70 to-slate-950 p-2">
-              {Array.from({length:10},(_,i)=><span key={i} className="flex items-center justify-center rounded bg-white/10"><span className="h-1 w-6 rounded bg-sky-400/70"/></span>)}
-            </span>
-            <span className="block text-sm font-bold">Modelo 2 · Grade</span>
-            <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Até 10 jogos em 2 colunas.</span>
-          </button>
-          <button type="button" aria-pressed={todayLayout==="arena"} onClick={()=>setTodayLayout("arena")} className={"min-w-0 rounded-2xl border p-3 text-left transition-colors "+(todayLayout==="arena"?"border-amber-400 bg-amber-500/15":"border-border bg-background/50 hover:border-amber-400/50")}>
-            <span aria-hidden="true" className="mb-3 flex aspect-[4/3] flex-col gap-1 rounded-xl border border-sky-400/60 bg-gradient-to-b from-blue-950 via-blue-900 to-emerald-800 p-2 text-center"><span className="text-xs font-extrabold text-amber-300">⚽ ARENA PREMIUM</span><span className="grid flex-1 grid-cols-2 gap-1">{Array.from({length:8},(_,i)=><span key={i} className="rounded border border-sky-400/60 bg-slate-950/80"/>)}</span></span>
-            <span className="block text-sm font-bold">Modelo 3 · Arena Premium</span><span className="mt-1 block text-xs text-muted-foreground">8 jogos por arte · 2 colunas.</span>
-          </button>
-          {([{id:"arena-purple",label:"Modelo 4 · Arena Roxa",name:"ARENA ROXA",border:"#d65bff",fill:"#421759",bg:"#170625"},{id:"arena-red",label:"Modelo 5 · Arena Vermelha",name:"ARENA VERMELHA",border:"#ff404c",fill:"#591920",bg:"#190507"}] as const).map(theme=>
-            <button key={theme.id} type="button" aria-pressed={todayLayout===theme.id} onClick={()=>setTodayLayout(theme.id)} className="min-w-0 rounded-2xl border p-3 text-left transition-colors" style={{borderColor:todayLayout===theme.id?theme.border:undefined,backgroundColor:todayLayout===theme.id?theme.fill:undefined}}>
-              <span aria-hidden="true" className="mb-3 flex aspect-[4/3] flex-col gap-1 rounded-xl border p-2 text-center" style={{borderColor:theme.border,background:"linear-gradient("+theme.fill+","+theme.bg+")"}}><span className="text-xs font-extrabold text-white">⚽ {theme.name}</span><span className="grid flex-1 grid-cols-2 gap-1">{Array.from({length:8},(_,i)=><span key={i} className="rounded border" style={{borderColor:theme.border,background:theme.bg}}/>)}</span></span>
-              <span className="block text-sm font-bold">{theme.label}</span><span className="mt-1 block text-xs text-muted-foreground">8 jogos por arte · 2 colunas.</span>
-            </button>)}
-          <button type="button" aria-pressed={spotlight} onClick={()=>setTodayLayout("spotlight")} className={"min-w-0 rounded-2xl border p-3 text-left transition-colors "+(spotlight?"border-violet-400 bg-violet-500/15":"border-border bg-background/50 hover:border-violet-400/50")}>
-            <span aria-hidden="true" className="mb-3 flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-xl border border-violet-400/60 bg-gradient-to-br from-blue-950 via-violet-950 to-slate-950 p-2 text-center"><span className="text-xs font-extrabold text-white">DESTAQUE DA RODADA</span><span className="flex items-center gap-3"><span className="h-8 w-7 rounded-md border-2 border-sky-300/80 bg-sky-500/20"/><span className="text-xs font-bold text-white">VS</span><span className="h-8 w-7 rounded-md border-2 border-violet-300/80 bg-violet-500/20"/></span><span className="h-1 w-20 rounded bg-white/40"/></span>
-            <span className="block text-sm font-bold">Modelo 6 · Destaque da Rodada</span><span className="mt-1 block text-xs text-muted-foreground">Artes individuais automáticas · 4 cores.</span>
-          </button>
-        </div>
+        <FootballModelGallery value={todayLayout} onChange={setTodayLayout}/>
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-sm">
           <input type="checkbox" checked={onlyWithBroadcast} onChange={event=>setOnlyWithBroadcast(event.target.checked)}
             className="mt-0.5 h-5 w-5 shrink-0 accent-blue-500" aria-label="Mostrar somente jogos com transmissão informada"/>
