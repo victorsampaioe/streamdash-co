@@ -8,6 +8,6 @@ CREATE TABLE IF NOT EXISTS migration_mcp_dns_pilot (
 CREATE INDEX IF NOT EXISTS migration_mcp_dns_pilot_owner ON migration_mcp_dns_pilot(owner_id,deleted_at);
 CREATE TABLE IF NOT EXISTS migration_mcp_dns_actions_pilot (
  owner_id TEXT NOT NULL, request_id TEXT NOT NULL, action TEXT NOT NULL,
- input_hash TEXT NOT NULL, result_json TEXT NOT NULL CHECK(json_valid(result_json)),
+ input_hash TEXT NOT NULL, attempt_id TEXT NOT NULL, result_json TEXT NOT NULL CHECK(json_valid(result_json)),
  created_at TEXT NOT NULL, PRIMARY KEY(owner_id,request_id)
 );
