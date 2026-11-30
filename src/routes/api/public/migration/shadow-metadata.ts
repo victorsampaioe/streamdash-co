@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_server_status", "public_reseller_pages", "ranking_snapshot", "achievement_snapshot", "vitrine_brands", "visual_audit", "vitrine_history", "vitrine_quota", "video_models", "reseller_site", "reseller_status", "reseller_help", "reseller_help_links", "reseller_server_public",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_server_status", "public_reseller_pages", "ranking_snapshot", "achievement_snapshot", "vitrine_brands", "visual_audit", "vitrine_history", "vitrine_quota", "video_models", "mcp_incidents", "reseller_site", "reseller_status", "reseller_help", "reseller_help_links", "reseller_server_public",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_server_status" | "public_reseller_pages" | "ranking_snapshot" | "achievement_snapshot" | "vitrine_brands" | "visual_audit" | "vitrine_history" | "vitrine_quota" | "video_models" | "reseller_site" | "reseller_status" | "reseller_help" | "reseller_help_links" | "reseller_server_public">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_server_status" | "public_reseller_pages" | "ranking_snapshot" | "achievement_snapshot" | "vitrine_brands" | "visual_audit" | "vitrine_history" | "vitrine_quota" | "video_models" | "mcp_incidents" | "reseller_site" | "reseller_status" | "reseller_help" | "reseller_help_links" | "reseller_server_public">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -173,6 +173,11 @@ async function readResource(resource: Resource, page: number) {
     if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("reseller_editor_unavailable");
     const records=result.data.map((row:Record<string,unknown>)=>({...row,show_on_reseller_page:row.show_on_reseller_page?1:0}));
     return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
+  if(resource==="mcp_incidents"){
+    const result=await (supabaseAdmin as any).from("incidents").select("id,server_id,started_at,ended_at,incident_type",{count:"exact"}).order("id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("mcp_incidents_unavailable");
+    return {records:result.data,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
   }
   if(resource==="video_models"){
     const result=await (supabaseAdmin as any).from("vitrine_video_templates").select("id,title,description,storage_path,duration_seconds,width,height,size_bytes,active,sort_order,created_at",{count:"exact"}).order("id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
