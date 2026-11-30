@@ -255,7 +255,7 @@ const MAIN_NAV=[
 ] as const;
 const NAV_GROUPS=[
  {name:"Artes e vitrines",icon:Sparkles,routes:["/vitrine-futebol","/vitrine-basquete","/vitrine-ufc","/vitrine-banner","/vitrine-ai","/vitrine-video-modelos"]},
- {name:"Monitoramento DNS",icon:Activity,routes:["/app/alerts","/app/falhas","/app/radar-bloqueios","/app/diagnostico","/app/performance","/app/ranking","/aplicativos","/app/evidencias"]},
+ {name:"Monitoramento DNS",icon:Activity,routes:["/app/falhas","/app/radar-bloqueios","/app/diagnostico","/app/performance","/app/ranking","/aplicativos","/app/evidencias"]},
  {name:"Inteligência e conteúdo",icon:Film,routes:["/app/central","/app/radar","/app/inteligencia","/app/conteudo-servidor"]},
  {name:"Minha revenda",icon:ShoppingBag,routes:["/app/reseller","/app/pagina","/app/central-clientes","/app/indique","/app/achievements","/app/parceiro-aplicativo"]},
  {name:"Minha conta",icon:Settings2,routes:["/app/subscription","/app/configuracoes#identidade-visual","/app/ajuda"]},
@@ -271,7 +271,8 @@ function NavList({onNavigate}:{onNavigate?:()=>void}){
  const openDesigner=useContext(DesignerOpenContext),openBrandSettings=useContext(BrandSettingsOpenContext);
  const matches=(to:string)=>to==="/app"?pathname==="/app":pathname===to||pathname.startsWith(to+"/");
  const direct=MAIN_NAV.flatMap(entry=>{const item=items.find(it=>it.to===entry.to);return item?[{...item,label:entry.label}]:[]});
- const used=new Set(direct.map(i=>i.to));
+ const telegramSetup=items.find(i=>i.to==="/app/alerts");
+ const used=new Set([...direct.map(i=>i.to),...(telegramSetup?[telegramSetup.to]:[])]);
  const groups=NAV_GROUPS.map(g=>({...g,items:g.routes.flatMap(to=>{const item=items.find(it=>it.to===to&&!used.has(to));if(!item)return [];used.add(to);return [{...item,label:SHORT_LABELS[to]||item.label.replace(/ · demonstração$/,"")}];})}));
  const remaining=items.filter(i=>!used.has(i.to));
  const admin=remaining.filter(i=>i.to.startsWith("/app/admin")||i.to==="/app/auditoria"||i.to==="/vitrine-video"||i.to.includes("/admin/designer-lab"));
@@ -290,6 +291,7 @@ function NavList({onNavigate}:{onNavigate?:()=>void}){
  }
  return <nav className="sm-command-nav flex-1 space-y-1 px-3 py-4" aria-label="Navegação principal">
   {direct.length>0&&<><p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-sidebar-foreground/50">Acesso rápido</p>{direct.map(i=>renderItem(i))}<div className="my-3 border-t border-sidebar-border"/></>}
+  {telegramSetup&&<Link to="/app/alerts" aria-current={matches("/app/alerts")?"page":undefined} onClick={onNavigate} className={cn("mb-3 flex items-center gap-3 rounded-xl border border-sky-400/30 bg-sky-400/10 px-3 py-3 text-left transition hover:bg-sky-400/20 focus-visible:outline-2 focus-visible:outline-primary",matches("/app/alerts")&&"ring-1 ring-sky-400/50")}><Send className="h-5 w-5 shrink-0 text-sky-400"/><span className="min-w-0 flex-1"><span className="block text-[13px] font-bold text-sky-300">Cadastrar Telegram</span><span className="mt-0.5 block text-[11px] text-sidebar-foreground/70">Alertas e notificações</span></span><ChevronRight className="h-4 w-4 shrink-0 text-sky-400"/></Link>}
   {allGroups.map(g=><div key={g.name}>
    <button type="button" aria-expanded={open===g.name} onClick={()=>setOpen(v=>v===g.name?null:g.name)} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-semibold text-sidebar-foreground/85 hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-primary"><g.icon className="h-4 w-4 shrink-0"/><span className="flex-1">{g.name}</span>{open===g.name?<ChevronDown size={14}/>:<ChevronRight size={14}/>}</button>
    {open===g.name&&<div className="ml-5 space-y-0.5 border-l border-sidebar-border pl-2">{g.items.map(i=>renderItem(i,true))}</div>}
