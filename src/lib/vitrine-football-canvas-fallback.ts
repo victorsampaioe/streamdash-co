@@ -560,11 +560,11 @@ function arenaLogo(ctx:CanvasRenderingContext2D,image:HTMLImageElement,x:number,
   sample.width=sample.height=0;
  }catch{contain(ctx,image,x,y,w,h);}
 }
-export async function drawBasketballPng(data:FootballCanvasData):Promise<File>{
+export async function drawBasketballPng(data:FootballCanvasData,thumbnail=false):Promise<File>{
  if(typeof document!=="undefined"&&document.fonts?.ready)await document.fonts.ready;
- const canvas=document.createElement("canvas");canvas.width=3240;canvas.height=3240;
+ const canvas=document.createElement("canvas");const renderScale=thumbnail ? 0.5 : 3;canvas.width=1080*renderScale;canvas.height=1080*renderScale;
  const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Canvas indisponível.");
- ctx.scale(3,3);
+ ctx.scale(renderScale,renderScale);
  const rows=data.matches.slice(0,3);
  const [background,brand,...badges]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do basquete"),loadImage(data.logo,"logo",!!data.logo),...rows.flatMap(m=>[loadImage(m.homeBadge,"escudo",false),loadImage(m.awayBadge,"escudo",false)])]);
  if(!background)throw Error("O administrador precisa cadastrar o fundo oficial.");
@@ -602,19 +602,19 @@ export async function drawBasketballPng(data:FootballCanvasData):Promise<File>{
  ctx.restore();
  try{
   const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error("PNG indisponível")),"image/png"));
-  await validatedPng(blob,3240,3240);return new File([blob],data.filename,{type:"image/png"});
+  await validatedPng(blob,1080*renderScale,1080*renderScale);return new File([blob],data.filename,{type:"image/png"});
  }finally{canvas.width=canvas.height=0;}
 }
 
 /** UFC original template: keep background untouched, integrate all dynamic elements. */
-export async function drawUfcPng(data:FootballCanvasData):Promise<File>{
+export async function drawUfcPng(data:FootballCanvasData,thumbnail=false):Promise<File>{
  const [background,brand]=await Promise.all([loadImage(data.basketballBackground||"","fundo oficial do UFC"),loadImage(data.logo,"logo",!!data.logo)]);
  if(!background)throw Error("O administrador precisa cadastrar o fundo oficial.");
  if(document.fonts?.ready)await document.fonts.ready;
- const canvas=document.createElement("canvas");canvas.width=3240;canvas.height=3240;
+ const canvas=document.createElement("canvas");const renderScale=thumbnail ? 0.5 : 3;canvas.width=1080*renderScale;canvas.height=1080*renderScale;
  const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("Canvas indisponível.");
  try{
- ctx.scale(3,3);ctx.fillStyle="#100609";ctx.fillRect(0,0,1080,1080);
+ ctx.scale(renderScale,renderScale);ctx.fillStyle="#100609";ctx.fillRect(0,0,1080,1080);
  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
  const scale=Math.min(1080/background.naturalWidth,1080/background.naturalHeight);
  const bw=background.naturalWidth*scale,bh=background.naturalHeight*scale,bx=(1080-bw)/2,by=(1080-bh)/2;
@@ -644,7 +644,7 @@ export async function drawUfcPng(data:FootballCanvasData):Promise<File>{
  
  ctx.restore();
  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(Error("PNG indisponível")),"image/png"));
- await validatedPng(blob,3240,3240);return new File([blob],data.filename,{type:"image/png"});
+ await validatedPng(blob,1080*renderScale,1080*renderScale);return new File([blob],data.filename,{type:"image/png"});
  }finally{canvas.width=canvas.height=0;}
 }
 
