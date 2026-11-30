@@ -10,7 +10,7 @@ const rss=(title,link)=>`<?xml version="1.0"?><rss><channel><item>
 <pubDate>Tue, 17 Nov 2026 12:00:00 GMT</pubDate><link>${link}</link>
 </item></channel></rss>`;
 
-afterEach(()=>{vi.restoreAllMocks();});
+afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 
 describe("Cloudflare pesquisa transmissões por confronto",()=>{
   it("pesquisa em lote, recupera canais de agenda e preserva cache",async()=>{
@@ -54,7 +54,10 @@ describe("Cloudflare pesquisa transmissões por confronto",()=>{
     expect(result.results.find(r=>r.id===two.id)?.channels).toEqual(["SporTV"]);
     expect(result.results.find(r=>r.id===three.id)?.channels).toEqual([]);
     expect(ai.run).toHaveBeenCalledTimes(1);
-    expect(kv.size).toBe(3);
+    // Only positively verified broadcasts may be cached; the unsupported third match stays uncached.
+    expect(kv.size).toBe(2);
+    expect([...kv.values()].every(record=>record.channels.length>0)).toBe(true);
+    expect(kv.has("v4:"+date+":ceara:sport")).toBe(false);
     const again=await worker.fetch(request(),env);
     expect(again.status).toBe(200);
     expect(ai.run).toHaveBeenCalledTimes(1);
@@ -70,7 +73,7 @@ describe("Cloudflare pesquisa transmissões por confronto",()=>{
     const normalized=value=>value.normalize("NFD").replace(/[\u0300-\u036f]/g,"")
       .toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
     const kv=new Map(lineup.map((m,index)=>[
-      "v3:"+date+":"+[normalized(m.home),normalized(m.away)].sort().join(":"),
+      "v4:"+date+":"+[normalized(m.home),normalized(m.away)].sort().join(":"),
       {channels:[["Disney+"],["SporTV 2"],["SporTV"],["Globo","SporTV","ge tv"]][index],
         provider:"Fontes verificadas",sourceCount:2}
     ]));
