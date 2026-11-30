@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import {loadSiteSettings,saveSiteSettings,loadPublicServers,savePublicServers,resellerEditorPilot} from "@/lib/backend/selected/reseller-editor";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,12 +59,7 @@ function ResellerPageEditor() {
 
   const { data: existing, isLoading } = useQuery({
     queryKey: ["reseller-page-mine"],
-    queryFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) return null;
-      const { data } = await (supabase as any).from("reseller_pages").select("*").eq("owner_id", u.user.id).maybeSingle();
-      return (data as Page | null) ?? null;
-    },
+    queryFn:loadSiteSettings,
   });
 
   useEffect(() => {
@@ -73,24 +68,15 @@ function ResellerPageEditor() {
 
   const { data: servers = [] } = useQuery({
     queryKey: ["my-servers-public-page"],
-    queryFn: async () => {
-      const { data } = await (supabase as any)
-        .from("servers")
-        .select("id, name, public_display_name, public_dns_label, show_on_reseller_page")
-        .order("name");
-      return (data as Array<{ id: string; name: string; public_display_name: string | null; public_dns_label: string | null; show_on_reseller_page: boolean }>) ?? [];
-    },
+    queryFn:loadPublicServers,
   });
 
   const save = useMutation({
     mutationFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) throw new Error("Não autenticado");
       const slug = slugify(form.slug || form.display_name);
       if (slug.length < 2) throw new Error("Informe um endereço válido (mínimo 2 caracteres)");
       if (!form.display_name.trim()) throw new Error("Informe o nome da página");
       const payload = {
-        owner_id: u.user.id,
         slug,
         display_name: form.display_name.trim(),
         tagline: form.tagline || EMPTY.tagline,
@@ -105,12 +91,11 @@ function ResellerPageEditor() {
         show_novidades: form.show_novidades,
         published: form.published,
       };
-      const { error } = await (supabase as any).from("reseller_pages").upsert(payload, { onConflict: "owner_id" });
-      if (error) throw new Error(error.message.includes("duplicate") ? "Este endereço já está em uso." : error.message);
+      await saveSiteSettings(payload);
       return slug;
     },
     onSuccess: (slug) => {
-      toast.success("Página salva!");
+      toast.success(resellerEditorPilot?"Página salva em homologação.":"Página salva!");
       setForm((f) => ({ ...f, slug }));
       qc.invalidateQueries({ queryKey: ["reseller-page-mine"] });
     },
@@ -119,9 +104,7 @@ function ResellerPageEditor() {
 
   const updateServer = useMutation({
     mutationFn: async ({ id, patch }: { id: string; patch: Record<string, unknown> }) => {
-      const { data, error } = await (supabase as any).from("servers").update(patch).eq("id", id).select("id, show_on_reseller_page");
-      if (error) throw new Error(error.message);
-      if (!data || data.length === 0) throw new Error("Não foi possível salvar este servidor. Recarregue e tente novamente.");
+      await savePublicServers([id],patch);
     },
     onMutate: async ({ id, patch }) => {
       await qc.cancelQueries({ queryKey: ["my-servers-public-page"] });
@@ -147,8 +130,7 @@ function ResellerPageEditor() {
     mutationFn: async (value: boolean) => {
       const ids = servers.map((s) => s.id);
       if (ids.length === 0) return;
-      const { error } = await (supabase as any).from("servers").update({ show_on_reseller_page: value }).in("id", ids);
-      if (error) throw new Error(error.message);
+      await savePublicServers(ids,{show_on_reseller_page:value});
     },
     onSuccess: () => {
       toast.success("Servidores atualizados!");
@@ -161,6 +143,7 @@ function ResellerPageEditor() {
 
   return (
     <div className="space-y-6">
+      {resellerEditorPilot&&<p className="text-sm text-amber-400">Homologação: alterações não publicam no domínio principal.</p>}
       <div data-section="White Label" className="sm-section-hero">
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
           <Globe className="h-5 w-5 text-primary" /> Minha Página Pública
