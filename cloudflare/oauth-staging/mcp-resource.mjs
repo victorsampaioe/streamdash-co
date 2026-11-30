@@ -1,4 +1,5 @@
-import {eligible} from "./consent.mjs";
+import {eligible,writeEnabled} from "./consent.mjs";
+import {writeTools,runWriteTool,readPilotRegistry} from "./dns-write-pilot.mjs";
 const STATUS=["up","down","degraded","unknown"];
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const schema=(properties={})=>({type:"object",properties,additionalProperties:false});
@@ -94,12 +95,22 @@ export async function handlePilotMcp(request,env,ctx,check=eligible){
  if(!m||Array.isArray(m)||m.jsonrpc!=="2.0"||typeof m.method!=="string"||("id" in m&&typeof m.id!=="string"&&typeof m.id!=="number"))return rpcError(null,-32600,"Invalid Request");
  if(!("id" in m))return new Response(null,{status:202});
  const result=(r)=>response({jsonrpc:"2.0",id:m.id,result:r});
- if(m.method==="initialize")return result({protocolVersion:PROTOCOLS.includes(m.params?.protocolVersion)?m.params.protocolVersion:PROTOCOLS[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:"stream-monitor-pilot",version:"0.1.0"},instructions:"Somente leitura em homologação. Dados espelhados, não monitoramento em tempo real."});
+ if(m.method==="initialize")return result({protocolVersion:PROTOCOLS.includes(m.params?.protocolVersion)?m.params.protocolVersion:PROTOCOLS[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:"stream-monitor-pilot",version:"0.1.0"},instructions:"Homologação. Dados espelhados, não monitoramento em tempo real. Escrita, quando expressamente autorizada, é restrita a registros sintéticos .test."});
  if(m.method==="ping")return result({});
- if(m.method==="tools/list")return result({tools});
+ const canWrite=ctx.auth.scope.includes("mcp:write")&&writeEnabled(env,owner);
+ if(m.method==="tools/list")return result({tools:canWrite?[...tools,...writeTools]:tools});
  if(m.method==="tools/call"){
   if(typeof m.params?.name!=="string")return rpcError(m.id,-32602,"Invalid params");
-  return result(await runReadTool(env,owner,m.params.name,m.params.arguments??{},check));
+  const name=m.params.name,args=m.params.arguments??{};
+  if(writeTools.some(t=>t.name===name))return result(await runWriteTool(env,owner,name,args,ctx.auth.scope,check));
+  if(canWrite&&name==="get_dns_status"&&validArgs(name,args)&&args.id){
+   try{const records=await readPilotRegistry(env,owner,args.id);if(records.length===1)return result(output({server:records[0],mode:"STAGING_SYNTHETIC",history_available:false}));}catch{return result(failure("Registro de teste indisponível."));}
+  }
+  const r=await runReadTool(env,owner,name,args,check);
+  if(canWrite&&name==="list_dns"&&!r.isError){
+   try{return result(output({...r.structuredContent,pilot_servers:!args.status||args.status==="unknown"?await readPilotRegistry(env,owner):[],pilot_note:"Registros sintéticos, sem monitoramento."}));}catch{return result(failure("Registro de teste indisponível."));}
+  }
+  return result(r);
  }
  return rpcError(m.id,-32601,"Method not found");
 }
