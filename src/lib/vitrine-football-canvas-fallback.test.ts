@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { drawFootballPngFallback, arenaPremiumCardGeometry, ARENA_PREMIUM_WIDTH, ARENA_PREMIUM_HEIGHT, fallbackBadgeLabel, gridBackdropSwatches, classicCardGeometry, gridCardGeometry, FOOTBALL_PNG_WIDTH, FOOTBALL_PNG_HEIGHT } from "./vitrine-football-canvas-fallback";
+import { drawFootballArenaPng, drawFootballPngFallback, arenaPremiumCardGeometry, ARENA_PREMIUM_WIDTH, ARENA_PREMIUM_HEIGHT, fallbackBadgeLabel, gridBackdropSwatches, classicCardGeometry, gridCardGeometry, FOOTBALL_PNG_WIDTH, FOOTBALL_PNG_HEIGHT } from "./vitrine-football-canvas-fallback";
 afterEach(()=>vi.unstubAllGlobals());
 
-const validBlob=()=>{
+const validBlob=(width=2160,height=2700)=>{
   const bytes=new Uint8Array(4000);
   bytes.set([137,80,78,71,13,10,26,10],0);
   bytes.set([73,72,68,82],12);
-  new DataView(bytes.buffer).setUint32(16,2160);
-  new DataView(bytes.buffer).setUint32(20,2700);
+  new DataView(bytes.buffer).setUint32(16,width);
+  new DataView(bytes.buffer).setUint32(20,height);
   return new Blob([bytes],{type:"image/png"});
 };
 function setup(blockedSource?:string){
@@ -26,7 +26,7 @@ function setup(blockedSource?:string){
   const canvas={width:0,height:0,getContext:vi.fn(()=>ctx),
     toBlob:vi.fn((done:(value:Blob)=>void)=>{
       dimensions.push({width:canvas.width,height:canvas.height});
-      done(validBlob());
+      done(validBlob(canvas.width,canvas.height));
     }),
   };
   vi.stubGlobal("document",{createElement:vi.fn(()=>canvas)});
@@ -236,5 +236,19 @@ describe("Arena Premium: layout com oito confrontos",()=>{
   for(let i=0;i<cards.length;i++)for(let j=i+1;j<cards.length;j++){
    const a=cards[i],b=cards[j];expect(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y).toBe(true);
   }
+ });
+});
+
+describe("Arena PNG: shared layout",()=>{
+ it("renders the eight fixtures, independent kickoff and league, full-width channels and contact",async()=>{
+  const {config,dimensions,fillText}=setup();
+  const matches=Array.from({length:8},(_,i)=>({...config.matches[i%4],id:"arena-"+i,home:"Time "+i,away:"Visitante "+i,broadcasts:["Globo","SporTV","Premiere","ESPN","Outro"]}));
+  const file=await drawFootballArenaPng({...config,matches,arenaTheme:"blue",basketballBackground:"data:image/png;base64,background"});
+  expect(file.type).toBe("image/png");expect(dimensions).toEqual([{width:3240,height:3546}]);
+  const labels=fillText.mock.calls.map(c=>String(c[0]));
+  for(let i=0;i<8;i++){expect(labels).toContain("TIME "+i);expect(labels).toContain("VISITANTE "+i);}
+  expect(labels.filter(x=>x==="16:45")).toHaveLength(8);
+  expect(labels.filter(x=>x==="Globo  •  SporTV  •  Premiere  •  ESPN  +1")).toHaveLength(8);
+  expect(labels).toContain("(85) 99854-5009");
  });
 });
