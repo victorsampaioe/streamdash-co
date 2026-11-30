@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS migration_public_server_status (id INTEGER PRIMARY KEY CHECK(id=1),source_time_ms INTEGER NOT NULL,rows_json TEXT NOT NULL CHECK(json_valid(rows_json)));
