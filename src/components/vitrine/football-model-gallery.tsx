@@ -17,6 +17,14 @@ const MODELS=[
  {id:"arena-red",name:"Modelo 5 · Arena Vermelha",description:"8 jogos por arte · 2 colunas.",color:"#ff404c"},
  {id:"spotlight",name:"Modelo 6 · Destaque da Rodada",description:"Artes individuais · 4 cores.",color:"#a78bfa"},
 ] as const;
+const DEMO_POSTERS:Record<FootballModel,string>={
+ classic:"/examples/futebol-20261117-01-eventos.jpg",
+ grid:"/examples/futebol-20261117-02-jogos.jpg",
+ arena:"/examples/demo-arena-premium.jpg",
+ "arena-purple":"/examples/demo-arena-roxa.jpg",
+ "arena-red":"/examples/demo-arena-vermelha.jpg",
+ spotlight:"/examples/demo-destaque.jpg",
+};
 export const OFFICIAL_LOGO="/__l5e/assets-v1/6c2c6658-faca-42c7-9e11-89b20a23a3dd/logo-official.png";
 const DEMO_DAY="2026-11-17";
 // Fixed, clearly illustrative examples are independent of the live fixture feed and reseller identity.
@@ -59,13 +67,13 @@ async function renderExamples(ids:FootballModel[],logo:string,background="",spot
 export function FootballModelGallery({value,onChange,readOnly=false}:{value:FootballModel;onChange:(id:FootballModel)=>void;readOnly?:boolean}){
  const logo=useQuery({queryKey:["football-demo-official-logo-v1"],queryFn:officialLogo,staleTime:Infinity,gcTime:600000,retry:1});
  // Shares the existing authenticated official-background query with the selected Arena.
- const arena=useQuery({queryKey:["arena-official-background-v3","football-arena"],queryFn:()=>readArenaBackground("football-arena"),staleTime:60000,retry:1});
- const spotlight=useQuery({queryKey:["football-demo-spotlight-background-v1"],queryFn:readFootballSpotlightDemoBackground,staleTime:600000,retry:1});
+ const arena=useQuery({queryKey:["arena-official-background-v3","football-arena"],queryFn:()=>readArenaBackground("football-arena"),enabled:!readOnly,staleTime:60000,retry:1});
+ const spotlight=useQuery({queryKey:["football-demo-spotlight-background-v1"],queryFn:readFootballSpotlightDemoBackground,enabled:!readOnly,staleTime:600000,retry:1});
  const [arenaUrl,setArenaUrl]=useState("");
  useEffect(()=>{const blob=arena.data?.background;if(!blob){setArenaUrl("");return;}const url=URL.createObjectURL(blob);setArenaUrl(url);return()=>URL.revokeObjectURL(url);},[arena.data?.background]);
  const standard=useQuery({queryKey:["football-model-demo-standard-v1",Boolean(logo.data)],enabled:!!logo.data,queryFn:({signal})=>renderExamples(["classic","grid"],logo.data!,"","",signal),staleTime:Infinity,gcTime:600000});
- const arenas=useQuery({queryKey:["football-model-demo-arena-v1",arena.data?.updatedAt,Boolean(logo.data)],enabled:!!logo.data&&!!arenaUrl,queryFn:({signal})=>renderExamples(["arena","arena-purple","arena-red"],logo.data!,arenaUrl,"",signal),staleTime:Infinity,gcTime:600000});
- const highlight=useQuery({queryKey:["football-model-demo-spotlight-v1",spotlight.dataUpdatedAt,Boolean(logo.data)],enabled:!!logo.data&&!!spotlight.data,queryFn:({signal})=>renderExamples(["spotlight"],logo.data!,"",spotlight.data!,signal),staleTime:Infinity,gcTime:600000});
+ const arenas=useQuery({queryKey:["football-model-demo-arena-v1",arena.data?.updatedAt,Boolean(logo.data)],enabled:!readOnly&&!!logo.data&&!!arenaUrl,queryFn:({signal})=>renderExamples(["arena","arena-purple","arena-red"],logo.data!,arenaUrl,"",signal),staleTime:Infinity,gcTime:600000});
+ const highlight=useQuery({queryKey:["football-model-demo-spotlight-v1",spotlight.dataUpdatedAt,Boolean(logo.data)],enabled:!readOnly&&!!logo.data&&!!spotlight.data,queryFn:({signal})=>renderExamples(["spotlight"],logo.data!,"",spotlight.data!,signal),staleTime:Infinity,gcTime:600000});
  const images={...standard.data,...arenas.data,...highlight.data};
  const [expanded,setExpanded]=useState<{src:string;title:string}|null>(null);
  return <div className="space-y-3">
@@ -75,7 +83,7 @@ export function FootballModelGallery({value,onChange,readOnly=false}:{value:Foot
   </div>
   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" role="group" aria-label="Modelos disponíveis">
    {MODELS.map(model=>{
-    const selected=!readOnly&&value===model.id,src=images[model.id];
+    const selected=!readOnly&&value===model.id,src=readOnly&&model.id!=="classic"&&model.id!=="grid"?DEMO_POSTERS[model.id]:images[model.id]||DEMO_POSTERS[model.id];
     const state=model.id==="classic"||model.id==="grid"?standard:model.id==="spotlight"?highlight:arenas;
     const assetPending=logo.isPending||(model.id==="spotlight"?spotlight.isPending:model.id.startsWith("arena")?arena.isPending:false);
     return <button key={model.id} type="button" aria-pressed={selected} onClick={()=>{if(!readOnly)onChange(model.id);else if(src)setExpanded({src,title:model.name});}}
