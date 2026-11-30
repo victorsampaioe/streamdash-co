@@ -1,43 +1,20 @@
 import {Link} from "@tanstack/react-router";
 import {useState} from "react";
-import {useQuery} from "@tanstack/react-query";
-import {Activity,ArrowRight,CheckCircle2,CreditCard,Eye,Film,Globe,Lock,Server,Smartphone,Sparkles,Trophy,Wifi} from "lucide-react";
+import {ArrowRight,CheckCircle2,Eye,Server,Smartphone,Sparkles} from "lucide-react";
 import {PublicActivationCatalog} from "@/components/public-activation-catalog";
-import {FootballModelGallery,OFFICIAL_LOGO,officialLogo,readDataUrl,type FootballModel} from "@/components/vitrine/football-model-gallery";
-import {readArenaBackground} from "@/lib/vitrine-basketball-background-client";
-import {drawBasketballPng,drawUfcPng} from "@/lib/vitrine-football-canvas-fallback";
-import {offlineFootballFlag} from "@/lib/vitrine-football-offline-flags";
-import type {FootballMatch} from "@/lib/vitrine-football.functions";
+import {FootballModelGallery,OFFICIAL_LOGO,type FootballModel} from "@/components/vitrine/football-model-gallery";
+import {DemoServerCard} from "@/components/servers/dashboard-server-card-view";
 import {Dialog,DialogContent,DialogHeader,DialogTitle} from "@/components/ui/dialog";
 
-const sampleDay="2026-11-17";
-function sampleMatch(id:string,home:string,away:string,league:string,time:string,homeBadge="",awayBadge=""):FootballMatch{
- return {id,home,away,homeId:id+"-home",awayId:id+"-away",homeBadge,awayBadge,league,time,iso:"",day:sampleDay,broadcasts:["Canal 1"]};
-}
-async function sportExample(sport:"basketball"|"ufc"){
- const [logo,template]=await Promise.all([officialLogo(),readArenaBackground(sport)]);
- if(!template.background)throw Error("Fundo indisponível");
- const url=URL.createObjectURL(template.background);
- try{
-  const matches=sport==="basketball"?[
-   sampleMatch("b1","Brasil","Argentina","Basquete · Exemplo","19:00",offlineFootballFlag("br"),offlineFootballFlag("ar")),
-   sampleMatch("b2","Espanha","França","Basquete · Exemplo","21:00",offlineFootballFlag("es"),offlineFootballFlag("fr")),
-  ]:[sampleMatch("u1","Lutador A","Lutador B","Card principal · Exemplo","22:00"),sampleMatch("u2","Lutador C","Lutador D","Card principal · Exemplo","23:00")];
-  const image=await (sport==="basketball"?drawBasketballPng:drawUfcPng)({matches,day:sampleDay,accent:"#146df2",logo,contact:"",name:"Stream Monitor",filename:"exemplo.png",basketballBackground:url},true);
-  return await readDataUrl(image);
- }finally{URL.revokeObjectURL(url)}
-}
 function Subscribe({label="Assinar agora",outline=false}:{label?:string;outline?:boolean}){
  return <Link to="/app/subscription" className={"inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition "+(outline?"border border-sky-400/35 text-sky-300 hover:bg-sky-500/10":"bg-blue-600 text-white hover:bg-blue-500")}>{label}<ArrowRight size={16}/></Link>
 }
 function ExampleGallery(){
  const [model,setModel]=useState<FootballModel>("classic");
  const [expanded,setExpanded]=useState<{src:string;title:string}|null>(null);
- const basket=useQuery({queryKey:["unpaid-demo-sports","basketball"],queryFn:()=>sportExample("basketball"),staleTime:600000,retry:1});
- const ufc=useQuery({queryKey:["unpaid-demo-sports","ufc"],queryFn:()=>sportExample("ufc"),staleTime:600000,retry:1});
  const examples=[
-  {title:"Basquete",src:basket.data,pending:basket.isPending},
-  {title:"UFC",src:ufc.data,pending:ufc.isPending},
+  {title:"Basquete",src:"/examples/demo-basquete.jpg",pending:false},
+  {title:"UFC",src:"/examples/demo-ufc.jpg",pending:false},
   {title:"Fim de jogo",src:"/examples/futebol-20261117-03-final.jpg",pending:false},
   {title:"Vitrine Banner · filmes e séries",src:"/examples/vitrine-banner-lancamento-20261115.jpg",pending:false},
   {title:"Vitrine Banner · dispositivos",src:"/examples/vitrine-banner-dispositivos.svg",pending:false},
@@ -79,12 +56,8 @@ export function UnpaidPreview(){
   <section id="dns-demo" className="space-y-4 rounded-2xl border border-sky-500/25 bg-card/60 p-4 sm:p-6">
    <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400"><Server size={22}/></span><div><p className="text-xs font-bold uppercase tracking-wider text-sky-400">03 · Acompanhe sua operação</p><h2 className="text-xl font-black sm:text-2xl">Monitoramento DNS</h2></div></div><Subscribe outline label="Monitorar meus DNS"/></div>
    <p className="text-sm text-muted-foreground">Veja a disponibilidade dos seus servidores, a latência e receba alertas pelo Telegram.</p>
-   <div className="overflow-hidden rounded-2xl border border-sky-500/25 bg-[#09182a] text-slate-100">
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sky-400/15 p-4"><div className="flex items-center gap-3"><span className="rounded-xl bg-sky-400/10 p-2.5 text-sky-300"><Server size={22}/></span><div><p className="font-bold">Servidor exemplo</p><p className="font-mono text-xs text-slate-400">servidor.example</p></div></div><span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs font-bold text-emerald-300">● Online · simulação</span></div>
-    <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">{[{label:"DNS",value:"Resolvendo",icon:Globe},{label:"Latência",value:"42 ms",icon:Activity},{label:"SSL",value:"Válido · 72 dias",icon:Lock},{label:"Health Score",value:"98 / 100",icon:Wifi}].map(item=><div key={item.label} className="rounded-xl border border-sky-400/15 bg-slate-950/40 p-3"><p className="flex items-center gap-1.5 text-xs text-slate-400"><item.icon size={14}/>{item.label}</p><p className="mt-2 text-sm font-bold text-slate-100">{item.value}</p></div>)}</div>
-    <div className="px-4 pb-4"><div className="flex justify-between text-xs text-slate-400"><span>Histórico ilustrativo de disponibilidade</span><span>24 h</span></div><div className="mt-2 flex gap-1" aria-label="Histórico demonstrativo">{Array.from({length:48},(_,i)=><span key={i} className={"h-5 flex-1 rounded-sm "+(i===17?"bg-amber-400/70":"bg-emerald-400/70")}/>)}</div></div>
-    <p className="border-t border-sky-400/15 p-3 text-xs text-slate-400">Dados simulados. Nenhum servidor real está sendo consultado.</p>
-   </div>
+   <div className="w-full max-w-[480px]"><DemoServerCard/></div>
+   <p className="text-xs text-muted-foreground">Dados simulados. Nenhum servidor real está sendo consultado.</p>
    <p className="text-xs text-muted-foreground">Assinantes ativos podem cadastrar seus próprios DNS e acompanhar as verificações automáticas minuto a minuto.</p>
   </section>
   <footer className="rounded-2xl border border-sky-400/30 bg-gradient-to-br from-blue-500/15 to-card p-6 text-center sm:p-9">
