@@ -18,26 +18,30 @@ try{
  "CREATE TABLE migration_subscriptions_stage(subscription_id TEXT,user_id TEXT,plan TEXT,status TEXT,started_at TEXT,expires_at TEXT)",
  "CREATE TABLE migration_shadow_tombstones(source_table TEXT,source_id TEXT)",
  "CREATE TABLE migration_servers_stage(server_id TEXT,owner_id TEXT,name TEXT,category TEXT,current_status TEXT,dns_status TEXT,health_score INTEGER,monitoring_paused INTEGER,updated_at TEXT)",
+ "CREATE TABLE migration_mcp_incidents_stage(id TEXT PRIMARY KEY,server_id TEXT,started_at TEXT,ended_at TEXT,incident_type TEXT)",
  "CREATE TABLE migration_oauth_consent_pilot(handle_hash TEXT PRIMARY KEY,owner_id TEXT,expires_at_ms INTEGER)"
  ];
  await db.batch(sql.map(s=>db.prepare(s)));
  const now=new Date().toISOString();
- for(const name of ["profiles","auth_users","roles","subscriptions","reseller_wallet","servers"])await db.prepare("INSERT INTO migration_module_audit VALUES(?,?,?,?,?)").bind("auto_shadow_"+name,"metadata_synced",1,1,now).run();
+ for(const name of ["profiles","auth_users","roles","subscriptions","reseller_wallet","servers","mcp_incidents"])await db.prepare("INSERT INTO migration_module_audit VALUES(?,?,?,?,?)").bind("auto_shadow_"+name,"metadata_synced",1,1,now).run();
  await db.prepare("INSERT INTO migration_readonly_source_counts VALUES(?,?)").bind(Date.now(),JSON.stringify({profiles:0,auth_users:0,roles:0,subscriptions:0})).run();
  await db.prepare("INSERT INTO migration_users_stage VALUES(?)").bind(owner).run();
  await db.prepare("INSERT INTO migration_auth_accounts_stage VALUES(?,?,0,1)").bind(owner,"owner@example.com").run();
  await db.prepare("INSERT INTO migration_roles_stage VALUES(?,'admin')").bind(owner).run();
  await db.prepare("INSERT INTO migration_servers_stage VALUES(?,?,?,?,?,?,?,?,?)").bind(owner,owner,"Owner Server","test","up","online",100,0,now).run();
  await db.prepare("INSERT INTO migration_servers_stage VALUES(?,?,?,?,?,?,?,?,?)").bind(other,other,"Other Server","test","up","online",100,0,now).run();
+ await db.prepare("INSERT INTO migration_mcp_incidents_stage VALUES(?,?,?,NULL,\'server\')").bind(owner,owner,now).run();
+ await db.prepare("INSERT INTO migration_mcp_incidents_stage VALUES(?,?,?,NULL,\'server\')").bind(other,other,now).run();
+ const readJson=async(r,label)=>{assert.ok(r.headers.get("content-type")?.includes("application/json"),label+" did not return JSON (HTTP "+r.status+")");const raw=await r.text();assert.ok(raw.length,label+" returned an empty response");return JSON.parse(raw);};
  const call=(path,init)=>mf.dispatchFetch(origin+path,init);
  const unauthorized=await call("/mcp-pilot",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
  assert.equal(unauthorized.status,401);
  const meta=await call("/.well-known/oauth-protected-resource/mcp-pilot");
- assert.equal(meta.status,200);assert.equal((await meta.json()).resource,resource);
+ assert.equal(meta.status,200);assert.equal((await readJson(meta,"resource metadata")).resource,resource);
  const discovery=await call("/.well-known/oauth-authorization-server/oauth-pilot");
- assert.equal(discovery.status,200);const d=await discovery.json();assert.equal(d.issuer,issuer);
+ assert.equal(discovery.status,200);const d=await readJson(discovery,"authorization discovery");assert.equal(d.issuer,issuer);
  const register=await mf.dispatchFetch(d.registration_endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({client_name:"Synthetic integration client",redirect_uris:[redirect],token_endpoint_auth_method:"none",grant_types:["authorization_code"],response_types:["code"]})});
- assert.equal(register.status,201);const client=await register.json();assert.ok(client.client_id);
+ assert.equal(register.status,201);const client=await readJson(register,"client registration");assert.ok(client.client_id);
  const verifier=randomBytes(32).toString("base64url"),challenge=createHash("sha256").update(verifier).digest("base64url");
  const params=new URLSearchParams({client_id:client.client_id,redirect_uri:redirect,response_type:"code",scope:"mcp:read",resource,state:"test-state",code_challenge:challenge,code_challenge_method:"S256"});
  const consent=await mf.dispatchFetch(d.authorization_endpoint+"?"+params,{headers:{cookie:"test-session=owner"}});
@@ -46,9 +50,12 @@ try{
  const approval=await mf.dispatchFetch(d.authorization_endpoint,{method:"POST",redirect:"manual",headers:{cookie:"test-session=owner; "+cookies,origin,"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({handle,decision:"approve"})});
  assert.equal(approval.status,302);const target=new URL(approval.headers.get("location"));assert.equal(target.origin,new URL(redirect).origin);assert.equal(target.searchParams.get("state"),"test-state");const code=target.searchParams.get("code");assert.ok(code);
  const token=await mf.dispatchFetch(d.token_endpoint,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"authorization_code",client_id:client.client_id,redirect_uri:redirect,code,code_verifier:verifier,resource})});
- assert.equal(token.status,200);const t=await token.json();assert.ok(t.access_token);
- const rpc=async(name,args)=>{const r=await call("/mcp-pilot",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream",Authorization:"Bearer "+t.access_token},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}})});return {status:r.status,body:await r.json()};};
+ assert.equal(token.status,200);const t=await readJson(token,"token exchange");assert.ok(t.access_token);
+ const rpc=async(name,args)=>{const r=await call("/mcp-pilot",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream",Authorization:"Bearer "+t.access_token},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}})});return {status:r.status,body:r.ok?await readJson(r,"MCP "+name):null};};
  const list=await rpc("list_dns",{});assert.equal(list.status,200);assert.equal(list.body.result.structuredContent.count,1);assert.equal(list.body.result.structuredContent.servers[0].name,"Owner Server");
+ console.log("OAuth discovery, registration, PKCE, consent and token exchange passed; MCP own-server list passed.");
+ const alerts=await rpc("list_alerts",{hours:24,only_open:true});assert.equal(alerts.status,200);assert.equal(alerts.body.result.structuredContent.incidents.length,1);assert.equal(alerts.body.result.structuredContent.incidents[0].server_id,owner);
+ const report=await rpc("generate_report",{days:7});assert.equal(report.status,200);assert.equal(report.body.result.structuredContent.total_incidents,1);assert.equal(report.body.result.structuredContent.total_dns,1);
  const cross=await rpc("get_dns_status",{id:other});assert.equal(cross.body.result.isError,true);
  const mutate=await rpc("delete_dns",{id:owner});assert.equal(mutate.body.result.isError,true);
  await db.prepare("UPDATE migration_auth_accounts_stage SET disabled=1 WHERE user_id=?").bind(owner).run();
