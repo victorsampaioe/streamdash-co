@@ -96,9 +96,9 @@ export default function AlertsPage() {
   return (
     <div className="space-y-6 sm:space-y-8 max-w-5xl w-full">
       <div data-section="Comunicação" className="sm-section-hero">
-        <h1 className="text-3xl font-bold tracking-tight">Central de Alertas</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Cadastrar Telegram</h1>
         <p className="text-sm text-muted-foreground">
-          Os alertas do Stream Monitor são enviados pelo Telegram (@{BOT_USERNAME}): quedas de servidor, instabilidade e o resumo inteligente diário.
+          Conecte seu Telegram para receber alertas de queda, normalização e novidades dos seus servidores.
         </p>
       </div>
 
@@ -119,6 +119,7 @@ export default function AlertsPage() {
       <PremiumGate title="Cadastro do Telegram bloqueado">
         <Card className="p-4 sm:p-6 space-y-4">
           <form onSubmit={(e) => { e.preventDefault(); create.mutate(); }} className="flex flex-col gap-4">
+            <TelegramGuide />
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
               <div className="space-y-2">
                 <Label>Nome (opcional)</Label>
@@ -144,9 +145,6 @@ export default function AlertsPage() {
                 </p>
               )}
             </div>
-            </div>
-            <div className="md:col-span-3">
-              <TelegramGuide />
             </div>
             <div className="md:col-span-3">
               <Button type="submit" disabled={create.isPending || !isValidChatId(target)}>
@@ -248,7 +246,7 @@ function TelegramGuide() {
     { t: "Abra o nosso bot no Telegram", d: "Toque no botão abaixo ou procure por @MonitordeFluxoBot na busca do Telegram." },
     { t: "Envie /start para o bot", d: "O próprio bot responde na hora com o seu código de vinculação (chat_id). Isso também autoriza o envio dos alertas." },
     { t: "Copie o número que o bot enviou", d: "Toque no número em destaque na resposta do bot para copiar (ex.: 123456789)." },
-    { t: "Cole apenas o número aqui", d: "No campo acima, cole somente os números (sem @, sem espaços) e clique em Conectar Telegram." },
+    { t: "Cole apenas o número aqui", d: "No campo abaixo, cole somente os números (sem @, sem espaços) e clique em Conectar Telegram." },
   ];
 
   return (
