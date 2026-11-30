@@ -1,5 +1,6 @@
 import {useQuery} from "@tanstack/react-query";
 import {useEffect,useState} from "react";
+import {Dialog,DialogContent,DialogHeader,DialogTitle} from "@/components/ui/dialog";
 import {drawFootballArenaPng,drawFootballPngFallback} from "@/lib/vitrine-football-canvas-fallback";
 import {offlineFootballFlag} from "@/lib/vitrine-football-offline-flags";
 import {prepareTransparentLogo} from "@/lib/vitrine-image";
@@ -16,7 +17,7 @@ const MODELS=[
  {id:"arena-red",name:"Modelo 5 · Arena Vermelha",description:"8 jogos por arte · 2 colunas.",color:"#ff404c"},
  {id:"spotlight",name:"Modelo 6 · Destaque da Rodada",description:"Artes individuais · 4 cores.",color:"#a78bfa"},
 ] as const;
-const OFFICIAL_LOGO="/__l5e/assets-v1/6c2c6658-faca-42c7-9e11-89b20a23a3dd/logo-official.png";
+export const OFFICIAL_LOGO="/__l5e/assets-v1/6c2c6658-faca-42c7-9e11-89b20a23a3dd/logo-official.png";
 const DEMO_DAY="2026-11-17";
 // Fixed, clearly illustrative examples are independent of the live fixture feed and reseller identity.
 const DEMO_TEAMS=[
@@ -31,10 +32,10 @@ const DEMO_MATCHES:FootballMatch[]=DEMO_TEAMS.map(([home,h,away,a],i)=>({
  league:"Amistoso • Exemplo",time:String(10+i).padStart(2,"0")+":00",day:DEMO_DAY,iso:"",
  broadcasts:i%2?["Canal 1"]:["Canal 1","Canal 2"],
 }));
-function readDataUrl(blob:Blob):Promise<string>{
+export function readDataUrl(blob:Blob):Promise<string>{
  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(Error("Imagem indisponível."));reader.readAsDataURL(blob);});
 }
-async function officialLogo():Promise<string>{
+export async function officialLogo():Promise<string>{
  const res=await fetch(OFFICIAL_LOGO,{signal:AbortSignal.timeout(8000)});
  if(!res.ok||!res.headers.get("content-type")?.startsWith("image/"))throw Error("Logo oficial indisponível.");
  return prepareTransparentLogo(await readDataUrl(await res.blob()),true,true);
@@ -55,7 +56,7 @@ async function renderExamples(ids:FootballModel[],logo:string,background="",spot
  }
  return result;
 }
-export function FootballModelGallery({value,onChange}:{value:FootballModel;onChange:(id:FootballModel)=>void}){
+export function FootballModelGallery({value,onChange,readOnly=false}:{value:FootballModel;onChange:(id:FootballModel)=>void;readOnly?:boolean}){
  const logo=useQuery({queryKey:["football-demo-official-logo-v1"],queryFn:officialLogo,staleTime:Infinity,gcTime:600000,retry:1});
  // Shares the existing authenticated official-background query with the selected Arena.
  const arena=useQuery({queryKey:["arena-official-background-v3","football-arena"],queryFn:()=>readArenaBackground("football-arena"),staleTime:60000,retry:1});
@@ -66,6 +67,7 @@ export function FootballModelGallery({value,onChange}:{value:FootballModel;onCha
  const arenas=useQuery({queryKey:["football-model-demo-arena-v1",arena.data?.updatedAt,Boolean(logo.data)],enabled:!!logo.data&&!!arenaUrl,queryFn:({signal})=>renderExamples(["arena","arena-purple","arena-red"],logo.data!,arenaUrl,"",signal),staleTime:Infinity,gcTime:600000});
  const highlight=useQuery({queryKey:["football-model-demo-spotlight-v1",spotlight.dataUpdatedAt,Boolean(logo.data)],enabled:!!logo.data&&!!spotlight.data,queryFn:({signal})=>renderExamples(["spotlight"],logo.data!,"",spotlight.data!,signal),staleTime:Infinity,gcTime:600000});
  const images={...standard.data,...arenas.data,...highlight.data};
+ const [expanded,setExpanded]=useState<{src:string;title:string}|null>(null);
  return <div className="space-y-3">
   <div className="flex items-center gap-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3">
    <img src={OFFICIAL_LOGO} alt="Logo oficial Stream Monitor" className="h-10 w-24 shrink-0 object-contain" onError={e=>{e.currentTarget.hidden=true;}}/>
@@ -73,10 +75,10 @@ export function FootballModelGallery({value,onChange}:{value:FootballModel;onCha
   </div>
   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" role="group" aria-label="Modelos disponíveis">
    {MODELS.map(model=>{
-    const selected=value===model.id,src=images[model.id];
+    const selected=!readOnly&&value===model.id,src=images[model.id];
     const state=model.id==="classic"||model.id==="grid"?standard:model.id==="spotlight"?highlight:arenas;
     const assetPending=logo.isPending||(model.id==="spotlight"?spotlight.isPending:model.id.startsWith("arena")?arena.isPending:false);
-    return <button key={model.id} type="button" aria-pressed={selected} onClick={()=>onChange(model.id)}
+    return <button key={model.id} type="button" aria-pressed={selected} onClick={()=>{if(!readOnly)onChange(model.id);else if(src)setExpanded({src,title:model.name});}}
      className="min-w-0 overflow-hidden rounded-2xl border bg-background/50 p-2 text-left transition-colors hover:bg-sky-500/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 sm:p-3"
      style={{borderColor:selected?model.color:undefined,boxShadow:selected?"0 0 0 1px "+model.color:undefined}}>
       <span className="relative mb-3 flex aspect-[4/5] items-center justify-center overflow-hidden rounded-xl bg-slate-950">
@@ -88,5 +90,6 @@ export function FootballModelGallery({value,onChange}:{value:FootballModel;onCha
     </button>;
    })}
   </div>
+  <Dialog open={!!expanded} onOpenChange={open=>{if(!open)setExpanded(null)}}><DialogContent className="max-h-[90dvh] overflow-auto sm:max-w-xl"><DialogHeader><DialogTitle>{expanded?.title} · Exemplo</DialogTitle></DialogHeader>{expanded&&<img src={expanded.src} alt={expanded.title} className="mx-auto max-h-[75dvh] w-full object-contain"/>}</DialogContent></Dialog>
  </div>;
 }
