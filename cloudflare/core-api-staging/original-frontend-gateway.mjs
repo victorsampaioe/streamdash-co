@@ -1,3 +1,4 @@
+import {handleVideoModels} from "./video-models.mjs";
 import {handleResellerEditor} from "./reseller-editor.mjs";
 import {handleVitrineStudio} from "./vitrine-studio.mjs";
 import {handleVisualAudit} from "./visual-audit.mjs";
@@ -259,6 +260,7 @@ export default {
    const url=new URL(request.url);
    if(url.protocol!=="https:" || url.hostname!=="staging.streammonitor.site" || request.headers.has("authorization"))return fail(404);
    if(url.pathname==="/cf-api/v1/admin/visual-audit"||url.pathname.startsWith("/cf-api/v1/admin/visual-audit/")){try{return await handleVisualAudit(request,env,url);}catch{return fail(503);}}
+   if(url.pathname.startsWith("/cf-api/v1/video-models/")){try{return await handleVideoModels(request,env,url);}catch{return fail(503);}}
    if(url.pathname.startsWith("/cf-api/v1/reseller-editor/")){try{return await handleResellerEditor(request,env,url);}catch{return fail(503);}}
    if(url.pathname.startsWith("/cf-api/v1/vitrine/studio/")){try{return await handleVitrineStudio(request,env,url);}catch{return fail(503);}}
    if(["/cf-api/v1/vitrine/brand","/cf-api/v1/vitrine/brand/logo"].includes(url.pathname)){try{return await handleVitrineBrand(request,env,url);}catch{return fail(503);}}
