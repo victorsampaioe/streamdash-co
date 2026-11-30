@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_pages", "ranking_snapshot", "achievement_snapshot", "vitrine_brands",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_pages", "ranking_snapshot", "achievement_snapshot", "vitrine_brands", "visual_audit",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_pages" | "ranking_snapshot" | "achievement_snapshot" | "vitrine_brands">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_pages" | "ranking_snapshot" | "achievement_snapshot" | "vitrine_brands" | "visual_audit">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -144,6 +144,12 @@ async function readResource(resource: Resource, page: number) {
     return { records, has_more: records.length === PAGE_SIZE, total_count: null };
   }
 
+  if(resource==="visual_audit"){
+    const result=await supabaseAdmin.from("visual_audit_checks").select("id,owner_id,label,target_url,status,http_status,duration_ms,checked_at,diagnostic,probe_mode,screenshot_storage_path",{count:"exact"}).order("id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+    if(result.error||!Array.isArray(result.data)||result.count===null)throw Error("visual_audit_snapshot_unavailable");
+    const records=result.data.map(({screenshot_storage_path,...row})=>({...row,has_capture:screenshot_storage_path?1:0}));
+    return {records,has_more:(page+1)*PAGE_SIZE<result.count,total_count:result.count};
+  }
   if(resource==="vitrine_brands"){
     const result=await (supabaseAdmin as any).rpc("get_migration_vitrine_brands").order("owner_id").range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
     if(result.error||!Array.isArray(result.data))throw Error("vitrine_brand_snapshot_unavailable");
