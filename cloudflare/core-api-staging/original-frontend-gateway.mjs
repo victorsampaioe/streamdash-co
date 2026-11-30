@@ -1,3 +1,4 @@
+import {readPublicServerStatus} from "../migration-reconcile/public-server-status.mjs";
 import {handleVideoModels} from "./video-models.mjs";
 import {handleResellerEditor} from "./reseller-editor.mjs";
 import {handleVitrineStudio} from "./vitrine-studio.mjs";
@@ -265,6 +266,7 @@ export default {
    if(url.pathname.startsWith("/cf-api/v1/vitrine/studio/")){try{return await handleVitrineStudio(request,env,url);}catch{return fail(503);}}
    if(["/cf-api/v1/vitrine/brand","/cf-api/v1/vitrine/brand/logo"].includes(url.pathname)){try{return await handleVitrineBrand(request,env,url);}catch{return fail(503);}}
    if(url.pathname.startsWith("/cf-api/v1/vitrine/background/")){try{return await handleVitrineBackground(request,env,url);}catch{return fail(503);}}
+   if(url.pathname.startsWith("/cf-api/v1/public/server-status/")){try{if(request.method!=="GET")return fail(405);if(url.search)return fail(400);const result=await readPublicServerStatus(env.MIGRATION_DB,url.pathname.split("/").pop());return result.status===200?Response.json({ok:true,server:result.server,checks:result.checks},{headers:PRIVATE}):fail(result.status);}catch{return fail(503);}}
    if(url.pathname.startsWith("/cf-api/v1/public/reseller/")){
      if(request.method!=="GET")return fail(405);
      if(url.search)return fail(400);
