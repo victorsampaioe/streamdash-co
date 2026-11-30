@@ -305,14 +305,14 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
   const groups=useMemo(()=>{
     if(spotlight)return [];
     if(posterMode==="finished")return selectedFinal&&selectedBadges.visible.length?[selectedBadges.visible]:[];
-    if(squareArt&&(!basketballBackground||!games.isSuccess||games.isFetching))return [];
+    if(squareArt&&(!basketballBackground||!games.isSuccess))return []; // Keep the last successful fixtures while a background refresh runs.
     if(squareArt&&games.isSuccess&&sourceMatches.length===0)return [[]] as FootballMatch[][];
     const chunkSize=footballArena?8:basketball?3:todayLayout==="grid"?10:4;
     const chunks:FootballMatch[][]=[];
     for(let i=0;i<selectedBadges.visible.length;i+=chunkSize)
       chunks.push(selectedBadges.visible.slice(i,i+chunkSize));
     return chunks;
-  },[spotlight,squareArt,footballArena,basketball,basketballBackground,games.isSuccess,games.isFetching,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible]);
+  },[spotlight,squareArt,footballArena,basketball,basketballBackground,games.isSuccess,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible]);
   const exportSignature=useMemo(()=>JSON.stringify({
     owner:authenticatedUser.id,brandReady:globalBrand.isSuccess,logoReady,savingLogo,day,sport,basketballBackground,posterMode,todayLayout,accent,brand,transparentLogo,groups,validatedPhotos,
     crestKey,crestsReady,crestImages:crestMedia.images
@@ -333,7 +333,7 @@ export function VitrineFootballStudio({initialSport="football"}:{initialSport?:"
     // Group already contains only resolved real emblems; do not replace them
     // with arbitrary country flags or initials at PNG time.
     const matches=group;
-    const featured=group.find(match=>!!match.playerPhoto&&validatedPhotos[match.playerPhoto]===true);
+    const featured=squareArt?undefined:group.find(match=>!!match.playerPhoto&&validatedPhotos[match.playerPhoto]===true);
     const trustedAsset=async(src:string,label:string)=>{
       if(!/^https:\/\//i.test(src))return src;
       const result=await inlineAssetsRef.current({data:{urls:[src]}});
