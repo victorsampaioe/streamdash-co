@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/status-dot";
 import { UptimeSparkline } from "@/components/uptime-sparkline";
 import { SearchInput } from "@/components/app-shell";
-import { ArrowRight, Plus, ServerIcon, HeartPulse, Tv, AlertCircle, CreditCard, Activity, Wifi, WifiOff, ChevronRight, Gauge, Globe2, Clock3 } from "lucide-react";
+import { ArrowRight, Plus, ServerIcon, HeartPulse, Tv, AlertCircle, CreditCard, Activity, Wifi, WifiOff, ChevronRight, Gauge, Globe2, Clock3, Smartphone, Sparkles } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useSubscription } from "@/hooks/use-subscription";
 import { getAnnualPromo } from "@/lib/annual-promo.functions";
@@ -164,28 +164,21 @@ export default function Dashboard() {
       )}
 
 
-      <section className="relative isolate overflow-hidden rounded-[28px] border border-blue-500/25 bg-[#08162c] p-5 text-white shadow-[0_25px_70px_-45px_rgba(25,100,255,.65)] sm:p-8">
-        <div className="pointer-events-none absolute -right-20 -top-32 h-80 w-80 rounded-full bg-blue-500/25 blur-[90px]" aria-hidden="true" />
-        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="max-w-2xl">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-blue-400/25 bg-blue-400/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[.16em] text-blue-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-blue-400" /> Stream Monitor · Command Center
-            </div>
-            <h1 className="text-3xl font-extrabold leading-[1.08] tracking-tight sm:text-4xl lg:text-5xl">Sua operação sob <span className="text-blue-400">controle.</span></h1>
-            <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-300 sm:text-base">
-              {firstName ? "Bem-vindo, " + capitalize(firstName) + ". " : ""}Monitore DNS, disponibilidade e incidentes com informações organizadas em tempo real.
-            </p>
-            <div className="mt-5 flex flex-wrap gap-2 text-xs text-slate-300">
-              <span className="rounded-lg border border-white/10 bg-white/5 px-3 py-2"><Activity className="mr-1.5 inline h-3.5 w-3.5 text-blue-400" />Monitorando <b className="text-white">{counts.total}</b></span>
-              <span className="rounded-lg border border-white/10 bg-white/5 px-3 py-2"><HeartPulse className="mr-1.5 inline h-3.5 w-3.5 text-blue-400" />Saúde geral <b className="text-white">{healthReliable ? `${health}%` : "Dados insuficientes"}</b></span>
-            </div>
-          </div>
-          <div className="flex shrink-0 flex-col gap-2 sm:flex-row lg:flex-col">
-            <Link to="/app/servers/new" className="flex-1"><Button size="lg" className="h-12 w-full rounded-xl bg-blue-500 px-5 font-semibold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-400"><Plus className="mr-2 h-4 w-4" />Adicionar servidor</Button></Link>
-
-          </div>
+      <section className="rounded-2xl border border-blue-500/25 bg-[#08162c] p-5 text-white sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div><p className="text-xs font-semibold text-sky-300">Meu painel</p><h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{firstName?"Olá, "+capitalize(firstName)+"!":"Bem-vindo ao Stream Monitor!"}</h1><p className="mt-1 text-sm text-slate-300">O que você quer fazer hoje?</p></div>
+          <Link to="/app/servers/new"><Button className="gap-2 rounded-xl"><Plus size={16}/>Novo servidor</Button></Link>
+        </div>
+        <div className="mt-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {[
+            {to:"/app/ativacao-aplicativos",title:"Ativar aplicativos",desc:"Compre licenças",icon:Smartphone,color:"text-cyan-300",bg:"bg-cyan-400/10"},
+            {to:"/vitrine-futebol",title:"Criar artes",desc:"Futebol e vitrines",icon:Sparkles,color:"text-violet-300",bg:"bg-violet-400/10"},
+            {to:"/app/servers",title:"Meus servidores",desc:"Monitoramento DNS",icon:ServerIcon,color:"text-emerald-300",bg:"bg-emerald-400/10"},
+            {to:"/app/subscription",title:"Minha assinatura",desc:"Plano e renovação",icon:CreditCard,color:"text-blue-300",bg:"bg-blue-400/10"},
+          ].map(item=><Link key={item.to} to={item.to} className="group flex min-w-0 flex-col gap-2 rounded-xl border border-white/10 bg-white/[0.035] p-3 transition hover:border-sky-400/40 hover:bg-white/[0.07] sm:flex-row sm:items-center"><span className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-lg "+item.bg+" "+item.color}><item.icon size={19}/></span><span className="min-w-0 flex-1"><span className="block text-sm font-bold leading-tight">{item.title}</span><span className="mt-1 block text-[11px] text-slate-400">{item.desc}</span></span><ArrowRight className="hidden h-4 w-4 shrink-0 text-slate-400 group-hover:text-sky-300 xl:block"/></Link>)}
         </div>
       </section>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Resumo dos servidores</h2><span className="text-xs text-muted-foreground">Saúde geral: <strong className={healthReliable&&health!=null?healthTone(health):"text-amber-400"}>{healthReliable?health+"%":"Dados insuficientes"}</strong></span></div>
 
       <section aria-label="Resumo de monitoramento" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[
@@ -195,19 +188,20 @@ export default function Dashboard() {
           { label: "Offline", value: counts.down, icon: WifiOff, accent: "text-red-400", bg: "bg-red-500/10", line: "bg-red-500", detail: "Falhas identificadas" },
           { label: "Sem dados recentes", value: counts.unknown, icon: AlertCircle, accent: "text-slate-400", bg: "bg-slate-500/10", line: "bg-slate-500", detail: "HTTP atrasado ou sem confirmação" },
         ].map((item) => (
-          <Card key={item.label} className="relative overflow-hidden rounded-2xl border-border/60 p-4 sm:p-5">
+          <Card key={item.label} className="relative overflow-hidden rounded-xl border-border/60 p-3 sm:p-4">
             <span className={"absolute inset-x-0 top-0 h-[2px] " + item.line} />
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-muted-foreground">{item.label}</span>
               <span className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-xl " + item.bg + " " + item.accent}><item.icon className="h-4 w-4" /></span>
             </div>
-            <div className="mt-4 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">{item.value}</div>
+            <div className="mt-2 text-2xl font-extrabold tracking-tight tabular-nums sm:text-3xl">{item.value}</div>
             <p className="mt-1 text-[11px] text-muted-foreground">{item.detail}</p>
           </Card>
         ))}
       </section>
 
-      <div className="grid gap-4">
+      <details className="rounded-xl border border-border/60 bg-card/50">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">Ver detalhes da saúde dos servidores</summary>
         <Card className="relative overflow-hidden rounded-2xl border-border/70 p-5 sm:p-6">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
@@ -244,8 +238,9 @@ export default function Dashboard() {
             </div>
           )}
         </Card>
-      </div>
+      </details>
 
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Meus servidores</h2><Link to="/app/servers" className="text-xs font-semibold text-primary">Gerenciar servidores <ArrowRight className="inline h-3 w-3"/></Link></div>
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex gap-1 rounded-md border border-border/60 bg-card/60 p-1 text-xs">
           {(["all", "up", "degraded", "down"] as const).map((f) => (
