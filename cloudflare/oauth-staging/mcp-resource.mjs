@@ -7,13 +7,17 @@ export const tools=[
  tool("get_account_info","Consulta informações básicas da conta autenticada no piloto.",{}),
  tool("list_dns","Lista servidores próprios no último espelho validado. Não é uma medição em tempo real.",{status:{type:"string",enum:STATUS}}),
  tool("get_dns_status","Consulta o estado espelhado de um servidor próprio, por ID ou nome exato; histórico detalhado não disponível no piloto.",{id:{type:"string",format:"uuid"},name:{type:"string",maxLength:200}}),
- tool("get_subscription","Consulta o plano e validade no último espelho validado.",{})
+ tool("get_subscription","Consulta o plano e validade no último espelho validado.",{}),
+ tool("list_alerts","Lista incidentes espelhados dos servidores próprios, sem detalhes privados.",{hours:{type:"integer",minimum:1,maximum:720},only_open:{type:"boolean"}}),
+ tool("generate_report","Relatório de incidentes históricos e distribuição do estado atual dos servidores próprios. Latência HTTP não disponível nesta fase.",{days:{type:"integer",minimum:1,maximum:90}})
 ];
 function validArgs(name,args){
  if(!args||typeof args!=="object"||Array.isArray(args))return false;
  const keys=Object.keys(args);
  if(name==="list_dns")return keys.every(k=>k==="status")&&(!("status" in args)||STATUS.includes(args.status));
  if(name==="get_dns_status")return keys.length===1&&(keys[0]==="id"?typeof args.id==="string"&&UUID.test(args.id):keys[0]==="name"&&typeof args.name==="string"&&args.name.trim().length>0&&args.name.length<=200);
+ if(name==="list_alerts")return keys.every(k=>["hours","only_open"].includes(k))&&(!("hours" in args)||Number.isInteger(args.hours)&&args.hours>=1&&args.hours<=720)&&(!("only_open" in args)||typeof args.only_open==="boolean");
+ if(name==="generate_report")return keys.every(k=>k==="days")&&(!("days" in args)||Number.isInteger(args.days)&&args.days>=1&&args.days<=90);
  return keys.length===0;
 }
 async function fresh(db,module){
@@ -40,6 +44,27 @@ export async function runReadTool(env,owner,name,args={},check=eligible){
    return output({subscription:rows.results[0]??null,synced_at,mode:"STAGING_READ_ONLY",renewal_url:"https://streammonitor.site/app/subscription"});
   }
   const synced_at=await fresh(db,"servers");
+  if(name==="list_alerts"||name==="generate_report"){
+   const incidents_synced_at=await fresh(db,"mcp_incidents");
+   const owned="s.owner_id=? AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='servers' AND t.source_id=s.server_id)";
+   const visibleIncident="NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='mcp_incidents' AND t.source_id=i.id)";
+   const now=new Date().toISOString();
+   if(name==="list_alerts"){
+    const hours=args.hours??24,since=new Date(Date.now()-hours*3600000).toISOString();
+    const r=await db.prepare("SELECT i.id,i.server_id,s.name AS server_name,i.started_at,i.ended_at,i.incident_type FROM migration_mcp_incidents_stage i JOIN migration_servers_stage s ON s.server_id=i.server_id WHERE "+owned+" AND "+visibleIncident+" AND julianday(i.started_at)>=julianday(?) AND julianday(i.started_at)<=julianday(?)"+(args.only_open?" AND i.ended_at IS NULL":"")+" ORDER BY julianday(i.started_at) DESC,i.id LIMIT 201").bind(owner,since,now).all();
+    if(!r.success)return failure("Consulta de incidentes indisponível.");
+    return output({incidents:r.results.slice(0,200),truncated:r.results.length>200,period_hours:hours,synced_at,incidents_synced_at,mode:"STAGING_READ_ONLY"});
+   }
+   const days=args.days??7,since=new Date(Date.now()-days*86400000).toISOString();
+   const rows=await db.batch([
+    db.prepare("SELECT current_status AS status,COUNT(*) AS total FROM migration_servers_stage s WHERE "+owned+" GROUP BY current_status").bind(owner),
+    db.prepare("SELECT COUNT(*) AS total FROM migration_mcp_incidents_stage i JOIN migration_servers_stage s ON s.server_id=i.server_id WHERE "+owned+" AND "+visibleIncident+" AND i.incident_type='server' AND julianday(i.started_at)>=julianday(?) AND julianday(i.started_at)<=julianday(?)").bind(owner,since,now),
+    db.prepare("SELECT s.server_id AS id,s.name,COUNT(i.id) AS incidents FROM migration_servers_stage s LEFT JOIN migration_mcp_incidents_stage i ON i.server_id=s.server_id AND "+visibleIncident+" AND i.incident_type='server' AND julianday(i.started_at)>=julianday(?) AND julianday(i.started_at)<=julianday(?) WHERE "+owned+" GROUP BY s.server_id,s.name ORDER BY incidents DESC,s.name,s.server_id LIMIT 10").bind(since,now,owner)
+   ]);
+   if(rows.length!==3||rows.some(r=>!r.success))return failure("Relatório indisponível.");
+   const by_status=Object.fromEntries(STATUS.map(k=>[k,0]));for(const r of rows[0].results){if(!STATUS.includes(r.status)||!Number.isSafeInteger(r.total)||r.total<0)return failure("Estado dos servidores indisponível.");by_status[r.status]=r.total;}
+   return output({period_days:days,total_dns:Object.values(by_status).reduce((a,b)=>a+b,0),by_status,total_incidents:rows[1].results[0]?.total??null,top_unstable:rows[2].results,average_latency_ms:null,latency_available:false,synced_at,incidents_synced_at,mode:"STAGING_READ_ONLY"});
+  }
   const filter=name==="get_dns_status"?(args.id?" AND s.server_id=?":" AND s.name=?"):args.status?" AND s.current_status=?":"";
   const param=name==="get_dns_status"?(args.id??args.name):args.status;
   const q=db.prepare("SELECT server_id AS id,name,category,current_status,dns_status,health_score,monitoring_paused,updated_at FROM migration_servers_stage s WHERE owner_id=? AND NOT EXISTS(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='servers' AND t.source_id=s.server_id)"+filter+" ORDER BY name,server_id LIMIT "+(name==="get_dns_status"?2:201));
