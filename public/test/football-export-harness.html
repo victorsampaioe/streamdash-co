@@ -147,15 +147,15 @@ try{
     finalCanvas.width=2160;finalCanvas.height=2700;
     const ctx=finalCanvas.getContext("2d",{willReadFrequently:true});
     ctx.drawImage(bmp,0,0);bmp.close();
-    for(const label of ["FIM DE","JOGO","APITO FINAL","RESULTADO FINAL",
-        "2","1","Brasil","Singapura"]){
+    for(const label of ["FIM DE","JOGO","PARTIDA ENCERRADA",match.league.toUpperCase(),
+        "2","1","Brasil","Singapura","(85) 99854-5009"]){
       if(!drawnLabels.includes(label))throw Error("Fim de jogo não exibiu "+label);
     }
     // Real offline flags are SG red and BR green, not the turquoise/orange
     // placeholder badges used by the old fixture test.
-    if(!existsInRect(ctx,[216,0,39],250,(360+205)*2,330,320))
+    if(!existsInRect(ctx,[216,0,39],260,1112,376,354))
       throw Error("Fim de jogo perdeu a bandeira circular de Singapura");
-    if(!existsInRect(ctx,[109,165,68],1588,(360+205)*2,340,320))
+    if(!existsInRect(ctx,[109,165,68],1524,1112,376,354))
       throw Error("Fim de jogo perdeu a bandeira circular do Brasil");
     out.push({case:"finished",status:"encerrado",score:"2 × 1",width:2160,
       height:2700,flags:true,header:true,footer:true,bytes:final.size});
