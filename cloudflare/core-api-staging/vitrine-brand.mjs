@@ -34,7 +34,12 @@ export async function handleVitrineBrand(request,env,url){
  const prefix="migration-staging/v1/brand-logos/"+owner+"/";
  if(pilot&&(!pilot.object_key.startsWith(prefix)||!types.includes(pilot.content_type)||pilot.bytes<32||pilot.bytes>limit||!Number.isSafeInteger(pilot.updated_at_ms)))return reply({error:"invalid_logo_metadata"},503);
  const path=v=>"/cf-api/v1/vitrine/brand/logo?v="+v;
- if(!image)return reply({currentOwner:owner,brands:[{...brand,logo_url:pilot?path(pilot.updated_at_ms):brand.logo_url}]});
+ if(!image){
+  const edit=await db.prepare("SELECT owner_id,name,logo_url,whatsapp,color,updated_at_ms FROM migration_vitrine_brand_pilot WHERE owner_id=?").bind(owner).first();
+  if(edit&&(edit.owner_id!==owner||typeof edit.name!=="string"||typeof edit.whatsapp!=="string"||!/^#[a-f0-9]{6}$/i.test(edit.color)||!Number.isSafeInteger(edit.updated_at_ms)||!validLogo(edit.logo_url)&&!(pilot&&edit.logo_url===path(pilot.updated_at_ms))))return reply({error:"invalid_brand_edit"},503);
+  const chosen=edit?{owner_id:owner,name:edit.name,logo_url:edit.logo_url,whatsapp:edit.whatsapp,color:edit.color}:brand;
+  return reply({currentOwner:owner,brands:[{...chosen,logo_url:pilot&&(!edit||pilot.updated_at_ms>=edit.updated_at_ms)?path(pilot.updated_at_ms):chosen.logo_url}]});
+ }
  const bucket=env.VITRINE_ASSETS;if(!bucket)return reply({error:"storage_unavailable"},503);
  if(request.method==="GET"){
   if(!pilot)return reply({error:"not_found"},404);
