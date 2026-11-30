@@ -29,7 +29,18 @@ function setup(blockedSource?:string){
       done(validBlob(canvas.width,canvas.height));
     }),
   };
-  vi.stubGlobal("document",{createElement:vi.fn(()=>canvas)});
+  // Each createElement call must return a distinct canvas, as in the browser.
+  // Scratch crest canvases use an isolated context so their cleanup cannot resize the export canvas.
+  Object.assign(ctx,{canvas});
+  const createElement=vi.fn().mockImplementationOnce(()=>canvas).mockImplementation(()=>{
+    const scratch={width:0,height:0,getContext:vi.fn(()=>({
+      drawImage:vi.fn(),
+      getImageData:()=>({data:new Uint8ClampedArray(scratch.width*scratch.height*4)}),
+      putImageData:vi.fn(),
+    }))};
+    return scratch;
+  });
+  vi.stubGlobal("document",{createElement});
   class ImageMock {
     naturalWidth=160;naturalHeight=160;decoding="";
     onload:(()=>void)|null=null;onerror:(()=>void)|null=null;
