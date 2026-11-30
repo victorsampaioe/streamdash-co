@@ -36,7 +36,9 @@ import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } fr
 import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated/app'
 import { Route as AuthenticatedVitrineAiRouteImport } from './routes/_authenticated/vitrine-ai'
 import { Route as AuthenticatedVitrineBannerRouteImport } from './routes/_authenticated/vitrine-banner'
+import { Route as AuthenticatedVitrineBasqueteRouteImport } from './routes/_authenticated/vitrine-basquete'
 import { Route as AuthenticatedVitrineFutebolRouteImport } from './routes/_authenticated/vitrine-futebol'
+import { Route as AuthenticatedVitrineUfcRouteImport } from './routes/_authenticated/vitrine-ufc'
 import { Route as AuthenticatedVitrineVideoRouteImport } from './routes/_authenticated/vitrine-video'
 import { Route as AuthenticatedVitrineVideoModelosRouteImport } from './routes/_authenticated/vitrine-video-modelos'
 import { Route as AjudaSlugRouteImport } from './routes/ajuda.$slug'
@@ -59,6 +61,7 @@ import { Route as AuthenticatedAppAiIntegrationRouteImport } from './routes/_aut
 import { Route as AuthenticatedAppAjudaRouteImport } from './routes/_authenticated/app.ajuda'
 import { Route as AuthenticatedAppAlertsRouteImport } from './routes/_authenticated/app.alerts'
 import { Route as AuthenticatedAppApiIntegrationsRouteImport } from './routes/_authenticated/app.api-integrations'
+import { Route as AuthenticatedAppAtivacaoAnualRouteImport } from './routes/_authenticated/app.ativacao-anual'
 import { Route as AuthenticatedAppAtivacaoAplicativosRouteImport } from './routes/_authenticated/app.ativacao-aplicativos'
 import { Route as AuthenticatedAppAuditoriaRouteImport } from './routes/_authenticated/app.auditoria'
 import { Route as AuthenticatedAppCentralRouteImport } from './routes/_authenticated/app.central'
@@ -81,7 +84,6 @@ import { Route as AuthenticatedAppStoreRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedAppStreamDoctorRouteImport } from './routes/_authenticated/app.stream-doctor'
 import { Route as AuthenticatedAppSubscriptionRouteImport } from './routes/_authenticated/app.subscription'
 import { Route as AuthenticatedAppTvplusExpressRouteImport } from './routes/_authenticated/app.tvplus-express'
-import { Route as AuthenticatedAppAtivacaoAnualRouteImport } from './routes/_authenticated/app.ativacao-anual'
 import { Route as ApiPublicAccountAvailabilityRouteImport } from './routes/api/public/account-availability'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicLoginRouteImport } from './routes/api/public/login'
@@ -292,12 +294,23 @@ const AuthenticatedVitrineBannerRoute =
     path: '/vitrine-banner',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedVitrineBasqueteRoute =
+  AuthenticatedVitrineBasqueteRouteImport.update({
+    id: '/vitrine-basquete',
+    path: '/vitrine-basquete',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedVitrineFutebolRoute =
   AuthenticatedVitrineFutebolRouteImport.update({
     id: '/vitrine-futebol',
     path: '/vitrine-futebol',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedVitrineUfcRoute = AuthenticatedVitrineUfcRouteImport.update({
+  id: '/vitrine-ufc',
+  path: '/vitrine-ufc',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedVitrineVideoRoute =
   AuthenticatedVitrineVideoRouteImport.update({
     id: '/vitrine-video',
@@ -413,6 +426,12 @@ const AuthenticatedAppApiIntegrationsRoute =
   AuthenticatedAppApiIntegrationsRouteImport.update({
     id: '/api-integrations',
     path: '/api-integrations',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
+const AuthenticatedAppAtivacaoAnualRoute =
+  AuthenticatedAppAtivacaoAnualRouteImport.update({
+    id: '/ativacao-anual',
+    path: '/ativacao-anual',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
 const AuthenticatedAppAtivacaoAplicativosRoute =
@@ -537,12 +556,6 @@ const AuthenticatedAppTvplusExpressRoute =
   AuthenticatedAppTvplusExpressRouteImport.update({
     id: '/tvplus-express',
     path: '/tvplus-express',
-    getParentRoute: () => AuthenticatedAppRoute,
-  } as any)
-const AuthenticatedAppAtivacaoAnualRoute =
-  AuthenticatedAppAtivacaoAnualRouteImport.update({
-    id: '/ativacao-anual',
-    path: '/ativacao-anual',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
 const ApiPublicAccountAvailabilityRoute =
@@ -969,7 +982,9 @@ export interface FileRoutesByFullPath {
   '/app': typeof AuthenticatedAppRouteWithChildren
   '/vitrine-ai': typeof AuthenticatedVitrineAiRoute
   '/vitrine-banner': typeof AuthenticatedVitrineBannerRoute
+  '/vitrine-basquete': typeof AuthenticatedVitrineBasqueteRoute
   '/vitrine-futebol': typeof AuthenticatedVitrineFutebolRoute
+  '/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/vitrine-video': typeof AuthenticatedVitrineVideoRoute
   '/vitrine-video-modelos': typeof AuthenticatedVitrineVideoModelosRoute
   '/ajuda/$slug': typeof AjudaSlugRoute
@@ -991,6 +1006,7 @@ export interface FileRoutesByFullPath {
   '/app/ajuda': typeof AuthenticatedAppAjudaRoute
   '/app/alerts': typeof AuthenticatedAppAlertsRoute
   '/app/api-integrations': typeof AuthenticatedAppApiIntegrationsRoute
+  '/app/ativacao-anual': typeof AuthenticatedAppAtivacaoAnualRoute
   '/app/ativacao-aplicativos': typeof AuthenticatedAppAtivacaoAplicativosRoute
   '/app/auditoria': typeof AuthenticatedAppAuditoriaRoute
   '/app/central': typeof AuthenticatedAppCentralRoute
@@ -1013,7 +1029,6 @@ export interface FileRoutesByFullPath {
   '/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/app/subscription': typeof AuthenticatedAppSubscriptionRoute
   '/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
-  '/app/ativacao-anual': typeof AuthenticatedAppAtivacaoAnualRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1113,7 +1128,9 @@ export interface FileRoutesByTo {
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/vitrine-ai': typeof AuthenticatedVitrineAiRoute
   '/vitrine-banner': typeof AuthenticatedVitrineBannerRoute
+  '/vitrine-basquete': typeof AuthenticatedVitrineBasqueteRoute
   '/vitrine-futebol': typeof AuthenticatedVitrineFutebolRoute
+  '/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/vitrine-video': typeof AuthenticatedVitrineVideoRoute
   '/vitrine-video-modelos': typeof AuthenticatedVitrineVideoModelosRoute
   '/ajuda/$slug': typeof AjudaSlugRoute
@@ -1135,6 +1152,7 @@ export interface FileRoutesByTo {
   '/app/ajuda': typeof AuthenticatedAppAjudaRoute
   '/app/alerts': typeof AuthenticatedAppAlertsRoute
   '/app/api-integrations': typeof AuthenticatedAppApiIntegrationsRoute
+  '/app/ativacao-anual': typeof AuthenticatedAppAtivacaoAnualRoute
   '/app/ativacao-aplicativos': typeof AuthenticatedAppAtivacaoAplicativosRoute
   '/app/auditoria': typeof AuthenticatedAppAuditoriaRoute
   '/app/central': typeof AuthenticatedAppCentralRoute
@@ -1157,7 +1175,6 @@ export interface FileRoutesByTo {
   '/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/app/subscription': typeof AuthenticatedAppSubscriptionRoute
   '/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
-  '/app/ativacao-anual': typeof AuthenticatedAppAtivacaoAnualRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1260,7 +1277,9 @@ export interface FileRoutesById {
   '/_authenticated/app': typeof AuthenticatedAppRouteWithChildren
   '/_authenticated/vitrine-ai': typeof AuthenticatedVitrineAiRoute
   '/_authenticated/vitrine-banner': typeof AuthenticatedVitrineBannerRoute
+  '/_authenticated/vitrine-basquete': typeof AuthenticatedVitrineBasqueteRoute
   '/_authenticated/vitrine-futebol': typeof AuthenticatedVitrineFutebolRoute
+  '/_authenticated/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/_authenticated/vitrine-video': typeof AuthenticatedVitrineVideoRoute
   '/_authenticated/vitrine-video-modelos': typeof AuthenticatedVitrineVideoModelosRoute
   '/ajuda/$slug': typeof AjudaSlugRoute
@@ -1282,6 +1301,7 @@ export interface FileRoutesById {
   '/_authenticated/app/ajuda': typeof AuthenticatedAppAjudaRoute
   '/_authenticated/app/alerts': typeof AuthenticatedAppAlertsRoute
   '/_authenticated/app/api-integrations': typeof AuthenticatedAppApiIntegrationsRoute
+  '/_authenticated/app/ativacao-anual': typeof AuthenticatedAppAtivacaoAnualRoute
   '/_authenticated/app/ativacao-aplicativos': typeof AuthenticatedAppAtivacaoAplicativosRoute
   '/_authenticated/app/auditoria': typeof AuthenticatedAppAuditoriaRoute
   '/_authenticated/app/central': typeof AuthenticatedAppCentralRoute
@@ -1304,7 +1324,6 @@ export interface FileRoutesById {
   '/_authenticated/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/_authenticated/app/subscription': typeof AuthenticatedAppSubscriptionRoute
   '/_authenticated/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
-  '/_authenticated/app/ativacao-anual': typeof AuthenticatedAppAtivacaoAnualRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1407,7 +1426,9 @@ export interface FileRouteTypes {
     | '/app'
     | '/vitrine-ai'
     | '/vitrine-banner'
+    | '/vitrine-basquete'
     | '/vitrine-futebol'
+    | '/vitrine-ufc'
     | '/vitrine-video'
     | '/vitrine-video-modelos'
     | '/ajuda/$slug'
@@ -1429,6 +1450,7 @@ export interface FileRouteTypes {
     | '/app/ajuda'
     | '/app/alerts'
     | '/app/api-integrations'
+    | '/app/ativacao-anual'
     | '/app/ativacao-aplicativos'
     | '/app/auditoria'
     | '/app/central'
@@ -1451,7 +1473,6 @@ export interface FileRouteTypes {
     | '/app/stream-doctor'
     | '/app/subscription'
     | '/app/tvplus-express'
-    | '/app/ativacao-anual'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -1551,7 +1572,9 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-protected-resource'
     | '/vitrine-ai'
     | '/vitrine-banner'
+    | '/vitrine-basquete'
     | '/vitrine-futebol'
+    | '/vitrine-ufc'
     | '/vitrine-video'
     | '/vitrine-video-modelos'
     | '/ajuda/$slug'
@@ -1573,6 +1596,7 @@ export interface FileRouteTypes {
     | '/app/ajuda'
     | '/app/alerts'
     | '/app/api-integrations'
+    | '/app/ativacao-anual'
     | '/app/ativacao-aplicativos'
     | '/app/auditoria'
     | '/app/central'
@@ -1595,7 +1619,6 @@ export interface FileRouteTypes {
     | '/app/stream-doctor'
     | '/app/subscription'
     | '/app/tvplus-express'
-    | '/app/ativacao-anual'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -1697,7 +1720,9 @@ export interface FileRouteTypes {
     | '/_authenticated/app'
     | '/_authenticated/vitrine-ai'
     | '/_authenticated/vitrine-banner'
+    | '/_authenticated/vitrine-basquete'
     | '/_authenticated/vitrine-futebol'
+    | '/_authenticated/vitrine-ufc'
     | '/_authenticated/vitrine-video'
     | '/_authenticated/vitrine-video-modelos'
     | '/ajuda/$slug'
@@ -1719,6 +1744,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/ajuda'
     | '/_authenticated/app/alerts'
     | '/_authenticated/app/api-integrations'
+    | '/_authenticated/app/ativacao-anual'
     | '/_authenticated/app/ativacao-aplicativos'
     | '/_authenticated/app/auditoria'
     | '/_authenticated/app/central'
@@ -1741,7 +1767,6 @@ export interface FileRouteTypes {
     | '/_authenticated/app/stream-doctor'
     | '/_authenticated/app/subscription'
     | '/_authenticated/app/tvplus-express'
-    | '/_authenticated/app/ativacao-anual'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -2097,11 +2122,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedVitrineBannerRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/vitrine-basquete': {
+      id: '/_authenticated/vitrine-basquete'
+      path: '/vitrine-basquete'
+      fullPath: '/vitrine-basquete'
+      preLoaderRoute: typeof AuthenticatedVitrineBasqueteRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/vitrine-futebol': {
       id: '/_authenticated/vitrine-futebol'
       path: '/vitrine-futebol'
       fullPath: '/vitrine-futebol'
       preLoaderRoute: typeof AuthenticatedVitrineFutebolRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/vitrine-ufc': {
+      id: '/_authenticated/vitrine-ufc'
+      path: '/vitrine-ufc'
+      fullPath: '/vitrine-ufc'
+      preLoaderRoute: typeof AuthenticatedVitrineUfcRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/vitrine-video': {
@@ -2258,6 +2297,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppApiIntegrationsRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/ativacao-anual': {
+      id: '/_authenticated/app/ativacao-anual'
+      path: '/ativacao-anual'
+      fullPath: '/app/ativacao-anual'
+      preLoaderRoute: typeof AuthenticatedAppAtivacaoAnualRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/ativacao-aplicativos': {
       id: '/_authenticated/app/ativacao-aplicativos'
       path: '/ativacao-aplicativos'
@@ -2410,13 +2456,6 @@ declare module '@tanstack/react-router' {
       path: '/tvplus-express'
       fullPath: '/app/tvplus-express'
       preLoaderRoute: typeof AuthenticatedAppTvplusExpressRouteImport
-      parentRoute: typeof AuthenticatedAppRoute
-    }
-    '/_authenticated/app/ativacao-anual': {
-      id: '/_authenticated/app/ativacao-anual'
-      path: '/ativacao-anual'
-      fullPath: '/app/ativacao-anual'
-      preLoaderRoute: typeof AuthenticatedAppAtivacaoAnualRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
     '/api/public/account-availability': {
@@ -2945,6 +2984,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppAjudaRoute: typeof AuthenticatedAppAjudaRoute
   AuthenticatedAppAlertsRoute: typeof AuthenticatedAppAlertsRoute
   AuthenticatedAppApiIntegrationsRoute: typeof AuthenticatedAppApiIntegrationsRoute
+  AuthenticatedAppAtivacaoAnualRoute: typeof AuthenticatedAppAtivacaoAnualRoute
   AuthenticatedAppAtivacaoAplicativosRoute: typeof AuthenticatedAppAtivacaoAplicativosRoute
   AuthenticatedAppAuditoriaRoute: typeof AuthenticatedAppAuditoriaRoute
   AuthenticatedAppCentralRoute: typeof AuthenticatedAppCentralRoute
@@ -2967,7 +3007,6 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppStreamDoctorRoute: typeof AuthenticatedAppStreamDoctorRoute
   AuthenticatedAppSubscriptionRoute: typeof AuthenticatedAppSubscriptionRoute
   AuthenticatedAppTvplusExpressRoute: typeof AuthenticatedAppTvplusExpressRoute
-  AuthenticatedAppAtivacaoAnualRoute: typeof AuthenticatedAppAtivacaoAnualRoute
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
   AuthenticatedAppAdminAplicativosParceirosRoute: typeof AuthenticatedAppAdminAplicativosParceirosRoute
   AuthenticatedAppAdminAtivacoesRoute: typeof AuthenticatedAppAdminAtivacoesRoute
@@ -2991,6 +3030,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppAjudaRoute: AuthenticatedAppAjudaRoute,
   AuthenticatedAppAlertsRoute: AuthenticatedAppAlertsRoute,
   AuthenticatedAppApiIntegrationsRoute: AuthenticatedAppApiIntegrationsRoute,
+  AuthenticatedAppAtivacaoAnualRoute: AuthenticatedAppAtivacaoAnualRoute,
   AuthenticatedAppAtivacaoAplicativosRoute:
     AuthenticatedAppAtivacaoAplicativosRoute,
   AuthenticatedAppAuditoriaRoute: AuthenticatedAppAuditoriaRoute,
@@ -3015,7 +3055,6 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppStreamDoctorRoute: AuthenticatedAppStreamDoctorRoute,
   AuthenticatedAppSubscriptionRoute: AuthenticatedAppSubscriptionRoute,
   AuthenticatedAppTvplusExpressRoute: AuthenticatedAppTvplusExpressRoute,
-  AuthenticatedAppAtivacaoAnualRoute: AuthenticatedAppAtivacaoAnualRoute,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,
   AuthenticatedAppAdminAplicativosParceirosRoute:
     AuthenticatedAppAdminAplicativosParceirosRoute,
@@ -3046,7 +3085,9 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAppRoute: typeof AuthenticatedAppRouteWithChildren
   AuthenticatedVitrineAiRoute: typeof AuthenticatedVitrineAiRoute
   AuthenticatedVitrineBannerRoute: typeof AuthenticatedVitrineBannerRoute
+  AuthenticatedVitrineBasqueteRoute: typeof AuthenticatedVitrineBasqueteRoute
   AuthenticatedVitrineFutebolRoute: typeof AuthenticatedVitrineFutebolRoute
+  AuthenticatedVitrineUfcRoute: typeof AuthenticatedVitrineUfcRoute
   AuthenticatedVitrineVideoRoute: typeof AuthenticatedVitrineVideoRoute
   AuthenticatedVitrineVideoModelosRoute: typeof AuthenticatedVitrineVideoModelosRoute
 }
@@ -3055,7 +3096,9 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAppRoute: AuthenticatedAppRouteWithChildren,
   AuthenticatedVitrineAiRoute: AuthenticatedVitrineAiRoute,
   AuthenticatedVitrineBannerRoute: AuthenticatedVitrineBannerRoute,
+  AuthenticatedVitrineBasqueteRoute: AuthenticatedVitrineBasqueteRoute,
   AuthenticatedVitrineFutebolRoute: AuthenticatedVitrineFutebolRoute,
+  AuthenticatedVitrineUfcRoute: AuthenticatedVitrineUfcRoute,
   AuthenticatedVitrineVideoRoute: AuthenticatedVitrineVideoRoute,
   AuthenticatedVitrineVideoModelosRoute: AuthenticatedVitrineVideoModelosRoute,
 }
