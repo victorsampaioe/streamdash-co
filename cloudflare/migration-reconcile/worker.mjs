@@ -229,6 +229,11 @@ const SHADOW_METADATA_RESOURCES = [
   "auth_users","roles","servers","subscriptions","payments","alert_channels","telegram_outbox","reseller_wallet","reseller_credit_history","credit_history","payment_finance","telegram_registry"
 ];
 const SHADOW_METADATA_SPEC = {
+  reseller_site:{table:"migration_reseller_site_stage",columns:["owner_id","slug","display_name","tagline","intro","logo_url","primary_color","accent_color","whatsapp","telegram","show_servers","show_dns","show_novidades","published"],pk:["owner_id"],id:"owner_id"},
+  reseller_status:{table:"migration_reseller_status_stage",columns:["owner_id","slug","display_name","description","is_public"],pk:["owner_id"],id:"owner_id"},
+  reseller_help:{table:"migration_reseller_help_stage",columns:["owner_id","slug","display_name","tagline","logo_url","whatsapp","enabled"],pk:["owner_id"],id:"owner_id"},
+  reseller_help_links:{table:"migration_reseller_help_links_stage",columns:["owner_id","server_id","link_id"],pk:["link_id"],id:"link_id"},
+  reseller_server_public:{table:"migration_reseller_server_public_stage",columns:["id","owner_id","name","public_display_name","public_dns_label","show_on_reseller_page"],pk:["id"],id:"id"},
   vitrine_history:{table:"migration_vitrine_history_stage",columns:["id","owner_id","title","format","created_at","storage_path"],pk:["id"],id:"id"},
   vitrine_quota:{table:"migration_vitrine_quota_stage",columns:["quota_id","owner_id","quota_day","used_count"],pk:["quota_id"],id:"quota_id"},
   visual_audit:{table:"migration_visual_audit_stage",columns:["id","owner_id","label","target_url","status","http_status","duration_ms","checked_at","diagnostic","probe_mode","has_capture"],pk:["id"],id:"id"},
@@ -280,7 +285,7 @@ async function refreshSignedMetadata(env,profilesReady=true){
     "jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]
   );
   const path="/api/public/migration/shadow-metadata";
-  for(const resource of [...SHADOW_METADATA_RESOURCES,...(env.MIGRATION_VITRINE_BRANDS_ENABLED==="true"?["vitrine_brands"]:[]),...(env.MIGRATION_VISUAL_AUDIT_ENABLED==="true"?["visual_audit"]:[]),...(env.MIGRATION_VITRINE_STUDIO_ENABLED==="true"?["vitrine_history","vitrine_quota"]:[])]){
+  for(const resource of [...SHADOW_METADATA_RESOURCES,...(env.MIGRATION_VITRINE_BRANDS_ENABLED==="true"?["vitrine_brands"]:[]),...(env.MIGRATION_VISUAL_AUDIT_ENABLED==="true"?["visual_audit"]:[]),...(env.MIGRATION_VITRINE_STUDIO_ENABLED==="true"?["vitrine_history","vitrine_quota"]:[]),...(env.MIGRATION_RESELLER_EDITOR_ENABLED==="true"?["reseller_site","reseller_status","reseller_help","reseller_help_links","reseller_server_public"]:[])]){
     const spec=SHADOW_METADATA_SPEC[resource];
     for(let attempt=0;attempt<3;attempt++){
     const snapshot="signed-meta-"+resource+"-"+Date.now();
