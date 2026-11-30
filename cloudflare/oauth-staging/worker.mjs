@@ -4,7 +4,7 @@ import {handlePilotMcp} from "./mcp-resource.mjs";
 const ORIGIN="https://staging.streammonitor.site";
 const ISSUER=ORIGIN+"/oauth-pilot";
 const RESOURCE=ORIGIN+"/mcp-pilot";
-const provider=new OAuthAuthorizationServer({issuer:ISSUER,resources:[RESOURCE],scopesSupported:["mcp:read"],accessTokenTTL:300,refreshTokenTTL:600,clientIdMetadataDocumentEnabled:false,clientRegistrationEndpoint:"/oauth-pilot/register"});
+const provider=new OAuthAuthorizationServer({issuer:ISSUER,resources:[RESOURCE],scopesSupported:["mcp:read","mcp:write"],accessTokenTTL:300,refreshTokenTTL:600,clientIdMetadataDocumentEnabled:false,clientRegistrationEndpoint:"/oauth-pilot/register"});
 const protectedResource=new OAuthResourceServer({
  resourceMetadata:{resource:RESOURCE,authorization_servers:[ISSUER]},
  requiredScopes:["mcp:read"],
