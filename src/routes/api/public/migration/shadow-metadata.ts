@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_pages", "ranking_snapshot", "achievement_snapshot", "vitrine_brands", "visual_audit", "vitrine_history", "vitrine_quota", "video_models", "reseller_site", "reseller_status", "reseller_help", "reseller_help_links", "reseller_server_public",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_server_status", "public_reseller_pages", "ranking_snapshot", "achievement_snapshot", "vitrine_brands", "visual_audit", "vitrine_history", "vitrine_quota", "video_models", "reseller_site", "reseller_status", "reseller_help", "reseller_help_links", "reseller_server_public",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_pages" | "ranking_snapshot" | "achievement_snapshot" | "vitrine_brands" | "visual_audit" | "vitrine_history" | "vitrine_quota" | "video_models" | "reseller_site" | "reseller_status" | "reseller_help" | "reseller_help_links" | "reseller_server_public">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_server_status" | "public_reseller_pages" | "ranking_snapshot" | "achievement_snapshot" | "vitrine_brands" | "visual_audit" | "vitrine_history" | "vitrine_quota" | "video_models" | "reseller_site" | "reseller_status" | "reseller_help" | "reseller_help_links" | "reseller_server_public">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -270,6 +270,11 @@ async function readResource(resource: Resource, page: number) {
     return {records,has_more:false,total_count:records.length};
   }
 
+  if(resource==="public_server_status"){
+    const result=await (supabaseAdmin as any).rpc("get_migration_public_server_status",{_offset:page*10});
+    if(result.error||!Array.isArray(result.data?.records)||!Number.isSafeInteger(result.data?.total_count))throw Error("public_status_unavailable");
+    return {records:result.data.records,has_more:(page+1)*10<result.data.total_count,total_count:result.data.total_count};
+  }
   if (resource === "public_dns_directory") {
     if (page !== 0) throw new Error("directory_page_invalid");
     // Explicit publication permission. No owner, DNS address, credentials or private metadata.
