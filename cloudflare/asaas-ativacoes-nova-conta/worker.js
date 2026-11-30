@@ -229,7 +229,7 @@ async function trialHash(env,kind,value){
  return [...new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode("activation-trial-v1:"+kind+":"+value)))].map(b=>b.toString(16).padStart(2,"0")).join("");
 }
 
-const TRIAL_APP_LIMIT=3;
+const TRIAL_APP_LIMIT=1;
 // Reserve a slot for every issued or uncertain Pix; do not release a potentially
 // payable order merely because a local clock elapsed. Only confirmed cancellations
 // without a payment or supplier submission release a slot.
@@ -360,7 +360,7 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null,gift
     if(!write.meta?.changes){
       const same=await db.prepare("SELECT * FROM pix_orders WHERE owner_user_id=? AND idempotency_token=?").bind(userId,token).first();
       if(same&&same.app_id===appId&&same.mac_normalized===mac)return {status:200,body:await summarizeOrder(env,same,true)};
-      return {status:403,body:{error:"Limite de 3 ativações do teste atingido. Ative sua assinatura para continuar. Pedidos Pix em aberto reservam uma vaga.",charged:false,requiresSubscription:true,trialLimit:3}};
+      return {status:403,body:{error:"Você já utilizou a ativação de teste. Ative sua assinatura para continuar. Pedidos Pix em aberto reservam uma vaga.",charged:false,requiresSubscription:true,trialLimit:TRIAL_APP_LIMIT}};
     }
   }else write=await db.prepare(baseInsert+"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(...args).run();
   if(!write.meta?.changes)return{status:409,body:{error:"Pedido em andamento.",charged:false}};
