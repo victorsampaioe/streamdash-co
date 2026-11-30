@@ -19,7 +19,7 @@ const SCALE=2;
 
 export type FootballCanvasData={
   matches:FootballMatch[];day:string;accent:string;logo:string;contact:string;
-  name:string;filename:string;playerPhoto?:string;basketballBackground?:string;kind?:"today"|"finished"|"grid";arenaTheme?:"blue"|"purple"|"red";
+  name:string;filename:string;playerPhoto?:string;finalBackground?:string;basketballBackground?:string;kind?:"today"|"finished"|"grid";arenaTheme?:"blue"|"purple"|"red";
 };
 
 const guard=(src:string)=>src?.trim()||"";
@@ -212,53 +212,50 @@ function whatsappIcon(ctx:CanvasRenderingContext2D,x:number,y:number){
  * stadium, flags, slanted headline, blue accents and WhatsApp footer.
  * The scoreboard is drawn natively, not layered over a mobile screenshot.
  */
-function drawFinalScoreboard(ctx:CanvasRenderingContext2D,match:FootballMatch,
-  homeBadge:HTMLImageElement|null,awayBadge:HTMLImageElement|null,
-  accent:string,homeGoals:number,awayGoals:number){
-  const x=48,y=360,w=984,h=675;
-  ctx.save();ctx.shadowColor="rgba(0,0,0,.42)";
-  ctx.shadowBlur=34;ctx.shadowOffsetY=13;
-  ctx.fillStyle="#fff";rounded(ctx,x,y,w,h,32);ctx.fill();ctx.restore();
-  const panel=ctx.createLinearGradient(x,y,x+w,y+h);
-  panel.addColorStop(0,"#ffffff");panel.addColorStop(.63,"#eef5ff");
-  panel.addColorStop(1,"#ffffff");
-  ctx.save();rounded(ctx,x,y,w,h,32);ctx.clip();
-  ctx.fillStyle=panel;ctx.fillRect(x,y,w,h);ctx.restore();
-  ctx.strokeStyle=accent;ctx.lineWidth=5;
-  rounded(ctx,x+2,y+2,w-4,h-4,32);ctx.stroke();
-
-  fitText(ctx,match.league.toUpperCase(),540,y+52,900,23,16,"center","#5d708c",900);
-  ctx.fillStyle="#0e284f";rounded(ctx,375,y+79,330,56,18);ctx.fill();
-  textLine(ctx,"APITO FINAL",540,y+107,26,"#fff","center",950);
-
-  // Large matching circular crests, including bundled offline national flags.
-  const circleSize=162,flagsY=y+205;
-  if(homeBadge)contain(ctx,homeBadge,125,flagsY,circleSize,circleSize);
-  else paintFallbackBadge(ctx,125,flagsY,match.home,match.league,circleSize);
-  if(awayBadge)contain(ctx,awayBadge,794,flagsY,circleSize,circleSize);
-  else paintFallbackBadge(ctx,794,flagsY,match.away,match.league,circleSize);
-
-  // Score columns have dedicated widths for two-digit scores.
-  ctx.save();ctx.fillStyle="#0c2344";ctx.shadowColor="rgba(20,109,242,.15)";
-  ctx.shadowBlur=8;
-  fitText(ctx,String(homeGoals),431,y+287,146,125,92,"center","#11294c",1000);
-  fitText(ctx,String(awayGoals),649,y+287,146,125,92,"center","#11294c",1000);
-  ctx.restore();
-  textLine(ctx,"×",540,y+287,79,accent,"center",950);
-
-  // Display team names below the flags, with no truncation.
-  fitTwoLines(ctx,footballTeamNamePtBR(match.home),235,y+452,365,"center");
-  fitTwoLines(ctx,footballTeamNamePtBR(match.away),845,y+452,365,"center");
-
-  ctx.save();ctx.shadowColor="rgba(12,40,74,.17)";ctx.shadowBlur=12;
-  const stripe=ctx.createLinearGradient(x+40,0,x+w-40,0);
-  stripe.addColorStop(0,"#071f44");stripe.addColorStop(.55,accent);
-  stripe.addColorStop(1,"#071f44");
-  ctx.fillStyle=stripe;rounded(ctx,x+45,y+551,w-90,76,20);ctx.fill();
-  ctx.restore();
-  textLine(ctx,"RESULTADO FINAL",540,y+588,35,"#ffffff","center",1000);
-  ctx.fillStyle=accent;rounded(ctx,x+82,y+648,w-164,4,2);ctx.fill();
+function drawFinalNeon(ctx:CanvasRenderingContext2D,data:FootballCanvasData,match:FootballMatch,stadium:HTMLImageElement|null,background:HTMLImageElement|null,brand:HTMLImageElement|null,homeBadge:HTMLImageElement|null,awayBadge:HTMLImageElement|null,homeGoals:number,awayGoals:number){
+  // Coordinates reproduce the approved portrait template at 1080 × 1350.
+  const blue="#32dcff",white="#f8fbff",gold="#ffd044";
+  const write=(value:string,x:number,y:number,w:number,size:number,color=white,weight=900)=>{
+    ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle=color;setFont(ctx,size,weight);ctx.fillText(value,x,y,w);ctx.restore();
+  };
+  const panel=(points:number[][],edge=blue,whitePanel=false)=>{
+    ctx.save();ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();
+    const grad=ctx.createLinearGradient(0,points[0][1],0,Math.max(...points.map(p=>p[1])));
+    grad.addColorStop(0,whitePanel?"#ffffff":"#123c7a");grad.addColorStop(.55,whitePanel?"#f7f9ff":"#051329");grad.addColorStop(1,whitePanel?"#e1e8f2":"#020b1b");
+    ctx.fillStyle=grad;ctx.fill();ctx.shadowColor=edge;ctx.shadowBlur=17;ctx.strokeStyle=edge;ctx.lineWidth=4;ctx.stroke();ctx.shadowBlur=0;ctx.strokeStyle="#d6faff";ctx.lineWidth=1;ctx.stroke();ctx.restore();
+  };
+  const hex=(x:number,y:number,w:number,h:number,cut=30)=>[[x+cut,y],[x+w-cut,y],[x+w,y+h/2],[x+w-cut,y+h],[x+cut,y+h],[x,y+h/2]];
+  if(background)ctx.drawImage(background,0,0,1080,1350);
+  else{
+    ctx.fillStyle="#020a19";ctx.fillRect(0,0,1080,1350);
+    if(stadium){ctx.save();ctx.globalAlpha=.65;cover(ctx,stadium,0,0,1080,1350);ctx.restore();}
+    const glow=ctx.createRadialGradient(540,590,60,540,590,730);glow.addColorStop(0,"#0745a155");glow.addColorStop(.7,"#071b38cc");glow.addColorStop(1,"#020916");ctx.fillStyle=glow;ctx.fillRect(0,0,1080,1350);
+    panel(hex(153,216,774,134,62));write("FIM DE",398,283,410,68);write("JOGO",744,283,275,68,blue);
+    write("◈",540,171,90,64,blue);
+    panel(hex(255,391,570,90,42),gold);write("🏆",350,435,65,48,gold);
+    panel(hex(28,533,425,285,84));panel(hex(627,533,425,285,84));panel(hex(354,595,372,174,58));
+    panel(hex(113,866,854,92,36));ctx.strokeStyle=blue;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(540,878);ctx.lineTo(540,946);ctx.stroke();
+    panel(hex(20,1005,1040,92,38),blue,true);
+    const brands=[["prime video","#0878c8"],["ESPN","#c81921"],["Disney+","#164180"],["HBOmax","#4b139e"],["PREMIERE","#148d45"],["NETFLIX","#d61220"],["sportv","#182666"],["UFC","#cc1515"]];
+    brands.forEach(([label,color],i)=>write(label,84+i*130,1051,117,24,color));
+    panel(hex(56,1138,968,111,48));
+  }
+  if(brand)contain(ctx,brand,385,14,310,122);
+  else write(data.name||"Stream Monitor",540,78,440,30);
+  write(match.league.toUpperCase(),584,437,414,34);
+  const teams=[{team:match.home,badge:homeBadge,cx:224},{team:match.away,badge:awayBadge,cx:856}];
+  teams.forEach(({team,badge,cx})=>{
+    if(badge)contain(ctx,badge,cx-94,556,188,177);
+    else paintFallbackBadge(ctx,cx-74,570,team,match.league,148);
+    write(footballTeamNamePtBR(team),cx,779,272,36);
+  });
+  write(String(homeGoals),445,680,116,116);write("×",540,680,65,72,gold);write(String(awayGoals),635,680,116,116);
+  write(stampDate(data.day),324,912,362,28);write("PARTIDA ENCERRADA",756,912,363,29,blue);
+  const phone=formatBrazilianWhatsApp(data.contact);
+  if(phone){write("ASSINE AGORA PELO",298,1178,370,23);write("WHATSAPP",298,1212,370,35,blue);whatsappIcon(ctx,563,1169);write(phone,793,1194,343,37);}
+  else write("RESULTADO FINAL",540,1195,700,35);
 }
+
 function validatedPng(blob:Blob,width=FOOTBALL_PNG_WIDTH,height=FOOTBALL_PNG_HEIGHT):Promise<void>{
   return blob.slice(0,24).arrayBuffer().then(header=>{
     if(header.byteLength!==24)throw new Error("PNG inválido: cabeçalho incompleto.");
@@ -825,6 +822,19 @@ export async function drawFootballPngFallback(data:FootballCanvasData,thumbnail=
     ?parseFootballFinalScore(rows[0].scoreLabel):null;
   if(kind==="finished"&&!finalScore)
     throw new Error("O resultado ainda não foi confirmado pela fonte de jogos.");
+  if(kind==="finished"&&finalScore){
+    const match=rows[0];
+    const [stadium,background,brand,homeBadge,awayBadge]=await Promise.all([
+      loadImage("/assets/vitrine-futebol-estadio.webp","fundo do estádio",false),
+      loadImage(data.finalBackground||"","fundo oficial de fim de jogo",!!data.finalBackground),
+      loadImage(logo,"logo do revendedor",!!logo),
+      loadTeamBadge(match.homeBadge||"",match.home,match.league),loadTeamBadge(match.awayBadge||"",match.away,match.league),
+    ]);
+    drawFinalNeon(ctx,data,match,stadium,background,brand,homeBadge,awayBadge,finalScore.home,finalScore.away);
+    const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("Canvas não gerou PNG.")),"image/png"));
+    await validatedPng(blob,1080*renderScale,1350*renderScale);canvas.width=canvas.height=0;
+    return new File([blob],filename,{type:"image/png"});
+  }
   const [stadium,brand,player,...badges]=await Promise.all([
     loadImage("/assets/vitrine-futebol-estadio.webp","fundo do estádio"),
     loadImage(logo,"logo do revendedor",!!logo),
@@ -892,9 +902,6 @@ export async function drawFootballPngFallback(data:FootballCanvasData,thumbnail=
   }
   if(kind==="grid"){
     drawTwoColumnGrid(ctx,rows,badges,accent,day,brand,canvas);
-  }else if(kind==="finished"&&finalScore){
-    drawFinalScoreboard(ctx,rows[0],badges[0]||null,badges[1]||null,
-      accent,finalScore.home,finalScore.away);
   }else{
   // Compact, curved fixture ribbons reproduce the APPROVED layout.
   const {cardHeight:rowHeight,gap,rowTop,badgeSize:flagSize,badgeOffset}=classicCardGeometry(rows.length);
