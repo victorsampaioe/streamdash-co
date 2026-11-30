@@ -16,9 +16,9 @@ export const Route = createFileRoute("/_authenticated/app/admin_/vitrine-futebol
   },
   head: () => ({
     meta: [
-      { title: "Vitrine IA Futebol · Admin | Stream Monitor" },
+      { title: "Vitrine Futebol · Admin | Stream Monitor" },
       { name: "robots", content: "noindex,nofollow" },
     ],
   }),
-  component: VitrineFootballStudio,
+  component: () => <VitrineFootballStudio adminPreview/>,
 });
