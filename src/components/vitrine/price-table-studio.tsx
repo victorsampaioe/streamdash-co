@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react";
-import {useRouteContext,Link} from "@tanstack/react-router";
+import {useRouteContext} from "@tanstack/react-router";
 import {useQuery} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
 import {Button} from "@/components/ui/button";
@@ -57,7 +57,7 @@ export function PriceTableStudio(){
   <div className="grid items-start gap-4 lg:grid-cols-2">
    <Card className="space-y-4 p-4">
     <h2 className="font-bold">Configure sua promoção</h2>
-    <div className="space-y-2"><p className="text-sm font-medium">Identidade da revenda</p>{current?.logo_url&&<img src={current.logo_url} alt="Logo padrão" className="h-16 max-w-44 object-contain"/>}<p className="text-xs text-muted-foreground">A logo padrão é aplicada automaticamente. Você também pode usar outra imagem apenas nesta arte.</p><Input type="file" aria-label="Logo personalizada" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f&&f.size>3*1024*1024){toast.error("Use uma logo de até 3 MB.");return;}setLocalLogo(f||null);}}/><Link to="/app/configuracoes" className="text-xs text-sky-400 underline">Alterar identidade padrão</Link></div>
+    <div className="space-y-2"><p className="text-sm font-medium">Identidade da revenda</p>{current?.logo_url&&<img src={current.logo_url} alt="Logo padrão" className="h-16 max-w-44 object-contain"/>}<p className="text-xs text-muted-foreground">A logo padrão é aplicada automaticamente. Você também pode usar outra imagem apenas nesta arte.</p><Input type="file" aria-label="Logo personalizada" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f&&f.size>3*1024*1024){toast.error("Use uma logo de até 3 MB.");return;}setLocalLogo(f||null);}}/><a href="/app/configuracoes#identidade-visual" className="text-xs text-sky-400 underline">Alterar identidade padrão</a></div>
     <label className="block space-y-1 text-sm font-medium">WhatsApp com DDD<Input value={phone} onChange={e=>setPhone(e.target.value.slice(0,25))} placeholder="(85) 99999-9999" type="tel"/></label>
     {PRICE_PLANS.map((name,i)=><div key={name} className="space-y-2 rounded-xl border p-3"><h3 className="font-semibold">{name}</h3><div className="grid grid-cols-2 gap-3"><label className="text-xs">Preço (R$)<Input inputMode="decimal" placeholder="0,00" value={plans[i].price} onChange={e=>update(i,{price:e.target.value.slice(0,12)})}/></label><label className="text-xs">Total de telas<Input type="number" min={1} max={99} step={1} value={plans[i].screens} onChange={e=>update(i,{screens:Number(e.target.value)})}/></label></div></div>)}
     {error&&<p role="alert" className="text-sm text-red-400">{error}</p>}
