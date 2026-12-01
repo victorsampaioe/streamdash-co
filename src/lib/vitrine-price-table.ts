@@ -9,7 +9,7 @@ export function parsePriceCents(raw:string):number|null{
 }
 export function priceLabel(raw:string){const cents=parsePriceCents(raw);return cents===null?"":(cents/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});}
 export function validPricePlans(plans:PricePlan[]){return plans.length===3&&plans.every(p=>parsePriceCents(p.price)!==null&&Number.isInteger(p.screens)&&p.screens>=1&&p.screens<=99);}
-export function screenLabel(screens:number){return screens+(screens===1?" tela":" telas");}
+export function screenLabel(screens:number){return screens+(screens===1?" Tela":" Telas");}
 function image(src:string):Promise<HTMLImageElement>{
  return new Promise((resolve,reject)=>{const img=new Image();if(/^https?:/i.test(src))img.crossOrigin="anonymous";const timer=setTimeout(()=>reject(Error("Imagem demorou a carregar.")),10000);img.onload=()=>{clearTimeout(timer);resolve(img)};img.onerror=()=>{clearTimeout(timer);reject(Error("Não foi possível carregar a imagem."))};img.src=src;});
 }
@@ -25,13 +25,13 @@ export async function drawPriceTable(data:{background:string;logo:string;name:st
   ctx.save();ctx.textBaseline="middle";ctx.textAlign="center";ctx.fillStyle=color;ctx.font=weight+" "+size+"px Arial, sans-serif";
   const measured=ctx.measureText(text).width;if(measured>w)ctx.font=weight+" "+Math.max(12,Math.floor(size*w/measured))+"px Arial, sans-serif";ctx.fillText(text,x,y,w);ctx.restore();
  }
- if(logo){const s=Math.min(325/logo.naturalWidth,190/logo.naturalHeight);const w=logo.naturalWidth*s,h=logo.naturalHeight*s;ctx.drawImage(logo,285-w/2,156-h/2,w,h);}
+ if(logo){const s=Math.min(435/logo.naturalWidth,255/logo.naturalHeight);const w=logo.naturalWidth*s,h=logo.naturalHeight*s;ctx.drawImage(logo,285-w/2,161-h/2,w,h);}
  else if(data.name)label(data.name,285,160,465,50,"#fff");
  // Original reference: empty space below each plan title, separated by a gold rule.
  data.plans.forEach((p,i)=>{
   const y=710+i*166;
   label(priceLabel(p.price),285,y,190,40,"#ffe08a",900);
-  label(screenLabel(p.screens),515,y,208,32,"#fff",800);
+  label(screenLabel(p.screens),523,y,206,40,"#fff",900);
  });
  // Original lower-right empty area beside the CTA.
  label("WHATSAPP",833,1311,360,26,"#fff",800);
