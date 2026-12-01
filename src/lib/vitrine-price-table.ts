@@ -25,13 +25,13 @@ export async function drawPriceTable(data:{background:string;logo:string;name:st
   ctx.save();ctx.textBaseline="middle";ctx.textAlign="center";ctx.fillStyle=color;ctx.font=weight+" "+size+"px Arial, sans-serif";
   const measured=ctx.measureText(text).width;if(measured>w)ctx.font=weight+" "+Math.max(12,Math.floor(size*w/measured))+"px Arial, sans-serif";ctx.fillText(text,x,y,w);ctx.restore();
  }
- if(logo){const s=Math.min(325/logo.naturalWidth,190/logo.naturalHeight);const w=logo.naturalWidth*s,h=logo.naturalHeight*s;ctx.drawImage(logo,285-w/2,156-h/2,w,h);}
+ if(logo){const s=Math.min(430/logo.naturalWidth,245/logo.naturalHeight);const w=logo.naturalWidth*s,h=logo.naturalHeight*s;ctx.drawImage(logo,285-w/2,156-h/2,w,h);}
  else if(data.name)label(data.name,285,160,465,50,"#fff");
  // Original reference: empty space below each plan title, separated by a gold rule.
  data.plans.forEach((p,i)=>{
   const y=710+i*166;
   label(priceLabel(p.price),285,y,190,40,"#ffe08a",900);
-  label(screenLabel(p.screens),515,y,208,32,"#fff",800);
+  label(screenLabel(p.screens),500,y,210,38,"#fff",900);
  });
  // Original lower-right empty area beside the CTA.
  label("WHATSAPP",833,1311,360,26,"#fff",800);
