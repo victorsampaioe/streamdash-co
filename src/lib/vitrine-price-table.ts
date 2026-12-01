@@ -19,7 +19,7 @@ export async function drawPriceTable(data:{background:string;logo:string;name:st
  const phone=formatBrazilianWhatsApp(data.phone);if(!phone)throw Error("Informe um WhatsApp válido.");
  const [bg,logo]=await Promise.all([image(data.background),data.logo?image(data.logo):Promise.resolve(null)]);
  const canvas=document.createElement("canvas");canvas.width=2160;canvas.height=2880;
- const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas indisponível.");
+ const context=canvas.getContext("2d");if(!context)throw Error("Canvas indisponível.");const ctx:CanvasRenderingContext2D=context;
  ctx.scale(2,2);ctx.drawImage(bg,0,0,1080,1440);
  function label(text:string,x:number,y:number,w:number,size:number,color:string,weight=800){
   ctx.save();ctx.textBaseline="middle";ctx.textAlign="center";ctx.fillStyle=color;ctx.font=weight+" "+size+"px Arial, sans-serif";
