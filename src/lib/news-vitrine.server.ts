@@ -1,7 +1,7 @@
 import {rankNews} from "./news-vitrine-ranking";
 import {newsSnapshot} from "./news-vitrine-snapshot.server";
 export type NewsCategory="football"|"movie"|"series";
-export type NewsArticle={title:string;url:string;source:string;seenAt:string;image:string|null};
+export type NewsArticle={title:string;url:string;source:string;seenAt:string;image:string|null;summary?:string};
 type Feed={category:NewsCategory;items:NewsArticle[];fetchedAt:number;stale?:boolean};
 const queries:Record<NewsCategory,string>={
  football:'(football OR soccer OR "transfer market") sourcelang:portuguese sourcecountry:brazil',
@@ -41,6 +41,14 @@ function xmlText(s:string){
   return Number.isInteger(n)&&n>0&&n<=0x10ffff?String.fromCodePoint(n):"";
  });
 }
+/** Short attributed metadata excerpt, not fabricated article content. */
+function shortNewsSummary(value:string,title:string){
+ const text=xmlText(value.replace(/<[^>]*>/g," ")).replace(/\s+/g," ").trim();
+ if(!text||text.toLowerCase()===title.toLowerCase())return undefined;
+ const words=text.split(" ").slice(0,24).join(" ");
+ const short=words.length>210?words.slice(0,211).replace(/\s+\S*$/,""):words;
+ return short.length<text.length?short.replace(/[.,;:\s]+$/,"")+"…":short;
+}
 function rssDate(s:string){
  const months:Record<string,string>={jan:"Jan",fev:"Feb",mar:"Mar",abr:"Apr",mai:"May",jun:"Jun",jul:"Jul",ago:"Aug",set:"Sep",out:"Oct",nov:"Nov",dez:"Dec"};
  return Date.parse(s.replace(/^[^,]+,\s*/,"").replace(/\b(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\b/gi,m=>months[m.toLowerCase()]));
@@ -57,7 +65,7 @@ export function parsePublisherRss(xml:string,category:NewsCategory,now=Date.now(
   if(category==="series"&&!series||category==="movie"&&series&&!/\bfilme[s]?\b/i.test(title))continue;
   const desc=get("description");
   const media=row.match(/<media:content\b[^>]*\burl=["']([^"']+)["']/i)?.[1]||row.match(/<media:thumbnail\b[^>]*\burl=["']([^"']+)["']/i)?.[1]||desc.match(/<img\b[^>]*\bsrc=["']([^"']+)["']/i)?.[1];
-  items.push({title,url,source:new URL(url).hostname,seenAt:new Date(at).toISOString(),image:safeUrl(media?xmlText(media):null)});
+  items.push({title,url,source:new URL(url).hostname,seenAt:new Date(at).toISOString(),image:safeUrl(media?xmlText(media):null),summary:shortNewsSummary(desc,title)});
  }
  return items;
 }
