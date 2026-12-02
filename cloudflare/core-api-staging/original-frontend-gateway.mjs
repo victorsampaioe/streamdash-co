@@ -1,3 +1,4 @@
+import {handleNativeVitrine} from "../vitrine-ai/native.mjs";
 // Same-origin gateway for the original application's Cloudflare migration.
 // Deploy only on the staging hostname, using the existing private CORE service.
 // No production DNS, no public worker.dev endpoint, no arbitrary proxying.
@@ -279,8 +280,15 @@ export default {
     try{
      const logoVersion=nativeVitrine.startsWith("/native/brand-logo/")&&/^v=\d+$/.test(url.search.slice(1));
      if(!env.VITRINE||(url.search&&!logoVersion))return fail(url.search?400:503);
+     if(request.method==="POST"&&(request.headers.get("origin")!==url.origin||request.headers.get("sec-fetch-site")==="cross-site"))return fail(403);
      const upstream=new URL(nativeVitrine,url.origin);
-     const response=await env.VITRINE.fetch(new Request(upstream,request));
+     const forwarded=new Request(upstream,request);
+     // TMDB stays in the existing gateway secret binding. No secret is copied
+     // to the browser, or to the separate staging generation Worker.
+     const isCatalog=nativeVitrine==="/native/catalog"||nativeVitrine==="/native/catalog/detail";
+     const response=isCatalog
+       ?await handleNativeVitrine(forwarded,env,upstream)
+       :await env.VITRINE.fetch(forwarded);
      const headers=new Headers(response.headers);for(const [k,v] of Object.entries(PRIVATE))if(!headers.has("cache-control")||!nativeVitrine.includes("brand-logo"))headers.set(k,v);
      return new Response(response.body,{status:response.status,headers});
     }catch{return fail(503);}
