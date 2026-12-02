@@ -82,7 +82,7 @@ async function renderArt(input:{category:Category;headline:string;subtitle:strin
  const title=date?input.headline.replace(/\s*[—–-]\s*estreia prevista para\s+\d{2}\/\d{2}\/\d{4}\s*$/i,"").trim():input.headline.trim();
  const sub=input.subtitle.replace(/\s+/g," ").trim();
  // Fit both blocks before painting; anchor to footer rather than leave a large empty gap.
- const heading=fitted(ctx,title||input.headline,960,5,date?82:66,34,900);
+ const heading=fitted(ctx,title||input.headline,960,5,date?76:66,34,900);
  const lineHeight=heading.size*1.08;
  ctx.font="400 34px Arial, sans-serif";
  const allSummary=sub?lines(ctx,sub,960):[];
@@ -93,8 +93,9 @@ async function renderArt(input:{category:Category;headline:string;subtitle:strin
   while(tail&&ctx.measureText(tail+"…").width>960)tail=tail.slice(0,-1);
   summary[summary.length-1]=tail+"…";
  }
- const total=heading.rows.length*lineHeight+(date?77:0)+(summary.length?28+summary.length*42:0);
- const top=Math.max(500,1102-total);
+ const afterTitle=30+heading.size*.82+heading.rows.length*lineHeight;
+ const contentEnd=summary.length?afterTitle+(date?77:0)+12+(summary.length-1)*42+10:date?afterTitle+49:afterTitle-lineHeight+10;
+ const top=Math.max(450,1118-contentEnd);
  ctx.fillStyle=color;rounded(56,top,90,7,3);ctx.fill();
  let y=top+30+heading.size*.82;
  ctx.font="900 "+heading.size+"px Arial, sans-serif";ctx.fillStyle="#ffffff";
