@@ -18,9 +18,9 @@ async function loadNews(category:Category){
  const headers=await legacyBearerHeaders();
  const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
  if(!headers.Authorization||!key)throw Error("Entre novamente no painel.");
- const response=await fetch("/api/admin/news-vitrine?category="+category,{headers:{...headers,apikey:key},cache:"no-store",signal:AbortSignal.timeout(45000)});
- if(!response.ok)throw Error(response.status===403?"Acesso exclusivo do administrador.":"Não foi possível consultar as notícias. Tente novamente.");
- const body=await response.json() as {items:Article[];fetchedAt:number;category:Category};
+ const response=await fetch("https://streammonitor-news-vitrine.victorsampaio133.workers.dev/api/admin/news-vitrine?category="+category,{headers:{...headers,apikey:key},cache:"no-store",signal:AbortSignal.timeout(45000)});
+ const body=await response.json().catch(()=>null) as {items:Article[];fetchedAt:number;category:Category;stale?:boolean;error?:string}|null;
+ if(!response.ok||!body)throw Error(response.status===403?"Acesso exclusivo do administrador.":body?.error==="news_rate_limited"?"GDELT temporariamente limitou as consultas. Tente em alguns minutos ou use uma notícia manual.":body?.error==="auth_unavailable"?"Não foi possível validar a sessão. Entre novamente.":"Fonte de notícias temporariamente indisponível. Use a opção manual.");
  if(body.category!==category||!Array.isArray(body.items)||body.items.some(a=>!validUrl(a.url)||typeof a.title!=="string"))throw Error("Resposta de notícias inválida.");
  return body;
 }
@@ -69,7 +69,7 @@ async function renderArt(input:{category:Category;headline:string;subtitle:strin
  return canvas.toDataURL("image/png");
 }
 export function NewsVitrinePanel(){
- const [category,setCategory]=useState<Category>("football"),[selected,setSelected]=useState<Article|null>(null),[headline,setHeadline]=useState(""),[subtitle,setSubtitle]=useState(""),[brand,setBrand]=useState<CinematicBrand|null>(null),[name,setName]=useState("Minha Revenda"),[phone,setPhone]=useState(""),[logo,setLogo]=useState(""),[localPhoto,setLocalPhoto]=useState(""),[localLogo,setLocalLogo]=useState(""),[allowPhoto,setAllowPhoto]=useState(false),[output,setOutput]=useState<{png:string;caption:string}|null>(null),[busy,setBusy]=useState(false);
+ const [category,setCategory]=useState<Category>("football"),[selected,setSelected]=useState<Article|null>(null),[headline,setHeadline]=useState(""),[subtitle,setSubtitle]=useState(""),[brand,setBrand]=useState<CinematicBrand|null>(null),[name,setName]=useState("Minha Revenda"),[phone,setPhone]=useState(""),[logo,setLogo]=useState(""),[localPhoto,setLocalPhoto]=useState(""),[localLogo,setLocalLogo]=useState(""),[allowPhoto,setAllowPhoto]=useState(false),[output,setOutput]=useState<{png:string;caption:string}|null>(null),[busy,setBusy]=useState(false),[manualTitle,setManualTitle]=useState(""),[manualUrl,setManualUrl]=useState("");
  const urls=useRef<string[]>([]);
  useEffect(()=>()=>{for(const u of urls.current)URL.revokeObjectURL(u)},[]);
  const brands=useQuery({queryKey:["news-vitrine-admin-brands"],queryFn:()=>getCinematicBrands(),retry:0,staleTime:300000});
@@ -87,7 +87,7 @@ export function NewsVitrinePanel(){
   try{
    const background=localPhoto||(allowPhoto&&selected.image?selected.image:"");
    const png=await renderArt({category,headline,subtitle,brandName:name,whatsapp:phone.slice(0,24),logo:localLogo||logo,background});
-   const caption=headline+"\n"+(subtitle?subtitle+"\n":"")+"\nReceba as notícias em primeira mão: https://wa.me/"+phone.replace(/\D/g,"")+"\n\nNotícia original: "+selected.url+"\nDescoberta via GDELT Project: https://www.gdeltproject.org/";
+   const caption=headline+"\n"+(subtitle?subtitle+"\n":"")+"\nReceba as notícias em primeira mão: https://wa.me/"+phone.replace(/\D/g,"")+"\n\nNotícia original: "+selected.url;
    setOutput({png,caption});toast.success("Arte pronta para conferir.");
   }catch(e){toast.error(e instanceof Error?e.message:"Falha ao gerar arte.");}finally{setBusy(false)}
  }
@@ -95,9 +95,10 @@ export function NewsVitrinePanel(){
  <Card className="p-5 sm:p-6 space-y-3"><div className="flex items-center gap-3"><Newspaper className="h-7 w-7 text-primary"/><div><h2 className="text-xl font-bold">Vitrine de Notícias · Beta Admin</h2><p className="text-sm text-muted-foreground">Posts 1080 × 1350 • Futebol, filmes e séries • Exclusivo para administração</p></div></div>
  <div className="grid grid-cols-3 gap-2">{categories.map(c=><Button key={c.id} variant={category===c.id?"default":"outline"} onClick={()=>{setCategory(c.id);setSelected(null);setHeadline("");setSubtitle("");setOutput(null);setLocalPhoto("");setAllowPhoto(false)}}><c.icon className="h-4 w-4 mr-1"/>{c.label}</Button>)}</div>
  <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{news.data?"Consulta: "+fmt(new Date(news.data.fetchedAt).toISOString()):"Notícias indexadas nos últimos 3 dias"}</p><Button size="sm" variant="outline" disabled={news.isFetching} onClick={()=>news.refetch()}><RefreshCw className="h-4 w-4 mr-1"/>Atualizar</Button></div>
- {news.isPending&&<p>Consultando notícias reais...</p>}{news.isError&&<p role="alert" className="text-destructive">{(news.error as Error).message}</p>}
+ {news.data?.stale&&<p className="text-amber-400 text-sm">Última consulta disponível; confirme a data antes de postar.</p>}{news.isPending&&<p>Consultando notícias reais...</p>}{news.isError&&<p role="alert" className="text-destructive">{(news.error as Error).message}</p>}
  {news.data?.items.length===0&&<p className="text-muted-foreground">Nenhuma notícia encontrada nesta consulta.</p>}
  <div className="max-h-[420px] overflow-auto space-y-2">{news.data?.items.map(a=><div key={a.url} className={"rounded-xl border p-3 "+(selected?.url===a.url?"border-primary bg-primary/10":"border-border")}><button className="block w-full text-left font-semibold text-sm" onClick={()=>chooseArticle(a)}>{a.title}</button><p className="text-xs text-muted-foreground mt-1">Indexada {fmt(a.seenAt)} · {a.source}</p><a className="text-xs underline text-primary" href={a.url} target="_blank" rel="noopener noreferrer">Conferir notícia original</a></div>)}</div>
+ <details className="rounded-lg border p-3"><summary className="cursor-pointer font-medium">Adicionar notícia manualmente</summary><div className="mt-3 space-y-2"><Input placeholder="Manchete conferida na matéria" value={manualTitle} maxLength={180} onChange={e=>setManualTitle(e.target.value)}/><Input placeholder="Link HTTPS da notícia original" value={manualUrl} onChange={e=>setManualUrl(e.target.value)}/><Button variant="outline" onClick={()=>{if(!manualTitle.trim()||!validUrl(manualUrl)){toast.error("Informe uma manchete e um link HTTPS válido.");return}chooseArticle({title:manualTitle.trim(),url:manualUrl,source:new URL(manualUrl).hostname,seenAt:new Date().toISOString(),image:null});}}>Usar notícia manual</Button></div></details>
  </Card>
  {selected&&<div className="grid gap-4 xl:grid-cols-2"><Card className="p-5 space-y-4"><h3 className="font-semibold">Personalizar post</h3>
  <label className="block text-sm">Marca cadastrada<select className="mt-1 w-full rounded-md border bg-background p-2" value={brand?.owner_id||""} onChange={e=>{const b=brands.data?.brands.find(x=>x.owner_id===e.target.value);if(b)chooseBrand(b)}}><option value="">Personalização manual</option>{brands.data?.brands.map(b=><option key={b.owner_id} value={b.owner_id}>{b.name}</option>)}</select></label>
