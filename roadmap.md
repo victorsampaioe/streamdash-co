@@ -59,3 +59,9 @@
 - [x] Público 25–54 + interesses de servidores aplicado (aprovado)
 - [x] Proposta de campanha Leads/CompleteRegistration (sem criar) + Instagram
 - [x] Relatório final
+
+## Migração Cloudflare — Vitrine principal (02/12/2026)
+- [x] Adaptar /vitrine-ai e /app/divulgacao sem SDK legado no modo Cloudflare
+- [x] Implementar marca, catálogo, gerações, limites D1 e arquivos R2 com sessão/tenant
+- [x] Testar contratos nativos, frontend, typecheck e auditoria sem liberar cutover
+- [ ] Provisionar schema D1, bucket R2, segredo TMDB e service bindings em staging; validar com sessão real

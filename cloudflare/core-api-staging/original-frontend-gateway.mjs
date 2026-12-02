@@ -228,10 +228,31 @@ async function publicDnsDirectory(request,env,url){
  return Response.json({ok:true,mode:"STAGING_READ_ONLY",rows:rows.map(({name,current_status,last_checked_at})=>({name,current_status,last_checked_at}))},{headers:PRIVATE});
 }
 
+const vitrinePath=(pathname)=>{
+ const exact={"/cf-api/v1/vitrine/identity":"/native/identity","/cf-api/v1/vitrine/generations":"/native/generations","/cf-api/v1/vitrine/quota":"/native/quota","/cf-api/v1/vitrine/brand":"/native/brand","/cf-api/v1/vitrine/brand/logo":"/native/brand/logo","/cf-api/v1/vitrine/ai/generate":"/native/generate","/cf-api/v1/vitrine/catalog":"/native/catalog","/cf-api/v1/vitrine/catalog/detail":"/native/catalog/detail"};
+ if(Object.hasOwn(exact,pathname))return exact[pathname];
+ const generation=/^\/cf-api\/v1\/vitrine\/generations\/([0-9a-f-]{36})\/file$/.exec(pathname);
+ if(generation)return "/native/generations/"+generation[1]+"/file";
+ const logo=/^\/cf-api\/v1\/vitrine\/brand-logo\/([a-f0-9]{64})$/.exec(pathname);
+ if(logo)return "/native/brand-logo/"+logo[1];
+ return null;
+};
+
 export default {
  async fetch(request, env) {
    const url=new URL(request.url);
    if(url.protocol!=="https:" || url.hostname!=="staging.streammonitor.site" || request.headers.has("authorization"))return fail(404);
+   const nativeVitrine=vitrinePath(url.pathname);
+   if(nativeVitrine){
+    try{
+     const logoVersion=nativeVitrine.startsWith("/native/brand-logo/")&&/^v=\d+$/.test(url.search.slice(1));
+     if(!env.VITRINE||(url.search&&!logoVersion))return fail(url.search?400:503);
+     const upstream=new URL(nativeVitrine,url.origin);
+     const response=await env.VITRINE.fetch(new Request(upstream,request));
+     const headers=new Headers(response.headers);for(const [k,v] of Object.entries(PRIVATE))if(!headers.has("cache-control")||!nativeVitrine.includes("brand-logo"))headers.set(k,v);
+     return new Response(response.body,{status:response.status,headers});
+    }catch{return fail(503);}
+   }
    if(url.pathname==="/cf-api/v1/public/dns-directory"){try{return await publicDnsDirectory(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/alert-channels"){try{return await alertChannels(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/admin/telegram-outbox"){try{return await telegramOutbox(request,env,url);}catch{return fail(503);}}

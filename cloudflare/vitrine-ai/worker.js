@@ -1,6 +1,7 @@
 // Stream Monitor · Vitrine IA · Cloudflare Workers AI
-// Each inference is gated by a real Supabase session and an atomic database quota.
-// No Cloudflare API keys or privileged Supabase keys are sent to the browser.
+// Legacy bearer sessions and native Cloudflare cookie sessions share the same
+// inference implementation. Native quotas and tenant storage use D1/R2 only.
+import {handleNativeVitrine,nativeVitrineAccess,claimNativeVitrineQuota} from "./native.mjs";
 const SUPABASE_URL = "https://yiwyfiaqehhmngqngxvx.supabase.co";
 const STYLE = {
   automatico: "immersive cinematic environment with emotional visual storytelling, realistic original scenery, no graphic design",
@@ -18,6 +19,7 @@ const allowedOrigin = (origin) => !origin ||
   /^https:\/\/(www\.)?streammonitor\.site$/.test(origin) ||
   /^https:\/\/[a-z0-9-]+\.lovable\.app$/.test(origin) ||
   /^https:\/\/[a-z0-9-]+\.lovable\.dev$/.test(origin) ||
+  origin === "https://staging.streammonitor.site" ||
   /^http:\/\/localhost:(3000|5173)$/.test(origin);
 function headers(origin) {
   const result = {
@@ -59,23 +61,33 @@ export default {
     if (!allowedOrigin(origin)) return respond({error:"Origem não permitida."},403,"");
     if (request.method === "OPTIONS") return new Response(null,{status:204,headers:headers(origin)});
     const url = new URL(request.url);
+    const nativeGenerate=url.pathname==="/native/generate";
+    if(url.pathname.startsWith("/native/")&&!nativeGenerate){
+      try{return await handleNativeVitrine(request,env,url);}catch(error){
+        console.error("native vitrine failure",String(error).slice(0,120));
+        return respond({error:"Falha temporária na Vitrine nativa."},503,origin);
+      }
+    }
     if (request.method === "GET" && url.pathname === "/health") {
       return respond({ok:true,provider:"Cloudflare Workers AI",daily_limit:5,auth_required:true},200,origin);
     }
-    if (request.method !== "POST" || url.pathname !== "/generate") {
+    if (request.method !== "POST" || (url.pathname !== "/generate" && !nativeGenerate)) {
       return respond({error:"Rota não encontrada."},404,origin);
     }
     if (!env.AI) return respond({error:"A integração de imagens ainda não está habilitada."},503,origin);
+    const nativeAccess=nativeGenerate?await nativeVitrineAccess(request,env,true):null;
+    if(nativeAccess?.error)return nativeAccess.error;
     if (Number(request.headers.get("content-length") || 0) > 6000) {
       return respond({error:"Pedido muito grande."},413,origin);
     }
 
+    try {
+    if(!nativeGenerate){
     const authorization = request.headers.get("Authorization") || "";
     const publicKey = request.headers.get("apikey") || "";
     if (!authorization.startsWith("Bearer ") || publicKey.length < 20 || publicKey.length > 1024) {
       return respond({error:"Faça login na sua conta para gerar uma arte."},401,origin);
     }
-    try {
       // The public key and JWT must both be valid for this fixed Supabase project.
       const authResponse = await fetch(SUPABASE_URL + "/auth/v1/user", {
         method:"GET",
@@ -119,6 +131,7 @@ export default {
         paid=(reseller===true||subReseller===true)&&Number(Array.isArray(wallet)?wallet[0]?.credits:0)>0;
       }
       if (!paid) return respond({error:"Assinatura necessária. Assine um plano para gerar artes na Vitrine IA."},402,origin);
+    }
 
       const body = await request.json().catch(() => null);
       if (!body || typeof body !== "object") return respond({error:"Pedido inválido."},400,origin);
@@ -131,18 +144,19 @@ export default {
       const format = ["feed","story","landscape"].includes(body.format) ? body.format : "feed";
       if (!title) return respond({error:"Escolha um filme ou série."},400,origin);
 
-      // One atomic database claim per AI invocation, regardless of tabs/devices.
-      const quotaResponse = await fetch(SUPABASE_URL + "/rest/v1/rpc/claim_vitrine_ai_art",{
-        method:"POST",
-        headers:{"apikey":publicKey,"Authorization":authorization,"Content-Type":"application/json"},
-        body:"{}",
-        cache:"no-store"
-      });
-      if (!quotaResponse.ok) {
-        console.error("vitrine quota rpc",quotaResponse.status);
-        return respond({error:"Não foi possível consultar a cota diária."},502,origin);
+      // One atomic claim per AI invocation, regardless of tabs/devices/backend.
+      let quota;
+      if(nativeAccess){
+        quota=await claimNativeVitrineQuota(env.MIGRATION_DB,nativeAccess.userId,nativeAccess.isAdmin);
+        if(quota.error)return respond({error:"Não foi possível consultar a cota diária."},503,origin);
+      }else{
+        const authorization=request.headers.get("Authorization")||"",publicKey=request.headers.get("apikey")||"";
+        const quotaResponse = await fetch(SUPABASE_URL + "/rest/v1/rpc/claim_vitrine_ai_art",{
+          method:"POST",headers:{"apikey":publicKey,"Authorization":authorization,"Content-Type":"application/json"},body:"{}",cache:"no-store"
+        });
+        if (!quotaResponse.ok) return respond({error:"Não foi possível consultar a cota diária."},502,origin);
+        quota = await quotaResponse.json();
       }
-      const quota = await quotaResponse.json();
       if (!quota || quota.allowed !== true) {
         return respond({error:"Você já utilizou as 5 artes de hoje. Novas artes estarão disponíveis amanhã.",remaining:0,limit:5},429,origin);
       }
@@ -242,7 +256,8 @@ export default {
         remaining:quota.remaining,
         used:quota.used,
         limit:5,
-        generated_by:"Cloudflare Workers AI"
+        generated_by:"Cloudflare Workers AI",
+        ...(nativeAccess?{ownerId:nativeAccess.userId,unlimited:nativeAccess.isAdmin}: {})
       },200,origin);
     } catch (error) {
       console.error("vitrine AI failure",String(error).slice(0,150));

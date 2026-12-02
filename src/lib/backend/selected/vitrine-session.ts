@@ -17,3 +17,11 @@ export async function saveOwnBrandLogo(ownerId:string,logo:string){
  const {error}=await supabase.from("promo_brand_settings" as any).upsert({owner_id:ownerId,logo_url:logo,updated_at:new Date().toISOString()},{onConflict:"owner_id",defaultToNull:false});
  if(error)throw Error("Logo enviada, mas não foi possível salvar o padrão da conta. Tente novamente.");
 }
+export async function uploadVitrineBrandLogo(file:File,ownerId:string):Promise<string>{
+ const session=await vitrineSession();if(session.userId!==ownerId)throw Error("Sessão indisponível.");
+ const endpoint="https://streammonitor-football-broadcast.victorsampaio133.workers.dev/brand-logo";
+ const response=await fetch(endpoint,{method:"PUT",headers:{...session.headers,"content-type":file.type},body:file,signal:AbortSignal.timeout(45000)});
+ const result=await response.json().catch(()=>null);
+ if(!response.ok||!result?.ok||result.bytes!==file.size||!/^\/brand-logo\/[a-f0-9]{64}\?v=\d+$/.test(result.path))throw Error("Não foi possível armazenar a logo. Verifique sua assinatura e tente novamente.");
+ const logo=endpoint.replace(/\/brand-logo$/,"")+result.path;await saveOwnBrandLogo(ownerId,logo);return logo;
+}

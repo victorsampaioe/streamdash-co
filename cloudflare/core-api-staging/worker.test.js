@@ -93,4 +93,12 @@ describe("private staging edge API",()=>{
   const r=await worker.fetch(new Request(url+"/v1/payments",{method:"POST"}),{MIGRATION_DB:db()});
   expect(r.status).toBe(405);
  });
+ it("authorizes native mutations only with the session-bound CSRF hash",async()=>{
+  const csrf=Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("streammonitor:staging:csrf:v1:"+opaque))).toString("hex");
+  const env={MIGRATION_DB:db({sessionHash:await digest()})};
+  const denied=await worker.fetch(new Request(url+"/auth/authorize",{method:"POST",headers:{cookie,"x-csrf-token":"0".repeat(64)}}),env);
+  expect(denied.status).toBe(403);
+  const accepted=await worker.fetch(new Request(url+"/auth/authorize",{method:"POST",headers:{cookie,"x-csrf-token":csrf}}),env);
+  expect(accepted.status).toBe(200);expect((await accepted.json()).user.id).toBe(id);
+ });
 });

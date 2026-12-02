@@ -17,8 +17,16 @@ describe("cloudflare shell access",()=>{
  it("reports telegram channels as unavailable, not empty",async()=>{expect(await shell.fetchTelegramChannels()).toBeNull()});
 });
 describe("cloudflare vitrine session",()=>{
- it("fails closed with an explicit message",async()=>{
+ it("keeps unrelated bearer-only Workers fail-closed",async()=>{
   await expect(vitrine.vitrineSession()).rejects.toThrow(vitrine.VITRINE_UNAVAILABLE);
-  await expect(vitrine.saveOwnBrandLogo("u","x")).rejects.toThrow(vitrine.VITRINE_UNAVAILABLE);
+ });
+ it("uses the server session for native brand updates",async()=>{
+  const fetcher=vi.spyOn(globalThis,"fetch").mockImplementation(async input=>{
+   const url=String(input);if(url.endsWith("/auth/me"))return new Response(JSON.stringify({user:{id:"u1",email:"a@b.c"},roles:[]}));
+   if(url.endsWith("/auth/csrf"))return new Response(JSON.stringify({csrf:"a".repeat(64)}));
+   return new Response(JSON.stringify({ok:true}));
+  });
+  await vitrine.saveOwnBrandLogo("u1","https://staging.streammonitor.site/logo.png");
+  expect(fetcher).toHaveBeenCalledWith("/cf-api/v1/vitrine/brand",expect.objectContaining({method:"POST"}));
  });
 });

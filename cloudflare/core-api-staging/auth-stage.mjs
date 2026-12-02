@@ -199,7 +199,7 @@ async function loginPage(env){
 }
 export async function handleStageAuth(request,env,url){
  const path=url.pathname,method=request.method;
- if(!["/auth/login","/auth/request","/auth/password","/auth/consume","/auth/me","/auth/csrf","/auth/logout","/auth/welcome"].includes(path))return null;
+ if(!["/auth/login","/auth/request","/auth/password","/auth/consume","/auth/me","/auth/csrf","/auth/authorize","/auth/logout","/auth/welcome"].includes(path))return null;
  if(!await staged(env))return reply(503,{error:"staging_auth_disabled"});
  try{
   if(path==="/auth/login"&&method==="GET")return await loginPage(env);
@@ -207,6 +207,19 @@ export async function handleStageAuth(request,env,url){
   if(path==="/auth/request"&&method==="POST")return await sendMagicLink(request,env);
   if(path==="/auth/consume"&&method==="GET")return confirmPage(request,url);
   if(path==="/auth/consume"&&method==="POST")return await consume(request,env);
+  // Private service-binding endpoint for native mutations. The public gateway
+  // does not forward it; the caller must present the session-bound CSRF hash.
+  if(path==="/auth/authorize"&&method==="POST"){
+   const t=cookieValue(request),provided=request.headers.get("x-csrf-token")||"";
+   const s=await verifyOpaqueSession(request,env);
+   if(!s||!t||!/^[a-f0-9]{64}$/.test(provided))return reply(403,{error:"csrf_invalid"});
+   const expected=await hash("streammonitor:staging:csrf:v1:"+t);
+   let diff=0;for(let i=0;i<64;i++)diff|=expected.charCodeAt(i)^provided.charCodeAt(i);
+   if(diff!==0)return reply(403,{error:"csrf_invalid"});
+   const roles=await env.MIGRATION_DB.prepare("SELECT r.role FROM migration_roles_stage r WHERE r.user_id=? AND NOT EXISTS (SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='roles' AND t.source_id=r.user_id||':'||r.role) ORDER BY r.role").bind(s.userId).all();
+   if(roles.success!==true)return reply(503,{error:"roles_unavailable"});
+   return reply(200,{ok:true,user:{id:s.userId},roles:(roles.results||[]).map(r=>r.role).filter(r=>typeof r==="string")});
+  }
   if(path==="/auth/me"&&method==="GET"){
    const s=await verifyOpaqueSession(request,env);
    if(!s)return reply(401,{error:"authentication_required"});

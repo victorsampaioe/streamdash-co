@@ -1,0 +1,15 @@
+{
+  // Extend the existing Vitrine Worker; do not deploy a duplicate service.
+  "name": "streammonitor-vitrine-ai",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-15",
+  "workers_dev": true,
+  "ai": { "binding": "AI" },
+  "services": [{ "binding": "CORE", "service": "streammonitor-core-api-staging" }],
+  "d1_databases": [{
+    "binding": "MIGRATION_DB",
+    "database_name": "streammonitor-migration-pilot",
+    "database_id": "40a495ac-89f0-44a7-bf29-050425dd2abe"
+  }],
+  "r2_buckets": [{ "binding": "VITRINE_ASSETS", "bucket_name": "streammonitor-vitrine-staging" }]
+}

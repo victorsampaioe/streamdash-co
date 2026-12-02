@@ -122,6 +122,20 @@ describe("native private DNS radar",()=>{
  });
 });
 
+describe("native Vitrine gateway",()=>{
+ it("forwards only explicit Vitrine routes through the existing service binding",async()=>{
+  const fetch=vi.fn(async()=>Response.json({ok:true}));
+  const r=await worker.fetch(new Request(origin+"/cf-api/v1/vitrine/identity"),{VITRINE:{fetch}});
+  expect(r.status).toBe(200);expect(new URL(fetch.mock.calls[0][0].url).pathname).toBe("/native/identity");
+  expect((await worker.fetch(new Request(origin+"/cf-api/v1/vitrine/unknown"),{VITRINE:{fetch}})).status).toBe(404);
+ });
+ it("allows only the numeric cache version on public brand logos",async()=>{
+  const fetch=vi.fn(async()=>new Response(new Uint8Array([1]),{headers:{"cache-control":"public, max-age=31536000"}}));
+  expect((await worker.fetch(new Request(origin+"/cf-api/v1/vitrine/brand-logo/"+"a".repeat(64)+"?v=123"),{VITRINE:{fetch}})).status).toBe(200);
+  expect((await worker.fetch(new Request(origin+"/cf-api/v1/vitrine/brand-logo/"+"a".repeat(64)+"?owner_id=x"),{VITRINE:{fetch}})).status).toBe(400);
+ });
+});
+
 describe("native public DNS directory",()=>{
  const url=origin+"/cf-api/v1/public/dns-directory";
  it("rejects caller parameters, writes and unavailable permission snapshots",async()=>{

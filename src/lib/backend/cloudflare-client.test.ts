@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CloudflareApiError, cloudflareApi, cloudflareLogout, fetchCloudflareSession, cloudflarePasswordLogin, requestCloudflareLoginLink } from "./cloudflare-client";
+import { CloudflareApiError, cloudflareApi, cloudflareForm, cloudflareLogout, fetchCloudflareSession, cloudflarePasswordLogin, requestCloudflareLoginLink } from "./cloudflare-client";
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -31,6 +31,15 @@ describe("Cloudflare panel client", () => {
     const call = f.mock.calls.find((c) => String(c[0]).endsWith("/auth/logout")) as unknown as [string, RequestInit];
     expect((call[1].headers as Record<string, string>)["X-CSRF-Token"]).toBe("tok");
     expect(call[1].method).toBe("POST");
+  });
+  it("uses multipart bodies without manually overriding their boundary", async () => {
+    const f = vi.fn(async (url: string) => url.endsWith("/auth/csrf") ? json(200, { csrf: "tok" }) : json(200, { ok: true }));
+    const form = new FormData(); form.set("title", "Banner");
+    await cloudflareForm("/cf-api", "/v1/vitrine/generations", form, f as unknown as typeof fetch);
+    const call = f.mock.calls.find((c) => String(c[0]).endsWith("/generations")) as unknown as [string, RequestInit];
+    expect(call[1].body).toBe(form);
+    expect((call[1].headers as Record<string, string>)["Content-Type"]).toBeUndefined();
+    expect((call[1].headers as Record<string, string>)["X-CSRF-Token"]).toBe("tok");
   });
 });
 

@@ -82,6 +82,16 @@ export async function cloudflareLogout(base: string, fetchImpl: Fetch = fetch): 
   await cloudflareApi(base, "/auth/logout", { method: "POST" }, fetchImpl);
 }
 
+/** Multipart mutation for private R2 objects; tenant scope remains server-derived. */
+export async function cloudflareForm<T>(base: string, path: string, form: FormData, fetchImpl: Fetch = fetch): Promise<T> {
+  const response = await fetchImpl(joinPath(base, path), {
+    method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
+    headers: { Accept: "application/json", "X-CSRF-Token": await csrfToken(base, fetchImpl) }, body: form,
+  });
+  if (!response.ok) throw new CloudflareApiError(response.status, await errorCode(response));
+  return (await response.json()) as T;
+}
+
 /** Pre-session authentication: cookies are issued exclusively by the Worker. */
 export async function cloudflarePasswordLogin(base: string, email: string, password: string, fetchImpl: Fetch = fetch): Promise<void> {
   const response = await fetchImpl(joinPath(base, "/auth/password"), {
