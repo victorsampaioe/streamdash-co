@@ -43,7 +43,7 @@ function fitted(ctx:CanvasRenderingContext2D,value:string,max:number,maxLines:nu
  for(let size=start;size>=min;size-=2){ctx.font=weight+" "+size+"px Arial, sans-serif";const rows=lines(ctx,value,max);if(rows.length<=maxLines)return {rows,size}}
  throw Error("Reduza o texto para caber na arte.");
 }
-async function renderArt(input:{category:Category;headline:string;subtitle:string;brandName:string;whatsapp:string;logo:string;background:string}){
+async function renderArt(input:{category:Category;headline:string;subtitle:string;releaseDate?:string;brandName:string;whatsapp:string;logo:string;background:string}){
  const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1350;const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas indisponível.");
  const {banner,color}=categories.find(c=>c.id===input.category)!;
  const tryImage=async(src:string)=>{if(!src)return null;try{const im=await image(src);return im.naturalWidth&&im.naturalHeight&&im.naturalWidth*im.naturalHeight<=25000000?im:null}catch{return null}};
@@ -54,31 +54,87 @@ async function renderArt(input:{category:Category;headline:string;subtitle:strin
   return null;
  };
  const [photo,logo]=await Promise.all([loadPhoto(),tryImage(input.logo)]);
- const bg=ctx.createLinearGradient(0,0,1080,1350);bg.addColorStop(0,input.category==="football"?"#113747":input.category==="movie"?"#49321e":"#37235e");bg.addColorStop(.52,"#071529");bg.addColorStop(1,"#030a17");ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1350);
- if(photo)cover(ctx,photo,0,0,1080,1140);
- else {ctx.save();ctx.globalAlpha=.12;ctx.strokeStyle=color;ctx.lineWidth=3;for(let i=0;i<10;i++){ctx.beginPath();ctx.arc(920,310,90+i*65,0,Math.PI*2);ctx.stroke()}ctx.restore();ctx.fillStyle="rgba(255,255,255,.10)";ctx.font="900 148px Arial";ctx.textAlign="center";ctx.fillText(input.category==="football"?"FUTEBOL":input.category==="movie"?"CINEMA":"SÉRIES",540,380);ctx.textAlign="left";}
- const fade=ctx.createLinearGradient(0,470,0,1140);fade.addColorStop(0,"rgba(3,10,23,0)");fade.addColorStop(.45,"rgba(3,10,23,.80)");fade.addColorStop(1,"rgba(3,10,23,.98)");ctx.fillStyle=fade;ctx.fillRect(0,470,1080,670);
- ctx.fillStyle="rgba(3,10,23,.86)";ctx.fillRect(44,45,992,82);ctx.fillStyle=color;ctx.fillRect(44,45,8,82);
- ctx.font="800 34px Arial";ctx.fillText(banner,76,96);
- const sub=input.subtitle.replace(/\s+/g," ").trim();
- ctx.fillStyle=color;ctx.fillRect(46,sub?602:653,9,sub?490:340);
- const heading=fitted(ctx,input.headline.trim(),948,5,sub?62:72,34,900);ctx.fillStyle="#ffffff";let y=sub?650:705;
- for(const row of heading.rows){ctx.fillText(row,80,y);y+=heading.size*1.12}
- if(sub){
-  y+=14;
-  ctx.font="400 31px Arial, sans-serif";
-  ctx.fillStyle="#e3eaf3";
-  const body=lines(ctx,sub,948);
-  const available=Math.max(1,Math.min(5,Math.floor((1100-y)/38)+1));
-  const visible=body.slice(0,available);
-  if(body.length>available){let tail=visible[available-1].replace(/[.,;:\s]+$/,"");while(tail&&ctx.measureText(tail+"…").width>948)tail=tail.slice(0,-1);visible[available-1]=tail+"…";}
-  for(const row of visible){ctx.fillText(row,80,y);y+=38}
+ // Premium editorial layout: image first, readable text, compact brand footer.
+ const palette=input.category==="football"?{dark:"#071c27",deep:"#04121c"}:input.category==="movie"?{dark:"#241b18",deep:"#120f16"}:{dark:"#19162d",deep:"#100e20"};
+ const bg=ctx.createLinearGradient(0,0,1080,1350);
+ bg.addColorStop(0,palette.dark);bg.addColorStop(1,palette.deep);
+ ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1350);
+ if(photo)cover(ctx,photo,0,0,1080,1160);
+ else{
+  ctx.save();ctx.globalAlpha=.14;ctx.strokeStyle=color;ctx.lineWidth=2;
+  for(let i=0;i<12;i++){ctx.beginPath();ctx.arc(950,180,100+i*70,0,Math.PI*2);ctx.stroke();}
+  ctx.restore();ctx.fillStyle="rgba(255,255,255,.10)";ctx.font="900 128px Arial";ctx.textAlign="center";
+  ctx.fillText(input.category==="football"?"FUTEBOL":input.category==="movie"?"CINEMA":"SÉRIES",540,350);ctx.textAlign="left";
  }
- ctx.fillStyle="#0b1b30";ctx.fillRect(0,1140,1080,210);ctx.fillStyle=color;ctx.fillRect(0,1140,1080,4);
- if(logo){const max=138,scale=Math.min(max/logo.naturalWidth,max/logo.naturalHeight);ctx.drawImage(logo,48+(max-logo.naturalWidth*scale)/2,1172+(max-logo.naturalHeight*scale)/2,logo.naturalWidth*scale,logo.naturalHeight*scale)}
- else {ctx.fillStyle=color;ctx.beginPath();ctx.arc(116,1241,64,0,Math.PI*2);ctx.fill();ctx.fillStyle="#061326";ctx.font="900 42px Arial";ctx.textAlign="center";ctx.fillText((input.brandName||"R").slice(0,2).toUpperCase(),116,1255);ctx.textAlign="left";}
- ctx.fillStyle="#fff";const bn=fitted(ctx,input.brandName||"Minha revenda",800,1,32,20,800);ctx.fillText(bn.rows[0],218,1201);
- ctx.fillStyle="#65e49b";ctx.font="800 38px Arial";ctx.fillText(input.whatsapp?"WhatsApp "+input.whatsapp:"Acompanhe nossas novidades",218,1251);ctx.fillStyle="#d3e0f0";ctx.font="400 27px Arial";ctx.fillText("Receba as notícias em primeira mão",218,1291);
+ const fade=ctx.createLinearGradient(0,290,0,1160);
+ fade.addColorStop(0,"rgba(4,9,18,0)");fade.addColorStop(.32,"rgba(4,9,18,.25)");
+ fade.addColorStop(.60,"rgba(4,9,18,.84)");fade.addColorStop(1,palette.deep);
+ ctx.fillStyle=fade;ctx.fillRect(0,290,1080,870);
+ const rounded=(x:number,y:number,w:number,h:number,r:number)=>{
+  ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+ };
+ // Category chip, not a full-width strip over the photograph.
+ ctx.font="800 30px Arial, sans-serif";
+ const chipWidth=Math.min(960,ctx.measureText(banner).width+70);
+ ctx.fillStyle="rgba(5,12,23,.88)";rounded(54,52,chipWidth,66,18);ctx.fill();
+ ctx.fillStyle=color;rounded(70,75,10,20,5);ctx.fill();ctx.fillText(banner,96,95);
+ const date=input.releaseDate&&/^\d{4}-\d{2}-\d{2}$/.test(input.releaseDate)?input.releaseDate.split("-").reverse().join("/"):"";
+ const title=date?input.headline.replace(/\s*[—–-]\s*estreia prevista para\s+\d{2}\/\d{2}\/\d{4}\s*$/i,"").trim():input.headline.trim();
+ const sub=input.subtitle.replace(/\s+/g," ").trim();
+ // Fit both blocks before painting; anchor to footer rather than leave a large empty gap.
+ const heading=fitted(ctx,title||input.headline,960,5,date?82:66,34,900);
+ const lineHeight=heading.size*1.08;
+ ctx.font="400 34px Arial, sans-serif";
+ const allSummary=sub?lines(ctx,sub,960):[];
+ const maxSummaryLines=Math.max(2,Math.min(5,Math.floor((415-heading.rows.length*lineHeight-(date?60:0))/42)));
+ const summary=allSummary.slice(0,maxSummaryLines);
+ if(allSummary.length>summary.length){
+  let tail=summary[summary.length-1].replace(/[.,;:\s]+$/,"");
+  while(tail&&ctx.measureText(tail+"…").width>960)tail=tail.slice(0,-1);
+  summary[summary.length-1]=tail+"…";
+ }
+ const total=heading.rows.length*lineHeight+(date?77:0)+(summary.length?28+summary.length*42:0);
+ const top=Math.max(500,1102-total);
+ ctx.fillStyle=color;rounded(56,top,90,7,3);ctx.fill();
+ let y=top+30+heading.size*.82;
+ ctx.font="900 "+heading.size+"px Arial, sans-serif";ctx.fillStyle="#ffffff";
+ for(const row of heading.rows){ctx.fillText(row,56,y);y+=lineHeight;}
+ if(date){
+  const dateText="ESTREIA PREVISTA  •  "+date;
+  ctx.font="800 30px Arial, sans-serif";
+  const width=ctx.measureText(dateText).width+40;
+  ctx.fillStyle=color;rounded(56,y-5,width,54,12);ctx.fill();
+  ctx.fillStyle=palette.deep;ctx.fillText(dateText,76,y+30);y+=77;
+ }
+ if(summary.length){
+  ctx.font="400 34px Arial, sans-serif";ctx.fillStyle="#e7eaf3";y+=12;
+  for(const row of summary){ctx.fillText(row,56,y);y+=42;}
+ }
+ // Footer retains existing account identity, but gives the logo more room.
+ ctx.fillStyle=palette.dark;ctx.fillRect(0,1160,1080,190);
+ ctx.fillStyle=color;ctx.fillRect(0,1160,1080,4);
+ if(logo){
+  // Trim empty transparent margins without modifying visible logo artwork.
+  let sx=0,sy=0,sw=logo.naturalWidth,sh=logo.naturalHeight;
+  try{
+   const t=document.createElement("canvas");const ratio=Math.min(1,384/Math.max(sw,sh));
+   t.width=Math.max(1,Math.round(sw*ratio));t.height=Math.max(1,Math.round(sh*ratio));
+   const tc=t.getContext("2d",{willReadFrequently:true});
+   if(tc){tc.drawImage(logo,0,0,t.width,t.height);const pixels=tc.getImageData(0,0,t.width,t.height).data;
+    let left=t.width,right=-1,top=t.height,bottom=-1;
+    for(let py=0;py<t.height;py++)for(let px=0;px<t.width;px++){if(pixels[(py*t.width+px)*4+3]>24){left=Math.min(left,px);right=Math.max(right,px);top=Math.min(top,py);bottom=Math.max(bottom,py);}}
+    if(right>=left&&bottom>=top){sx=Math.floor(left*sw/t.width);sy=Math.floor(top*sh/t.height);sw=Math.ceil((right-left+1)*logo.naturalWidth/t.width);sh=Math.ceil((bottom-top+1)*logo.naturalHeight/t.height);sw=Math.min(sw,logo.naturalWidth-sx);sh=Math.min(sh,logo.naturalHeight-sy);}
+   }
+  }catch{/* use the original logo if cropping is unavailable */}
+  const scale=Math.min(196/sw,146/sh);
+  ctx.drawImage(logo,sx,sy,sw,sh,40+(196-sw*scale)/2,1181+(146-sh*scale)/2,sw*scale,sh*scale);
+ }else{
+  ctx.fillStyle=color;ctx.beginPath();ctx.arc(138,1254,67,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=palette.deep;ctx.font="900 42px Arial";ctx.textAlign="center";ctx.fillText((input.brandName||"R").slice(0,2).toUpperCase(),138,1269);ctx.textAlign="left";
+ }
+ ctx.fillStyle="#fff";const bn=fitted(ctx,input.brandName||"Minha revenda",764,1,34,20,800);ctx.fillText(bn.rows[0],264,1209);
+ ctx.fillStyle="#6be7a2";const contact=fitted(ctx,input.whatsapp?"WhatsApp "+input.whatsapp:"Acompanhe nossas novidades",764,1,40,24,800);ctx.fillText(contact.rows[0],264,1260);
+ ctx.fillStyle="#ccd6e5";ctx.font="400 28px Arial, sans-serif";ctx.fillText("Receba as notícias em primeira mão",264,1305);
  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Não foi possível preparar o PNG.")),"image/png"));
  return {blob,hasPhoto:!!photo,hasLogo:!!logo};
 }
@@ -94,7 +150,7 @@ export function NewsVitrinePanel(){
  const articles=useMemo(()=>rankNews(category,news.data?.items??[]),[category,news.data]);
  const brand=brands.data?.brands.find(b=>b.owner_id===brands.data?.currentOwner);
  const selected=articles.find(a=>a.url===chosen)??articles[0]??null;
- const key=JSON.stringify([category,selected?.url,selected?.title,selected?.image,selected?.summary,brand?.owner_id,brand?.name,brand?.logo_url,brand?.whatsapp,revision]);
+ const key=JSON.stringify([category,selected?.url,selected?.title,selected?.image,selected?.summary,selected?.releaseDate,brand?.owner_id,brand?.name,brand?.logo_url,brand?.whatsapp,revision]);
  useEffect(()=>{
   let cancelled=false;setOutput(null);setError("");setBusy(false);
   if(!selected||!brand)return;
@@ -103,7 +159,7 @@ export function NewsVitrinePanel(){
   setBusy(true);
   void (async()=>{
    try{
-    const art=await renderArt({category,headline:selected.title,subtitle:selected.summary||"",brandName:brand.name,whatsapp:brand.whatsapp,logo:brand.logo_url,background:selected.image||""});
+    const art=await renderArt({category,headline:selected.title,subtitle:selected.summary||"",releaseDate:selected.releaseDate,brandName:brand.name,whatsapp:brand.whatsapp,logo:brand.logo_url,background:selected.image||""});
     if(cancelled)return;
     const caption=selected.title+(selected.summary?"\n\n"+selected.summary:"")+"\n\nReceba as notícias em primeira mão: https://wa.me/"+phone+"\n\n"+(selected.source==="TMDB"?"Informações de lançamento (TMDB; datas sujeitas a mudanças): ":"Notícia original: ")+selected.url;
     setOutput({key,caption,...art});
