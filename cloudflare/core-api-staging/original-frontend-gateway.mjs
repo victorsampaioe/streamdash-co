@@ -228,6 +228,38 @@ async function publicDnsDirectory(request,env,url){
  return Response.json({ok:true,mode:"STAGING_READ_ONLY",rows:rows.map(({name,current_status,last_checked_at})=>({name,current_status,last_checked_at}))},{headers:PRIVATE});
 }
 
+// Published-only snapshots (fed by migration-reconcile). Slug comes from the path only; stale or absent = fail closed.
+const SNAPSHOT_MAX_AGE_MS=10*60_000;
+async function readSnapshot(env,key){
+ if(!env.MIGRATION_DB)return null;
+ const row=await env.MIGRATION_DB.prepare("SELECT payload_json FROM migration_public_snapshots WHERE snapshot_key=? AND source_time_ms BETWEEN ? AND ?").bind(key,Date.now()-SNAPSHOT_MAX_AGE_MS,Date.now()+5000).first();
+ if(!row||typeof row.payload_json!=="string"||row.payload_json.length>200000)return null;
+ return JSON.parse(row.payload_json);
+}
+async function publicReseller(request,env,url,slug,kind){
+ if(request.method!=="GET")return fail(405);
+ if(url.search)return fail(400);
+ if(!env.MIGRATION_DB)return fail(503);
+ const row=await env.MIGRATION_DB.prepare("SELECT payload_json,source_time_ms FROM migration_public_snapshots WHERE snapshot_key=?").bind(kind+":"+slug).first();
+ if(!row)return fail(404);
+ if(typeof row.source_time_ms!=="number"||Math.abs(Date.now()-row.source_time_ms)>SNAPSHOT_MAX_AGE_MS||typeof row.payload_json!=="string"||row.payload_json.length>200000)return fail(503);
+ const page=JSON.parse(row.payload_json);
+ if(!page||typeof page!=="object"||Array.isArray(page)||!Array.isArray(page.servers))return fail(503);
+ const servers=page.servers.map(({host,url:_u,owner_id,user_id,...rest})=>rest);
+ return Response.json({ok:true,mode:"STAGING_READ_ONLY",page:{...page,servers}},{headers:PRIVATE});
+}
+async function rankingRead(request,env,url){
+ if(request.method!=="GET")return fail(405);
+ if(url.search)return fail(400);
+ const auth=await env.CORE.fetch(new Request(new URL("/auth/me",url.origin),{headers:{cookie:request.headers.get("cookie")||"",Accept:"application/json"}}));
+ if(!auth.ok)return fail(auth.status===401?401:503);
+ const s=await auth.json(),id=s?.user?.id;
+ if(typeof id!=="string"||!/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(id))return fail(401);
+ const snap=await readSnapshot(env,"ranking");
+ if(!snap||!Array.isArray(snap.iptv)||!Array.isArray(snap.stability))return fail(503);
+ return Response.json({ok:true,mode:"STAGING_READ_ONLY",iptv:snap.iptv.slice(0,100),stability:snap.stability.slice(0,10)},{headers:PRIVATE});
+}
+
 const vitrinePath=(pathname)=>{
  const exact={"/cf-api/v1/vitrine/identity":"/native/identity","/cf-api/v1/vitrine/generations":"/native/generations","/cf-api/v1/vitrine/quota":"/native/quota","/cf-api/v1/vitrine/brand":"/native/brand","/cf-api/v1/vitrine/brand/logo":"/native/brand/logo","/cf-api/v1/vitrine/ai/generate":"/native/generate","/cf-api/v1/vitrine/catalog":"/native/catalog","/cf-api/v1/vitrine/catalog/detail":"/native/catalog/detail"};
  if(Object.hasOwn(exact,pathname))return exact[pathname];
@@ -253,6 +285,9 @@ export default {
      return new Response(response.body,{status:response.status,headers});
     }catch{return fail(503);}
    }
+   const pubReseller=/^\/cf-api\/v1\/public\/reseller\/([a-z0-9-]{1,64})\/(status|help)$/.exec(url.pathname);
+   if(pubReseller){try{return await publicReseller(request,env,url,pubReseller[1],pubReseller[2]);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/ranking"){try{return await rankingRead(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/public/dns-directory"){try{return await publicDnsDirectory(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/alert-channels"){try{return await alertChannels(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/admin/telegram-outbox"){try{return await telegramOutbox(request,env,url);}catch{return fail(503);}}

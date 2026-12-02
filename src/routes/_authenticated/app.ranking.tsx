@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { fetchIptvRanking, fetchStabilityRanking } from "@/lib/backend/selected/ranking-data";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -51,9 +51,7 @@ function RankingPage() {
   const { data: iptv = [], isLoading } = useQuery({
     queryKey: ["iptv-ranking"],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_iptv_ranking", { _limit: 100 });
-      if (error) throw error;
-      return (data ?? []) as IptvRow[];
+      return (await fetchIptvRanking()) as IptvRow[];
     },
     refetchInterval: 60_000,
   });
@@ -61,9 +59,7 @@ function RankingPage() {
   const { data: stability = [] } = useQuery({
     queryKey: ["stability-ranking"],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_stability_ranking", { _limit: 10 });
-      if (error) throw error;
-      return (data ?? []) as StabilityRow[];
+      return (await fetchStabilityRanking()) as StabilityRow[];
     },
     refetchInterval: 60_000,
   });

@@ -19,3 +19,4 @@
 - Panel backend selection goes only through `src/lib/backend/mode.ts`: legacy stays the default and the rollback target, and Cloudflare mode needs a same-origin API base plus a passing `build:cloudflare` route guard; this keeps cutover reversible by one flag.
 - The private incremental export seals IPTV credentials per record for the migration Worker's RSA-OAEP public key and returns no plaintext or password hashes; only the Cloudflare-held private key can open them.
 - Self-signup benefits (referral trial) are granted only when the email is genuinely confirmed, via the auth confirmation trigger; existing confirmed accounts are never re-gated.
+- Cloudflare-mode public/global pages read published-only D1 snapshots (migration_public_snapshots) via the staging gateway and fail closed when stale or missing; never return private server fields.

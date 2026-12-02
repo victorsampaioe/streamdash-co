@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { fetchResellerHelp, fetchHelpResolutions } from "@/lib/backend/selected/public-reseller";
 import { Activity, ArrowRight, CheckCircle2, CircleHelp, Clock3, Copy, LifeBuoy, MonitorPlay, ShieldCheck, Smartphone, Tv2, Wifi, Wrench, ChevronLeft, MessageCircle, Globe, AlertTriangle, RefreshCw } from "lucide-react";
 
 export const Route = createFileRoute("/ajuda/$slug")({
@@ -137,9 +137,7 @@ function PublicResellerHelp(){
   const {data:page,isLoading,isError,refetch,isFetching}=useQuery<PublicPage|null>({
     queryKey:["public-reseller-help",slug],
     queryFn:async()=>{
-      const {data,error}=await (supabase as any).rpc("get_public_reseller_help",{_slug:slug});
-      if(error)throw error;
-      return data as PublicPage|null;
+      return (await fetchResellerHelp(slug)) as PublicPage|null;
     },refetchInterval:60_000,staleTime:30_000
   });
   const server=useMemo(()=>page?.servers?.find(s=>s.id===serverId)??null,[page,serverId]);
@@ -147,11 +145,7 @@ function PublicResellerHelp(){
     queryKey:["public-help-memory",slug,serverId,symptom],
     enabled:step===3 && !!serverId,
     queryFn:async()=>{
-      const {data,error}=await (supabase as any).rpc("get_public_help_resolutions",{
-        _slug:slug,_server_id:serverId,_error_kind:symptom
-      });
-      if(error)throw error;
-      return Array.isArray(data)?data:[];
+      return (await fetchHelpResolutions(slug,serverId,symptom)) as {solution:string;outcome:string}[];
     },staleTime:60000,retry:1,
   });
   const selectedStatus=statusInfo(server);
