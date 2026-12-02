@@ -1,5 +1,5 @@
 // Annual product: Pix Asaas, manual fulfillment through the official support team.
-const PRICE=15000,PER_ACTIVE=200,UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const PRICE=12000,PER_ACTIVE=190,UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const SUPPORT="https://t.me/StreamMonitorOfc";
 function reply(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json;charset=utf-8","cache-control":"private,no-store"}});}
 async function merchant(db){const r=await db.prepare("SELECT value FROM merchant_config WHERE key='merchant_fingerprint'").first();return /^[a-f0-9]{24}$/.test(r?.value||"")?r.value:null;}
@@ -34,7 +34,7 @@ async function create(env,userId,input,deps){
   return reply({error:"Pedido em análise. Não gere outro Pix; consulte o suporte.",orderId:id},503);
  }
 }
-function matchesPayment(p,row){return typeof p?.id==="string"&&/^pay_[a-zA-Z0-9_-]+$/.test(p.id)&&p.pixQrCodeId===row.static_qr_id&&p.billingType==="PIX"&&Number.isFinite(Number(p.value))&&Math.round(Number(p.value)*100)===PRICE&&(!p.externalReference||p.externalReference===row.order_id);}
+function matchesPayment(p,row){return typeof p?.id==="string"&&/^pay_[a-zA-Z0-9_-]+$/.test(p.id)&&p.pixQrCodeId===row.static_qr_id&&p.billingType==="PIX"&&Number.isFinite(Number(p.value))&&Math.round(Number(p.value)*100)===row.amount_cents&&(!p.externalReference||p.externalReference===row.order_id);}
 export async function reconcileAnnual(env,id,deps){
  const db=env.NEW_ASAAS_DB;let row=await db.prepare("SELECT * FROM annual_dns_orders WHERE order_id=?").bind(id).first();
  if(!row||!["awaiting_payment","paid"].includes(row.status)||!row.static_qr_id||await merchant(db)!==row.merchant_fingerprint)return;
