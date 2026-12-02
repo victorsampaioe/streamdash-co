@@ -3418,6 +3418,7 @@ export type Database = {
           last_seen_at: string | null
           notified_at: string | null
           pending_count: number
+          recovery_since_at: string | null
           resolved_at: string | null
           server_id: string
           updated_at: string
@@ -3432,6 +3433,7 @@ export type Database = {
           last_seen_at?: string | null
           notified_at?: string | null
           pending_count?: number
+          recovery_since_at?: string | null
           resolved_at?: string | null
           server_id: string
           updated_at?: string
@@ -3445,6 +3447,7 @@ export type Database = {
           last_seen_at?: string | null
           notified_at?: string | null
           pending_count?: number
+          recovery_since_at?: string | null
           resolved_at?: string | null
           server_id?: string
           updated_at?: string
