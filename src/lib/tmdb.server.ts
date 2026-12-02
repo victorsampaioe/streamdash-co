@@ -198,7 +198,7 @@ export async function fetchCinematicExtras(media: TmdbMediaType,id:number){
 export async function fetchUpcomingVitrineTitles(media:TmdbMediaType):Promise<TmdbCard[]>{
  const today=new Date().toLocaleDateString("sv-SE",{timeZone:"America/Fortaleza"});
  const future=new Date(Date.now()+90*86400000).toLocaleDateString("sv-SE",{timeZone:"America/Fortaleza"});
- const bounds=media==="movie"
+ const bounds:Record<string,string>=media==="movie"
  ?{region:"BR", "release_date.gte":today,"release_date.lte":future,with_release_type:"2|3|4"}
  :{"first_air_date.gte":today,"first_air_date.lte":future};
  const params:Record<string,string>={...bounds,sort_by:"popularity.desc",include_adult:"false",page:"1"};
