@@ -34,6 +34,10 @@ function index(n){if(!Number.isSafeInteger(n)||n<1||n>4294967296)fail("Sem parti
 export default {async fetch(request,env){
  try{
   const u=new URL(request.url);
+  if(u.pathname==="/health"&&request.method==="GET"){
+   const schema=await env.RAFFLES.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('raffle_drafts','raffle_publications','raffle_confirmations','raffle_results')").first();
+   return json({service:"sorteios",databaseReady:schema?.n===4},schema?.n===4?200:503);
+  }
   if(u.pathname!=="/v1/raffles"||request.method!=="POST")return json({error:"not_found"},404);
   const size=Number(request.headers.get("content-length")||0);if(size>150000)fail("Solicitação muito grande.",413);
   const raw=await request.text();if(raw.length>150000)fail("Solicitação muito grande.",413);
