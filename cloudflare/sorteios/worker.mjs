@@ -4,8 +4,8 @@ const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status
 const uuid=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const str=(v,min,max)=>typeof v==="string"&&v.trim().length>=min&&v.trim().length<=max;
 const open="a.cancelled_at IS NULL AND julianday(a.published_at)<=julianday('now') AND julianday(d.opens_at)<=julianday('now') AND julianday('now')<julianday(d.closes_at)";
-async function identity(request,env){
- const authorization=request.headers.get("authorization")||"",apikey=env.AUTH_PUBLIC_KEY||"";
+async function identity(request){
+ const authorization=request.headers.get("authorization")||"",apikey=request.headers.get("apikey")||"";
  if(!/^Bearer [A-Za-z0-9_.-]+$/.test(authorization)||authorization.length>8192||apikey.length<20||apikey.length>1024||apikey.startsWith("sb_secret_"))fail("Sessão necessária.",401);
  const headers={authorization,apikey,"Content-Type":"application/json"};
  async function get(path,body){
@@ -46,7 +46,7 @@ export default {async fetch(request,env){
   const action=b?.action,data=b?.data||{};
   const actions=["access","drafts","create","open","confirm","publish","cancel","history","draw"];
   if(!actions.includes(action))fail("Operação inválida.");
-  const a=await identity(request,env);
+  const a=await identity(request);
   if(["drafts","create","publish","cancel","draw"].includes(action)&&!await a.role("admin"))fail("Acesso exclusivo da administração.",403);
   const q=async(sql,...params)=>{const stmt=env.RAFFLES.prepare(sql);return (await (params.length?stmt.bind(...params):stmt).all()).results;};
   if(action==="access")return json({admin:await a.role("admin")});
