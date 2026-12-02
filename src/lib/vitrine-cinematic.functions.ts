@@ -321,7 +321,7 @@ export const getAdminVitrineNews=createServerFn({method:"POST"})
       const date=t.release_date.split("-").reverse().join("/");
       const path=t.backdrop_path||t.poster_path;
       if(!path||!/^\/[a-zA-Z0-9._-]+$/.test(path))return [];
-      return [{title:t.title+" — estreia prevista para "+date,url:"https://www.themoviedb.org/"+t.media_type+"/"+t.tmdb_id,source:"TMDB",seenAt:new Date().toISOString(),image:TMDB_IMG+(t.backdrop_path?"/w1280":"/w780")+path,releaseDate:t.release_date}];
+      return [{title:t.title+" — estreia prevista para "+date,url:"https://www.themoviedb.org/"+t.media_type+"/"+t.tmdb_id,source:"TMDB",seenAt:new Date().toISOString(),image:TMDB_IMG+(t.backdrop_path?"/w1280":"/w780")+path,releaseDate:t.release_date,summary:t.overview?.trim()||undefined}];
     }):[];
     const items=rankNews(category,[...releases,...(original?.items??[])]);
     if(!items.length)return {ok:false as const,error:"news_unavailable" as const};
