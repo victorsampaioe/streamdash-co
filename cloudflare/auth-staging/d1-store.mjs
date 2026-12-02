@@ -5,6 +5,7 @@ export function d1Store(db) {
   return {
     getUserByEmail: (e) => one("SELECT * FROM auth_users WHERE email=?", e),
     getUserById: (id) => one("SELECT * FROM auth_users WHERE id=?", id),
+    getProfile: (id) => one("SELECT user_id,username,created_at,credits FROM auth_profiles WHERE user_id=?",id),
     insertUser: (u) => run("INSERT INTO auth_users(id,email,password_hash,source,parent_id,created_at) VALUES(?,?,?,?,?,?)", u.id, u.email, u.password_hash, u.source, u.parent_id, u.created_at),
     setPasswordHash: (id, h, s) => run("UPDATE auth_users SET password_hash=?, source=? WHERE id=?", h, s, id),
     addRole: (u, r) => run("INSERT OR IGNORE INTO auth_user_roles(user_id,role) VALUES(?,?)", u, r),
@@ -38,9 +39,10 @@ export function d1Store(db) {
       const results=await db.batch([
        db.prepare("INSERT INTO auth_users(id,email,password_hash,source,parent_id,created_at) SELECT ?,s.email,?,'local',NULL,? FROM auth_signup_tokens s WHERE s.id=? AND s.used_at IS NULL AND s.expires_at>? AND NOT EXISTS(SELECT 1 FROM auth_users u WHERE u.email=s.email COLLATE NOCASE)").bind(userId,passwordHash,t,id,t),
        db.prepare("INSERT INTO auth_user_roles(user_id,role) SELECT id,'customer' FROM auth_users WHERE id=? AND password_hash=?").bind(userId,passwordHash),
+       db.prepare("INSERT INTO auth_profiles(user_id,username,created_at,credits) SELECT id,?,created_at,0 FROM auth_users WHERE id=? AND password_hash=?").bind("cliente_"+userId.replaceAll("-",""),userId,passwordHash),
        db.prepare("UPDATE auth_signup_tokens SET used_at=? WHERE used_at IS NULL AND email=(SELECT email FROM auth_users WHERE id=? AND password_hash=?)").bind(t,userId,passwordHash),
       ]);
-      return results[0]?.meta?.changes===1&&results[1]?.meta?.changes===1&&results[2]?.meta?.changes>=1;
+      return results[0]?.meta?.changes===1&&results[1]?.meta?.changes===1&&results[2]?.meta?.changes===1&&results[3]?.meta?.changes>=1;
     },
     completeRecovery: async (id, passwordHash, t) => {
       const results = await db.batch([
