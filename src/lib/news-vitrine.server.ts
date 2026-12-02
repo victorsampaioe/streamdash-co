@@ -1,3 +1,4 @@
+import {rankNews} from "./news-vitrine-ranking";
 import {newsSnapshot} from "./news-vitrine-snapshot.server";
 export type NewsCategory="football"|"movie"|"series";
 export type NewsArticle={title:string;url:string;source:string;seenAt:string;image:string|null};
@@ -23,7 +24,7 @@ export function normalizeAdminNews(raw:unknown,now=Date.now()):NewsArticle[]{
   seen.add(url);titles.add(title.toLowerCase());
   items.push({title,url,source:new URL(url).hostname,seenAt:new Date(at).toISOString(),image:safeUrl(a.socialimage)});
  }
- return items.sort((a,b)=>b.seenAt.localeCompare(a.seenAt)).slice(0,25);
+ return items.sort((a,b)=>b.seenAt.localeCompare(a.seenAt));
 }
 
 const rssUrls:Record<NewsCategory,string[]>={
@@ -67,7 +68,7 @@ async function loadPublisherNews(category:NewsCategory):Promise<Feed>{
   return parsePublisherRss(await r.text(),category);
  }));
  const seen=new Set<string>();
- const items=responses.flatMap(r=>r.status==="fulfilled"?r.value:[]).sort((a,b)=>b.seenAt.localeCompare(a.seenAt)).filter(a=>{if(seen.has(a.url))return false;seen.add(a.url);return true}).slice(0,25);
+ const items=rankNews(category,responses.flatMap(r=>r.status==="fulfilled"?r.value:[]).sort((a,b)=>b.seenAt.localeCompare(a.seenAt)).filter(a=>{if(seen.has(a.url))return false;seen.add(a.url);return true}));
  if(!items.length)throw Error("rss_empty");
  const feed:Feed={category,items,fetchedAt:Date.now()};
  cache.set(category,feed);return feed;
@@ -77,7 +78,7 @@ export async function loadAdminNews(category:NewsCategory):Promise<{ok:true;feed
  const now=Date.now(),old=cache.get(category);
  const snapshot=():Feed|null=>{
   const stored=newsSnapshot[category];
-  const items=stored.items.filter(a=>Date.parse(a.seenAt)<=now+300000&&Date.parse(a.seenAt)>now-72*3600000).map(a=>({...a}));
+  const items=rankNews(category,stored.items.filter(a=>Date.parse(a.seenAt)<=now+300000&&Date.parse(a.seenAt)>now-72*3600000).map(a=>({...a})));
   return items.length?{category,items,fetchedAt:stored.fetchedAt,stale:true}:null;
  };
  if(old&&now-old.fetchedAt<900000)return {ok:true,feed:old};
@@ -99,7 +100,7 @@ export async function loadAdminNews(category:NewsCategory):Promise<{ok:true;feed
     const raw=await r.text();
     if(r.status===429||/limit requests|too many requests|rate limit/i.test(raw.slice(0,500))){blockedUntil=Date.now()+300000;throw Error("news_rate_limited")}
     if(!r.ok||raw.length>1000000)throw Error("news_unavailable");
-    const items=normalizeAdminNews(JSON.parse(raw));
+    const items=rankNews(category,normalizeAdminNews(JSON.parse(raw)));
     if(!items.length)return loadPublisherNews(category);
     const feed:Feed={category,items,fetchedAt:Date.now()};
     cache.set(category,feed);return feed;
