@@ -161,7 +161,7 @@ async function readResource(resource: Resource, page: number) {
       api.from("reseller_help_settings").select("slug",{count:"exact"}).eq("enabled",true).order("slug").limit(40),
     ]);
     if ([status,help].some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length)) throw new Error("public_snapshot_incomplete");
-    const entries = [
+    const entries: {kind:string;slug:string}[] = [
       ...status.data.map((r:{slug:string})=>({kind:"status",slug:r.slug})),
       ...help.data.map((r:{slug:string})=>({kind:"help",slug:r.slug})),
     ];
@@ -179,7 +179,7 @@ async function readResource(resource: Resource, page: number) {
         const servers=data.servers.map((s:Record<string,unknown>)=>{
           if(typeof s.id!=="string"||typeof s.name!=="string")throw new Error("public_server_invalid");
           const common={id:s.id,name:text(s.name,200)};
-          return kind==="status"?{...common,description:text(s.description,500),current_status:text(s.current_status,30),dns_status:text(s.dns_status,30),dns_enabled:s.dns_enabled===true,last_checked_at:text(s.last_checked_at,40),last_dns_check_at:text(s.last_dns_check_at,40),monitoring_paused:s.monitoring_paused!==false,last_latency_ms:number(s.last_latency_ms)}
+          return kind==="status"?{...common,description:text(s.description,500),current_status:text(s.current_status,30),dns_status:text(s.dns_status,30),dns_enabled:s.dns_enabled!==false,last_checked_at:text(s.last_checked_at,40),last_dns_check_at:text(s.last_dns_check_at,40),monitoring_paused:s.monitoring_paused!==false,last_latency_ms:number(s.last_latency_ms)}
           :{...common,status:text(s.status,30),checked_at:text(s.checked_at,40),dns_label:text(s.dns_label,200)};
         });
         const payload=kind==="status"?{name:text(data.name,100),description:text(data.description,240),checked_at:text(data.checked_at,40),servers}
