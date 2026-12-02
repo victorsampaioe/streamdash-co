@@ -15,7 +15,7 @@ const fmt=(s:string)=>new Date(s).toLocaleString("pt-BR",{timeZone:"America/Fort
 const validUrl=(s:string)=>{try{return new URL(s).protocol==="https:"}catch{return false}};
 async function loadNews(category:Category){
  const result=await getAdminVitrineNews({data:{category}});
- if(!result.ok)throw Error(result.error==="news_rate_limited"?"GDELT limitou temporariamente as consultas. Use a opção manual ou tente mais tarde.":"Fonte de notícias temporariamente indisponível. Use a opção manual.");
+ if(!result.ok)throw Error(result.error==="news_rate_limited"?"GDELT limitou temporariamente as consultas. Tente novamente mais tarde.":"Fonte de notícias temporariamente indisponível. Tente novamente mais tarde.");
  const body=result.feed;
  if(body.category!==category||!Array.isArray(body.items)||body.items.some(a=>!validUrl(a.url)||typeof a.title!=="string"))throw Error("Resposta de notícias inválida.");
  return body;
@@ -100,7 +100,7 @@ export function NewsVitrinePanel(){
  const preview=output?.key===key?output:null;
  return <div className="space-y-5">
  <Card className="p-5 sm:p-6 space-y-3"><div className="flex items-center gap-3"><Newspaper className="h-7 w-7 text-primary"/><div><h2 className="text-xl font-bold">Vitrine de Notícias · Beta Admin</h2><p className="text-sm text-muted-foreground">Destaques do momento · Posts automáticos com sua identidade visual</p></div></div>
- <div className="grid grid-cols-3 gap-2">{categories.map(c=><Button key={c.id} variant={category===c.id?"default":"outline"} onClick={()=>{setCategory(c.id);setChosen(null);setOutput(null)}}><c.icon className="h-4 w-4 mr-1"/>{c.label}</Button>)}</div>
+ <div className="grid grid-cols-3 gap-2">{categories.map(c=><Button key={c.id} variant={category===c.id?"default":"outline"} onClick={()=>{if(c.id!==category){setCategory(c.id);setChosen(null)}}}><c.icon className="h-4 w-4 mr-1"/>{c.label}</Button>)}</div>
  <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{news.data?"Consulta: "+fmt(new Date(news.data.fetchedAt).toISOString()):"Notícias dos últimos 3 dias"}</p><Button size="sm" variant="outline" disabled={news.isFetching} onClick={()=>news.refetch()}><RefreshCw className="h-4 w-4 mr-1"/>Atualizar</Button></div>
  {news.data?.stale&&<p className="text-amber-400 text-sm">Última consulta disponível; confira a data da notícia.</p>}
  {news.isPending&&<p>Buscando os principais destaques...</p>}
