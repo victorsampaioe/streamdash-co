@@ -5,7 +5,7 @@ import { Activity, Eye, EyeOff, KeyRound, RefreshCw, Zap } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getSignupConfig } from "@/lib/signup.functions";
 import { normalizeUsername, validateEmail, validatePassword, validateUsername } from "@/lib/signup-validation";
-import { TurnstileWidget, resetTurnstile } from "@/components/auth/turnstile-widget";
+import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,12 +46,14 @@ export default function AuthPage() {
   const [emailExists, setEmailExists] = useState(false);
   const [honeypot, setHoneypot] = useState("");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [challengeVersion, setChallengeVersion] = useState(0);
+  const refreshChallenge = () => { setTurnstileToken(null); setChallengeVersion(v => v + 1); };
   const [inAppBrowser, setInAppBrowser] = useState(false);
   useEffect(() => {
     setInAppBrowser(/Instagram|FBAN|FBAV|FB_IAB|Messenger/i.test(navigator.userAgent));
   }, []);
 
-  const { data: signupConfig } = useQuery({ queryKey: ["signup-config"], queryFn: () => getSignupConfig(), staleTime: 30 * 60 * 1000 });
+  const { data: signupConfig, isPending: signupConfigPending, isError: signupConfigError, refetch: reloadSignupConfig } = useQuery({ queryKey: ["signup-config"], queryFn: () => getSignupConfig(), staleTime: 60 * 1000, retry: 1, refetchOnMount: "always" });
   useEffect(() => {
     if(tab!=="signup")return;
     void trackAcquisitionPage("signup");
@@ -150,6 +152,7 @@ export default function AuthPage() {
     if (!passwordCheck.ok) return toast.error(passwordCheck.error);
     if (password !== confirmPassword) return toast.error("As senhas digitadas são diferentes.");
     if (availability === "taken") return toast.error("Este usuário já está cadastrado.");
+    if (!signupConfig || signupConfigPending || signupConfigError) return toast.error("A verificação de segurança ainda não está disponível. Tente recarregá-la.");
     if (signupConfig?.captchaSetupIssue) return toast.error("O cadastro está temporariamente indisponível. Entre em contato com o suporte.");
     if (siteKey && !turnstileToken) return toast.error(inAppBrowser ? "Confirme o desafio de segurança. Se ele não abrir, use o menu do Instagram ou Facebook e escolha Abrir no navegador." : "Conclua a verificação de segurança antes de continuar.");
     if (loading) return;
@@ -193,8 +196,7 @@ export default function AuthPage() {
       // No modo acesso rápido o erro também precisa ser mostrado: ocultar
       // a falha dava a impressão de botão travado e incentivava novos cliques.
       toast.error(message);
-      setTurnstileToken(null);
-      resetTurnstile();
+      refreshChallenge();
     } finally { setLoading(false); }
   }
 
@@ -252,8 +254,10 @@ export default function AuthPage() {
           Você está no navegador interno do Instagram/Facebook. O cadastro funciona normalmente aqui. Se a verificação de segurança não carregar, abra esta mesma página no Safari ou Chrome pelo menu do aplicativo. Não é preciso aceitar cookies de publicidade.
         </p>}
         {signupConfig?.captchaSetupIssue && <p role="alert" className="rounded-md border border-destructive/30 p-3 text-xs text-destructive">A verificação de segurança está em manutenção. O suporte precisa concluir a configuração.</p>}
-        {siteKey && <TurnstileWidget siteKey={siteKey} onToken={setTurnstileToken} />}
-        <Button type="submit" disabled={loading || availability === "taken" || !passwordsMatch} className="w-full">{loading ? "Criando..." : "CRIAR MINHA CONTA"}</Button>
+        {signupConfigPending && <p role="status" className="text-xs text-muted-foreground">Carregando a verificação de segurança…</p>}
+        {signupConfigError && <div role="alert" className="rounded-md border border-destructive/30 p-3 text-xs">Não foi possível carregar a proteção do cadastro. <button type="button" className="underline" onClick={()=>void reloadSignupConfig()}>Tentar novamente</button></div>}
+        {siteKey && <div className="space-y-2"><TurnstileWidget key={challengeVersion} siteKey={siteKey} onToken={setTurnstileToken} /><p role="status" className="text-xs text-muted-foreground">{turnstileToken ? "Verificação de segurança concluída." : "Aguardando verificação de segurança."}</p><button type="button" disabled={loading} className="text-xs text-primary underline" onClick={refreshChallenge}>Renovar verificação de segurança</button></div>}
+        <Button type="submit" disabled={loading || availability === "taken" || !passwordsMatch || !signupConfig || signupConfigPending || signupConfigError || !!signupConfig.captchaSetupIssue || (!!siteKey && !turnstileToken)} className="w-full">{loading ? "Criando..." : "CRIAR MINHA CONTA"}</Button>
         <div className="border-t border-border pt-4 space-y-3"><Button type="button" variant="outline" className="w-full" disabled={generating || loading} onClick={suggestUsername}><Zap className="h-4 w-4" /> {generating ? "Gerando acesso..." : "Criar acesso rápido"}</Button>{quickMode && <Button type="button" variant="ghost" className="w-full" onClick={() => { const next = generatePassword(); setPassword(next); setConfirmPassword(next); setShowPassword(true); }}><KeyRound className="h-4 w-4" /> Gerar senha segura</Button>}</div>
         <p className="text-center text-sm text-muted-foreground">Já possui conta? <button type="button" onClick={() => setTab("signin")} className="font-medium text-primary">Entrar</button></p>
       </form></TabsContent>
