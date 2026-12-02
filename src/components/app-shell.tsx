@@ -224,13 +224,14 @@ const MAIN_NAV=[
  {to:"/app/ativacao-aplicativos",label:"Ativar aplicativos"},
  {to:"/app/tvplus-express",label:"TV+ Express"},
  {to:"/app/ativacao-anual",label:"Ativação anual"},
+ {to:"/app/sorteios",label:"Sorteios"},
  {to:"/app/servers",label:"Meus servidores"},
 ] as const;
 const NAV_GROUPS=[
  {name:"Artes e vitrines",icon:Sparkles,routes:["/vitrine-futebol","/vitrine-basquete","/vitrine-ufc","/vitrine-precos","/vitrine-banner","/vitrine-noticias","/vitrine-ai","/vitrine-video-modelos"]},
  {name:"Monitoramento DNS",icon:Activity,routes:["/app/falhas","/app/radar-bloqueios","/app/diagnostico","/app/performance","/app/ranking","/aplicativos","/app/evidencias"]},
  {name:"Inteligência e conteúdo",icon:Film,routes:["/app/central","/app/radar","/app/inteligencia","/app/conteudo-servidor"]},
- {name:"Minha revenda",icon:ShoppingBag,routes:["/app/sorteios","/app/reseller","/app/pagina","/app/central-clientes","/app/indique","/app/achievements","/app/parceiro-aplicativo"]},
+ {name:"Minha revenda",icon:ShoppingBag,routes:["/app/reseller","/app/pagina","/app/central-clientes","/app/indique","/app/achievements","/app/parceiro-aplicativo"]},
  {name:"Minha conta",icon:Settings2,routes:["/app/subscription","/app/configuracoes#identidade-visual","/app/ajuda"]},
 ] as const;
 const SHORT_LABELS:Record<string,string>={
@@ -256,7 +257,7 @@ function NavList({onNavigate}:{onNavigate?:()=>void}){
  useEffect(()=>{setOpen(activeGroup)},[activeGroup]);
  function renderItem(it:typeof items[number],nested=false){
   const active=matches(it.to);
-  const cls=cn("sm-command-nav-item group relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",active?"bg-primary/15 text-primary font-semibold":"text-sidebar-foreground/80 hover:bg-sidebar-accent/65 hover:text-sidebar-foreground",nested&&"text-xs");
+  const cls=cn("sm-command-nav-item group relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",active?"bg-primary/15 text-primary font-semibold":"text-sidebar-foreground/80 hover:bg-sidebar-accent/65 hover:text-sidebar-foreground",nested&&"text-xs",it.to==="/app/sorteios"&&!active&&"border border-amber-400/25 bg-amber-400/10 text-amber-300 hover:bg-amber-400/15 hover:text-amber-200");
   const content=<><it.icon className="h-4 w-4 shrink-0"/><span className="min-w-0 flex-1">{it.label}</span></>;
   if(it.to==="/app/admin#noticias")return <a key={it.to} href={it.to} className={cls} onClick={onNavigate}>{content}</a>;
   if(it.to==="/app/configuracoes#identidade-visual")return <button type="button" key={it.to} className={cls} onClick={()=>{onNavigate?.();openBrandSettings()}}>{content}</button>;
