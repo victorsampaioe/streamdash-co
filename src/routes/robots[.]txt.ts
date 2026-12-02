@@ -11,6 +11,7 @@ Disallow: /admin/
 Disallow: /auth
 Disallow: /dashboard/
 Disallow: /config/
+Allow: /api/public/activation-catalog
 Disallow: /api/
 
 Sitemap: https://streammonitor.site/sitemap.xml`;
