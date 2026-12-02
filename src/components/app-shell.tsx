@@ -9,7 +9,7 @@ import {OfficialBrandMark} from "@/components/vitrine/football-model-gallery";
 
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode, createContext, useContext } from "react";
-import {fetchNavigationAdminAccess,fetchUserRoles,fetchIsDesignerMaster,fetchIsAppPartner,signOutBackend} from "@/lib/backend/selected/shell-access";
+import {shellBackendNative,fetchNavigationAdminAccess,fetchUserRoles,fetchIsDesignerMaster,fetchIsAppPartner,signOutBackend} from "@/lib/backend/selected/shell-access";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetHeader } from "@/components/ui/sheet";
