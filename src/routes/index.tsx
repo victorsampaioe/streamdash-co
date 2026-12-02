@@ -536,7 +536,7 @@ function Landing() {
               <Link to="/monitoramento-iptv" className="w-fit hover:text-blue-400">Monitoramento IPTV</Link>
               <Link to="/monitoramento-dns" className="w-fit hover:text-blue-400">Monitoramento DNS</Link>
               <Link to="/alertas-telegram" className="w-fit hover:text-blue-400">Alertas</Link>
-              <Link to="/ativacao-de-aplicativos" className="w-fit hover:text-blue-400">Ativação de aplicativos</Link>
+              <Link to="/ativacao-de-aplicativos" className="w-fit hover:text-blue-400">Ativação de aplicativos</Link><a href="/ativar-smartone" className="w-fit hover:text-blue-400">Ativar SmartOne IPTV</a><a href="/ativar-bob-player" className="w-fit hover:text-blue-400">Ativar BOB Player</a><a href="/ativar-9xtream" className="w-fit hover:text-blue-400">Ativar 9Xtream</a>
             </nav>
           </div>
           <div>
