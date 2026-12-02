@@ -218,11 +218,7 @@ export const getCinematicBannerDetail=createServerFn({method:"POST"})
  * The service client runs only server-side, with an explicit owner_id
  * predicate on EVERY read, regardless of RLS availability.
  */
-export const getCinematicBannerBrand=createServerFn({method:"GET"})
-  .middleware([requireSupabaseAuth])
-  .handler(async ({context})=>{
-    await requirePaidFeature(context);
-    const ownerId=context.userId;
+async function resolveCinematicBannerBrand(ownerId:string){
     const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
     const db=supabaseAdmin as any;
     // Many resellers already uploaded their logo in the player, help
@@ -287,8 +283,21 @@ export const getCinematicBannerBrand=createServerFn({method:"GET"})
       color:colorPattern.test(resolvedColor)?resolvedColor:"#2563eb",
     };
     return {currentOwner:ownerId,brands:[brand]};
+}
+
+export const getCinematicBannerBrand=createServerFn({method:"GET"})
+  .middleware([requireSupabaseAuth])
+  .handler(async ({context})=>{
+    await requirePaidFeature(context);
+    return resolveCinematicBannerBrand(context.userId);
   });
 
+export const getAdminNewsBrand=createServerFn({method:"GET"})
+  .middleware([requireSupabaseAuth])
+  .handler(async ({context})=>{
+    await requireVitrineAdmin(context);
+    return resolveCinematicBannerBrand(context.userId);
+  });
 
 // Reuse the already verified admin session. The news provider never receives
 // the bearer token, and the admin check runs before each cached or live read.
