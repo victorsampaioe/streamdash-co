@@ -1329,20 +1329,29 @@ export async function runIptvSync(serverId: string, opts: { mode?: "smart" | "fu
       confirmations: 2,
     });
   }
-  if (health < 70 && (lastSync?.health_score ?? 100) >= 70) {
+  if (health < 70) {
     pushAlert({
       kind: "health_drop", severity: "critical", title: "🚨 Seu servidor perdeu desempenho",
       detail: `Detectamos degradação antes da queda. Health Score: ${health}%`,
+      confirmations: 2,
     });
   }
 
   try {
     const { dispatchAlerts } = await import("./alert-state.server");
-    await dispatchAlerts(serverId, alerts, [
-      "login_invalid", "api_slow", "api_down", "playlist_broken",
-      "account_expiring", "connections_limit", "content_live_empty",
-      "stream_offline", "health_drop",
-    ]);
+    // Only resolve an incident when this run actually measured the signal.
+    // A skipped sample, cached result or unavailable API is not recovery.
+    const evaluated = ["api_down"];
+    if (x.login_checked) evaluated.push("login_invalid");
+    if (typeof x.api_ms === "number" && x.api_ms > 0 && x.json_valid) evaluated.push("api_slow");
+    if (m3u && typeof m3u.playlist_ok === "boolean") evaluated.push("playlist_broken");
+    if (x.account?.days_to_expire != null) evaluated.push("account_expiring");
+    if (x.account?.max_connections != null && x.account.active_connections != null) evaluated.push("connections_limit");
+    if (x.login_ok && !x.catalog_cached) evaluated.push("content_live_empty");
+    if (streamProbes.length > 0) evaluated.push("stream_offline");
+    // Hysteresis: below 70 is degraded; 70–74 is not verified recovery.
+    if (health >= 75) evaluated.push("health_drop");
+    await dispatchAlerts(serverId, alerts, evaluated);
   } catch (e) {
     console.warn("[iptv] falha ao despachar alertas:", (e as Error)?.message);
   }
