@@ -33,7 +33,7 @@ const MESSAGE = [
 
 type Channel = { id: string; owner_id: string; target: string };
 
-export async function enqueueAppActivationLaunchOnce() {
+async function enqueueAnnouncementOnce(EVENT:string, ENQUEUE_DEADLINE:number, MESSAGE:string) {
   if (Date.now() >= ENQUEUE_DEADLINE) return { skipped: "deadline" };
   const { data: existingCampaign, error: campaignCheckError } = await supabaseAdmin.from("app_settings")
     .select("key").eq("key", EVENT).maybeSingle();
@@ -81,4 +81,32 @@ export async function enqueueAppActivationLaunchOnce() {
     .upsert({ key: EVENT, value: { eligible: targets.size, attempted, queued_at: new Date().toISOString() }, updated_at: new Date().toISOString() }, { onConflict: "key" });
   if (checkpointError) throw new Error("activation_announcement_checkpoint_write_failed");
   return { eligible: targets.size, attempted };
+}
+
+/** Preserve the original launch checkpoint and its deadline. */
+export async function enqueueAppActivationLaunchOnce() {
+  return enqueueAnnouncementOnce(EVENT, ENQUEUE_DEADLINE, MESSAGE);
+}
+
+const CHRISTMAS_EVENT = "christmas_quarterly_20261201";
+const CHRISTMAS_DEADLINE = Date.parse("2026-12-16T03:00:00Z");
+const CHRISTMAS_MESSAGE = [
+  "🎄 <b>PROMOÇÃO DE NATAL — STREAM MONITOR</b>",
+  "",
+  "🎁 <b>3 meses de Stream Monitor por apenas R$ 50,00!</b>",
+  "De R$ 65,00 por R$ 50,00. Economize R$ 15,00 no plano trimestral.",
+  "",
+  "✅ Clientes novos, ativos e inativos, inclusive revendedores.",
+  "📅 De 01/12 até 15/12/2026 às 23h59 (horário de Brasília).",
+  "💳 Aproveite ou renove pelo Pix no painel:",
+  "https://streammonitor.site/app/subscription",
+  "",
+  "💙 Stream Monitor — Sempre inovando!",
+  "",
+  "Para deixar de receber comunicados pelo bot, desative o canal Telegram nas configurações de alertas.",
+].join("\n");
+
+export async function enqueueChristmasQuarterlyPromoOnce() {
+  if (Date.now() < Date.parse("2026-12-01T03:00:00Z")) return { skipped: "not_started" };
+  return enqueueAnnouncementOnce(CHRISTMAS_EVENT, CHRISTMAS_DEADLINE, CHRISTMAS_MESSAGE);
 }
