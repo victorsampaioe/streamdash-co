@@ -11,25 +11,41 @@ declare global {
 }
 
 const SCRIPT_ID = "cf-turnstile-script";
+let scriptPromise: Promise<void> | null = null;
 
 function loadScript(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (window.turnstile) return resolve();
+  if (window.turnstile) return Promise.resolve();
+  if (scriptPromise) return scriptPromise;
+  scriptPromise = new Promise<void>((resolve, reject) => {
     const existing = document.getElementById(SCRIPT_ID) as HTMLScriptElement | null;
-    if (existing) {
-      existing.addEventListener("load", () => resolve());
-      existing.addEventListener("error", () => reject(new Error("turnstile load error")));
-      return;
+    const script = existing ?? document.createElement("script");
+    const timer = window.setTimeout(() => fail(), 15000);
+    function cleanup() {
+      window.clearTimeout(timer);
+      script.removeEventListener("load", loaded);
+      script.removeEventListener("error", fail);
     }
-    const s = document.createElement("script");
-    s.id = SCRIPT_ID;
-    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-    s.async = true;
-    s.defer = true;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error("turnstile load error"));
-    document.head.appendChild(s);
-  });
+    function fail() {
+      cleanup();
+      script.remove();
+      reject(new Error("turnstile load error"));
+    }
+    function loaded() {
+      cleanup();
+      if (window.turnstile) resolve();
+      else fail();
+    }
+    script.addEventListener("load", loaded, {once:true});
+    script.addEventListener("error", fail, {once:true});
+    if (!existing) {
+      script.id = SCRIPT_ID;
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+  }).catch(error => { scriptPromise = null; throw error; });
+  return scriptPromise;
 }
 
 interface Props {
@@ -51,13 +67,15 @@ export function TurnstileWidget({ siteKey, onToken }: Props) {
         widgetId.current = window.turnstile.render(ref.current, {
           sitekey: siteKey,
           theme: "dark",
-          appearance: "interaction-only",
-          callback: (token: string) => cb.current(token),
-          "expired-callback": () => cb.current(null),
-          "error-callback": () => cb.current(null),
+          appearance: "always",
+          "refresh-expired": "auto",
+          retry: "auto",
+          callback: (token: string) => { if (!cancelled) cb.current(token); },
+          "expired-callback": () => { if (!cancelled) cb.current(null); },
+          "error-callback": () => { if (!cancelled) cb.current(null); },
         });
       })
-      .catch(() => cb.current(null));
+      .catch(() => { if (!cancelled) cb.current(null); });
 
     return () => {
       cancelled = true;
@@ -65,6 +83,7 @@ export function TurnstileWidget({ siteKey, onToken }: Props) {
         try {
           window.turnstile.remove(widgetId.current);
         } catch { /* ignore */ }
+        widgetId.current = null;
       }
     };
   }, [siteKey]);
