@@ -1,9 +1,10 @@
 {
-  // Extend the existing Vitrine Worker; do not deploy a duplicate service.
-  "name": "streammonitor-vitrine-ai",
-  "main": "worker.js",
+  // Private staging environment of the same Vitrine implementation; preserve legacy production.
+  "name": "streammonitor-vitrine-ai-staging",
+  "main": "staging-worker.mjs",
   "compatibility_date": "2026-11-15",
-  "workers_dev": true,
+  "workers_dev": false,
+  "preview_urls": false,
   "ai": { "binding": "AI" },
   "services": [{ "binding": "CORE", "service": "streammonitor-core-api-staging" }],
   "d1_databases": [{
