@@ -51,7 +51,7 @@ function RafflesPage(){
    <div className="flex items-center gap-4"><div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><Gift size={34}/></div><div><h1 className="text-2xl sm:text-3xl font-bold">Sorteios</h1><p className="text-muted-foreground">Stream Monitor</p></div></div>
    <p className="mt-4 text-sm text-muted-foreground">Participação sem cobrança adicional para assinantes ativos e revendedores com créditos disponíveis.</p>
    {campaigns.isPending&&<p className="mt-4 text-sm">Consultando sorteios...</p>}
-   {campaigns.isError&&<p className="mt-4 text-sm text-destructive">Não foi possível consultar os sorteios. <button className="underline" onClick={()=>campaigns.refetch()}>Tentar novamente</button></p>}
+   {campaigns.isError&&<p className="mt-4 text-sm text-destructive">{campaigns.error instanceof Error?campaigns.error.message:"Não foi possível consultar os sorteios."} <button className="underline" onClick={()=>campaigns.refetch()}>Tentar novamente</button></p>}
    {campaigns.isSuccess&&campaigns.data.campaigns.length===0&&<div className="mt-6 rounded-xl border border-border bg-background/45 p-5 text-center"><Clock className="mx-auto mb-3 text-muted-foreground"/><h2 className="text-lg font-semibold">Nenhum sorteio aberto</h2><p className="mt-2 text-sm text-muted-foreground">Os próximos sorteios aparecerão aqui.</p></div>}
    {campaigns.data?.campaigns.map(d=><div key={d.id} className="mt-4 space-y-3 rounded-xl border bg-background/60 p-5">
     {d.cover_image&&<img src={d.cover_image} alt={"Capa: "+d.title} className="w-full max-h-[420px] rounded-xl object-contain bg-black/20"/>}
@@ -70,7 +70,7 @@ function RafflesPage(){
   <Card className="space-y-4 p-5 sm:p-6">
    <div className="flex items-center gap-3"><History className="h-6 w-6 text-primary"/><div><h2 className="text-xl font-bold">Histórico de sorteios</h2><p className="text-sm text-muted-foreground">Confira os sorteios anteriores e seus ganhadores.</p></div></div>
    {history.isPending&&<p className="text-sm text-muted-foreground">Carregando histórico...</p>}
-   {history.isError&&<p className="text-sm text-destructive">Não foi possível consultar o histórico. <button className="underline" onClick={()=>history.refetch()}>Tentar novamente</button></p>}
+   {history.isError&&<p className="text-sm text-destructive">{history.error instanceof Error?history.error.message:"Não foi possível consultar o histórico."} <button className="underline" onClick={()=>history.refetch()}>Tentar novamente</button></p>}
    {history.isSuccess&&!history.data.length&&<p className="text-sm text-muted-foreground">Nenhum sorteio encerrado nesta página.</p>}
    <div className="grid gap-4 sm:grid-cols-2">{history.data?.map(d=><div key={d.id} className="rounded-xl border bg-background/50 overflow-hidden">
     {d.cover_image&&<img src={d.cover_image} alt={"Capa: "+d.title} className="w-full max-h-56 object-contain bg-black/20" loading="lazy"/>}
@@ -82,7 +82,7 @@ function RafflesPage(){
    </div>)}</div>
    {(historyPage>0||history.data?.length===8)&&<div className="flex items-center justify-between gap-2"><Button variant="outline" disabled={historyPage===0||history.isFetching} onClick={()=>setHistoryPage(p=>Math.max(0,p-1))}>Anterior</Button><span className="text-xs text-muted-foreground">Página {historyPage+1}</span><Button variant="outline" disabled={history.data?.length!==8||history.isFetching} onClick={()=>setHistoryPage(p=>p+1)}>Próxima</Button></div>}
   </Card>
-  {access.isError&&<p className="text-sm text-muted-foreground">Não foi possível verificar as permissões. <button className="underline" onClick={()=>access.refetch()}>Tentar novamente</button></p>}
+  {access.isError&&<p className="text-sm text-muted-foreground">{access.error instanceof Error?access.error.message:"Não foi possível verificar as permissões."} <button className="underline" onClick={()=>access.refetch()}>Tentar novamente</button></p>}
   {access.data?.admin===true&&<Card className="space-y-5 p-5 sm:p-6">
    <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-bold">Admin · Gestão de sorteios</h2><p className="text-sm text-muted-foreground">Crie, publique e gerencie seus sorteios.</p></div><Button onClick={()=>setEditing(v=>!v)}><Plus size={18} className="mr-2"/>{editing?"Fechar":"Novo rascunho"}</Button></div>
    <div className="rounded-lg border border-amber-500/30 p-3 text-sm text-amber-300">A publicação é controlada pelo Admin. Observe as regras legais aplicáveis à promoção antes de abrir inscrições.</div>
@@ -99,7 +99,7 @@ function RafflesPage(){
     <Button type="submit" disabled={create.isPending||coverBusy}>{create.isPending?"Salvando...":"Salvar rascunho"}</Button>
    </form>}
    {drafts.isPending&&<p className="text-sm text-muted-foreground">Carregando rascunhos...</p>}
-   {drafts.isError&&<p className="text-sm text-destructive">Não foi possível consultar os rascunhos. <button className="underline" onClick={()=>drafts.refetch()}>Tentar novamente</button></p>}
+   {drafts.isError&&<p className="text-sm text-destructive">{drafts.error instanceof Error?drafts.error.message:"Não foi possível consultar os rascunhos."} <button className="underline" onClick={()=>drafts.refetch()}>Tentar novamente</button></p>}
    {drafts.data?.length===0&&<p className="text-sm text-muted-foreground">Nenhum rascunho cadastrado.</p>}
    {drafts.data?.map(d=><div key={d.id} className="rounded-xl border p-4 space-y-3">
     {d.cover_image&&<img src={d.cover_image} alt={"Capa: "+d.title} className="max-h-56 w-full rounded-lg object-contain bg-black/20"/>}
