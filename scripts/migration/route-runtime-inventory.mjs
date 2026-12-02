@@ -126,8 +126,8 @@ function markdown(report) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const args = process.argv.slice(2);
-  const out = args[0];
-  if (!out || out.startsWith("--")) throw new Error("Provide a JSON destination inside the project");
+  // Default destination keeps `node <script> --check-cloudflare` usable; the gate itself is unchanged.
+  const out = args[0] && !args[0].startsWith("--") ? args[0] : "/tmp/route-runtime-inventory.json";
   const report = inventory(process.cwd(),args.includes("--check-cloudflare")?"cloudflare":"legacy");
   writeFileSync(out, JSON.stringify(report, null, 2) + "\n");
   const md = args.indexOf("--md");
