@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -151,6 +151,46 @@ async function readResource(resource: Resource, page: number) {
       .select("name,current_status,last_checked_at",{count:"exact"}).eq("is_public",true).order("name").limit(1000);
     if(directoryError||!Array.isArray(data)||count!==data.length)throw new Error("directory_incomplete");
     return {records:data,has_more:false,total_count:count};
+  }
+  if (resource === "public_reseller_snapshots") {
+    if (page !== 0) throw new Error("snapshot_page_invalid");
+    // Only the existing public RPCs decide publication; never export private table rows.
+    const api = supabaseAdmin as any;
+    const [status, help] = await Promise.all([
+      api.from("reseller_status_pages").select("slug",{count:"exact"}).eq("is_public",true).order("slug").limit(40),
+      api.from("reseller_help_settings").select("slug",{count:"exact"}).eq("enabled",true).order("slug").limit(40),
+    ]);
+    if ([status,help].some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length)) throw new Error("public_snapshot_incomplete");
+    const entries = [
+      ...status.data.map((r:{slug:string})=>({kind:"status",slug:r.slug})),
+      ...help.data.map((r:{slug:string})=>({kind:"help",slug:r.slug})),
+    ];
+    const text=(v:unknown,max:number)=>typeof v==="string"?v.slice(0,max):null;
+    const number=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)?v:null;
+    const records: {snapshot_key:string;payload:Record<string,unknown>}[]=[];
+    // Bound the concurrency and reject incomplete exports. No private IDs, hosts or credentials.
+    for(let offset=0;offset<entries.length;offset+=4){
+      const batch=await Promise.all(entries.slice(offset,offset+4).map(async ({kind,slug})=>{
+        if(!/^[a-z0-9-]{1,64}$/.test(slug))throw new Error("public_slug_invalid");
+        const {data,error}=await api.rpc(kind==="status"?"get_public_reseller_status":"get_public_reseller_help",{_slug:slug});
+        if(error)throw new Error("public_rpc_unavailable");
+        if(data===null)return null; // unpublished between listing and the RPC
+        if(!data||typeof data.name!=="string"||!Array.isArray(data.servers)||data.servers.length>80)throw new Error("public_rpc_invalid");
+        const servers=data.servers.map((s:Record<string,unknown>)=>{
+          if(typeof s.id!=="string"||typeof s.name!=="string")throw new Error("public_server_invalid");
+          const common={id:s.id,name:text(s.name,200)};
+          return kind==="status"?{...common,description:text(s.description,500),current_status:text(s.current_status,30),dns_status:text(s.dns_status,30),dns_enabled:s.dns_enabled===true,last_checked_at:text(s.last_checked_at,40),last_dns_check_at:text(s.last_dns_check_at,40),monitoring_paused:s.monitoring_paused!==false,last_latency_ms:number(s.last_latency_ms)}
+          :{...common,status:text(s.status,30),checked_at:text(s.checked_at,40),dns_label:text(s.dns_label,200)};
+        });
+        const payload=kind==="status"?{name:text(data.name,100),description:text(data.description,240),checked_at:text(data.checked_at,40),servers}
+          :{name:text(data.name,100),tagline:text(data.tagline,240),intro:text(data.intro,500),logo_url:text(data.logo_url,2048),primary_color:text(data.primary_color,16),accent_color:text(data.accent_color,16),whatsapp:text(data.whatsapp,40),servers};
+        if(JSON.stringify(payload).length>80000)throw new Error("public_snapshot_oversize");
+        return {snapshot_key:kind+":"+slug,payload};
+      }));
+      for(const record of batch)if(record)records.push(record);
+    }
+    if(JSON.stringify(records).length>500000)throw new Error("public_export_oversize");
+    return {records,has_more:false,total_count:records.length};
   }
   const spec = TABLES[resource];
   const start = page * PAGE_SIZE;
