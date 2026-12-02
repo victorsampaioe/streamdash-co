@@ -292,20 +292,20 @@ export const getCinematicBannerBrand=createServerFn({method:"GET"})
     return resolveCinematicBannerBrand(context.userId);
   });
 
-export const getAdminNewsBrand=createServerFn({method:"GET"})
+export const getNewsVitrineBrand=createServerFn({method:"GET"})
   .middleware([requireSupabaseAuth])
   .handler(async ({context})=>{
-    await requireVitrineAdmin(context);
+    await requirePaidFeature(context);
     return resolveCinematicBannerBrand(context.userId);
   });
 
-// Reuse the already verified admin session. The news provider never receives
-// the bearer token, and the admin check runs before each cached or live read.
-export const getAdminVitrineNews=createServerFn({method:"POST"})
+// Reuse the verified paid session. The news provider never receives
+// the bearer token, and the paid entitlement check runs before each cached or live read.
+export const getNewsVitrineFeed=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
   .inputValidator((input)=>z.object({category:z.enum(["football","movie","series"])}).parse(input))
   .handler(async ({context,data})=>{
-    await requireVitrineAdmin(context);
+    await requirePaidFeature(context);
     const {loadAdminNews}=await import("./news-vitrine.server");
     if(data.category==="football")return loadAdminNews(data.category);
     const category=data.category;
@@ -329,11 +329,11 @@ export const getAdminVitrineNews=createServerFn({method:"POST"})
   });
 
 /** Read only public images from known publisher CDNs; no arbitrary URL proxy. */
-export const getAdminNewsImage=createServerFn({method:"POST"})
+export const getNewsVitrineImage=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
   .inputValidator((input)=>z.object({url:z.string().url().max(2048)}).parse(input))
   .handler(async ({context,data})=>{
-    await requireVitrineAdmin(context);
+    await requirePaidFeature(context);
     const allowed=(url:URL)=>url.protocol==="https:"&&!url.username&&!url.password&&!url.port&&(
       ["s2-ge.glbimg.com","s.glbimg.com","s2.glbimg.com","i.s3.glbimg.com","conteudo.imguol.com.br","imguol.com","image.tmdb.org"].includes(url.hostname)
     );
