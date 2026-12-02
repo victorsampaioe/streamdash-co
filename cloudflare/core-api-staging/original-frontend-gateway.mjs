@@ -241,13 +241,24 @@ async function publicReseller(request,env,url,slug,kind){
  if(request.method!=="GET")return fail(405);
  if(url.search)return fail(400);
  if(!env.MIGRATION_DB)return fail(503);
- const row=await env.MIGRATION_DB.prepare("SELECT payload_json,source_time_ms FROM migration_public_snapshots WHERE snapshot_key=?").bind(kind+":"+slug).first();
+ const rows=await env.MIGRATION_DB.batch([
+  env.MIGRATION_DB.prepare("SELECT source_time_ms FROM migration_public_snapshots WHERE snapshot_key='reseller_manifest'"),
+  env.MIGRATION_DB.prepare("SELECT payload_json,source_time_ms FROM migration_public_snapshots WHERE snapshot_key=?").bind(kind+":"+slug)
+ ]);
+ if(rows.some(r=>!r.success))return fail(503);
+ const manifest=rows[0].results?.[0],row=rows[1].results?.[0],now=Date.now();
+ if(!manifest||!Number.isSafeInteger(manifest.source_time_ms)||manifest.source_time_ms<now-SNAPSHOT_MAX_AGE_MS||manifest.source_time_ms>now+5000)return fail(503);
  if(!row)return fail(404);
- if(typeof row.source_time_ms!=="number"||Math.abs(Date.now()-row.source_time_ms)>SNAPSHOT_MAX_AGE_MS||typeof row.payload_json!=="string"||row.payload_json.length>200000)return fail(503);
+ if(row.source_time_ms!==manifest.source_time_ms||typeof row.payload_json!=="string"||row.payload_json.length>80000)return fail(503);
  const page=JSON.parse(row.payload_json);
- if(!page||typeof page!=="object"||Array.isArray(page)||!Array.isArray(page.servers))return fail(503);
- const servers=page.servers.map(({host,url:_u,owner_id,user_id,...rest})=>rest);
- return Response.json({ok:true,mode:"STAGING_READ_ONLY",page:{...page,servers}},{headers:PRIVATE});
+ if(!page||typeof page!=="object"||Array.isArray(page)||typeof page.name!=="string"||!Array.isArray(page.servers)||page.servers.length>80)return fail(503);
+ // Defense in depth: only whitelisted public fields reach the browser.
+ const fields=kind==="status"?["name","description","checked_at"]:["name","tagline","intro","logo_url","primary_color","accent_color","whatsapp"];
+ const serverFields=kind==="status"?["id","name","description","current_status","dns_status","dns_enabled","last_checked_at","last_dns_check_at","monitoring_paused","last_latency_ms"]:["id","name","status","checked_at","dns_label"];
+ const project=(o,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(o,k)).map(k=>[k,o[k]]));
+ if(page.servers.some(s=>!s||typeof s!=="object"||typeof s.id!=="string"||typeof s.name!=="string"))return fail(503);
+ const safe={...project(page,fields),servers:page.servers.map(s=>project(s,serverFields))};
+ return Response.json({ok:true,mode:"STAGING_READ_ONLY",page:safe},{headers:PRIVATE});
 }
 async function rankingRead(request,env,url){
  if(request.method!=="GET")return fail(405);
