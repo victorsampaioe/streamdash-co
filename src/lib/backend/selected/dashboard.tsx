@@ -15,7 +15,7 @@ import { ArrowRight, Plus, ServerIcon, HeartPulse, Tv, AlertCircle, CreditCard, 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useSubscription } from "@/hooks/use-subscription";
 import { getAnnualPromo } from "@/lib/annual-promo.functions";
-import { formatBRL } from "@/lib/payments";
+import { formatBRL, isChristmasQuarterlyPromoActive } from "@/lib/payments";
 import { effectiveAccessStatus, accessStatusLabel, isHttpCheckStale, dnsDisplayState, isDnsCheckStale, iptvServiceEvidence } from "@/lib/dns-state";
 
 
@@ -115,6 +115,16 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
+      {isChristmasQuarterlyPromoActive() && (
+        <Card className="flex flex-col items-start justify-between gap-4 rounded-2xl border-2 border-emerald-400/60 bg-gradient-to-r from-red-950 via-slate-950 to-emerald-950 p-5 text-white sm:flex-row sm:items-center">
+          <div className="space-y-2">
+            <p className="text-xs font-extrabold uppercase tracking-wide text-amber-300">🎄 Promoção de Natal · Até 15/12</p>
+            <h2 className="text-2xl font-black">3 meses por apenas R$ 50,00</h2>
+            <p className="text-sm text-slate-200">De R$ 65,00 por R$ 50,00. Oferta do Stream Monitor para clientes e revendedores, inclusive com assinatura vencida.</p>
+          </div>
+          <Link to="/app/subscription" className="shrink-0"><Button className="w-full bg-emerald-600 hover:bg-emerald-500 sm:w-auto">Aproveitar promoção <ArrowRight className="ml-2 h-4 w-4" /></Button></Link>
+        </Card>
+      )}
       {annualPromo && (
         <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border-2 border-amber-400/70 bg-gradient-to-r from-amber-400/20 to-orange-600/10 p-5">
           <div className="space-y-1">
