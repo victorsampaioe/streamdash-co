@@ -9,7 +9,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -24,7 +24,7 @@ import { trackPosthogPage } from "@/lib/posthog-analytics";
 import {trackAcquisitionPage} from "@/lib/acquisition-page";
 import { onConsentChange, readChoice } from "@/lib/consent";
 import { AdvertisingConsentBanner } from "@/components/advertising-consent-banner";
-import {VideoExportDock} from "@/components/vitrine/video-export-dock";
+const VideoExportDock = lazy(() => import("@/components/vitrine/video-export-dock").then(m => ({ default: m.VideoExportDock })));
 
 
 function NotFoundComponent() {
@@ -106,9 +106,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      // The optional font-display avoids a late font swap that moved the
-      // landing cards after first paint (large layout shifts on desktop).
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=optional" },
+      // Font stylesheet is loaded after hydration; application CSS stays critical.
     ],
   }),
   shellComponent: RootShell,
@@ -193,6 +191,19 @@ function RootComponent() {
   useEffect(() => installChunkRecovery(), []);
 
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // Keep the dock mounted after the first authenticated/video route, so ongoing video jobs survive navigation.
+  const [hasVisitedPanel, setHasVisitedPanel] = useState(false);
+  const needsVideoDock = isPrivatePath(pathname) || pathname.startsWith("/vitrine") || pathname.startsWith("/dashboard");
+  useEffect(() => { if (needsVideoDock) setHasVisitedPanel(true); }, [needsVideoDock]);
+  useEffect(() => {
+    const id = "sm-deferred-fonts";
+    if (document.getElementById(id)) return;
+    const stylesheet = document.createElement("link");
+    stylesheet.id = id;
+    stylesheet.rel = "stylesheet";
+    stylesheet.href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=optional";
+    document.head.appendChild(stylesheet);
+  }, []);
   useEffect(() => {
     const attribution = captureAttribution();
     if (backendConfig.mode !== "cloudflare" && attribution && !isPrivatePath(window.location.pathname)) {
@@ -234,7 +245,7 @@ function RootComponent() {
         <Outlet />
         <Toaster richColors position="top-right" />
         <AdvertisingConsentBanner />
-        <VideoExportDock />
+        {(needsVideoDock || hasVisitedPanel) && <Suspense fallback={null}><VideoExportDock /></Suspense>}
       </ThemeProvider>
     </QueryClientProvider>
   );
