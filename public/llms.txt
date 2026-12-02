@@ -1,27 +1,31 @@
-# Stream Monitor - LLM Guidance
+# Stream Monitor
 
-Stream Monitor is a professional 24/7 infrastructure monitoring platform specializing in IPTV, DNS, and server availability.
+> Plataforma brasileira para revendedores: consulta pública de preços e ativação de licenças de aplicativos reprodutores via Pix, monitoramento de servidores e DNS, alertas pelo Telegram e ferramentas de criação de artes.
 
-## Purpose
-- Real-time monitoring of IPTV panels, DNS records, HTTP/HTTPS endpoints, and SSL certificates.
-- Intelligent diagnostic motor to prevent false positives.
-- Instant Telegram alerts for infrastructure failures.
-- Multi-region global checks (SP, Ashburn, Frankfurt, Tokyo).
+O catálogo pode ser consultado sem cadastro. Solicitar uma licença exige acesso elegível no painel. Os preços e a disponibilidade podem mudar; consulte o catálogo antes de comprar. As licenças de reprodutores não incluem canais, filmes, séries, listas ou assinaturas de conteúdo.
 
-## Key Features
-- **IPTV Health Score**: 0-100% exclusive metric for stream quality and API availability.
-- **Content Radar**: Automatic detection of new movies and series on monitored IPTV networks.
-- **Reseller System**: Credit-based hierarchy for managing sub-accounts.
-- **Diagnostic Hub**: Tools for DNS, WHOIS, Ping, and IPTV Player API analysis.
+## Recursos principais
 
-## Site Structure
-- `/`: Public landing page with features and social proof.
-- `/auth`: Authentication gateway.
-- `/app/*`: Protected dashboard and monitoring tools (requires login).
-- `/blog`: Educational content about infrastructure and IPTV.
-- `/status/$slug`: Public status pages for specific monitors.
+- [Página inicial](https://streammonitor.site/): visão geral da plataforma e planos.
+- [Ativação de aplicativos](https://streammonitor.site/ativacao-de-aplicativos): catálogo público, preços e instruções de ativação.
+- [Revendedores](https://streammonitor.site/revendedor-stream-monitor): recursos da plataforma para revenda.
+- [Monitoramento DNS](https://streammonitor.site/monitoramento-dns): monitoramento e diagnóstico de DNS.
+- [Monitoramento IPTV](https://streammonitor.site/monitoramento-iptv): acompanhamento de disponibilidade.
+- [Alertas Telegram](https://streammonitor.site/alertas-telegram): informações sobre notificações.
 
-## Technical Stack
-- Frontend: React 19, TanStack Start v1, Tailwind CSS v4.
-- Backend: Lovable Cloud (Supabase), AWS EC2 (Core processing).
-- Communication: Supabase Realtime, Telegram Bot API.
+## Guias de ativação
+
+- [IBO Player](https://streammonitor.site/ativar-ibo-player): licença, MAC e confirmação do pedido.
+- [SmartOne IPTV](https://streammonitor.site/ativar-smartone): identificação da versão e consulta de licença.
+- [BOB Player](https://streammonitor.site/ativar-bob-player): conferência do aplicativo e do MAC.
+- [9Xtream 4K Player](https://streammonitor.site/ativar-9xtream): identificação do dispositivo e da licença.
+- [Fun Play e Fun Play Pro](https://streammonitor.site/ativar-fun-play): escolha da versão correta.
+- [IBO Smarters](https://streammonitor.site/ativar-ibo-smarters): comparação entre versões e ativação.
+- [Fusion Pro Player](https://streammonitor.site/ativar-fusion-pro-player): licença individual e acompanhamento.
+- [Ativação pelo Telegram](https://streammonitor.site/ativacao-aplicativos-telegram): instruções de solicitação pelo bot.
+
+## Informações adicionais
+
+- [Blog](https://streammonitor.site/blog): conteúdo educativo.
+- [Política de privacidade](https://streammonitor.site/privacidade): tratamento de dados e preferências.
+- [Sitemap](https://streammonitor.site/sitemap.xml): URLs públicas do site.
