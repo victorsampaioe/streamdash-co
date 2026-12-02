@@ -69,6 +69,12 @@ export default {
       case "POST /auth/signup/complete": {try{const r=await completeSignup({env,store,origin:url.origin,token:body.token,password:body.password});return json(r.body,r.status);}catch{return json({error:"signup_unavailable"},503);}}
       case "POST /auth/login": { const r = await auth.login(body.email, body.password); if (!r.ok) return json({ error: r.error }, r.error === "locked" ? 429 : 401); return new Response(JSON.stringify({ ok: true, csrf: r.csrf }), { headers: sessionHeaders(r) }); }
       case "GET /auth/me": return current ? json({ user: current.user, roles: current.roles }) : json({ error: "unauthenticated" }, 401);
+      case "GET /auth/account": {
+        if (!current) return json({error:"unauthenticated"},401);
+        const profile=await store.getProfile(current.user.id);
+        if (!profile) return json({error:"profile_unavailable"},503);
+        return json({profile,roles:current.roles,access:{state:"inactive",authoritative:false},scope:"ISOLATED_PILOT"});
+      }
       case "POST /auth/refresh": { const r = await auth.authenticate(c[SESSION_COOKIE], { rotate: true }); if (!r) return json({ error: "unauthenticated" }, 401); return new Response(JSON.stringify({ ok: true, csrf: r.rotated.csrf }), { headers: sessionHeaders(r.rotated) }); }
       case "POST /auth/logout": await auth.logout(c[SESSION_COOKIE]); return json({ ok: true }, 200, { "set-cookie": setCookie(SESSION_COOKIE, "", 0) });
       case "POST /auth/logout-all": if (!current) return json({ error: "unauthenticated" }, 401); await auth.logoutAll(current.user.id); return json({ ok: true }, 200, { "set-cookie": setCookie(SESSION_COOKIE, "", 0) });
