@@ -9,8 +9,8 @@ import { toast } from "sonner";
 import { rankNews, newsPriority } from "@/lib/news-vitrine-ranking";
 
 type Category="football"|"movie"|"series";
-type Article={title:string;url:string;source:string;seenAt:string;image:string|null};
-const categories=[{id:"football" as const,label:"Futebol",banner:"FUTEBOL EM DESTAQUE",icon:Trophy,color:"#19d9ff"},{id:"movie" as const,label:"Filmes",banner:"NOVIDADES NO CINEMA",icon:Film,color:"#ffca61"},{id:"series" as const,label:"Séries",banner:"SÉRIES EM DESTAQUE",icon:Tv,color:"#b7a0ff"}];
+type Article={title:string;url:string;source:string;seenAt:string;image:string|null;releaseDate?:string};
+const categories=[{id:"football" as const,label:"Futebol",banner:"FUTEBOL EM DESTAQUE",icon:Trophy,color:"#19d9ff"},{id:"movie" as const,label:"Filmes",banner:"EM BREVE • CINEMA",icon:Film,color:"#ffca61"},{id:"series" as const,label:"Séries",banner:"NOVIDADES • SÉRIES",icon:Tv,color:"#b7a0ff"}];
 const fmt=(s:string)=>new Date(s).toLocaleString("pt-BR",{timeZone:"America/Fortaleza",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
 const validUrl=(s:string)=>{try{return new URL(s).protocol==="https:"}catch{return false}};
 async function loadNews(category:Category){
@@ -49,13 +49,14 @@ async function renderArt(input:{category:Category;headline:string;subtitle:strin
  const loadPhoto=async()=>{
   if(!input.background)return null;
   const direct=await tryImage(input.background);if(direct)return direct;
-  try{const result=await getAdminNewsImage({data:{url:input.background}});return result.image?await tryImage(result.image):null}catch{return null}
+  try{const result=await getAdminNewsImage({data:{url:input.background}});const serverImage=result.image?await tryImage(result.image):null;if(serverImage)return serverImage;}catch{}
+  return null;
  };
  const [photo,logo]=await Promise.all([loadPhoto(),tryImage(input.logo)]);
  const bg=ctx.createLinearGradient(0,0,1080,1350);bg.addColorStop(0,input.category==="football"?"#113747":input.category==="movie"?"#49321e":"#37235e");bg.addColorStop(.52,"#071529");bg.addColorStop(1,"#030a17");ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1350);
- if(photo)cover(ctx,photo,0,0,1080,830);
+ if(photo)cover(ctx,photo,0,0,1080,1140);
  else {ctx.save();ctx.globalAlpha=.12;ctx.strokeStyle=color;ctx.lineWidth=3;for(let i=0;i<10;i++){ctx.beginPath();ctx.arc(920,310,90+i*65,0,Math.PI*2);ctx.stroke()}ctx.restore();ctx.fillStyle="rgba(255,255,255,.10)";ctx.font="900 148px Arial";ctx.textAlign="center";ctx.fillText(input.category==="football"?"FUTEBOL":input.category==="movie"?"CINEMA":"SÉRIES",540,380);ctx.textAlign="left";}
- const fade=ctx.createLinearGradient(0,360,0,885);fade.addColorStop(0,"rgba(3,10,23,0)");fade.addColorStop(.72,"rgba(3,10,23,.93)");fade.addColorStop(1,"#030a17");ctx.fillStyle=fade;ctx.fillRect(0,360,1080,525);
+ const fade=ctx.createLinearGradient(0,470,0,1140);fade.addColorStop(0,"rgba(3,10,23,0)");fade.addColorStop(.45,"rgba(3,10,23,.80)");fade.addColorStop(1,"rgba(3,10,23,.98)");ctx.fillStyle=fade;ctx.fillRect(0,470,1080,670);
  ctx.fillStyle="rgba(3,10,23,.86)";ctx.fillRect(44,45,992,82);ctx.fillStyle=color;ctx.fillRect(44,45,8,82);
  ctx.font="800 34px Arial";ctx.fillText(banner,76,96);
  ctx.fillStyle=color;ctx.fillRect(46,653,9,340);
@@ -90,7 +91,7 @@ export function NewsVitrinePanel(){
    try{
     const art=await renderArt({category,headline:selected.title,subtitle:"",brandName:brand.name,whatsapp:brand.whatsapp,logo:brand.logo_url,background:selected.image||""});
     if(cancelled)return;
-    const caption=selected.title+"\n\nReceba as notícias em primeira mão: https://wa.me/"+phone+"\n\nNotícia original: "+selected.url;
+    const caption=selected.title+"\n\nReceba as notícias em primeira mão: https://wa.me/"+phone+"\n\n"+(selected.source==="TMDB"?"Informações de lançamento (TMDB; datas sujeitas a mudanças): ":"Notícia original: ")+selected.url;
     setOutput({key,caption,...art});
    }catch(e){if(!cancelled)setError(e instanceof Error?e.message:"Não foi possível gerar a arte.")}
    finally{if(!cancelled)setBusy(false)}
@@ -101,7 +102,7 @@ export function NewsVitrinePanel(){
  return <div className="space-y-5">
  <Card className="p-5 sm:p-6 space-y-3"><div className="flex items-center gap-3"><Newspaper className="h-7 w-7 text-primary"/><div><h2 className="text-xl font-bold">Vitrine de Notícias · Beta Admin</h2><p className="text-sm text-muted-foreground">Destaques do momento · Posts automáticos com sua identidade visual</p></div></div>
  <div className="grid grid-cols-3 gap-2">{categories.map(c=><Button key={c.id} variant={category===c.id?"default":"outline"} onClick={()=>{if(c.id!==category){setCategory(c.id);setChosen(null)}}}><c.icon className="h-4 w-4 mr-1"/>{c.label}</Button>)}</div>
- <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{news.data?"Consulta: "+fmt(new Date(news.data.fetchedAt).toISOString()):"Notícias dos últimos 3 dias"}</p><Button size="sm" variant="outline" disabled={news.isFetching} onClick={()=>news.refetch()}><RefreshCw className="h-4 w-4 mr-1"/>Atualizar</Button></div>
+ <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{news.data?"Consulta: "+fmt(new Date(news.data.fetchedAt).toISOString()):"Novidades e próximas estreias"}</p><Button size="sm" variant="outline" disabled={news.isFetching} onClick={()=>news.refetch()}><RefreshCw className="h-4 w-4 mr-1"/>Atualizar</Button></div>
  {news.data?.stale&&<p className="text-amber-400 text-sm">Última consulta disponível; confira a data da notícia.</p>}
  {news.isPending&&<p>Buscando os principais destaques...</p>}
  {news.isError&&<p role="alert" className="text-destructive">{(news.error as Error).message}</p>}
@@ -109,7 +110,7 @@ export function NewsVitrinePanel(){
  <div className="space-y-2 max-h-[500px] overflow-auto">{articles.map(a=>{const priority=newsPriority(category,a.title,a.url);return <div key={a.url} className={"rounded-xl border p-3 "+(selected?.url===a.url?"border-primary bg-primary/10":"border-border")}>
  <button className="flex w-full items-start gap-3 text-left" onClick={()=>setChosen(a.url)}>
  {a.image&&<img src={a.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.style.display="none"}} className="h-20 w-24 shrink-0 rounded-lg object-cover"/>}
- <span className="flex-1 min-w-0">{priority.label&&<span className="block mb-1 text-xs font-bold uppercase tracking-wide text-primary">{priority.label}</span>}<span className="block font-semibold text-sm">{a.title}</span><span className="block text-xs text-muted-foreground mt-1">{fmt(a.seenAt)}</span></span>
+ <span className="flex-1 min-w-0">{priority.label&&<span className="block mb-1 text-xs font-bold uppercase tracking-wide text-primary">{priority.label}</span>}<span className="block font-semibold text-sm">{a.title}</span><span className="block text-xs text-muted-foreground mt-1">{a.releaseDate?"Estreia prevista: "+a.releaseDate.split("-").reverse().join("/")+(category==="series"?" · data internacional":""):fmt(a.seenAt)}</span></span>
  </button><a className="block mt-2 text-xs underline text-primary" href={a.url} target="_blank" rel="noopener noreferrer">Conferir notícia original</a></div>})}</div>
  </Card>
  {selected&&<Card className="p-4 space-y-4">
@@ -123,6 +124,6 @@ export function NewsVitrinePanel(){
  {!preview.hasLogo&&<p className="text-xs text-muted-foreground">Logo indisponível para exportação; iniciais da marca utilizadas.</p>}
  <div className="flex gap-2 flex-wrap"><Button onClick={()=>{const a=document.createElement("a");a.href=preview.png;a.download="stream-monitor-noticia.png";a.click()}}><Download className="mr-2 h-4 w-4"/>Baixar PNG</Button><Button variant="outline" onClick={async()=>{try{await navigator.clipboard.writeText(preview.caption);toast.success("Legenda copiada.")}catch{toast.error("Não foi possível copiar.")}}}><Copy className="mr-2 h-4 w-4"/>Copiar legenda</Button></div><Textarea readOnly value={preview.caption}/></>:<div className="aspect-[4/5] max-w-[540px] mx-auto rounded-lg border border-dashed flex items-center justify-center text-center p-5 text-sm text-muted-foreground">{busy?"Montando sua arte automaticamente...":"Prévia automática da notícia selecionada."}</div>}
  </Card>}
- <p className="text-xs text-muted-foreground">Beta exclusivo da administração. A matéria original fica na legenda. Confira as condições de reutilização da imagem antes de publicar o post.</p>
+ <p className="text-xs text-muted-foreground">Beta exclusivo da administração. A matéria original ou referência TMDB fica na legenda. Datas de estreia podem mudar. Confira as condições de reutilização da imagem antes de publicar o post.</p>
  </div>
 }
