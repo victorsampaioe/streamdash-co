@@ -32,7 +32,7 @@ function displayName(name,id){
  const p=v.split(" ");return (p[0]+(p.length>1?" "+p[p.length-1][0]+".":"")).slice(0,100);
 }
 function index(n){if(!Number.isSafeInteger(n)||n<1||n>4294967296)fail("Sem participantes.");const limit=Math.floor(4294967296/n)*n,b=new Uint32Array(1);do{crypto.getRandomValues(b)}while(b[0]>=limit);return b[0]%n;}
-export default {async fetch(request,env){
+async function handle(request,env){
  try{
   const u=new URL(request.url);
   if(u.pathname==="/health"&&request.method==="GET"){
@@ -94,4 +94,15 @@ export default {async fetch(request,env){
   }
   return json({error:"Operação inválida."},400);
  }catch(e){console.warn("raffle_request_failed",Number(e.status)||503);return json({error:e.status?e.message:"Não foi possível acessar o módulo de sorteios."},e.status||503)}
+}
+
+const allowedOrigin="https://streammonitor.site";
+export default {async fetch(request,env){
+ const origin=request.headers.get("Origin");
+ const cors={"Access-Control-Allow-Origin":allowedOrigin,"Vary":"Origin","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Authorization, apikey, Content-Type","Access-Control-Max-Age":"600"};
+ if(origin&&origin!==allowedOrigin)return json({error:"Origem não autorizada."},403);
+ if(request.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
+ const response=await handle(request,env);
+ if(origin===allowedOrigin){const headers=new Headers(response.headers);for(const [key,value] of Object.entries(cors))headers.set(key,value);return new Response(response.body,{status:response.status,headers});}
+ return response;
 }};
