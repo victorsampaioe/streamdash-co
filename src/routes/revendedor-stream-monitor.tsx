@@ -65,7 +65,7 @@ function ResellerPage() {
           <p className="text-muted-foreground">Conheça o <Link to="/monitoramento-iptv" className="text-primary underline">monitoramento de servidores IPTV</Link>, veja as <Link to="/alertas-telegram" className="text-primary underline">notificações pelo Telegram</Link> e explore nossos <Link to="/blog" className="text-primary underline">guias técnicos</Link>.</p>
         </section>
         <div className="text-center">
-          <h2 className="text-2xl font-bold mb-4">Inicie sua revenda hoje</h2>
+          <h2 className="text-2xl font-bold mb-4">Inicie sua revenda hoje</h2><p className="mb-4 text-sm">Também oferecemos um <a href="/ativacao-de-aplicativos" className="font-semibold text-primary underline">painel de ativação de aplicativos IPTV para revendedores</a>, com consulta pública dos preços das licenças e pagamento via Pix.</p>
           <Link to="/auth"><Button size="lg" className="glow-primary">Começar agora</Button></Link>
         </div>
       </div>
