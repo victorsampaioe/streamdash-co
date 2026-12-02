@@ -17,7 +17,13 @@ import { Route as AlertasTelegramRouteImport } from './routes/alertas-telegram'
 import { Route as AplicativosRouteImport } from './routes/aplicativos'
 import { Route as AtivacaoAplicativosTelegramRouteImport } from './routes/ativacao-aplicativos-telegram'
 import { Route as AtivacaoDeAplicativosRouteImport } from './routes/ativacao-de-aplicativos'
+import { Route as Ativar9xtreamRouteImport } from './routes/ativar-9xtream'
+import { Route as AtivarBobPlayerRouteImport } from './routes/ativar-bob-player'
+import { Route as AtivarFunPlayRouteImport } from './routes/ativar-fun-play'
+import { Route as AtivarFusionProPlayerRouteImport } from './routes/ativar-fusion-pro-player'
 import { Route as AtivarIboPlayerRouteImport } from './routes/ativar-ibo-player'
+import { Route as AtivarIboSmartersRouteImport } from './routes/ativar-ibo-smarters'
+import { Route as AtivarSmartoneRouteImport } from './routes/ativar-smartone'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as BlogRouteImport } from './routes/blog'
 import { Route as DevelopersRouteImport } from './routes/developers'
@@ -38,6 +44,7 @@ import { Route as AuthenticatedVitrineAiRouteImport } from './routes/_authentica
 import { Route as AuthenticatedVitrineBannerRouteImport } from './routes/_authenticated/vitrine-banner'
 import { Route as AuthenticatedVitrineBasqueteRouteImport } from './routes/_authenticated/vitrine-basquete'
 import { Route as AuthenticatedVitrineFutebolRouteImport } from './routes/_authenticated/vitrine-futebol'
+import { Route as AuthenticatedVitrinePrecosRouteImport } from './routes/_authenticated/vitrine-precos'
 import { Route as AuthenticatedVitrineUfcRouteImport } from './routes/_authenticated/vitrine-ufc'
 import { Route as AuthenticatedVitrineVideoRouteImport } from './routes/_authenticated/vitrine-video'
 import { Route as AuthenticatedVitrineVideoModelosRouteImport } from './routes/_authenticated/vitrine-video-modelos'
@@ -196,9 +203,39 @@ const AtivacaoDeAplicativosRoute = AtivacaoDeAplicativosRouteImport.update({
   path: '/ativacao-de-aplicativos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const Ativar9xtreamRoute = Ativar9xtreamRouteImport.update({
+  id: '/ativar-9xtream',
+  path: '/ativar-9xtream',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AtivarBobPlayerRoute = AtivarBobPlayerRouteImport.update({
+  id: '/ativar-bob-player',
+  path: '/ativar-bob-player',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AtivarFunPlayRoute = AtivarFunPlayRouteImport.update({
+  id: '/ativar-fun-play',
+  path: '/ativar-fun-play',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AtivarFusionProPlayerRoute = AtivarFusionProPlayerRouteImport.update({
+  id: '/ativar-fusion-pro-player',
+  path: '/ativar-fusion-pro-player',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AtivarIboPlayerRoute = AtivarIboPlayerRouteImport.update({
   id: '/ativar-ibo-player',
   path: '/ativar-ibo-player',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AtivarIboSmartersRoute = AtivarIboSmartersRouteImport.update({
+  id: '/ativar-ibo-smarters',
+  path: '/ativar-ibo-smarters',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AtivarSmartoneRoute = AtivarSmartoneRouteImport.update({
+  id: '/ativar-smartone',
+  path: '/ativar-smartone',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -304,6 +341,12 @@ const AuthenticatedVitrineFutebolRoute =
   AuthenticatedVitrineFutebolRouteImport.update({
     id: '/vitrine-futebol',
     path: '/vitrine-futebol',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedVitrinePrecosRoute =
+  AuthenticatedVitrinePrecosRouteImport.update({
+    id: '/vitrine-precos',
+    path: '/vitrine-precos',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedVitrineUfcRoute = AuthenticatedVitrineUfcRouteImport.update({
@@ -963,7 +1006,13 @@ export interface FileRoutesByFullPath {
   '/aplicativos': typeof AplicativosRoute
   '/ativacao-aplicativos-telegram': typeof AtivacaoAplicativosTelegramRoute
   '/ativacao-de-aplicativos': typeof AtivacaoDeAplicativosRoute
+  '/ativar-9xtream': typeof Ativar9xtreamRoute
+  '/ativar-bob-player': typeof AtivarBobPlayerRoute
+  '/ativar-fun-play': typeof AtivarFunPlayRoute
+  '/ativar-fusion-pro-player': typeof AtivarFusionProPlayerRoute
   '/ativar-ibo-player': typeof AtivarIboPlayerRoute
+  '/ativar-ibo-smarters': typeof AtivarIboSmartersRoute
+  '/ativar-smartone': typeof AtivarSmartoneRoute
   '/auth': typeof AuthRoute
   '/blog': typeof BlogRouteWithChildren
   '/developers': typeof DevelopersRouteWithChildren
@@ -984,6 +1033,7 @@ export interface FileRoutesByFullPath {
   '/vitrine-banner': typeof AuthenticatedVitrineBannerRoute
   '/vitrine-basquete': typeof AuthenticatedVitrineBasqueteRoute
   '/vitrine-futebol': typeof AuthenticatedVitrineFutebolRoute
+  '/vitrine-precos': typeof AuthenticatedVitrinePrecosRoute
   '/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/vitrine-video': typeof AuthenticatedVitrineVideoRoute
   '/vitrine-video-modelos': typeof AuthenticatedVitrineVideoModelosRoute
@@ -1110,7 +1160,13 @@ export interface FileRoutesByTo {
   '/aplicativos': typeof AplicativosRoute
   '/ativacao-aplicativos-telegram': typeof AtivacaoAplicativosTelegramRoute
   '/ativacao-de-aplicativos': typeof AtivacaoDeAplicativosRoute
+  '/ativar-9xtream': typeof Ativar9xtreamRoute
+  '/ativar-bob-player': typeof AtivarBobPlayerRoute
+  '/ativar-fun-play': typeof AtivarFunPlayRoute
+  '/ativar-fusion-pro-player': typeof AtivarFusionProPlayerRoute
   '/ativar-ibo-player': typeof AtivarIboPlayerRoute
+  '/ativar-ibo-smarters': typeof AtivarIboSmartersRoute
+  '/ativar-smartone': typeof AtivarSmartoneRoute
   '/auth': typeof AuthRoute
   '/blog': typeof BlogRouteWithChildren
   '/developers': typeof DevelopersRouteWithChildren
@@ -1130,6 +1186,7 @@ export interface FileRoutesByTo {
   '/vitrine-banner': typeof AuthenticatedVitrineBannerRoute
   '/vitrine-basquete': typeof AuthenticatedVitrineBasqueteRoute
   '/vitrine-futebol': typeof AuthenticatedVitrineFutebolRoute
+  '/vitrine-precos': typeof AuthenticatedVitrinePrecosRoute
   '/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/vitrine-video': typeof AuthenticatedVitrineVideoRoute
   '/vitrine-video-modelos': typeof AuthenticatedVitrineVideoModelosRoute
@@ -1258,7 +1315,13 @@ export interface FileRoutesById {
   '/aplicativos': typeof AplicativosRoute
   '/ativacao-aplicativos-telegram': typeof AtivacaoAplicativosTelegramRoute
   '/ativacao-de-aplicativos': typeof AtivacaoDeAplicativosRoute
+  '/ativar-9xtream': typeof Ativar9xtreamRoute
+  '/ativar-bob-player': typeof AtivarBobPlayerRoute
+  '/ativar-fun-play': typeof AtivarFunPlayRoute
+  '/ativar-fusion-pro-player': typeof AtivarFusionProPlayerRoute
   '/ativar-ibo-player': typeof AtivarIboPlayerRoute
+  '/ativar-ibo-smarters': typeof AtivarIboSmartersRoute
+  '/ativar-smartone': typeof AtivarSmartoneRoute
   '/auth': typeof AuthRoute
   '/blog': typeof BlogRouteWithChildren
   '/developers': typeof DevelopersRouteWithChildren
@@ -1279,6 +1342,7 @@ export interface FileRoutesById {
   '/_authenticated/vitrine-banner': typeof AuthenticatedVitrineBannerRoute
   '/_authenticated/vitrine-basquete': typeof AuthenticatedVitrineBasqueteRoute
   '/_authenticated/vitrine-futebol': typeof AuthenticatedVitrineFutebolRoute
+  '/_authenticated/vitrine-precos': typeof AuthenticatedVitrinePrecosRoute
   '/_authenticated/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/_authenticated/vitrine-video': typeof AuthenticatedVitrineVideoRoute
   '/_authenticated/vitrine-video-modelos': typeof AuthenticatedVitrineVideoModelosRoute
@@ -1407,7 +1471,13 @@ export interface FileRouteTypes {
     | '/aplicativos'
     | '/ativacao-aplicativos-telegram'
     | '/ativacao-de-aplicativos'
+    | '/ativar-9xtream'
+    | '/ativar-bob-player'
+    | '/ativar-fun-play'
+    | '/ativar-fusion-pro-player'
     | '/ativar-ibo-player'
+    | '/ativar-ibo-smarters'
+    | '/ativar-smartone'
     | '/auth'
     | '/blog'
     | '/developers'
@@ -1428,6 +1498,7 @@ export interface FileRouteTypes {
     | '/vitrine-banner'
     | '/vitrine-basquete'
     | '/vitrine-futebol'
+    | '/vitrine-precos'
     | '/vitrine-ufc'
     | '/vitrine-video'
     | '/vitrine-video-modelos'
@@ -1554,7 +1625,13 @@ export interface FileRouteTypes {
     | '/aplicativos'
     | '/ativacao-aplicativos-telegram'
     | '/ativacao-de-aplicativos'
+    | '/ativar-9xtream'
+    | '/ativar-bob-player'
+    | '/ativar-fun-play'
+    | '/ativar-fusion-pro-player'
     | '/ativar-ibo-player'
+    | '/ativar-ibo-smarters'
+    | '/ativar-smartone'
     | '/auth'
     | '/blog'
     | '/developers'
@@ -1574,6 +1651,7 @@ export interface FileRouteTypes {
     | '/vitrine-banner'
     | '/vitrine-basquete'
     | '/vitrine-futebol'
+    | '/vitrine-precos'
     | '/vitrine-ufc'
     | '/vitrine-video'
     | '/vitrine-video-modelos'
@@ -1701,7 +1779,13 @@ export interface FileRouteTypes {
     | '/aplicativos'
     | '/ativacao-aplicativos-telegram'
     | '/ativacao-de-aplicativos'
+    | '/ativar-9xtream'
+    | '/ativar-bob-player'
+    | '/ativar-fun-play'
+    | '/ativar-fusion-pro-player'
     | '/ativar-ibo-player'
+    | '/ativar-ibo-smarters'
+    | '/ativar-smartone'
     | '/auth'
     | '/blog'
     | '/developers'
@@ -1722,6 +1806,7 @@ export interface FileRouteTypes {
     | '/_authenticated/vitrine-banner'
     | '/_authenticated/vitrine-basquete'
     | '/_authenticated/vitrine-futebol'
+    | '/_authenticated/vitrine-precos'
     | '/_authenticated/vitrine-ufc'
     | '/_authenticated/vitrine-video'
     | '/_authenticated/vitrine-video-modelos'
@@ -1850,7 +1935,13 @@ export interface RootRouteChildren {
   AplicativosRoute: typeof AplicativosRoute
   AtivacaoAplicativosTelegramRoute: typeof AtivacaoAplicativosTelegramRoute
   AtivacaoDeAplicativosRoute: typeof AtivacaoDeAplicativosRoute
+  Ativar9xtreamRoute: typeof Ativar9xtreamRoute
+  AtivarBobPlayerRoute: typeof AtivarBobPlayerRoute
+  AtivarFunPlayRoute: typeof AtivarFunPlayRoute
+  AtivarFusionProPlayerRoute: typeof AtivarFusionProPlayerRoute
   AtivarIboPlayerRoute: typeof AtivarIboPlayerRoute
+  AtivarIboSmartersRoute: typeof AtivarIboSmartersRoute
+  AtivarSmartoneRoute: typeof AtivarSmartoneRoute
   AuthRoute: typeof AuthRoute
   BlogRoute: typeof BlogRouteWithChildren
   DevelopersRoute: typeof DevelopersRouteWithChildren
@@ -1989,11 +2080,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AtivacaoDeAplicativosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ativar-9xtream': {
+      id: '/ativar-9xtream'
+      path: '/ativar-9xtream'
+      fullPath: '/ativar-9xtream'
+      preLoaderRoute: typeof Ativar9xtreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ativar-bob-player': {
+      id: '/ativar-bob-player'
+      path: '/ativar-bob-player'
+      fullPath: '/ativar-bob-player'
+      preLoaderRoute: typeof AtivarBobPlayerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ativar-fun-play': {
+      id: '/ativar-fun-play'
+      path: '/ativar-fun-play'
+      fullPath: '/ativar-fun-play'
+      preLoaderRoute: typeof AtivarFunPlayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ativar-fusion-pro-player': {
+      id: '/ativar-fusion-pro-player'
+      path: '/ativar-fusion-pro-player'
+      fullPath: '/ativar-fusion-pro-player'
+      preLoaderRoute: typeof AtivarFusionProPlayerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/ativar-ibo-player': {
       id: '/ativar-ibo-player'
       path: '/ativar-ibo-player'
       fullPath: '/ativar-ibo-player'
       preLoaderRoute: typeof AtivarIboPlayerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ativar-ibo-smarters': {
+      id: '/ativar-ibo-smarters'
+      path: '/ativar-ibo-smarters'
+      fullPath: '/ativar-ibo-smarters'
+      preLoaderRoute: typeof AtivarIboSmartersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ativar-smartone': {
+      id: '/ativar-smartone'
+      path: '/ativar-smartone'
+      fullPath: '/ativar-smartone'
+      preLoaderRoute: typeof AtivarSmartoneRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth': {
@@ -2134,6 +2267,13 @@ declare module '@tanstack/react-router' {
       path: '/vitrine-futebol'
       fullPath: '/vitrine-futebol'
       preLoaderRoute: typeof AuthenticatedVitrineFutebolRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/vitrine-precos': {
+      id: '/_authenticated/vitrine-precos'
+      path: '/vitrine-precos'
+      fullPath: '/vitrine-precos'
+      preLoaderRoute: typeof AuthenticatedVitrinePrecosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/vitrine-ufc': {
@@ -3087,6 +3227,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedVitrineBannerRoute: typeof AuthenticatedVitrineBannerRoute
   AuthenticatedVitrineBasqueteRoute: typeof AuthenticatedVitrineBasqueteRoute
   AuthenticatedVitrineFutebolRoute: typeof AuthenticatedVitrineFutebolRoute
+  AuthenticatedVitrinePrecosRoute: typeof AuthenticatedVitrinePrecosRoute
   AuthenticatedVitrineUfcRoute: typeof AuthenticatedVitrineUfcRoute
   AuthenticatedVitrineVideoRoute: typeof AuthenticatedVitrineVideoRoute
   AuthenticatedVitrineVideoModelosRoute: typeof AuthenticatedVitrineVideoModelosRoute
@@ -3098,6 +3239,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedVitrineBannerRoute: AuthenticatedVitrineBannerRoute,
   AuthenticatedVitrineBasqueteRoute: AuthenticatedVitrineBasqueteRoute,
   AuthenticatedVitrineFutebolRoute: AuthenticatedVitrineFutebolRoute,
+  AuthenticatedVitrinePrecosRoute: AuthenticatedVitrinePrecosRoute,
   AuthenticatedVitrineUfcRoute: AuthenticatedVitrineUfcRoute,
   AuthenticatedVitrineVideoRoute: AuthenticatedVitrineVideoRoute,
   AuthenticatedVitrineVideoModelosRoute: AuthenticatedVitrineVideoModelosRoute,
@@ -3151,7 +3293,13 @@ const rootRouteChildren: RootRouteChildren = {
   AplicativosRoute: AplicativosRoute,
   AtivacaoAplicativosTelegramRoute: AtivacaoAplicativosTelegramRoute,
   AtivacaoDeAplicativosRoute: AtivacaoDeAplicativosRoute,
+  Ativar9xtreamRoute: Ativar9xtreamRoute,
+  AtivarBobPlayerRoute: AtivarBobPlayerRoute,
+  AtivarFunPlayRoute: AtivarFunPlayRoute,
+  AtivarFusionProPlayerRoute: AtivarFusionProPlayerRoute,
   AtivarIboPlayerRoute: AtivarIboPlayerRoute,
+  AtivarIboSmartersRoute: AtivarIboSmartersRoute,
+  AtivarSmartoneRoute: AtivarSmartoneRoute,
   AuthRoute: AuthRoute,
   BlogRoute: BlogRouteWithChildren,
   DevelopersRoute: DevelopersRouteWithChildren,
