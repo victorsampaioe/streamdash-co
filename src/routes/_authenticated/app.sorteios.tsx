@@ -1,12 +1,12 @@
 import {createFileRoute,useRouteContext} from "@tanstack/react-router";
 import {useQuery,useMutation,useQueryClient} from "@tanstack/react-query";
 import {useState} from "react";
-import {Gift,CalendarDays,ShieldCheck,Plus,Clock,Ticket} from "lucide-react";
+import {Gift,CalendarDays,ShieldCheck,Plus,Clock,Ticket,Trophy,History} from "lucide-react";
 import {Card} from "@/components/ui/card";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Textarea} from "@/components/ui/textarea";
-import {getRaffleAdminAccess,listRaffleDrafts,createRaffleDraft,listOpenRaffles,confirmRafflePresence,publishRaffle,cancelRaffle} from "@/lib/sorteios.functions";
+import {getRaffleAdminAccess,listRaffleDrafts,createRaffleDraft,listOpenRaffles,confirmRafflePresence,publishRaffle,cancelRaffle,listRaffleHistory,drawRaffle} from "@/lib/sorteios.functions";
 import {toast} from "sonner";
 
 export const Route=createFileRoute("/_authenticated/app/sorteios")({ssr:false,component:RafflesPage,head:()=>({meta:[{title:"Sorteios | Stream Monitor"},{name:"robots",content:"noindex,nofollow"}]})});
@@ -32,16 +32,19 @@ function RafflesPage(){
  const {user}=useRouteContext({from:"/_authenticated"});
  const [form,setForm]=useState(initial);
  const [editing,setEditing]=useState(false);
+ const [historyPage,setHistoryPage]=useState(0);
  const [coverBusy,setCoverBusy]=useState(false);
  const client=useQueryClient();
  const [accepted,setAccepted]=useState<Record<string,boolean>>({});
  const campaigns=useQuery({queryKey:["raffle-open",user.id],queryFn:()=>listOpenRaffles(),retry:false,refetchOnWindowFocus:true,refetchInterval:30000});
+ const history=useQuery({queryKey:["raffle-history",user.id,historyPage],queryFn:()=>listRaffleHistory({data:{page:historyPage}}),retry:false,refetchOnWindowFocus:true,refetchInterval:30000});
  const confirm=useMutation({mutationFn:(id:string)=>confirmRafflePresence({data:{id,acceptRules:true}}),onSuccess:()=>{void client.invalidateQueries({queryKey:["raffle-open",user.id]});toast.success("Presença confirmada!")},onError:e=>toast.error(e instanceof Error?e.message:"Não foi possível confirmar.")});
  const access=useQuery({queryKey:["raffle-admin-access",user.id],queryFn:()=>getRaffleAdminAccess(),retry:false,staleTime:0});
- const drafts=useQuery({queryKey:["raffle-drafts",user.id],queryFn:()=>listRaffleDrafts(),enabled:access.data?.admin===true,retry:false,staleTime:0});
- const refresh=()=>{void client.invalidateQueries({queryKey:["raffle-drafts",user.id]});void client.invalidateQueries({queryKey:["raffle-open",user.id]});};
+ const drafts=useQuery({queryKey:["raffle-drafts",user.id],queryFn:()=>listRaffleDrafts(),enabled:access.data?.admin===true,retry:false,staleTime:0,refetchInterval:15000});
+ const refresh=()=>{void client.invalidateQueries({queryKey:["raffle-drafts",user.id]});void client.invalidateQueries({queryKey:["raffle-open",user.id]});void client.invalidateQueries({queryKey:["raffle-history",user.id]});};
  const publish=useMutation({mutationFn:(id:string)=>publishRaffle({data:{id}}),onSuccess:()=>{refresh();toast.success("Sorteio publicado no painel.")},onError:e=>toast.error(e instanceof Error?e.message:"Não foi possível publicar.")});
  const cancel=useMutation({mutationFn:(id:string)=>cancelRaffle({data:{id}}),onSuccess:()=>{refresh();toast.success("Sorteio cancelado.")},onError:e=>toast.error(e instanceof Error?e.message:"Não foi possível cancelar.")});
+ const draw=useMutation({mutationFn:(id:string)=>drawRaffle({data:{id}}),onSuccess:r=>{refresh();toast.success("Ganhador: "+r.winner)},onError:e=>toast.error(e instanceof Error?e.message:"Não foi possível apurar.")});
  const create=useMutation({mutationFn:()=>createRaffleDraft({data:{...form,opensAt:iso(form.opensAt),closesAt:iso(form.closesAt),drawAt:iso(form.drawAt)}}),onSuccess:()=>{setForm(initial);setEditing(false);client.invalidateQueries({queryKey:["raffle-drafts",user.id]});toast.success("Rascunho salvo. Nenhuma participação foi aberta.")},onError:(error)=>toast.error(error instanceof Error?error.message:"Não foi possível salvar.")});
  return <div className="space-y-6">
   <Card className="relative overflow-hidden border-primary/30 bg-gradient-to-br from-card via-card to-primary/10 p-6 sm:p-8">
@@ -64,6 +67,21 @@ function RafflesPage(){
    </div>)}
    <p className="mt-4 text-xs text-muted-foreground flex gap-2 items-center"><ShieldCheck size={18}/>Uma participação por conta em cada sorteio. Nenhum pagamento adicional.</p>
   </Card>
+  <Card className="space-y-4 p-5 sm:p-6">
+   <div className="flex items-center gap-3"><History className="h-6 w-6 text-primary"/><div><h2 className="text-xl font-bold">Histórico de sorteios</h2><p className="text-sm text-muted-foreground">Confira os sorteios anteriores e seus ganhadores.</p></div></div>
+   {history.isPending&&<p className="text-sm text-muted-foreground">Carregando histórico...</p>}
+   {history.isError&&<p className="text-sm text-destructive">Não foi possível consultar o histórico. <button className="underline" onClick={()=>history.refetch()}>Tentar novamente</button></p>}
+   {history.isSuccess&&!history.data.length&&<p className="text-sm text-muted-foreground">Nenhum sorteio encerrado nesta página.</p>}
+   <div className="grid gap-4 sm:grid-cols-2">{history.data?.map(d=><div key={d.id} className="rounded-xl border bg-background/50 overflow-hidden">
+    {d.cover_image&&<img src={d.cover_image} alt={"Capa: "+d.title} className="w-full max-h-56 object-contain bg-black/20" loading="lazy"/>}
+    <div className="p-4 space-y-2"><span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{d.status==="drawn"?"Encerrado":d.status==="cancelled"?"Cancelado":d.status==="empty"?"Sem participantes":"Aguardando apuração"}</span>
+     <h3 className="font-bold">{d.title}</h3><p className="text-primary font-semibold">{d.prize}</p>
+     <p className="text-xs text-muted-foreground">{d.confirmed_count} participantes · Apuração: {format(d.draw_at)}</p>
+     {d.status==="drawn"&&<div className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 flex items-center gap-3"><Trophy className="h-6 w-6 shrink-0 text-amber-400"/><div><p className="text-xs font-bold text-amber-400">GANHADOR</p><p className="font-semibold">{d.winner_display_name}</p>{d.recorded_at&&<p className="text-xs text-muted-foreground">Resultado: {format(d.recorded_at)}</p>}</div></div>}
+    </div>
+   </div>)}</div>
+   {(historyPage>0||history.data?.length===8)&&<div className="flex items-center justify-between gap-2"><Button variant="outline" disabled={historyPage===0||history.isFetching} onClick={()=>setHistoryPage(p=>Math.max(0,p-1))}>Anterior</Button><span className="text-xs text-muted-foreground">Página {historyPage+1}</span><Button variant="outline" disabled={history.data?.length!==8||history.isFetching} onClick={()=>setHistoryPage(p=>p+1)}>Próxima</Button></div>}
+  </Card>
   {access.isError&&<p className="text-sm text-muted-foreground">Não foi possível verificar as permissões. <button className="underline" onClick={()=>access.refetch()}>Tentar novamente</button></p>}
   {access.data?.admin===true&&<Card className="space-y-5 p-5 sm:p-6">
    <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-bold">Admin · Gestão de sorteios</h2><p className="text-sm text-muted-foreground">Crie, publique e gerencie seus sorteios.</p></div><Button onClick={()=>setEditing(v=>!v)}><Plus size={18} className="mr-2"/>{editing?"Fechar":"Novo rascunho"}</Button></div>
@@ -85,12 +103,15 @@ function RafflesPage(){
    {drafts.data?.length===0&&<p className="text-sm text-muted-foreground">Nenhum rascunho cadastrado.</p>}
    {drafts.data?.map(d=><div key={d.id} className="rounded-xl border p-4 space-y-3">
     {d.cover_image&&<img src={d.cover_image} alt={"Capa: "+d.title} className="max-h-56 w-full rounded-lg object-contain bg-black/20"/>}
-    <span className="text-xs font-semibold uppercase tracking-wide text-primary">{d.status==="draft"?"Rascunho":d.status==="cancelled"?"Cancelado":"Publicado"}</span>
+    <span className="text-xs font-semibold uppercase tracking-wide text-primary">{d.status==="draft"?"Rascunho":d.status==="cancelled"?"Cancelado":d.status==="drawn"?"Encerrado":"Publicado"}</span>
     <h3 className="font-semibold">{d.title}</h3><p>{d.prize}</p>
     <p className="text-xs text-muted-foreground flex gap-2"><CalendarDays size={16}/>Apuração: {format(d.draw_at)}</p>
     <p className="text-sm">{d.confirmed_count} participantes confirmados</p>
     {d.status==="draft"&&<Button disabled={publish.isPending} onClick={()=>{if(window.confirm("Publicar este sorteio para clientes elegíveis nas datas informadas?"))publish.mutate(d.id)}}>Publicar sorteio</Button>}
-    {d.status==="published"&&<Button variant="outline" disabled={cancel.isPending} onClick={()=>{if(window.confirm("Cancelar este sorteio e encerrar as inscrições?"))cancel.mutate(d.id)}}>Cancelar sorteio</Button>}
+    {d.status==="drawn"&&<p className="font-semibold text-amber-400">🏆 Ganhador: {d.winner_display_name}</p>}
+    {d.status==="published"&&<div className="space-y-2"><Button className="w-full sm:w-auto bg-amber-400 text-slate-950 hover:bg-amber-300" disabled={draw.isPending||cancel.isPending||Date.parse(d.draw_at)>Date.now()||d.confirmed_count<1} onClick={()=>{if(window.confirm("Realizar a apuração entre os participantes confirmados? O resultado será definitivo."))draw.mutate(d.id)}}><Trophy className="mr-2 h-4 w-4"/>{draw.isPending?"Apurando...":"Realizar sorteio"}</Button>
+    {Date.parse(d.draw_at)>Date.now()&&<p className="text-xs text-muted-foreground">Disponível a partir de {format(d.draw_at)}.</p>}{d.confirmed_count===0&&<p className="text-xs text-muted-foreground">Nenhum participante confirmado.</p>}</div>}
+    {d.status==="published"&&<Button variant="outline" disabled={cancel.isPending||draw.isPending} onClick={()=>{if(window.confirm("Cancelar este sorteio e encerrar as inscrições?"))cancel.mutate(d.id)}}>Cancelar sorteio</Button>}
    </div>)}
   </Card>}
  </div>
