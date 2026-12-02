@@ -36,4 +36,38 @@ export const createRaffleDraft=createServerFn({method:"POST"}).middleware([requi
  if(rows.length!==1)throw new Error("Não foi possível salvar o rascunho.");
  return rows[0];
 });
-// No entry, winner or notification endpoint exists until the approved regulation is implemented.
+
+type OpenRaffle={id:string;title:string;prize:string;description:string;opens_at:string;closes_at:string;draw_at:string;certificate:string;regulation:string;confirmed:number;confirmed_count:number};
+async function checkRaffleEligibility(context:{userId:string;supabase:any}){
+ const db=context.supabase,id=context.userId;
+ const [s,p,w,r,sr]=await Promise.all([
+  db.from("subscriptions").select("plan,status,expires_at").eq("user_id",id).maybeSingle(),
+  db.from("profiles").select("is_reseller,credits").eq("id",id).maybeSingle(),
+  db.from("reseller_wallet").select("credits").eq("reseller_id",id).maybeSingle(),
+  db.rpc("has_role",{_user_id:id,_role:"reseller"}),
+  db.rpc("has_role",{_user_id:id,_role:"sub_reseller"})
+ ]);
+ if([s,p,w,r,sr].some(x=>x.error))throw Error("Não foi possível verificar sua elegibilidade.");
+ const paid=s.data?.status==="active"&&["monthly","quarterly","yearly","basic","reseller"].includes(s.data.plan)&&Date.parse(s.data.expires_at)>Date.now();
+ const reseller=p.data?.is_reseller===true||r.data===true||sr.data===true;
+ const credits=Math.max(Number(p.data?.credits||0),Number(w.data?.credits||0));
+ return paid||(reseller&&Number.isFinite(credits)&&credits>0);
+}
+const openCondition="a.revoked_at IS NULL AND julianday(a.published_at)<=julianday('now') AND julianday(d.opens_at)<=julianday('now') AND julianday('now')<julianday(d.closes_at)";
+export const listOpenRaffles=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
+ const eligible=await checkRaffleEligibility(context);
+ const campaigns=await d1<OpenRaffle>("SELECT d.id,d.title,d.prize,d.description,d.opens_at,d.closes_at,d.draw_at,a.certificate,a.approved_rules AS regulation,EXISTS(SELECT 1 FROM raffle_entries e WHERE e.draft_id=d.id AND e.user_id=?) AS confirmed,(SELECT count(*) FROM raffle_entries e WHERE e.draft_id=d.id) AS confirmed_count FROM raffle_drafts d JOIN raffle_approvals a ON a.draft_id=d.id WHERE "+openCondition+" ORDER BY d.closes_at LIMIT 30",[context.userId]);
+ return {eligible,campaigns};
+});
+export const confirmRafflePresence=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((input)=>z.object({id:z.string().uuid(),acceptRules:z.literal(true)}).parse(input)).handler(async({context,data})=>{
+ if(!await checkRaffleEligibility(context))throw Error("Participação exclusiva de assinantes ativos ou revendedores com créditos.");
+ const open=await d1<{id:string}>("SELECT d.id FROM raffle_drafts d JOIN raffle_approvals a ON a.draft_id=d.id WHERE d.id=? AND "+openCondition,[data.id]);
+ if(open.length!==1)throw Error("Este sorteio não está aberto.");
+ // Unique constraint prevents duplicate presence; trigger independently checks the approved time window.
+ await d1("INSERT INTO raffle_entries(id,draft_id,user_id) VALUES(?,?,?) ON CONFLICT(draft_id,user_id) DO NOTHING",[crypto.randomUUID(),data.id,context.userId]);
+ return {confirmed:true};
+});
+// Only verified approvals inserted through a separate review process can open campaigns.
+// No admin form can create an approval. Apuration and notifications remain disabled until
+// the actual approved prize, rules, and selection method have been reviewed.
+
