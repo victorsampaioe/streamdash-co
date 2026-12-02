@@ -4,7 +4,7 @@
  * Mercado Pago provider webhook/verification.
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { PLANS, CREDIT_PACKS, effectivePriceCents, formatBRL } from "./payments";
+import { PLANS, CREDIT_PACKS, effectivePriceCents, formatBRL, CHRISTMAS_QUARTERLY_PROMO, isChristmasQuarterlyPromoActive } from "./payments";
 import { getBillingState } from "./telegram-billing.server";
 import { createMpPixCharge, getMpToken } from "./mercadopago.server";
 import { withCycleLock } from "./job-lock.server";
@@ -41,7 +41,7 @@ async function buildPix(userId:string, requestedPackage?:string, requestedPlan?:
     : annualPromo?.priceCents ?? effectivePriceCents(plan);
   const discountEligible=!packageId;
   const expiresAt=new Date(Math.min(Date.now()+30*60*1000,
-    annualPromo ? new Date(annualPromo.endsAt).getTime() : Number.POSITIVE_INFINITY)).toISOString();
+    annualPromo ? new Date(annualPromo.endsAt).getTime() : selectedPlan === "quarterly" && !packageId && isChristmasQuarterlyPromoActive() ? Date.parse(CHRISTMAS_QUARTERLY_PROMO.endsAt) : Number.POSITIVE_INFINITY)).toISOString();
 
   let {data:pending,error:findError}=await supabaseAdmin.from("payments")
     .select("id,amount_cents,gross_amount_cents,referral_discount_cents,expires_at,pix_copy_paste,pix_qr_code,status")
