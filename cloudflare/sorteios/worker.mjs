@@ -4,12 +4,13 @@ const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status
 const uuid=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const str=(v,min,max)=>typeof v==="string"&&v.trim().length>=min&&v.trim().length<=max;
 const open="a.cancelled_at IS NULL AND julianday(a.published_at)<=julianday('now') AND julianday(d.opens_at)<=julianday('now') AND julianday('now')<julianday(d.closes_at)";
-async function identity(request){
- const authorization=request.headers.get("authorization")||"",apikey=request.headers.get("apikey")||"";
+async function identity(request,env){
+ const authorization=request.headers.get("authorization")||"",apikey=env.AUTH_PUBLIC_KEY||"";
  if(!/^Bearer [A-Za-z0-9_.-]+$/.test(authorization)||authorization.length>8192||apikey.length<20||apikey.length>1024||apikey.startsWith("sb_secret_"))fail("Sessão necessária.",401);
  const headers={authorization,apikey,"Content-Type":"application/json"};
  async function get(path,body){
   const r=await fetch(AUTH+path,{headers,method:body===undefined?"GET":"POST",...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"error",signal:AbortSignal.timeout(12000)});
+  if(!r.ok){console.warn("raffle_auth_upstream",path.split("?")[0],r.status);}
   if(!r.ok)fail(path==="/auth/v1/user"&&[401,403].includes(r.status)?"Sessão inválida.":"Não foi possível validar a conta.",path==="/auth/v1/user"&&[401,403].includes(r.status)?401:503);
   return r.json();
  }
@@ -38,16 +39,16 @@ export default {async fetch(request,env){
    const schema=await env.RAFFLES.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('raffle_drafts','raffle_publications','raffle_confirmations','raffle_results')").first();
    return json({service:"sorteios",databaseReady:schema?.n===4},schema?.n===4?200:503);
   }
-  if(u.pathname!=="/v1/raffles"||request.method!=="POST")return json({error:"not_found"},404);
+  if(!["/v1/raffles","/api/sorteios"].includes(u.pathname)||request.method!=="POST")return json({error:"not_found"},404);
   const size=Number(request.headers.get("content-length")||0);if(size>150000)fail("Solicitação muito grande.",413);
   const raw=await request.text();if(raw.length>150000)fail("Solicitação muito grande.",413);
   let b;try{b=JSON.parse(raw)}catch{fail("Solicitação inválida.")}
   const action=b?.action,data=b?.data||{};
   const actions=["access","drafts","create","open","confirm","publish","cancel","history","draw"];
   if(!actions.includes(action))fail("Operação inválida.");
-  const a=await identity(request);
+  const a=await identity(request,env);
   if(["drafts","create","publish","cancel","draw"].includes(action)&&!await a.role("admin"))fail("Acesso exclusivo da administração.",403);
-  const q=async(sql,...params)=>(await env.RAFFLES.prepare(sql).bind(...params).all()).results;
+  const q=async(sql,...params)=>{const stmt=env.RAFFLES.prepare(sql);return (await (params.length?stmt.bind(...params):stmt).all()).results;};
   if(action==="access")return json({admin:await a.role("admin")});
   if(action==="drafts")return json(await q("SELECT d.id,d.title,d.prize,d.description,d.opens_at,d.closes_at,d.draw_at,d.regulation,d.cover_image,d.created_at,CASE WHEN r.draft_id IS NOT NULL THEN 'drawn' WHEN p.cancelled_at IS NOT NULL THEN 'cancelled' WHEN p.draft_id IS NOT NULL THEN 'published' ELSE 'draft' END AS status,r.winner_display_name,(SELECT count(*) FROM raffle_confirmations e WHERE e.draft_id=d.id) AS confirmed_count FROM raffle_drafts d LEFT JOIN raffle_publications p ON p.draft_id=d.id LEFT JOIN raffle_results r ON r.draft_id=d.id ORDER BY d.created_at DESC LIMIT 30"));
   if(action==="create"){
@@ -92,5 +93,5 @@ export default {async fetch(request,env){
    if(!final.length)fail("Resultado não confirmado.",503);return json({winner:final[0].winner_display_name,alreadyDrawn:true});
   }
   return json({error:"Operação inválida."},400);
- }catch(e){return json({error:e.status?e.message:"Não foi possível acessar o módulo de sorteios."},e.status||503)}
+ }catch(e){console.warn("raffle_request_failed",Number(e.status)||503);return json({error:e.status?e.message:"Não foi possível acessar o módulo de sorteios."},e.status||503)}
 }};
