@@ -14,6 +14,13 @@ type Article={title:string;url:string;source:string;seenAt:string;image:string|n
 const categories=[{id:"football" as const,label:"Futebol",banner:"FUTEBOL EM DESTAQUE",icon:Trophy,color:"#19d9ff"},{id:"movie" as const,label:"Filmes",banner:"EM BREVE • CINEMA",icon:Film,color:"#ffca61"},{id:"series" as const,label:"Séries",banner:"NOVIDADES • SÉRIES",icon:Tv,color:"#b7a0ff"}];
 const fmt=(s:string)=>new Date(s).toLocaleString("pt-BR",{timeZone:"America/Fortaleza",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
 const validUrl=(s:string)=>{try{return new URL(s).protocol==="https:"}catch{return false}};
+// Presentation only: preserve the registered number and existing WhatsApp link.
+function formatBrazilianWhatsApp(value:string){
+ const digits=value.replace(/\D/g,"");
+ const local=(digits.length===12||digits.length===13)&&digits.startsWith("55")?digits.slice(2):digits;
+ if(local.length===11||local.length===10)return "("+local.slice(0,2)+") "+local.slice(2,-4)+"-"+local.slice(-4);
+ return value.trim();
+}
 async function loadNews(category:Category){
  const result=await getAdminVitrineNews({data:{category}});
  if(!result.ok)throw Error(result.error==="news_rate_limited"?"GDELT limitou temporariamente as consultas. Tente novamente mais tarde.":"Fonte de notícias temporariamente indisponível. Tente novamente mais tarde.");
@@ -131,10 +138,12 @@ async function renderArt(input:{category:Category;headline:string;subtitle:strin
   ctx.drawImage(logo,sx,sy,sw,sh,40+(196-sw*scale)/2,1181+(146-sh*scale)/2,sw*scale,sh*scale);
  }else{
   ctx.fillStyle=color;ctx.beginPath();ctx.arc(138,1254,67,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle=palette.deep;ctx.font="900 42px Arial";ctx.textAlign="center";ctx.fillText((input.brandName||"R").slice(0,2).toUpperCase(),138,1269);ctx.textAlign="left";
+  ctx.fillStyle=palette.deep;ctx.font="900 42px Arial";ctx.textAlign="center";ctx.fillText("•",138,1269);ctx.textAlign="left";
  }
- ctx.fillStyle="#fff";const bn=fitted(ctx,input.brandName||"Minha revenda",764,1,34,20,800);ctx.fillText(bn.rows[0],264,1209);
- ctx.fillStyle="#6be7a2";const contact=fitted(ctx,input.whatsapp?"WhatsApp "+input.whatsapp:"Acompanhe nossas novidades",764,1,40,24,800);ctx.fillText(contact.rows[0],264,1260);
+ // The logo supplies the brand identity; omit the generic account/server name.
+ const phoneLabel=formatBrazilianWhatsApp(input.whatsapp);
+ ctx.fillStyle="#6be7a2";ctx.font="800 25px Arial, sans-serif";ctx.fillText("WHATSAPP",264,1203);
+ ctx.fillStyle="#ffffff";const contact=fitted(ctx,phoneLabel||"Acompanhe nossas novidades",764,1,52,24,800);ctx.fillText(contact.rows[0],264,1258);
  ctx.fillStyle="#ccd6e5";ctx.font="400 28px Arial, sans-serif";ctx.fillText("Receba as notícias em primeira mão",264,1305);
  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Não foi possível preparar o PNG.")),"image/png"));
  return {blob,hasPhoto:!!photo,hasLogo:!!logo};
@@ -196,7 +205,7 @@ export function NewsVitrinePanel(){
  <div className="flex items-center justify-between gap-2"><div><h3 className="font-semibold">Post automático · 1080 × 1350</h3><p className="text-xs text-muted-foreground">Imagem da notícia, logo e WhatsApp da sua conta.</p></div><Button variant="outline" size="sm" disabled={busy||!brand} onClick={()=>setRevision(v=>v+1)}><RefreshCw className="h-4 w-4 mr-1"/>Gerar</Button></div>
  {brands.isPending&&<p className="text-sm text-muted-foreground">Carregando sua identidade visual...</p>}
  {brands.isError&&<p className="text-sm text-destructive">Não foi possível carregar a identidade da sua conta. <button className="underline" onClick={()=>brands.refetch()}>Tentar novamente</button></p>}
- {brand&&<div className="flex items-center gap-3 rounded-lg border p-3">{brand.logo_url&&<img className="h-10 w-10 object-contain" src={brand.logo_url} alt="Logo da conta"/>}<div className="min-w-0"><p className="font-semibold truncate">{brand.name}</p><p className="text-sm text-muted-foreground">{brand.whatsapp||"WhatsApp não cadastrado"}</p></div></div>}
+ {brand&&<div className="flex items-center gap-3 rounded-lg border p-3">{brand.logo_url&&<img className="h-10 w-10 object-contain" src={brand.logo_url} alt="Logo da conta"/>}<div className="min-w-0"><p className="font-semibold">WhatsApp da revenda</p><p className="text-sm text-muted-foreground">{formatBrazilianWhatsApp(brand.whatsapp)||"WhatsApp não cadastrado"}</p></div></div>}
  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
  {preview?<><button type="button" className="relative block w-full max-w-[540px] mx-auto rounded-xl overflow-hidden" onClick={()=>setExpanded(true)} aria-label="Ver arte em tela cheia"><img src={preview.url} className="block w-full" alt="Post de notícia com sua marca"/><span className="absolute right-3 top-3 rounded-lg bg-black/65 p-2 text-white"><Maximize2 className="h-5 w-5"/></span></button>
  {!preview.hasPhoto&&<p className="text-xs text-muted-foreground">Imagem da notícia indisponível para exportação. Fundo da categoria aplicado automaticamente.</p>}
