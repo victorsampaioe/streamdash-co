@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useSubscription, planLabel, statusLabel } from "@/hooks/use-subscription";
-import { PLANS, CREDIT_PACKS, formatBRL, effectivePriceCents, isYearlyPromoActive, isMonthlyPromoActive, type PlanId } from "@/lib/payments";
+import { PLANS, CREDIT_PACKS, formatBRL, effectivePriceCents, isYearlyPromoActive, isMonthlyPromoActive, isChristmasQuarterlyPromoActive, type PlanId } from "@/lib/payments";
 import { createPixPayment } from "@/lib/mercadopago.functions";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -149,6 +149,14 @@ export default function SubscriptionPage() {
           </Card>
         </section>
       )}
+      {isChristmasQuarterlyPromoActive() && (
+        <Card className="relative overflow-hidden rounded-2xl border-2 border-emerald-400/60 bg-gradient-to-br from-red-950 via-slate-950 to-emerald-950 p-5 text-white sm:p-7">
+          <p className="text-sm font-bold uppercase tracking-wide text-amber-300">🎄 Especial de Natal · Até 15/12</p>
+          <h2 className="mt-2 text-3xl font-black">3 meses por apenas R$ 50,00</h2>
+          <p className="mt-2 text-sm text-slate-200"><span className="line-through">R$ 65,00</span> · Economize R$ 15,00 no plano trimestral. Oferta para clientes novos, ativos e com assinatura vencida, inclusive revendedores. Até 15/12/2026 às 23h59 (Brasília).</p>
+          {useAdminPix ? <Button className="mt-4 w-full bg-emerald-600 hover:bg-emerald-500 sm:w-auto" onClick={() => handleRenew("quarterly")} disabled={loading}>Aproveitar promoção via Pix</Button> : <p className="mt-3 text-sm text-amber-200">Consulte o responsável pela sua assinatura.</p>}
+        </Card>
+      )}
       {!isLoading && annualPromo && (
         <Card className="relative overflow-hidden rounded-2xl border-2 border-amber-400/70 bg-gradient-to-br from-amber-400/20 via-orange-500/10 to-transparent p-5 sm:p-7">
           <div className="absolute right-5 top-4 rounded-full bg-amber-400 px-3 py-1 text-xs font-extrabold text-black">🔥 SÓ HOJE</div>
@@ -212,8 +220,8 @@ export default function SubscriptionPage() {
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {useAdminPix ? PLANS.map((plan) => {
-            const isPromo = plan.id === "monthly" ? isMonthlyPromoActive() : plan.id === "yearly" ? !!annualPromo : false;
-            const promoLabel = plan.id === "monthly" ? "🔥 Só hoje" : "🔥 Só hoje";
+            const isPromo = plan.id === "monthly" ? isMonthlyPromoActive() : plan.id === "yearly" ? !!annualPromo : plan.id === "quarterly" ? isChristmasQuarterlyPromoActive() : false;
+            const promoLabel = plan.id === "quarterly" ? "🎄 Natal até 15/12" : "🔥 Só hoje";
             const price = plan.id === "yearly" && annualPromo ? annualPromo.priceCents : effectivePriceCents(plan);
             return (
             <Card key={plan.id} className={cn("p-6 relative", plan.highlight && !isPromo && "border-primary/60 ring-1 ring-primary/30", isPromo && "border-warning/60 ring-1 ring-warning/30")}>
@@ -227,14 +235,14 @@ export default function SubscriptionPage() {
                 <div className="text-3xl font-bold">
                   {isPromo && <span className="text-base font-normal text-muted-foreground line-through mr-2">{formatBRL(plan.priceCents)}</span>}
                   {formatBRL(price)}
-                  <span className="text-sm text-muted-foreground font-normal"> /{plan.id === "monthly" ? "mês" : "ano"}</span>
+                  <span className="text-sm text-muted-foreground font-normal"> /{plan.id === "monthly" ? "mês" : plan.id === "quarterly" ? "3 meses" : "ano"}</span>
                 </div>
                 {isPromo && (
-                  <p className="text-xs text-warning font-medium">Promoção válida só hoje — amanhã volta para {formatBRL(plan.priceCents)}.</p>
+                  <p className="text-xs text-warning font-medium">{plan.id === "quarterly" ? "Oferta válida até 15/12/2026 às 23h59 (Brasília). Depois volta para " : "Promoção válida só hoje — amanhã volta para "}{formatBRL(plan.priceCents)}.</p>
                 )}
                 <ul className="space-y-1.5 text-sm text-muted-foreground">
                   {plan.perks.map((p) => (
-                    <li key={p} className="flex items-center gap-2"><CheckCircle2 className="h-3.5 w-3.5 text-success" />{p}</li>
+                    <li key={p} className="flex items-center gap-2"><CheckCircle2 className="h-3.5 w-3.5 text-success" />{plan.id === "quarterly" && isPromo && p.startsWith("Economia") ? "Economia de R$ 25 em relação a três mensalidades" : p}</li>
                   ))}
                 </ul>
                 <Button className="w-full" onClick={() => handleRenew(plan.id)}>
