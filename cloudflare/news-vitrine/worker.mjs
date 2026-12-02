@@ -5,7 +5,8 @@ const QUERIES={
  movie:'(cinema OR "movie premiere" OR "film release" OR "box office") sourcelang:portuguese sourcecountry:brazil',
  series:'("television series" OR "TV series" OR "new season" OR "streaming series") sourcelang:portuguese sourcecountry:brazil'
 };
-const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex"};
+const SITE="https://streammonitor.site",DIRECT="https://streammonitor-news-vitrine.victorsampaio133.workers.dev";
+const headers={"Access-Control-Allow-Origin":SITE,"Access-Control-Allow-Methods":"GET, OPTIONS","Access-Control-Allow-Headers":"authorization, apikey","Vary":"Origin","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex"};
 const reply=(body,status=200)=>Response.json(body,{status,headers});
 const safeUrl=v=>{try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:null}catch{return null}};
 export function normalizeNews(raw){
@@ -41,7 +42,10 @@ let nextFetch=0;
 async function load(category,request,ctx){
  const cache=caches.default,cacheKey=new Request("https://streammonitor.site/api/admin/news-vitrine/cache-v1/"+category);
  const saved=await cache.match(cacheKey);
- if(saved){const data=await saved.json();if(Date.now()-data.fetchedAt<15*60000)return data;}
+ const previous=saved?await saved.json():null;
+ if(previous&&Date.now()-previous.fetchedAt<15*60000)return previous;
+ const blocked=await cache.match(new Request(cacheKey.url+"/backoff"));
+ if(blocked){if(previous)return {...previous,stale:true};throw Error("news_rate_limited");}
  if(active.has(category))return active.get(category);
  const task=(async()=>{
   const now=Date.now();const slot=Math.max(now,nextFetch);nextFetch=slot+5500;
@@ -50,25 +54,29 @@ async function load(category,request,ctx){
   const url=new URL("https://api.gdeltproject.org/api/v2/doc/doc");
   for(const [k,v] of Object.entries({query:QUERIES[category],mode:"ArtList",format:"json",maxrecords:"50",timespan:"3d",sort:"DateDesc"}))url.searchParams.set(k,v);
   const r=await fetch(url,{headers:{Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(25000)});
-  if(!r.ok)throw Error("news_upstream_unavailable");
-  const raw=await r.text();if(raw.length>1000000)throw Error("news_response_too_large");
+  const raw=await r.text();
+  if(r.status===429||/limit requests|too many requests|rate limit/i.test(raw.slice(0,400))){await cache.put(new Request(cacheKey.url+"/backoff"),new Response("rate_limited",{headers:{"Cache-Control":"public,max-age=300"}})).catch(()=>{});throw Error("news_rate_limited");}
+  if(!r.ok)throw Error("news_upstream_unavailable");if(raw.length>1000000)throw Error("news_response_too_large");
   const body={category,items:normalizeNews(JSON.parse(raw)),fetchedAt:Date.now()};
-  ctx.waitUntil(cache.put(cacheKey,Response.json(body,{headers:{"Cache-Control":"public,max-age=900"}})).catch(()=>{}));
+  ctx.waitUntil(cache.put(cacheKey,Response.json(body,{headers:{"Cache-Control":"public,max-age=86400"}})).catch(()=>{}));
   return body;
  })();
  active.set(category,task);
- try{return await task}finally{active.delete(category)}
+ try{return await task}catch(error){if(previous&&Date.now()-previous.fetchedAt<86400000)return {...previous,stale:true};throw error}finally{active.delete(category)}
 }
 export default {async fetch(request,env,ctx){
  const u=new URL(request.url);
- if(u.origin!=="https://streammonitor.site"||u.pathname!=="/api/admin/news-vitrine")return reply({error:"not_found"},404);
+ if(![SITE,DIRECT].includes(u.origin)||u.pathname!=="/api/admin/news-vitrine")return reply({error:"not_found"},404);
+ const origin=request.headers.get("origin");
+ if(origin&&origin!==SITE||u.origin===DIRECT&&origin!==SITE)return reply({error:"origin_denied"},403);
+ if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(request.method!=="GET")return reply({error:"method_not_allowed"},405);
- if(request.headers.get("sec-fetch-site")==="cross-site"||request.headers.has("origin")&&request.headers.get("origin")!==u.origin)return reply({error:"origin_denied"},403);
  const category=u.searchParams.get("category");
  if(u.searchParams.size!==1||!Object.hasOwn(QUERIES,category||""))return reply({error:"invalid_category"},400);
+ let status;
+ try{status=await admin(request,env)}catch{return reply({error:"auth_unavailable"},503)}
  try{
-  const status=await admin(request,env);
   if(status!==200)return reply({error:status===401?"authentication_required":status===403?"admin_only":"auth_unavailable"},status);
   return reply(await load(category,request,ctx));
- }catch{return reply({error:"news_unavailable"},503)}
+ }catch(error){return reply({error:error?.message==="news_rate_limited"?"news_rate_limited":"news_unavailable"},503)}
 }};
