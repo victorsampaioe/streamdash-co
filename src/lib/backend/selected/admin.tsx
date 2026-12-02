@@ -298,7 +298,7 @@ export default function AdminPage() {
 
   return (
     <div className="space-y-6 sm:space-y-8 [&_[data-slot=card]]:rounded-2xl [&_[data-slot=card]]:border-border/65 [&_[data-slot=card]]:shadow-sm">
-      <Button variant="outline" className="w-full sm:w-auto gap-2 border-primary/40" onClick={()=>{setAdminTab("news-vitrine");window.history.replaceState(null,"","#noticias");document.getElementById("admin-news-anchor")?.scrollIntoView({behavior:"smooth",block:"start"})}}><Sparkles className="h-4 w-4"/>Vitrine de Notícias · Beta Admin</Button>
+      <Button variant="outline" className="w-full sm:w-auto gap-2 border-primary/40" onClick={()=>{setAdminTab("news-vitrine");window.history.replaceState(window.history.state,"","#noticias");document.getElementById("admin-news-anchor")?.scrollIntoView({behavior:"smooth",block:"start"})}}><Sparkles className="h-4 w-4"/>Vitrine de Notícias · Beta Admin</Button>
       <div data-section="Administração" className="sm-workspace-header sm-section-hero">
         <div className="flex items-center gap-4">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><ShieldCheck className="h-7 w-7" /></div>
