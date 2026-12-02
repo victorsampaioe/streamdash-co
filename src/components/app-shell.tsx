@@ -139,6 +139,7 @@ function useNavItems() {
   }
 
   const items = [
+    ...(navIsAdmin && !shellBackendNative ? [{to:"/app/admin#noticias",label:"Vitrine de Notícias · Beta",icon:Sparkles}] : []),
     ...(navIsAdmin ? [{ to: "/app/admin", label: "Admin · Central de controle", icon: Users }, { to: "/app/admin/telegram-guard", label: "Admin · Entregas Telegram", icon: Bell }] : []),
 
     ...(navIsAdmin ? [{ to: "/app/auditoria", label: "Auditoria Visual", icon: ShieldAlert }] : []),
@@ -255,6 +256,7 @@ function NavList({onNavigate}:{onNavigate?:()=>void}){
   const active=matches(it.to);
   const cls=cn("sm-command-nav-item group relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",active?"bg-primary/15 text-primary font-semibold":"text-sidebar-foreground/80 hover:bg-sidebar-accent/65 hover:text-sidebar-foreground",nested&&"text-xs");
   const content=<><it.icon className="h-4 w-4 shrink-0"/><span className="min-w-0 flex-1">{it.label}</span></>;
+  if(it.to==="/app/admin#noticias")return <a key={it.to} href={it.to} className={cls} onClick={onNavigate}>{content}</a>;
   if(it.to==="/app/configuracoes#identidade-visual")return <button type="button" key={it.to} className={cls} onClick={()=>{onNavigate?.();openBrandSettings()}}>{content}</button>;
   if(it.to==="https://streammonitor.site/admin/designer-lab")return <button type="button" key={it.to} className={cls} onClick={()=>{onNavigate?.();openDesigner()}}>{content}</button>;
   return <Link key={it.to} to={it.to} aria-current={active?"page":undefined} onClick={onNavigate} className={cls}>{content}</Link>;
