@@ -110,3 +110,22 @@ export async function enqueueChristmasQuarterlyPromoOnce() {
   if (Date.now() < Date.parse("2026-12-01T03:00:00Z")) return { skipped: "not_started" };
   return enqueueAnnouncementOnce(CHRISTMAS_EVENT, CHRISTMAS_DEADLINE, CHRISTMAS_MESSAGE);
 }
+
+const ANNUAL_DNS_PRICE_EVENT = "annual_dns_price_update_20261201";
+const ANNUAL_DNS_PRICE_MESSAGE = [
+  "🚀 <b>STREAM MONITOR — NOVOS VALORES!</b>",
+  "",
+  "📱 <b>Ativação anual de aplicativos</b>",
+  "💰 De R$ 150,00 por <b>R$ 120,00 por DNS</b>. Esse valor é pago apenas uma vez ao ano!",
+  "✅ De R$ 2,00 por <b>R$ 1,90 mensais por cliente ativo</b>.",
+  "",
+  "Uma DNS, 14 aplicativos parceiros e o mesmo código de ativação.",
+  "Valores para novas contratações, exclusivos para assinantes ativos do Stream Monitor.",
+  "",
+  "🔗 Confira: https://streammonitor.site/app/ativacao-anual",
+  "",
+  "Para deixar de receber comunicados pelo bot, desative o canal Telegram nas configurações de alertas.",
+].join("\n");
+export async function enqueueAnnualDnsPriceUpdateOnce() {
+  return enqueueAnnouncementOnce(ANNUAL_DNS_PRICE_EVENT, Date.parse("2026-12-09T03:00:00Z"), ANNUAL_DNS_PRICE_MESSAGE);
+}
