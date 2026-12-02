@@ -1,0 +1,1 @@
+ALTER TABLE raffle_confirmations ADD COLUMN public_name TEXT NOT NULL DEFAULT '' CHECK(length(public_name)<=100);
