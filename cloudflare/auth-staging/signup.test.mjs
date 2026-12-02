@@ -20,6 +20,7 @@ describe("isolated confirmed signup",()=>{
  const results=await Promise.all(tokens.map(token=>completeSignup({env,store,origin,token,password:"synthetic-password"})));
  expect(results.filter(x=>x.status===200)).toHaveLength(1);
  const u=await store.getUserByEmail(email);expect(await store.getRoles(u.id)).toEqual(["customer"]);
+ const profile=await store.getProfile(u.id);expect(profile.user_id).toBe(u.id);expect(profile.credits).toBe(0);expect(profile.username).toBe("cliente_"+u.id.replaceAll("-",""));
  expect((await createAuth({store,secret:"synthetic-secret".repeat(4)}).login(email,"synthetic-password")).ok).toBe(true);
  expect((await completeSignup({env,store,origin,token:tokens[0],password:"another-password"})).status).toBe(400);
  expect((await request()).status).toBe(202);expect(env.EMAIL.send).toHaveBeenCalledTimes(2);
