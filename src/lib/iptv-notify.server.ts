@@ -16,6 +16,8 @@ export async function notifyServerIptvAlerts(serverId: string, items: IptvAlertI
   const { data: server } = await supabaseAdmin
     .from("servers").select("id, owner_id, name, host, iptv_username, iptv_password").eq("id", serverId).maybeSingle();
   if (!server) return;
+  const {getActiveOwnerIds}=await import("./service-status.server");
+  if(!(await getActiveOwnerIds([server.owner_id])).has(server.owner_id))return;
 
   const displayServer = {
     name: server.name, host: server.host,
@@ -61,11 +63,16 @@ export async function notifyServerIptvAlerts(serverId: string, items: IptvAlertI
   if (adminChannelError) throw new Error("iptv_admin_channels_unavailable");
 
   const recipients = new Map<string, { id: string; kind: string; target: string; admin: boolean }>();
+  // Compare destination, not channel row ID. An admin may also own this
+  // server; prefer the reseller copy so no private identity is sent twice.
+  const recipientKey = (kind:string,target:string) => kind+"|"+target.trim();
   for (const ch of channels ?? []) {
-    if (ch.target) recipients.set(ch.id, { id: ch.id, kind: ch.kind, target: ch.target, admin: false });
+    if (ch.target?.trim()) recipients.set(recipientKey(ch.kind,ch.target), { id: ch.id, kind: ch.kind, target: ch.target.trim(), admin: false });
   }
   for (const ch of adminChannels ?? []) {
-    if (ch.target) recipients.set(ch.id, { id: ch.id, kind: ch.kind, target: ch.target, admin: true });
+    if (!ch.target?.trim()) continue;
+    const key=recipientKey(ch.kind,ch.target);
+    if (!recipients.has(key)) recipients.set(key, { id: ch.id, kind: ch.kind, target: ch.target.trim(), admin: true });
   }
   if (!recipients.size) return;
 
@@ -80,7 +87,7 @@ export async function notifyServerIptvAlerts(serverId: string, items: IptvAlertI
   const results = await Promise.allSettled([...recipients.values()].map(async ch => {
     if (ch.kind === "telegram") {
       const digest = createHash("sha256")
-        .update(["iptv", serverId, ch.id, eventFingerprint].join(":")).digest("hex");
+        .update(["iptv", serverId, ch.target, eventFingerprint].join(":")).digest("hex");
       const { error } = await supabaseAdmin.from("telegram_outbox" as any).upsert({
         idempotency_key: "iptv:" + digest,
         target: ch.target, text: ch.admin ? adminMessage : message,
