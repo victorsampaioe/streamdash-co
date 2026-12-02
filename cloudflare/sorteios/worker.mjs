@@ -9,7 +9,13 @@ async function identity(request){
  if(!/^Bearer [A-Za-z0-9_.-]+$/.test(authorization)||authorization.length>8192||apikey.length<20||apikey.length>1024||apikey.startsWith("sb_secret_"))fail("Sessão necessária.",401);
  const headers={authorization,apikey,"Content-Type":"application/json"};
  async function get(path,body){
-  const r=await fetch(AUTH+path,{headers,method:body===undefined?"GET":"POST",...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"error",signal:AbortSignal.timeout(12000)});
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),12000);
+  let r;
+  try{r=await fetch(AUTH+path,{headers,method:body===undefined?"GET":"POST",...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"manual",signal:controller.signal});}
+  catch(e){console.warn("raffle_auth_transport",e?.name);fail("Serviço de autenticação indisponível (AUTH_TRANSPORT).",503)}
+  finally{clearTimeout(timer)}
+  if(r.status>=300&&r.status<400)fail("Serviço de autenticação redirecionado (AUTH_REDIRECT).",503);
+
   if(!r.ok){console.warn("raffle_auth_upstream",path.split("?")[0],r.status);}
   if(!r.ok)fail(path==="/auth/v1/user"&&[401,403].includes(r.status)?"Sessão inválida.":"Não foi possível validar a conta.",path==="/auth/v1/user"&&[401,403].includes(r.status)?401:503);
   return r.json();
