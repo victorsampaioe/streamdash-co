@@ -6,7 +6,7 @@ export function activationSeoHead(page:ActivationSeoPage){
  const url="https://streammonitor.site"+page.path;
  return {meta:[{title:page.title},{name:"description",content:page.description},{name:"robots",content:"index,follow"},{property:"og:title",content:page.title},{property:"og:description",content:page.description},{property:"og:type",content:"website"},{property:"og:url",content:url},{name:"twitter:title",content:page.title},{name:"twitter:description",content:page.description}],links:[{rel:"canonical",href:url}]};
 }
-const guides=[{href:"/ativacao-de-aplicativos",label:"Central de ativação de aplicativos"},{href:"/ativar-ibo-player",label:"Como ativar IBO Player"},{href:"/ativacao-aplicativos-telegram",label:"Ativação pelo Telegram"}];
+const guides=[{href:"/ativacao-de-aplicativos",label:"Central de ativação de aplicativos"},{href:"/ativar-ibo-player",label:"Como ativar IBO Player"},{href:"/ativar-smartone",label:"Como ativar SmartOne IPTV"},{href:"/ativar-bob-player",label:"Como ativar BOB Player"},{href:"/ativar-9xtream",label:"Como ativar 9Xtream 4K Player"},{href:"/ativar-fun-play",label:"Como ativar Fun Play e Fun Play Pro"},{href:"/ativacao-aplicativos-telegram",label:"Ativação pelo Telegram"}];
 export function ActivationSeo({page}:{page:ActivationSeoPage}){
  const isCatalog=page.path==="/ativacao-de-aplicativos";
  return <main className={isCatalog?"min-h-screen bg-[#050e1c] text-slate-100":"min-h-screen bg-background text-foreground"}>
