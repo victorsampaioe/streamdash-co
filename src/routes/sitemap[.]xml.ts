@@ -19,6 +19,8 @@ export const Route = createFileRoute("/sitemap.xml")({
           "/ativar-bob-player",
           "/ativar-9xtream",
           "/ativar-fun-play",
+          "/ativar-ibo-smarters",
+          "/ativar-fusion-pro-player",
           "/ativacao-aplicativos-telegram",
           "/aplicativos",
           "/revendedor-stream-monitor",
