@@ -22,8 +22,8 @@ import poster_stAsset from "@/assets/radar/st.jpg.asset.json";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Monitoramento IPTV para Revendedores | Stream Monitor" },
-      { name: "description", content: "Monitore servidores IPTV e DNS, latência e falhas em um só painel. Alertas no Telegram e diagnóstico para revendedores. Conheça o Stream Monitor." },
+      { title: "Ativação de Aplicativos e Monitoramento IPTV | Stream Monitor" },
+      { name: "description", content: "Ativação de aplicativos IPTV via Pix para revendedores: consulte licenças de IBO Player, BOB Player e SmartOne. Monitoramento DNS e alertas no Telegram." },
       { property: "og:title", content: "Stream Monitor | Monitoramento de Servidores IPTV" },
       { property: "og:description", content: "Monitoramento IPTV para revendedores: servidores, DNS, latência e alertas no Telegram. Conheça a plataforma." },
       { property: "og:type", content: "website" },
@@ -85,7 +85,7 @@ function Landing() {
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mx-auto max-w-3xl text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-4 py-2 text-xs font-extrabold uppercase tracking-[.16em] text-cyan-200"><Zap size={15} /> Novidade no Stream Monitor</span>
-            <h2 id="novidade-ativacao-aplicativos-titulo" className="mt-5 text-3xl font-black leading-tight tracking-tight sm:text-4xl lg:text-5xl">Ative seus aplicativos com <span className="bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">Pix pelo site ou Telegram.</span></h2>
+            <h2 id="novidade-ativacao-aplicativos-titulo" className="mt-5 text-3xl font-black leading-tight tracking-tight sm:text-4xl lg:text-5xl">Ativação de aplicativos IPTV com <span className="bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">Pix pelo site ou Telegram.</span></h2>
             <p className="mt-4 text-sm leading-7 text-slate-300 sm:text-base">Escolha o reprodutor, informe o MAC do dispositivo e solicite o Pix pelo site ou diretamente no bot do Telegram. Após a confirmação do pagamento, a solicitação de ativação é enviada automaticamente.</p>
           </div>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
