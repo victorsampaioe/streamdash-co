@@ -140,6 +140,8 @@ export default function AdminPage() {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
+  const [adminTab,setAdminTab]=useState("overview");
+  useEffect(()=>{const sync=()=>{if(window.location.hash==="#noticias")setAdminTab("news-vitrine");};sync();window.addEventListener("hashchange",sync);return ()=>window.removeEventListener("hashchange",sync)},[]);
 
   // Check admin role explicitly before anything else
   const adminCheckQ = useQuery({
@@ -296,6 +298,7 @@ export default function AdminPage() {
 
   return (
     <div className="space-y-6 sm:space-y-8 [&_[data-slot=card]]:rounded-2xl [&_[data-slot=card]]:border-border/65 [&_[data-slot=card]]:shadow-sm">
+      <Button variant="outline" className="w-full sm:w-auto gap-2 border-primary/40" onClick={()=>{setAdminTab("news-vitrine");window.history.replaceState(null,"","#noticias");document.getElementById("admin-news-anchor")?.scrollIntoView({behavior:"smooth",block:"start"})}}><Sparkles className="h-4 w-4"/>Vitrine de Notícias · Beta Admin</Button>
       <div data-section="Administração" className="sm-workspace-header sm-section-hero">
         <div className="flex items-center gap-4">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary"><ShieldCheck className="h-7 w-7" /></div>
@@ -384,7 +387,8 @@ export default function AdminPage() {
         />
       </div>
 
-      <Tabs defaultValue="overview" className="sm-admin-tabs sm-admin-control-tabs space-y-6">
+      <div id="admin-news-anchor"/>
+      <Tabs value={adminTab} onValueChange={setAdminTab} className="sm-admin-tabs sm-admin-control-tabs space-y-6">
         <div className="w-full pb-2">
           <TabsList className="flex flex-wrap w-full justify-start">
             <TabsTrigger value="overview" className="px-4">Usuários</TabsTrigger>
