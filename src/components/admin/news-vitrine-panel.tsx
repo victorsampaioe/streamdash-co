@@ -4,12 +4,13 @@ import { getAdminNewsBrand, getAdminVitrineNews, getAdminNewsImage } from "@/lib
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { Newspaper, Trophy, Film, Tv, Download, RefreshCw, Copy } from "lucide-react";
+import { Newspaper, Trophy, Film, Tv, Download, RefreshCw, Copy, Maximize2, Share2 } from "lucide-react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { rankNews, newsPriority } from "@/lib/news-vitrine-ranking";
 
 type Category="football"|"movie"|"series";
-type Article={title:string;url:string;source:string;seenAt:string;image:string|null;releaseDate?:string};
+type Article={title:string;url:string;source:string;seenAt:string;image:string|null;releaseDate?:string;summary?:string};
 const categories=[{id:"football" as const,label:"Futebol",banner:"FUTEBOL EM DESTAQUE",icon:Trophy,color:"#19d9ff"},{id:"movie" as const,label:"Filmes",banner:"EM BREVE • CINEMA",icon:Film,color:"#ffca61"},{id:"series" as const,label:"Séries",banner:"NOVIDADES • SÉRIES",icon:Tv,color:"#b7a0ff"}];
 const fmt=(s:string)=>new Date(s).toLocaleString("pt-BR",{timeZone:"America/Fortaleza",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
 const validUrl=(s:string)=>{try{return new URL(s).protocol==="https:"}catch{return false}};
@@ -59,28 +60,41 @@ async function renderArt(input:{category:Category;headline:string;subtitle:strin
  const fade=ctx.createLinearGradient(0,470,0,1140);fade.addColorStop(0,"rgba(3,10,23,0)");fade.addColorStop(.45,"rgba(3,10,23,.80)");fade.addColorStop(1,"rgba(3,10,23,.98)");ctx.fillStyle=fade;ctx.fillRect(0,470,1080,670);
  ctx.fillStyle="rgba(3,10,23,.86)";ctx.fillRect(44,45,992,82);ctx.fillStyle=color;ctx.fillRect(44,45,8,82);
  ctx.font="800 34px Arial";ctx.fillText(banner,76,96);
- ctx.fillStyle=color;ctx.fillRect(46,653,9,340);
- const heading=fitted(ctx,input.headline.trim(),948,5,72,36,900);ctx.fillStyle="#ffffff";let y=705;
+ const sub=input.subtitle.replace(/\s+/g," ").trim();
+ ctx.fillStyle=color;ctx.fillRect(46,sub?602:653,9,sub?490:340);
+ const heading=fitted(ctx,input.headline.trim(),948,5,sub?62:72,34,900);ctx.fillStyle="#ffffff";let y=sub?650:705;
  for(const row of heading.rows){ctx.fillText(row,80,y);y+=heading.size*1.12}
- const sub=input.subtitle.trim();if(sub){const body=fitted(ctx,sub,948,3,32,24,400);ctx.fillStyle="#d2deef";y+=17;for(const row of body.rows){ctx.fillText(row,80,y);y+=body.size*1.2}}
- if(y>1118)throw Error("Reduza a manchete ou o resumo para caber no post.");
+ if(sub){
+  y+=14;
+  ctx.font="400 31px Arial, sans-serif";
+  ctx.fillStyle="#e3eaf3";
+  const body=lines(ctx,sub,948);
+  const available=Math.max(1,Math.min(5,Math.floor((1100-y)/38)+1));
+  const visible=body.slice(0,available);
+  if(body.length>available){let tail=visible[available-1].replace(/[.,;:\s]+$/,"");while(tail&&ctx.measureText(tail+"…").width>948)tail=tail.slice(0,-1);visible[available-1]=tail+"…";}
+  for(const row of visible){ctx.fillText(row,80,y);y+=38}
+ }
  ctx.fillStyle="#0b1b30";ctx.fillRect(0,1140,1080,210);ctx.fillStyle=color;ctx.fillRect(0,1140,1080,4);
  if(logo){const max=138,scale=Math.min(max/logo.naturalWidth,max/logo.naturalHeight);ctx.drawImage(logo,48+(max-logo.naturalWidth*scale)/2,1172+(max-logo.naturalHeight*scale)/2,logo.naturalWidth*scale,logo.naturalHeight*scale)}
  else {ctx.fillStyle=color;ctx.beginPath();ctx.arc(116,1241,64,0,Math.PI*2);ctx.fill();ctx.fillStyle="#061326";ctx.font="900 42px Arial";ctx.textAlign="center";ctx.fillText((input.brandName||"R").slice(0,2).toUpperCase(),116,1255);ctx.textAlign="left";}
  ctx.fillStyle="#fff";const bn=fitted(ctx,input.brandName||"Minha revenda",800,1,32,20,800);ctx.fillText(bn.rows[0],218,1201);
  ctx.fillStyle="#65e49b";ctx.font="800 38px Arial";ctx.fillText(input.whatsapp?"WhatsApp "+input.whatsapp:"Acompanhe nossas novidades",218,1251);ctx.fillStyle="#d3e0f0";ctx.font="400 27px Arial";ctx.fillText("Receba as notícias em primeira mão",218,1291);
- return {png:canvas.toDataURL("image/png"),hasPhoto:!!photo,hasLogo:!!logo};
+ const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Não foi possível preparar o PNG.")),"image/png"));
+ return {blob,hasPhoto:!!photo,hasLogo:!!logo};
 }
 export function NewsVitrinePanel(){
  const [category,setCategory]=useState<Category>("football"),[chosen,setChosen]=useState<string|null>(null),[revision,setRevision]=useState(0);
- const [output,setOutput]=useState<{key:string;png:string;caption:string;hasPhoto:boolean;hasLogo:boolean}|null>(null);
+ const [output,setOutput]=useState<{key:string;blob:Blob;caption:string;hasPhoto:boolean;hasLogo:boolean}|null>(null);
+ const [expanded,setExpanded]=useState(false);
+ const [imageUrl,setImageUrl]=useState<{blob:Blob;url:string}|null>(null);
+ useEffect(()=>{if(!output){setImageUrl(null);return;}const url=URL.createObjectURL(output.blob);setImageUrl({blob:output.blob,url});return ()=>URL.revokeObjectURL(url)},[output]);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
  const brands=useQuery({queryKey:["news-vitrine-own-brand"],queryFn:()=>getAdminNewsBrand(),retry:1,staleTime:300000});
  const news=useQuery({queryKey:["news-vitrine-admin",category],queryFn:()=>loadNews(category),retry:0,staleTime:15*60000,refetchInterval:15*60000});
  const articles=useMemo(()=>rankNews(category,news.data?.items??[]),[category,news.data]);
  const brand=brands.data?.brands.find(b=>b.owner_id===brands.data?.currentOwner);
  const selected=articles.find(a=>a.url===chosen)??articles[0]??null;
- const key=JSON.stringify([category,selected?.url,selected?.title,selected?.image,brand?.owner_id,brand?.name,brand?.logo_url,brand?.whatsapp,revision]);
+ const key=JSON.stringify([category,selected?.url,selected?.title,selected?.image,selected?.summary,brand?.owner_id,brand?.name,brand?.logo_url,brand?.whatsapp,revision]);
  useEffect(()=>{
   let cancelled=false;setOutput(null);setError("");setBusy(false);
   if(!selected||!brand)return;
@@ -89,16 +103,24 @@ export function NewsVitrinePanel(){
   setBusy(true);
   void (async()=>{
    try{
-    const art=await renderArt({category,headline:selected.title,subtitle:"",brandName:brand.name,whatsapp:brand.whatsapp,logo:brand.logo_url,background:selected.image||""});
+    const art=await renderArt({category,headline:selected.title,subtitle:selected.summary||"",brandName:brand.name,whatsapp:brand.whatsapp,logo:brand.logo_url,background:selected.image||""});
     if(cancelled)return;
-    const caption=selected.title+"\n\nReceba as notícias em primeira mão: https://wa.me/"+phone+"\n\n"+(selected.source==="TMDB"?"Informações de lançamento (TMDB; datas sujeitas a mudanças): ":"Notícia original: ")+selected.url;
+    const caption=selected.title+(selected.summary?"\n\n"+selected.summary:"")+"\n\nReceba as notícias em primeira mão: https://wa.me/"+phone+"\n\n"+(selected.source==="TMDB"?"Informações de lançamento (TMDB; datas sujeitas a mudanças): ":"Notícia original: ")+selected.url;
     setOutput({key,caption,...art});
    }catch(e){if(!cancelled)setError(e instanceof Error?e.message:"Não foi possível gerar a arte.")}
    finally{if(!cancelled)setBusy(false)}
   })();
   return ()=>{cancelled=true};
  },[key,category,selected,brand]);
- const preview=output?.key===key?output:null;
+ const preview=output?.key===key&&imageUrl?.blob===output.blob?{...output,url:imageUrl.url}:null;
+ const filename="stream-monitor-noticia.png";
+ async function shareImage(blob:Blob){
+  const file=new File([blob],filename,{type:"image/png"});
+  try{if(typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return;}}
+  catch(e){if(e instanceof Error&&e.name==="AbortError")return;}
+  setExpanded(true);
+ }
+ const fileShareSupported=!!preview&&typeof navigator!=="undefined"&&typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&(()=>{try{return navigator.canShare({files:[new File([preview.blob],filename,{type:"image/png"})]})}catch{return false}})();
  return <div className="space-y-5">
  <Card className="p-5 sm:p-6 space-y-3"><div className="flex items-center gap-3"><Newspaper className="h-7 w-7 text-primary"/><div><h2 className="text-xl font-bold">Vitrine de Notícias · Beta Admin</h2><p className="text-sm text-muted-foreground">Destaques do momento · Posts automáticos com sua identidade visual</p></div></div>
  <div className="grid grid-cols-3 gap-2">{categories.map(c=><Button key={c.id} variant={category===c.id?"default":"outline"} onClick={()=>{if(c.id!==category){setCategory(c.id);setChosen(null)}}}><c.icon className="h-4 w-4 mr-1"/>{c.label}</Button>)}</div>
@@ -119,10 +141,10 @@ export function NewsVitrinePanel(){
  {brands.isError&&<p className="text-sm text-destructive">Não foi possível carregar a identidade da sua conta. <button className="underline" onClick={()=>brands.refetch()}>Tentar novamente</button></p>}
  {brand&&<div className="flex items-center gap-3 rounded-lg border p-3">{brand.logo_url&&<img className="h-10 w-10 object-contain" src={brand.logo_url} alt="Logo da conta"/>}<div className="min-w-0"><p className="font-semibold truncate">{brand.name}</p><p className="text-sm text-muted-foreground">{brand.whatsapp||"WhatsApp não cadastrado"}</p></div></div>}
  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
- {preview?<><img src={preview.png} className="w-full max-w-[540px] mx-auto rounded-xl" alt="Post de notícia com sua marca"/>
+ {preview?<><button type="button" className="relative block w-full max-w-[540px] mx-auto rounded-xl overflow-hidden" onClick={()=>setExpanded(true)} aria-label="Ver arte em tela cheia"><img src={preview.url} className="block w-full" alt="Post de notícia com sua marca"/><span className="absolute right-3 top-3 rounded-lg bg-black/65 p-2 text-white"><Maximize2 className="h-5 w-5"/></span></button>
  {!preview.hasPhoto&&<p className="text-xs text-muted-foreground">Imagem da notícia indisponível para exportação. Fundo da categoria aplicado automaticamente.</p>}
  {!preview.hasLogo&&<p className="text-xs text-muted-foreground">Logo indisponível para exportação; iniciais da marca utilizadas.</p>}
- <div className="flex gap-2 flex-wrap"><Button onClick={()=>{const a=document.createElement("a");a.href=preview.png;a.download="stream-monitor-noticia.png";a.click()}}><Download className="mr-2 h-4 w-4"/>Baixar PNG</Button><Button variant="outline" onClick={async()=>{try{await navigator.clipboard.writeText(preview.caption);toast.success("Legenda copiada.")}catch{toast.error("Não foi possível copiar.")}}}><Copy className="mr-2 h-4 w-4"/>Copiar legenda</Button></div><Textarea readOnly value={preview.caption}/></>:<div className="aspect-[4/5] max-w-[540px] mx-auto rounded-lg border border-dashed flex items-center justify-center text-center p-5 text-sm text-muted-foreground">{busy?"Montando sua arte automaticamente...":"Prévia automática da notícia selecionada."}</div>}
+ <div className="flex gap-2 flex-wrap"><Button variant="outline" onClick={()=>setExpanded(true)}><Maximize2 className="mr-2 h-4 w-4"/>Ver arte</Button>{fileShareSupported?<Button onClick={()=>void shareImage(preview.blob)}><Download className="mr-2 h-4 w-4"/>Salvar PNG</Button>:<Button asChild><a href={preview.url} download={filename}><Download className="mr-2 h-4 w-4"/>Baixar PNG</a></Button>}<Button variant="outline" onClick={()=>void shareImage(preview.blob)}><Share2 className="mr-2 h-4 w-4"/>Compartilhar</Button><Button variant="outline" onClick={async()=>{try{await navigator.clipboard.writeText(preview.caption);toast.success("Legenda copiada.")}catch{toast.error("Não foi possível copiar.")}}}><Copy className="mr-2 h-4 w-4"/>Copiar legenda</Button></div><Textarea readOnly rows={5} value={preview.caption}/><Dialog open={expanded} onOpenChange={setExpanded}><DialogContent className="max-w-[min(96vw,760px)] max-h-[92dvh] overflow-y-auto p-3 sm:p-4"><DialogTitle className="pr-8">Visualizar arte completa</DialogTitle><DialogDescription>Toque e segure na imagem para salvar no iPhone, ou use os botões abaixo.</DialogDescription><img src={preview.url} className="mx-auto max-h-[65dvh] max-w-full object-contain rounded-lg select-auto" alt="Arte completa em alta resolução"/><div className="flex flex-wrap gap-2">{fileShareSupported&&<Button onClick={()=>void shareImage(preview.blob)}><Share2 className="mr-2 h-4 w-4"/>Salvar / compartilhar</Button>}<Button variant="outline" asChild><a href={preview.url} download={filename}><Download className="mr-2 h-4 w-4"/>Baixar PNG</a></Button><Button variant="outline" asChild><a href={preview.url} target="_blank" rel="noopener noreferrer">Abrir imagem</a></Button></div></DialogContent></Dialog></>:<div className="aspect-[4/5] max-w-[540px] mx-auto rounded-lg border border-dashed flex items-center justify-center text-center p-5 text-sm text-muted-foreground">{busy?"Montando sua arte automaticamente...":"Prévia automática da notícia selecionada."}</div>}
  </Card>}
  <p className="text-xs text-muted-foreground">Beta exclusivo da administração. A matéria original ou referência TMDB fica na legenda. Datas de estreia podem mudar. Confira as condições de reutilização da imagem antes de publicar o post.</p>
  </div>
