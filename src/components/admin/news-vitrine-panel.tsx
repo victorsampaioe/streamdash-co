@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getCinematicBrands, type CinematicBrand } from "@/lib/vitrine-cinematic.functions";
-import { legacyBearerHeaders } from "@/lib/backend/legacy-session";
+import { getCinematicBrands, getAdminVitrineNews, type CinematicBrand } from "@/lib/vitrine-cinematic.functions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,12 +14,9 @@ const categories=[{id:"football" as const,label:"Futebol",banner:"FUTEBOL EM DES
 const fmt=(s:string)=>new Date(s).toLocaleString("pt-BR",{timeZone:"America/Fortaleza",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
 const validUrl=(s:string)=>{try{return new URL(s).protocol==="https:"}catch{return false}};
 async function loadNews(category:Category){
- const headers=await legacyBearerHeaders();
- const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
- if(!headers.Authorization||!key)throw Error("Entre novamente no painel.");
- const response=await fetch("https://streammonitor-news-vitrine.victorsampaio133.workers.dev/api/admin/news-vitrine?category="+category,{headers:{...headers,apikey:key},cache:"no-store",signal:AbortSignal.timeout(45000)});
- const body=await response.json().catch(()=>null) as {items:Article[];fetchedAt:number;category:Category;stale?:boolean;error?:string}|null;
- if(!response.ok||!body)throw Error(response.status===403?"Acesso exclusivo do administrador.":body?.error==="news_rate_limited"?"GDELT temporariamente limitou as consultas. Tente em alguns minutos ou use uma notícia manual.":body?.error==="auth_unavailable"?"Não foi possível validar a sessão. Entre novamente.":"Fonte de notícias temporariamente indisponível. Use a opção manual.");
+ const result=await getAdminVitrineNews({data:{category}});
+ if(!result.ok)throw Error(result.error==="news_rate_limited"?"GDELT limitou temporariamente as consultas. Use a opção manual ou tente mais tarde.":"Fonte de notícias temporariamente indisponível. Use a opção manual.");
+ const body=result.feed;
  if(body.category!==category||!Array.isArray(body.items)||body.items.some(a=>!validUrl(a.url)||typeof a.title!=="string"))throw Error("Resposta de notícias inválida.");
  return body;
 }
