@@ -20,11 +20,11 @@ async function prepareCover(file:File):Promise<string>{
  try{
   const img=await new Promise<HTMLImageElement>((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error("Não foi possível abrir a foto."));im.src=url;});
   if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>50000000)throw Error("Imagem muito grande.");
-  const canvas=document.createElement("canvas");const scale=Math.min(1,1200/img.naturalWidth,900/img.naturalHeight);
+  const canvas=document.createElement("canvas");const scale=Math.min(1,960/img.naturalWidth,960/img.naturalHeight);
   canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
   const ctx=canvas.getContext("2d");if(!ctx)throw Error("Imagem indisponível.");
   ctx.fillStyle="#0b1729";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
-  for(const quality of [.85,.7,.55,.4,.25]){const data=canvas.toDataURL("image/jpeg",quality);if(data.length<=180000&&data.startsWith("data:image/jpeg;base64,"))return data;}
+  for(const quality of [.85,.7,.55,.4,.25,.15]){const data=canvas.toDataURL("image/jpeg",quality);if(data.length<=90000&&data.startsWith("data:image/jpeg;base64,"))return data;}
   throw Error("Não foi possível reduzir a foto. Escolha outra.");
  }finally{URL.revokeObjectURL(url)}
 }
