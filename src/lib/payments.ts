@@ -107,8 +107,20 @@ export function isYearlyPromoActive(now: number = Date.now()) {
   return false;
 }
 
+// Promoção de Natal: 01 a 15/12/2026, inclusive, horário de Brasília.
+export const CHRISTMAS_QUARTERLY_PROMO = {
+  priceCents: 5000,
+  startsAt: "2026-12-01T03:00:00.000Z",
+  endsAt: "2026-12-16T03:00:00.000Z", // limite exclusivo
+  label: "Natal até 15/12",
+};
+export function isChristmasQuarterlyPromoActive(now: number = Date.now()) {
+  return now >= Date.parse(CHRISTMAS_QUARTERLY_PROMO.startsAt) && now < Date.parse(CHRISTMAS_QUARTERLY_PROMO.endsAt);
+}
+
 /** Preço efetivo do plano considerando promoções ativas. */
 export function effectivePriceCents(plan: PlanDefinition, now: number = Date.now()) {
+  if (plan.id === "quarterly" && isChristmasQuarterlyPromoActive(now)) return CHRISTMAS_QUARTERLY_PROMO.priceCents;
   if (plan.id === "monthly" && isMonthlyPromoActive(now)) return MONTHLY_PROMO.priceCents;
   if (plan.id === "yearly" && isYearlyPromoActive(now)) return YEARLY_PROMO.priceCents;
   return plan.priceCents;
