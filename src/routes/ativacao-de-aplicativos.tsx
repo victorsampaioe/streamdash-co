@@ -2,14 +2,18 @@ import {createFileRoute} from "@tanstack/react-router";
 import {ActivationSeo,activationSeoHead,type ActivationSeoPage} from "@/components/activation-seo";
 const page:ActivationSeoPage={
   "path": "/ativacao-de-aplicativos",
-  "title": "Ativação de aplicativos com Pix: IBO, BOB e SmartOne | Stream Monitor",
-  "description": "Ative licenças de IBO Player, BOB Player, SmartOne e outros aplicativos pelo Pix. Veja como consultar preços, conferir o MAC e acompanhar seu pedido.",
-  "heading": "Ativação de aplicativos com Pix pelo site ou Telegram",
+  "title": "Ativação de aplicativos IPTV para revendedores | Stream Monitor",
+  "description": "Consulte preços de ativação de IBO Player, BOB Player, SmartOne e outros reprodutores IPTV. Painel para revendedores, pagamento via Pix e consulta sem cadastro.",
+  "heading": "Ativação de aplicativos IPTV para revendedores",
   "intro": "A central de ativação de aplicativos do Stream Monitor ajuda clientes e revendedores a consultar preços, solicitar licenças de reprodutores de mídia e acompanhar pedidos de ativação em um único painel. O processo é feito com Pix e não exige o envio de senhas de streaming.",
   "sections": [
     [
       "Quais aplicativos posso ativar?",
       "O catálogo inclui aplicativos como IBO Player, BOB Player, SmartOne IPTV, 9Xtream 4K Player e A Plus Player. Os preços atuais podem ser consultados gratuitamente no catálogo desta página. Confirme o nome e a versão do aplicativo antes de pagar."
+    ],
+    [
+      "Ativação de IBO Player, BOB Player, SmartOne e outros reprodutores",
+      "Consulte o catálogo para comparar o preço de cada licença. IBO Player e suas variantes, BOB Player, SmartOne, 9Xtream 4K Player e outros aplicativos têm versões diferentes: confira o ícone, o nome completo e o identificador na tela antes de solicitar a ativação. O painel registra o pedido e permite acompanhar a confirmação."
     ],
     [
       "Como ativar um aplicativo pelo MAC?",
@@ -29,7 +33,7 @@ const page:ActivationSeoPage={
     ],
     [
       "Ativação de aplicativos para revendedores",
-      "Revendedores podem utilizar a central para consultar os aplicativos e organizar solicitações dos clientes. Confira o MAC e a licença escolhida com cada cliente. Novos revendedores elegíveis têm 24 horas de teste no painel, com até três ativações pagas pelo Pix. Depois, a solicitação requer assinatura paga vigente ou créditos válidos de revenda."
+      "Revendedores podem utilizar a central para consultar os aplicativos e organizar solicitações dos clientes. Confira o MAC e a licença escolhida com cada cliente. Novos revendedores elegíveis podem experimentar o painel conforme o limite de teste exibido na conta, com licenças pagas pelo Pix. Depois, a solicitação requer assinatura paga vigente ou créditos válidos de revenda."
     ]
   ],
   "faq": [
