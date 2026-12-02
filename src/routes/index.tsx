@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useState, useRef } from "react";
 import { Activity, ArrowRight, ServerIcon, Bell, Globe, Zap, ShieldCheck, LineChart, Send, BookOpen, UserCheck, TrendingUp, Search, Film, Tv, CheckCircle2, Cpu, PlayCircle, Play, Pause, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { isChristmasQuarterlyPromoActive } from "@/lib/payments";
 import {RxPurplePartnership} from "@/components/landing/rx-purple-partnership";
 import {SportsVitrineUpdates} from "@/components/landing/sports-vitrine-updates";
 
@@ -69,6 +70,14 @@ function Landing() {
         </div>
       </header>
 
+      {isChristmasQuarterlyPromoActive() && (
+        <section aria-label="Promoção de Natal" className="border-y border-emerald-400/30 bg-gradient-to-r from-red-950 via-slate-950 to-emerald-950 px-4 py-7 text-white sm:py-10">
+          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-5 text-center sm:flex-row sm:text-left">
+            <div><p className="text-xs font-extrabold uppercase tracking-widest text-amber-300">🎄 Especial de Natal · Stream Monitor</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">3 meses por apenas R$ 50,00</h2><p className="mt-2 text-sm text-slate-200"><span className="line-through">De R$ 65,00</span> · Economize R$ 15,00. Para clientes novos, ativos e inativos. Até 15/12/2026 às 23h59 (Brasília).</p></div>
+            <Link to="/app/subscription" className="shrink-0 rounded-xl bg-emerald-500 px-6 py-3 font-extrabold text-slate-950 hover:bg-emerald-400">Aproveitar promoção</Link>
+          </div>
+        </section>
+      )}
       {/* Novidade comercial na abertura, com logos e preços confirmados no catálogo. */}
       <section id="novidade-ativacao-aplicativos" aria-labelledby="novidade-ativacao-aplicativos-titulo" className="relative isolate overflow-hidden border-y border-blue-400/20 bg-gradient-to-b from-[#050c1c] via-[#0a1e3c] to-[#07152c] py-14 text-white sm:py-20">
         <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 h-[420px] w-[420px] rounded-full bg-blue-500/15 blur-[110px]" />
