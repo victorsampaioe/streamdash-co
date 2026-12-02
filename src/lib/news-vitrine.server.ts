@@ -24,6 +24,54 @@ export function normalizeAdminNews(raw:unknown,now=Date.now()):NewsArticle[]{
  }
  return items.sort((a,b)=>b.seenAt.localeCompare(a.seenAt)).slice(0,25);
 }
+
+const rssUrls:Record<NewsCategory,string[]>={
+ football:["https://pox.globo.com/rss/ge/futebol/"],
+ movie:["https://rss.uol.com.br/feed/cinema.xml"],
+ series:["https://rss.uol.com.br/feed/cinema.xml","https://rss.uol.com.br/feed/entretenimento.xml"]
+};
+function xmlText(s:string){
+ const clean=s.trim().replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/,"$1");
+ return clean.replace(/&(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi,m=>{
+  const known:Record<string,string>={"&amp;":"&","&lt;":"<","&gt;":">","&quot;":'"',"&apos;":"'"};
+  if(known[m])return known[m];
+  const n=m.startsWith("&#x")?parseInt(m.slice(3,-1),16):Number(m.slice(2,-1));
+  return Number.isInteger(n)&&n>0&&n<=0x10ffff?String.fromCodePoint(n):"";
+ });
+}
+function rssDate(s:string){
+ const months:Record<string,string>={jan:"Jan",fev:"Feb",mar:"Mar",abr:"Apr",mai:"May",jun:"Jun",jul:"Jul",ago:"Aug",set:"Sep",out:"Oct",nov:"Nov",dez:"Dec"};
+ return Date.parse(s.replace(/^[^,]+,\s*/,"").replace(/\b(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\b/gi,m=>months[m.toLowerCase()]));
+}
+export function parsePublisherRss(xml:string,category:NewsCategory,now=Date.now()):NewsArticle[]{
+ if(xml.length>1500000||!/<rss\b/i.test(xml)||/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error("rss_invalid");
+ const items:NewsArticle[]=[];
+ for(const m of [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].slice(0,100)){
+  const row=m[1],get=(tag:string)=>xmlText(row.match(new RegExp("<"+tag+"(?:\\s[^>]*)?>([\\s\\S]*?)</"+tag+">","i"))?.[1]||"");
+  const title=get("title").replace(/<[^>]*>/g,"").replace(/\s+/g," ").trim().slice(0,240);
+  const url=safeUrl(get("link")),at=rssDate(get("pubDate"));
+  if(!title||!url||!Number.isFinite(at)||at>now+300000||at<now-72*3600000)continue;
+  const series=/\b(série|séries|temporada|temporadas|episódio|episódios|minissérie|minisséries|seriado|seriados)\b/i.test(title);
+  if(category==="series"&&!series||category==="movie"&&series&&!/\bfilme[s]?\b/i.test(title))continue;
+  const desc=get("description");
+  const media=row.match(/<media:content\b[^>]*\burl=["']([^"']+)["']/i)?.[1]||row.match(/<media:thumbnail\b[^>]*\burl=["']([^"']+)["']/i)?.[1]||desc.match(/<img\b[^>]*\bsrc=["']([^"']+)["']/i)?.[1];
+  items.push({title,url,source:new URL(url).hostname,seenAt:new Date(at).toISOString(),image:safeUrl(media?xmlText(media):null)});
+ }
+ return items;
+}
+async function loadPublisherNews(category:NewsCategory):Promise<Feed>{
+ const responses=await Promise.allSettled(rssUrls[category].map(async url=>{
+  const r=await fetch(url,{headers:{Accept:"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(10000),redirect:"error"});
+  if(!r.ok)throw Error("rss_unavailable");
+  return parsePublisherRss(await r.text(),category);
+ }));
+ const seen=new Set<string>();
+ const items=responses.flatMap(r=>r.status==="fulfilled"?r.value:[]).sort((a,b)=>b.seenAt.localeCompare(a.seenAt)).filter(a=>{if(seen.has(a.url))return false;seen.add(a.url);return true}).slice(0,25);
+ if(!items.length)throw Error("rss_empty");
+ const feed:Feed={category,items,fetchedAt:Date.now()};
+ cache.set(category,feed);return feed;
+}
+
 export async function loadAdminNews(category:NewsCategory):Promise<{ok:true;feed:Feed}|{ok:false;error:"news_rate_limited"|"news_unavailable"}>{
  const now=Date.now(),old=cache.get(category);
  if(old&&now-old.fetchedAt<900000)return {ok:true,feed:old};
@@ -43,7 +91,9 @@ export async function loadAdminNews(category:NewsCategory):Promise<{ok:true;feed
     const raw=await r.text();
     if(r.status===429||/limit requests|too many requests|rate limit/i.test(raw.slice(0,500))){blockedUntil=Date.now()+300000;throw Error("news_rate_limited")}
     if(!r.ok||raw.length>1000000)throw Error("news_unavailable");
-    const feed:Feed={category,items:normalizeAdminNews(JSON.parse(raw)),fetchedAt:Date.now()};
+    const items=normalizeAdminNews(JSON.parse(raw));
+    if(!items.length)return loadPublisherNews(category);
+    const feed:Feed={category,items,fetchedAt:Date.now()};
     cache.set(category,feed);return feed;
    })();
    pending.set(category,task);
@@ -51,6 +101,7 @@ export async function loadAdminNews(category:NewsCategory):Promise<{ok:true;feed
   }
   return {ok:true,feed:await task};
  }catch(error){
+  try{return {ok:true,feed:await loadPublisherNews(category)}}catch{}
   if(old&&Date.now()-old.fetchedAt<86400000)return {ok:true,feed:{...old,stale:true}};
   return {ok:false,error:error instanceof Error&&error.message==="news_rate_limited"?"news_rate_limited":"news_unavailable"};
  }
