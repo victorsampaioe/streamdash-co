@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getAdminNewsBrand, getAdminVitrineNews, getAdminNewsImage } from "@/lib/vitrine-cinematic.functions";
+import { useRouteContext } from "@tanstack/react-router";
+import { getNewsVitrineBrand, getNewsVitrineFeed, getNewsVitrineImage } from "@/lib/vitrine-cinematic.functions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,7 +23,7 @@ function formatBrazilianWhatsApp(value:string){
  return value.trim();
 }
 async function loadNews(category:Category){
- const result=await getAdminVitrineNews({data:{category}});
+ const result=await getNewsVitrineFeed({data:{category}});
  if(!result.ok)throw Error(result.error==="news_rate_limited"?"GDELT limitou temporariamente as consultas. Tente novamente mais tarde.":"Fonte de notícias temporariamente indisponível. Tente novamente mais tarde.");
  const body=result.feed;
  if(body.category!==category||!Array.isArray(body.items)||body.items.some(a=>!validUrl(a.url)||typeof a.title!=="string"))throw Error("Resposta de notícias inválida.");
@@ -57,7 +58,7 @@ async function renderArt(input:{category:Category;headline:string;subtitle:strin
  const loadPhoto=async()=>{
   if(!input.background)return null;
   const direct=await tryImage(input.background);if(direct)return direct;
-  try{const result=await getAdminNewsImage({data:{url:input.background}});const serverImage=result.image?await tryImage(result.image):null;if(serverImage)return serverImage;}catch{}
+  try{const result=await getNewsVitrineImage({data:{url:input.background}});const serverImage=result.image?await tryImage(result.image):null;if(serverImage)return serverImage;}catch{}
   return null;
  };
  const [photo,logo]=await Promise.all([loadPhoto(),tryImage(input.logo)]);
@@ -149,16 +150,17 @@ async function renderArt(input:{category:Category;headline:string;subtitle:strin
  return {blob,hasPhoto:!!photo,hasLogo:!!logo};
 }
 export function NewsVitrinePanel(){
+ const {user}=useRouteContext({from:"/_authenticated"});
  const [category,setCategory]=useState<Category>("football"),[chosen,setChosen]=useState<string|null>(null),[revision,setRevision]=useState(0);
  const [output,setOutput]=useState<{key:string;blob:Blob;caption:string;hasPhoto:boolean;hasLogo:boolean}|null>(null);
  const [expanded,setExpanded]=useState(false);
  const [imageUrl,setImageUrl]=useState<{blob:Blob;url:string}|null>(null);
  useEffect(()=>{if(!output){setImageUrl(null);return;}const url=URL.createObjectURL(output.blob);setImageUrl({blob:output.blob,url});return ()=>URL.revokeObjectURL(url)},[output]);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
- const brands=useQuery({queryKey:["news-vitrine-own-brand"],queryFn:()=>getAdminNewsBrand(),retry:1,staleTime:300000});
- const news=useQuery({queryKey:["news-vitrine-admin",category],queryFn:()=>loadNews(category),retry:0,staleTime:15*60000,refetchInterval:15*60000});
+ const brands=useQuery({queryKey:["news-vitrine-own-brand",user.id],queryFn:()=>getNewsVitrineBrand(),retry:1,staleTime:300000});
+ const news=useQuery({queryKey:["news-vitrine",user.id,category],queryFn:()=>loadNews(category),retry:0,staleTime:15*60000,refetchInterval:15*60000});
  const articles=useMemo(()=>rankNews(category,news.data?.items??[]),[category,news.data]);
- const brand=brands.data?.brands.find(b=>b.owner_id===brands.data?.currentOwner);
+ const brand=brands.data?.brands.find(b=>b.owner_id===user.id&&b.owner_id===brands.data?.currentOwner);
  const selected=articles.find(a=>a.url===chosen)??articles[0]??null;
  const key=JSON.stringify([category,selected?.url,selected?.title,selected?.image,selected?.summary,selected?.releaseDate,brand?.owner_id,brand?.name,brand?.logo_url,brand?.whatsapp,revision]);
  useEffect(()=>{
@@ -188,7 +190,7 @@ export function NewsVitrinePanel(){
  }
  const fileShareSupported=!!preview&&typeof navigator!=="undefined"&&typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&(()=>{try{return navigator.canShare({files:[new File([preview.blob],filename,{type:"image/png"})]})}catch{return false}})();
  return <div className="space-y-5">
- <Card className="p-5 sm:p-6 space-y-3"><div className="flex items-center gap-3"><Newspaper className="h-7 w-7 text-primary"/><div><h2 className="text-xl font-bold">Vitrine de Notícias · Beta Admin</h2><p className="text-sm text-muted-foreground">Destaques do momento · Posts automáticos com sua identidade visual</p></div></div>
+ <Card className="p-5 sm:p-6 space-y-3"><div className="flex items-center gap-3"><Newspaper className="h-7 w-7 text-primary"/><div><h2 className="text-xl font-bold">Vitrine de Notícias</h2><p className="text-sm text-muted-foreground">Destaques do momento · Posts automáticos com sua identidade visual</p></div></div>
  <div className="grid grid-cols-3 gap-2">{categories.map(c=><Button key={c.id} variant={category===c.id?"default":"outline"} onClick={()=>{if(c.id!==category){setCategory(c.id);setChosen(null)}}}><c.icon className="h-4 w-4 mr-1"/>{c.label}</Button>)}</div>
  <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{news.data?"Consulta: "+fmt(new Date(news.data.fetchedAt).toISOString()):"Novidades e próximas estreias"}</p><Button size="sm" variant="outline" disabled={news.isFetching} onClick={()=>news.refetch()}><RefreshCw className="h-4 w-4 mr-1"/>Atualizar</Button></div>
  {news.data?.stale&&<p className="text-amber-400 text-sm">Última consulta disponível; confira a data da notícia.</p>}
@@ -212,6 +214,6 @@ export function NewsVitrinePanel(){
  {!preview.hasLogo&&<p className="text-xs text-muted-foreground">Logo indisponível para exportação; iniciais da marca utilizadas.</p>}
  <div className="flex gap-2 flex-wrap"><Button variant="outline" onClick={()=>setExpanded(true)}><Maximize2 className="mr-2 h-4 w-4"/>Ver arte</Button>{fileShareSupported?<Button onClick={()=>void shareImage(preview.blob)}><Download className="mr-2 h-4 w-4"/>Salvar PNG</Button>:<Button asChild><a href={preview.url} download={filename}><Download className="mr-2 h-4 w-4"/>Baixar PNG</a></Button>}<Button variant="outline" onClick={()=>void shareImage(preview.blob)}><Share2 className="mr-2 h-4 w-4"/>Compartilhar</Button><Button variant="outline" onClick={async()=>{try{await navigator.clipboard.writeText(preview.caption);toast.success("Legenda copiada.")}catch{toast.error("Não foi possível copiar.")}}}><Copy className="mr-2 h-4 w-4"/>Copiar legenda</Button></div><Textarea readOnly rows={5} value={preview.caption}/><Dialog open={expanded} onOpenChange={setExpanded}><DialogContent className="max-w-[min(96vw,760px)] max-h-[92dvh] overflow-y-auto p-3 sm:p-4"><DialogTitle className="pr-8">Visualizar arte completa</DialogTitle><DialogDescription>Toque e segure na imagem para salvar no iPhone, ou use os botões abaixo.</DialogDescription><img src={preview.url} className="mx-auto max-h-[65dvh] max-w-full object-contain rounded-lg select-auto" alt="Arte completa em alta resolução"/><div className="flex flex-wrap gap-2">{fileShareSupported&&<Button onClick={()=>void shareImage(preview.blob)}><Share2 className="mr-2 h-4 w-4"/>Salvar / compartilhar</Button>}<Button variant="outline" asChild><a href={preview.url} download={filename}><Download className="mr-2 h-4 w-4"/>Baixar PNG</a></Button><Button variant="outline" asChild><a href={preview.url} target="_blank" rel="noopener noreferrer">Abrir imagem</a></Button></div></DialogContent></Dialog></>:<div className="aspect-[4/5] max-w-[540px] mx-auto rounded-lg border border-dashed flex items-center justify-center text-center p-5 text-sm text-muted-foreground">{busy?"Montando sua arte automaticamente...":"Prévia automática da notícia selecionada."}</div>}
  </Card>}
- <p className="text-xs text-muted-foreground">Beta exclusivo da administração. A matéria original ou referência TMDB fica na legenda. Datas de estreia podem mudar. Confira as condições de reutilização da imagem antes de publicar o post.</p>
+ <p className="text-xs text-muted-foreground">Vitrine exclusiva para assinantes ativos. A matéria original ou referência TMDB fica na legenda. Datas de estreia podem mudar. Confira as condições de reutilização da imagem antes de publicar o post.</p>
  </div>
 }
