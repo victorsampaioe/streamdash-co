@@ -307,7 +307,25 @@ export const getAdminVitrineNews=createServerFn({method:"POST"})
   .handler(async ({context,data})=>{
     await requireVitrineAdmin(context);
     const {loadAdminNews}=await import("./news-vitrine.server");
-    return loadAdminNews(data.category);
+    if(data.category==="football")return loadAdminNews(data.category);
+    const category=data.category;
+    const {fetchUpcomingVitrineTitles,TMDB_IMG}=await import("./tmdb.server");
+    const {rankNews}=await import("./news-vitrine-ranking");
+    const [news,upcoming]=await Promise.allSettled([
+      loadAdminNews(category),
+      fetchUpcomingVitrineTitles(category==="movie"?"movie":"tv")
+    ]);
+    const original=news.status==="fulfilled"&&news.value.ok?news.value.feed:null;
+    const releases=upcoming.status==="fulfilled"?upcoming.value.flatMap(t=>{
+      if(!t.release_date)return [];
+      const date=t.release_date.split("-").reverse().join("/");
+      const path=t.backdrop_path||t.poster_path;
+      if(!path||!/^\/[a-zA-Z0-9._-]+$/.test(path))return [];
+      return [{title:t.title+" — estreia prevista para "+date,url:"https://www.themoviedb.org/"+t.media_type+"/"+t.tmdb_id,source:"TMDB",seenAt:new Date().toISOString(),image:TMDB_IMG+(t.backdrop_path?"/w1280":"/w780")+path,releaseDate:t.release_date}];
+    }):[];
+    const items=rankNews(category,[...releases,...(original?.items??[])]);
+    if(!items.length)return {ok:false as const,error:"news_unavailable" as const};
+    return {ok:true as const,feed:{category,items,fetchedAt:releases.length?Date.now():original?.fetchedAt??Date.now(),stale:!releases.length&&!!original?.stale}};
   });
 
 /** Read only public images from known publisher CDNs; no arbitrary URL proxy. */
@@ -316,14 +334,23 @@ export const getAdminNewsImage=createServerFn({method:"POST"})
   .inputValidator((input)=>z.object({url:z.string().url().max(2048)}).parse(input))
   .handler(async ({context,data})=>{
     await requireVitrineAdmin(context);
-    const url=new URL(data.url);
-    if(url.protocol!=="https:"||url.username||url.password||url.port||
-       !["s2-ge.glbimg.com","conteudo.imguol.com.br"].includes(url.hostname))return {image:null};
+    const allowed=(url:URL)=>url.protocol==="https:"&&!url.username&&!url.password&&!url.port&&(
+      ["s2-ge.glbimg.com","s.glbimg.com","s2.glbimg.com","i.s3.glbimg.com","conteudo.imguol.com.br","imguol.com","image.tmdb.org"].includes(url.hostname)
+    );
+    let url=new URL(data.url);
+    if(!allowed(url))return {image:null};
     try{
-      const res=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(8000),headers:{Accept:"image/jpeg,image/png,image/webp"}});
-      const mime=(res.headers.get("content-type")||"").split(";")[0].toLowerCase();
-      const cap=3*1024*1024;
-      if(!res.ok||!["image/jpeg","image/png","image/webp"].includes(mime)||Number(res.headers.get("content-length")||0)>cap||!res.body)return {image:null};
+      let res:Response|undefined;
+      for(let i=0;i<3;i++){
+        res=await fetch(url,{redirect:"manual",signal:AbortSignal.timeout(10000),headers:{Accept:"image/jpeg,image/png,image/webp,image/avif", "User-Agent":"StreamMonitor/1.0"}});
+        if(res.status<300||res.status>=400)break;
+        const loc=res.headers.get("location");if(!loc)return {image:null};
+        url=new URL(loc,url);if(!allowed(url))return {image:null};
+      }
+      if(!res)return {image:null};
+      const mime=(res.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+      const cap=8*1024*1024;
+      if(!res.ok||!["image/jpeg","image/png","image/webp","image/avif"].includes(mime)||Number(res.headers.get("content-length")||0)>cap||!res.body)return {image:null};
       const reader=res.body.getReader();let size=0;const chunks:Uint8Array[]=[];
       try{
         for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>cap){await reader.cancel();return {image:null}}chunks.push(value);}
@@ -334,7 +361,8 @@ export const getAdminNewsImage=createServerFn({method:"POST"})
       const jpeg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
       const png=bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71;
       const webp=String.fromCharCode(...bytes.subarray(0,4))==="RIFF"&&String.fromCharCode(...bytes.subarray(8,12))==="WEBP";
-      if(!(mime==="image/jpeg"&&jpeg||mime==="image/png"&&png||mime==="image/webp"&&webp))return {image:null};
+      const avif=String.fromCharCode(...bytes.subarray(4,12)).startsWith("ftypavif")||String.fromCharCode(...bytes.subarray(4,12))==="ftypavis";
+      if(!(mime==="image/jpeg"&&jpeg||mime==="image/png"&&png||mime==="image/webp"&&webp||mime==="image/avif"&&avif))return {image:null};
       let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
       return {image:"data:"+mime+";base64,"+btoa(binary)};
     }catch{return {image:null}}
