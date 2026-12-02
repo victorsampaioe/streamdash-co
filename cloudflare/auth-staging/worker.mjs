@@ -75,6 +75,22 @@ export default {
         if (!profile) return json({error:"profile_unavailable"},503);
         return json({profile,roles:current.roles,access:{state:"inactive",authoritative:false},scope:"ISOLATED_PILOT"});
       }
+      // Native, locally-created pilot accounts only. Never treat these
+      // responses as authoritative entitlement or settlement decisions.
+      case "GET /v1/account": {
+        if (!current) return json({error:"unauthenticated"},401);
+        const profile=await store.getProfile(current.user.id);
+        const local=await store.getUserById(current.user.id);
+        if (!profile || local?.source!=="local" || !current.roles.includes("customer")) return json({error:"profile_unavailable"},503);
+        return json({ok:true,mode:"NATIVE_PILOT_READ_ONLY",profile:{user_id:profile.user_id,username:profile.username,display_name:profile.username,credits:profile.credits,imported_at:new Date(profile.created_at).toISOString()},roles_snapshot:current.roles,wallet_credits:null,subscriptions:[],active_subscriptions_snapshot:[],payments:[],financial_available:false});
+      }
+      case "GET /v1/servers": {
+        if (!current) return json({error:"unauthenticated"},401);
+        const profile=await store.getProfile(current.user.id);
+        const local=await store.getUserById(current.user.id);
+        if (!profile || local?.source!=="local" || !current.roles.includes("customer")) return json({error:"profile_unavailable"},503);
+        return json({ok:true,mode:"NATIVE_PILOT_READ_ONLY",servers:[],inventory_available:false});
+      }
       case "POST /auth/refresh": { const r = await auth.authenticate(c[SESSION_COOKIE], { rotate: true }); if (!r) return json({ error: "unauthenticated" }, 401); return new Response(JSON.stringify({ ok: true, csrf: r.rotated.csrf }), { headers: sessionHeaders(r.rotated) }); }
       case "POST /auth/logout": await auth.logout(c[SESSION_COOKIE]); return json({ ok: true }, 200, { "set-cookie": setCookie(SESSION_COOKIE, "", 0) });
       case "POST /auth/logout-all": if (!current) return json({ error: "unauthenticated" }, 401); await auth.logoutAll(current.user.id); return json({ ok: true }, 200, { "set-cookie": setCookie(SESSION_COOKIE, "", 0) });
