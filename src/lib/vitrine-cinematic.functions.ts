@@ -288,3 +288,15 @@ export const getCinematicBannerBrand=createServerFn({method:"GET"})
     };
     return {currentOwner:ownerId,brands:[brand]};
   });
+
+
+// Reuse the already verified admin session. The news provider never receives
+// the bearer token, and the admin check runs before each cached or live read.
+export const getAdminVitrineNews=createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input)=>z.object({category:z.enum(["football","movie","series"])}).parse(input))
+  .handler(async ({context,data})=>{
+    await requireVitrineAdmin(context);
+    const {loadAdminNews}=await import("./news-vitrine.server");
+    return loadAdminNews(data.category);
+  });
