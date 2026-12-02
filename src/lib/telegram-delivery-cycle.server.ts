@@ -27,6 +27,13 @@ export async function runTelegramDeliveryCycle():Promise<TelegramDispatchResult|
     }).catch(e => {
       console.error("[telegram-core] activation launch", e instanceof Error ? e.name : "error");
     });
+    // Christmas offer: enqueue only on the authenticated production delivery cycle.
+    await Promise.resolve().then(async () => {
+      const { enqueueChristmasQuarterlyPromoOnce } = await import("./app-activation-launch-announcement.server");
+      return enqueueChristmasQuarterlyPromoOnce();
+    }).catch(e => {
+      console.error("[telegram-core] christmas quarterly", e instanceof Error ? e.name : "error");
+    });
     const offline=await Promise.resolve().then(()=>retryConfirmedDnsAlerts(5))
       .catch(e=>{console.error("[telegram-core] dns_offline",e instanceof Error?e.name:"error");return {attempted:0,failed:1};});
     const online=await Promise.resolve().then(()=>retryRecoveredDnsAlerts(5))
