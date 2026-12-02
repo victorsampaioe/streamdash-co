@@ -191,3 +191,17 @@ export async function fetchCinematicExtras(media: TmdbMediaType,id:number){
     })),
   };
 }
+
+/** Date-bounded upcoming titles, never generic popular or already released titles.
+ * Movie dates are for BR when available; series first-air dates are international.
+ */
+export async function fetchUpcomingVitrineTitles(media:TmdbMediaType):Promise<TmdbCard[]>{
+ const today=new Date().toLocaleDateString("sv-SE",{timeZone:"America/Fortaleza"});
+ const future=new Date(Date.now()+90*86400000).toLocaleDateString("sv-SE",{timeZone:"America/Fortaleza"});
+ const bounds=media==="movie"
+ ?{region:"BR", "release_date.gte":today,"release_date.lte":future,with_release_type:"2|3|4"}
+ :{"first_air_date.gte":today,"first_air_date.lte":future};
+ const params:Record<string,string>={...bounds,sort_by:"popularity.desc",include_adult:"false",page:"1"};
+ const data=await tmdb<{results:RawItem[]}>(`/discover/${media}`,params);
+ return (data.results??[]).map(raw=>toCard(raw,media)).filter(x=>x.title&&x.release_date&&x.release_date>=today&&x.release_date<=future&&(x.backdrop_path||x.poster_path)).slice(0,12);
+}
