@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { PLANS, effectivePriceCents, type PlanId } from "./payments";
+import { PLANS, effectivePriceCents, CHRISTMAS_QUARTERLY_PROMO, isChristmasQuarterlyPromoActive, type PlanId } from "./payments";
 import { getActiveAnnualPromo } from "./annual-promo.server";
 
 export const createPixPayment = createServerFn({ method: "POST" })
@@ -53,8 +53,8 @@ export const createPixPayment = createServerFn({ method: "POST" })
           ? await getActiveAnnualPromo()
           : null;
         amountCents = annualPromo?.priceCents ?? effectivePriceCents(standardPlan);
-        annualPromoEndsAt = annualPromo?.endsAt ?? null;
-        description = `StreamMonitor — Plano ${standardPlan.name}${annualPromo ? " (Promoção até 23h59)" : ""}`;
+        annualPromoEndsAt = annualPromo?.endsAt ?? (planId === "quarterly" && paymentType === "subscription" && isChristmasQuarterlyPromoActive() ? CHRISTMAS_QUARTERLY_PROMO.endsAt : null);
+        description = `StreamMonitor — Plano ${standardPlan.name}${annualPromo ? " (Promoção até 23h59)" : planId === "quarterly" && annualPromoEndsAt ? " (Promoção de Natal até 15/12)" : ""}`;
       } else if (planId.startsWith("credits_")) {
         // Only packages supported by the SQL plan enum and payment finalizer
         // may be sold. Unsupported amounts must fail BEFORE a Pix is created.
