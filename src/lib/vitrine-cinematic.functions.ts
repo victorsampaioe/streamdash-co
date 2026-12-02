@@ -309,3 +309,33 @@ export const getAdminVitrineNews=createServerFn({method:"POST"})
     const {loadAdminNews}=await import("./news-vitrine.server");
     return loadAdminNews(data.category);
   });
+
+/** Read only public images from known publisher CDNs; no arbitrary URL proxy. */
+export const getAdminNewsImage=createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input)=>z.object({url:z.string().url().max(2048)}).parse(input))
+  .handler(async ({context,data})=>{
+    await requireVitrineAdmin(context);
+    const url=new URL(data.url);
+    if(url.protocol!=="https:"||url.username||url.password||url.port||
+       !["s2-ge.glbimg.com","conteudo.imguol.com.br"].includes(url.hostname))return {image:null};
+    try{
+      const res=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(8000),headers:{Accept:"image/jpeg,image/png,image/webp"}});
+      const mime=(res.headers.get("content-type")||"").split(";")[0].toLowerCase();
+      const cap=3*1024*1024;
+      if(!res.ok||!["image/jpeg","image/png","image/webp"].includes(mime)||Number(res.headers.get("content-length")||0)>cap||!res.body)return {image:null};
+      const reader=res.body.getReader();let size=0;const chunks:Uint8Array[]=[];
+      try{
+        for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>cap){await reader.cancel();return {image:null}}chunks.push(value);}
+      }finally{reader.releaseLock();}
+      if(!size)return {image:null};
+      const bytes=new Uint8Array(size);let offset=0;
+      for(const part of chunks){bytes.set(part,offset);offset+=part.length;}
+      const jpeg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+      const png=bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71;
+      const webp=String.fromCharCode(...bytes.subarray(0,4))==="RIFF"&&String.fromCharCode(...bytes.subarray(8,12))==="WEBP";
+      if(!(mime==="image/jpeg"&&jpeg||mime==="image/png"&&png||mime==="image/webp"&&webp))return {image:null};
+      let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+      return {image:"data:"+mime+";base64,"+btoa(binary)};
+    }catch{return {image:null}}
+  });
