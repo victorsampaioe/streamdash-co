@@ -139,7 +139,7 @@ function useNavItems() {
   }
 
   const items = [
-    ...(navIsAdmin && !shellBackendNative ? [{to:"/app/admin#noticias",label:"Vitrine de Notícias · Beta",icon:Sparkles}] : []),
+
     ...(navIsAdmin ? [{ to: "/app/admin", label: "Admin · Central de controle", icon: Users }, { to: "/app/admin/telegram-guard", label: "Admin · Entregas Telegram", icon: Bell }] : []),
 
     ...(navIsAdmin ? [{ to: "/app/auditoria", label: "Auditoria Visual", icon: ShieldAlert }] : []),
@@ -208,6 +208,7 @@ function useNavItems() {
   items.push({ to: "/vitrine-ufc", label: "Vitrine UFC" + (sportsSuffix || " · Octógono"), icon: Trophy });
   items.push({ to: "/vitrine-precos", label: "Vitrine Tabela de Preços", icon: Sparkles });
   items.push({ to: "/vitrine-banner", label: "Vitrine Banner · ilimitada", icon: Sparkles });
+  if(!shellBackendNative)items.push({to:"/vitrine-noticias",label:"Vitrine de Notícias",icon:Sparkles});
   items.push({ to: "/vitrine-ai", label: "Vitrine IA · 5 por dia", icon: Sparkles });
   items.push({ to: "/vitrine-video-modelos", label: "Vitrine Vídeos · Minha Marca", icon: Sparkles });
   if(canSetBrand)items.push(brandSettingsItem);
@@ -225,14 +226,14 @@ const MAIN_NAV=[
  {to:"/app/servers",label:"Meus servidores"},
 ] as const;
 const NAV_GROUPS=[
- {name:"Artes e vitrines",icon:Sparkles,routes:["/vitrine-futebol","/vitrine-basquete","/vitrine-ufc","/vitrine-precos","/vitrine-banner","/vitrine-ai","/vitrine-video-modelos"]},
+ {name:"Artes e vitrines",icon:Sparkles,routes:["/vitrine-futebol","/vitrine-basquete","/vitrine-ufc","/vitrine-precos","/vitrine-banner","/vitrine-noticias","/vitrine-ai","/vitrine-video-modelos"]},
  {name:"Monitoramento DNS",icon:Activity,routes:["/app/falhas","/app/radar-bloqueios","/app/diagnostico","/app/performance","/app/ranking","/aplicativos","/app/evidencias"]},
  {name:"Inteligência e conteúdo",icon:Film,routes:["/app/central","/app/radar","/app/inteligencia","/app/conteudo-servidor"]},
  {name:"Minha revenda",icon:ShoppingBag,routes:["/app/reseller","/app/pagina","/app/central-clientes","/app/indique","/app/achievements","/app/parceiro-aplicativo"]},
  {name:"Minha conta",icon:Settings2,routes:["/app/subscription","/app/configuracoes#identidade-visual","/app/ajuda"]},
 ] as const;
 const SHORT_LABELS:Record<string,string>={
- "/vitrine-futebol":"Futebol","/vitrine-basquete":"Basquete","/vitrine-ufc":"UFC","/vitrine-precos":"Tabela de preços","/vitrine-banner":"Banners de filmes e séries","/vitrine-ai":"Artes com IA","/vitrine-video-modelos":"Vídeos personalizados",
+ "/vitrine-futebol":"Futebol","/vitrine-basquete":"Basquete","/vitrine-ufc":"UFC","/vitrine-precos":"Tabela de preços","/vitrine-banner":"Banners de filmes e séries","/vitrine-noticias":"Notícias","/vitrine-ai":"Artes com IA","/vitrine-video-modelos":"Vídeos personalizados",
  "/app/radar-bloqueios":"Radar DNS","/app/central":"Central inteligente","/app/radar":"Radar Brasil","/app/inteligencia":"Inteligência de conteúdo","/app/conteudo-servidor":"Catálogo do servidor",
  "/app/configuracoes#identidade-visual":"Minha logo","/app/ajuda":"Ajuda e suporte","/app/subscription":"Minha assinatura","/app/reseller":"Painel de revenda","/app/pagina":"Minha página",
 };
