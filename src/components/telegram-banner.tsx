@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Send, AlertTriangle } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { fetchTelegramChannels } from "@/lib/backend/selected/shell-access";
 import { Button } from "@/components/ui/button";
 
 /** Avisa, no painel, quem ainda não cadastrou (ou cadastrou errado) o Telegram. */
@@ -9,16 +9,15 @@ export function TelegramBanner() {
   const { data, isLoading } = useQuery({
     queryKey: ["telegram-channels-banner"],
     staleTime: 60_000,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("alert_channels")
-        .select("target, enabled")
-        .eq("kind", "telegram");
-      return data ?? [];
-    },
+    queryFn: fetchTelegramChannels,
   });
 
-  if (isLoading || !data) return null;
+  if (isLoading || data === undefined) return null;
+  if (data === null) return (
+    <div className="mx-4 mt-4 sm:mx-6 md:mx-8 rounded-lg border border-border bg-card p-3 text-sm text-muted-foreground">
+      A verificação do Telegram ainda não está disponível no novo backend.
+    </div>
+  );
 
   const valid = data.filter((c) => {
     const raw = String(c.target ?? "").trim();

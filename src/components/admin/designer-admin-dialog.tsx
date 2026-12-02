@@ -1,6 +1,6 @@
 import {useState,useRef,useEffect} from "react";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
-import {supabase} from "@/integrations/supabase/client";
+import {vitrineSession} from "@/lib/backend/selected/vitrine-session";
 import {isAdminMaster} from "@/lib/permissions";
 
 const field="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm";
@@ -30,10 +30,9 @@ export function DesignerAdminDialog({open,onOpenChange}:{open:boolean;onOpenChan
  async function generate(){
   if(lock.current)return;lock.current=true;setBusy(true);setError("");
   try{
-   const {data:{session},error:authError}=await supabase.auth.getSession();
-   if(authError||!session?.access_token||!isAdminMaster(session.user.email))throw Error("Sessão administrativa inválida. Entre novamente.");
-   const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;if(!key)throw Error("Autenticação indisponível.");
-   const r=await fetch(API,{method:"POST",credentials:"omit",redirect:"error",headers:{Authorization:"Bearer "+session.access_token,apikey:key,"Content-Type":"application/json"},body:JSON.stringify({kind,format,style,color,brief})});
+   const session=await vitrineSession();
+   if(!isAdminMaster(session.email))throw Error("Sessão administrativa inválida. Entre novamente.");
+   const r=await fetch(API,{method:"POST",credentials:"omit",redirect:"error",headers:{...session.headers,"Content-Type":"application/json"},body:JSON.stringify({kind,format,style,color,brief})});
    const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||"Erro na geração ("+r.status+").");
    if(typeof data.image!=="string"||!/^data:image\/(png|jpeg);base64,/.test(data.image))throw Error("Imagem inválida.");
    const img=new Image();img.src=data.image;await img.decode();setVisual({kind,img,model:String(data.model||"Cloudflare AI")});

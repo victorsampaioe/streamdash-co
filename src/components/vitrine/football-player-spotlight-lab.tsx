@@ -3,7 +3,7 @@ import {formatBrazilianWhatsApp} from "@/lib/vitrine-football-phone";
 import {footballTeamNamePtBR} from "@/lib/vitrine-football-ptbr";
 import {Button} from "@/components/ui/button";
 import {Card} from "@/components/ui/card";
-import {supabase} from "@/integrations/supabase/client";
+import {vitrineSession} from "@/lib/backend/selected/vitrine-session";
 import type {FootballMatch} from "@/lib/vitrine-football.functions";
 
 type Props={matches:FootballMatch[];day:string;logo:string;contact:string;brandName:string;accent:string;crestImages:Record<string,string>};
@@ -16,11 +16,7 @@ function priority(m:FootballMatch){
  const league=m.league.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  return (/libertadores|champions league|copa do mundo/.test(league)?100:/brasileirao serie a|copa do brasil|premier league|la liga/.test(league)?80:/sul-americana|bundesliga|serie a italiana|ligue 1/.test(league)?60:20)+(m.broadcasts?.length?5:0)+(/final|classico/.test(league)?20:0);
 }
-async function headers(){
- const {data:{session},error}=await supabase.auth.getSession();const apikey=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
- if(error||!session?.access_token||!apikey)throw Error("Sessão indisponível. Entre novamente.");
- return {authorization:"Bearer "+session.access_token,apikey};
-}
+async function headers(){return (await vitrineSession()).headers;}
 function dataUrl(blob:Blob):Promise<string>{return new Promise((res,rej)=>{const reader=new FileReader();reader.onload=()=>res(String(reader.result));reader.onerror=()=>rej(Error("Imagem inválida."));reader.readAsDataURL(blob);});}
 function decode(src:string):Promise<HTMLImageElement>{
  return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error("Imagem inválida ou indisponível."));img.src=src;});

@@ -1,13 +1,8 @@
-import {supabase} from "@/integrations/supabase/client";
+import {vitrineSession} from "@/lib/backend/selected/vitrine-session";
 
 const endpointFor=(sport:"basketball"|"ufc"|"football-arena"|"football-final"|"price-table")=>"https://streammonitor-football-broadcast.victorsampaio133.workers.dev/"+sport+"-background-v2";
 const maxBytes=15*1024*1024;
-async function authHeaders(){
- const {data:{session},error}=await supabase.auth.getSession();
- const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
- if(error||!session?.access_token||!key)throw Error("Sessão indisponível. Entre novamente.");
- return {authorization:"Bearer "+session.access_token,apikey:key};
-}
+async function authHeaders(){return (await vitrineSession()).headers;}
 export async function readArenaBackground(sport:"basketball"|"ufc"|"football-arena"|"football-final"|"price-table"="basketball"){
  const endpoint=endpointFor(sport);
  const headers=await authHeaders();

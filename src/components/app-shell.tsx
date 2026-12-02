@@ -9,7 +9,7 @@ import {OfficialBrandMark} from "@/components/vitrine/football-model-gallery";
 
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode, createContext, useContext } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import {fetchNavigationAdminAccess,fetchUserRoles,fetchIsDesignerMaster,fetchIsAppPartner,signOutBackend} from "@/lib/backend/selected/shell-access";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetHeader } from "@/components/ui/sheet";
@@ -22,18 +22,6 @@ import {DesignerAdminDialog} from "@/components/admin/designer-admin-dialog";
 import {GlobalBrandSettingsDialog} from "@/components/vitrine/global-brand-settings-dialog";
 const DesignerOpenContext=createContext<()=>void>(()=>{});
 const BrandSettingsOpenContext=createContext<()=>void>(()=>{});
-
-async function fetchNavigationAdminAccess() {
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) return false;
-  if (isAdminMaster(user.email)) return true;
-  const { data, error } = await supabase.rpc("has_role", {
-    _user_id: user.id,
-    _role: "admin",
-  });
-  if (error) throw error;
-  return data === true;
-}
 
 // Routes that keep working even after the subscription expires,
 // so the user can always renew and see their status.
@@ -84,13 +72,7 @@ function GatedOutlet() {
   const {data,isLoading,isError}=useSubscription();
   const {data:roles=[],isLoading:rolesLoading}=useQuery({
     queryKey:["user-roles"],
-    queryFn:async()=>{
-      const {data:{user}}=await supabase.auth.getUser();
-      if(!user)return [];
-      const {data:rows,error}=await supabase.from("user_roles").select("role").eq("user_id",user.id);
-      if(error)throw error;
-      return (rows??[]).map(x=>x.role as string);
-    },
+    queryFn:()=>fetchUserRoles(true),
   });
   const alwaysOpen=ALWAYS_OPEN_PATHS.some(p=>pathname===p||pathname.startsWith(p+"/"));
   if(alwaysOpen)return <Outlet/>;
@@ -119,12 +101,7 @@ function useNavItems() {
   
   const { data: userRoles } = useQuery({
     queryKey: ["user-roles"],
-    queryFn: async () => {
-      const { data: user } = await supabase.auth.getUser();
-      if (!user.user) return [];
-      const { data } = await supabase.from("user_roles").select("role").eq("user_id", user.user.id);
-      return data?.map(r => r.role) || [];
-    },
+    queryFn: () => fetchUserRoles(false),
   });
 
   // Confirme a autorização no servidor: não dependa apenas da leitura da tabela de papéis.
@@ -138,21 +115,13 @@ function useNavItems() {
   });
   const { data: navIsMaster = false } = useQuery({
     queryKey: ["navigation-designer-master-access"],
-    queryFn: async () => {
-      const { data: { user }, error } = await supabase.auth.getUser();
-      return !error && !!user && isAdminMaster(user.email);
-    },
+    queryFn: fetchIsDesignerMaster,
     staleTime: 20_000,
     retry: false,
   });
   const {data:isAppPartner=false}=useQuery({
     queryKey:["app-partner-is-member"],
-    queryFn:async()=>{
-      const {data:{user}}=await supabase.auth.getUser();
-      if(!user)return false;
-      const {data}=await supabase.from("app_partner_members" as any).select("partner_id").eq("user_id",user.id).limit(1);
-      return !!data?.length;
-    },staleTime:60000
+    queryFn:fetchIsAppPartner,staleTime:60000
   });
   const isResellerRole = userRoles?.includes('reseller') || userRoles?.includes('sub_reseller');
   const isResellerOrAdmin = navIsAdmin || isResellerRole || !!subData?.profile?.is_reseller;
@@ -403,7 +372,7 @@ function SignOutButton() {
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
-    await supabase.auth.signOut();
+    await signOutBackend();
     navigate({ to: "/auth", replace: true });
   }
   return (
