@@ -85,3 +85,39 @@ export async function reconcileAdminPaymentReceipts(limit=8){
   }
   return {checked:(payments||[]).length,queued,skipped,failed};
 }
+
+/** Read confirmed wallet deposits and hand them to the existing private Admin queue.
+ * Acknowledgement means durable queue acceptance, not Telegram delivery.
+ */
+export async function reconcileAdminWalletReceipts(){
+ const target=await adminChat();
+ // Financial receipts must not be broadcast into a group.
+ if(!target||!/^[1-9]\d{4,19}$/.test(target))return {queued:0,reason:"private_admin_chat_missing"};
+ const db=supabaseAdmin as any;
+ const {data:key,error}=await db.rpc("streammonitor_telegram_activation_bridge_secret");
+ if(error||typeof key!=="string"||!/^[a-f0-9]{96}$/.test(key))throw Error("wallet_receipt_bridge_unavailable");
+ async function request(path:string,body:Record<string,unknown>){
+  const r=await fetch("https://pagamentos.streammonitor.site/internal/telegram/wallet/"+path,{method:"POST",headers:{"x-sm-telegram-bridge":key,"content-type":"application/json"},body:JSON.stringify(body),cache:"no-store",signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw Error("wallet_receipt_http_"+r.status);
+  return r.json();
+ }
+ const feed=await request("events",{});
+ if(!Array.isArray(feed?.items))throw Error("wallet_receipt_feed_invalid");
+ const money=(v:number)=>(v/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+ const esc=(v:string)=>v.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]||c));
+ const uuid=/^[a-f0-9-]{36}$/i;
+ let queued=0;
+ for(const e of feed.items.slice(0,5)){
+  if(!uuid.test(e?.topupId)||!uuid.test(e?.ownerId)||![e.amountCents,e.balanceBeforeCents,e.balanceAfterCents,e.createdAt].every(Number.isSafeInteger)||e.amountCents<=0||e.balanceBeforeCents+e.amountCents!==e.balanceAfterCents)continue;
+  const {data:profile,error:profileError}=await db.from("profiles").select("full_name,username").eq("id",e.ownerId).maybeSingle();
+  if(profileError)throw Error("wallet_receipt_profile_unavailable");
+  const name=String(profile?.full_name||profile?.username||e.ownerId.slice(0,8)).slice(0,120);
+  const message=["💰 <b>NOVA RECARGA NA CARTEIRA — STREAM MONITOR</b>","","👤 Cliente: "+esc(name),"💵 Valor: <b>"+money(e.amountCents)+"</b>","Saldo anterior: "+money(e.balanceBeforeCents),"Novo saldo: <b>"+money(e.balanceAfterCents)+"</b>","","✅ Pix Asaas recebido e saldo creditado.","📅 "+new Date(e.createdAt).toLocaleString("pt-BR",{timeZone:"America/Fortaleza"})].join("\n");
+  const {error:queueError}=await db.from("telegram_outbox").upsert({idempotency_key:"admin-wallet-topup:"+e.topupId,target,text:message,source:"admin_wallet_topup",status:"pending",attempts:0,max_attempts:7,next_attempt_at:new Date().toISOString(),alert_event:"wallet_topup_credited"},{onConflict:"idempotency_key",ignoreDuplicates:true});
+  if(queueError)throw Error("wallet_receipt_enqueue_failed");
+  const ack=await request("ack",{topupId:e.topupId});
+  if(ack?.acknowledged!==true)throw Error("wallet_receipt_ack_failed");
+  queued++;
+ }
+ return {queued};
+}
