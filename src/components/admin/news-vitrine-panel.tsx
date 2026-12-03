@@ -158,7 +158,7 @@ export function NewsVitrinePanel(){
  useEffect(()=>{if(!output){setImageUrl(null);return;}const url=URL.createObjectURL(output.blob);setImageUrl({blob:output.blob,url});return ()=>URL.revokeObjectURL(url)},[output]);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
  const brands=useQuery({queryKey:["news-vitrine-own-brand",user.id],queryFn:()=>getNewsVitrineBrand(),retry:1,staleTime:300000});
- const news=useQuery({queryKey:["news-vitrine",user.id,category],queryFn:()=>loadNews(category),retry:0,staleTime:15*60000,refetchInterval:15*60000});
+ const news=useQuery({queryKey:["news-vitrine",user.id,category],queryFn:()=>loadNews(category),retry:1,retryDelay:15000,staleTime:5*60000,refetchInterval:5*60000,refetchOnWindowFocus:true});
  const articles=useMemo(()=>rankNews(category,news.data?.items??[]),[category,news.data]);
  const brand=brands.data?.brands.find(b=>b.owner_id===user.id&&b.owner_id===brands.data?.currentOwner);
  const selected=articles.find(a=>a.url===chosen)??articles[0]??null;
@@ -193,7 +193,7 @@ export function NewsVitrinePanel(){
  <Card className="p-5 sm:p-6 space-y-3"><div className="flex items-center gap-3"><Newspaper className="h-7 w-7 text-primary"/><div><h2 className="text-xl font-bold">Vitrine de Notícias</h2><p className="text-sm text-muted-foreground">Destaques do momento · Posts automáticos com sua identidade visual</p></div></div>
  <div className="grid grid-cols-3 gap-2">{categories.map(c=><Button key={c.id} variant={category===c.id?"default":"outline"} onClick={()=>{if(c.id!==category){setCategory(c.id);setChosen(null)}}}><c.icon className="h-4 w-4 mr-1"/>{c.label}</Button>)}</div>
  <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{news.data?"Consulta: "+fmt(new Date(news.data.fetchedAt).toISOString()):"Novidades e próximas estreias"}</p><Button size="sm" variant="outline" disabled={news.isFetching} onClick={()=>news.refetch()}><RefreshCw className="h-4 w-4 mr-1"/>Atualizar</Button></div>
- {news.data?.stale&&<p className="text-amber-400 text-sm">Última consulta disponível; confira a data da notícia.</p>}
+ {news.data?.stale&&<p className="text-amber-400 text-sm">Fonte ao vivo temporariamente indisponível ou desatualizada. Exibindo as últimas notícias verificadas.</p>}
  {news.isPending&&<p>Buscando os principais destaques...</p>}
  {news.isError&&<p role="alert" className="text-destructive">{(news.error as Error).message}</p>}
  {news.isSuccess&&!articles.length&&<p className="text-muted-foreground">Nenhum destaque encontrado nesta categoria.</p>}
