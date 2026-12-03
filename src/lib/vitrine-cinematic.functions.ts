@@ -335,12 +335,12 @@ export const getNewsVitrineImage=createServerFn({method:"POST"})
   .handler(async ({context,data})=>{
     await requirePaidFeature(context);
     const allowed=(url:URL)=>url.protocol==="https:"&&!url.username&&!url.password&&!url.port&&(
-      ["s2-ge.glbimg.com","s.glbimg.com","s2.glbimg.com","i.s3.glbimg.com","conteudo.imguol.com.br","imguol.com","image.tmdb.org","f.i.uol.com.br","fotografia.folha.uol.com.br"].includes(url.hostname)
+      ["s2-ge.glbimg.com","s.glbimg.com","s2.glbimg.com","i.s3.glbimg.com","conteudo.imguol.com.br","imguol.com","image.tmdb.org","f.i.uol.com.br","fotografia.folha.uol.com.br","admin.itatiaia.com.br"].includes(url.hostname)
     );
     let url=new URL(data.url);
     // Article metadata is only fetched from explicitly trusted publishers.
     const articleAllowed=(u:URL)=>u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&
-      ["www.uol.com.br","www1.folha.uol.com.br","ge.globo.com","tangerina.uol.com.br","www.omelete.com.br"].includes(u.hostname);
+      ["www.uol.com.br","www1.folha.uol.com.br","ge.globo.com","tangerina.uol.com.br","www.omelete.com.br","www.itatiaia.com.br"].includes(u.hostname);
     try{
       if(!allowed(url)){
         if(!articleAllowed(url))return {image:null};
