@@ -335,11 +335,42 @@ export const getNewsVitrineImage=createServerFn({method:"POST"})
   .handler(async ({context,data})=>{
     await requirePaidFeature(context);
     const allowed=(url:URL)=>url.protocol==="https:"&&!url.username&&!url.password&&!url.port&&(
-      ["s2-ge.glbimg.com","s.glbimg.com","s2.glbimg.com","i.s3.glbimg.com","conteudo.imguol.com.br","imguol.com","image.tmdb.org"].includes(url.hostname)
+      ["s2-ge.glbimg.com","s.glbimg.com","s2.glbimg.com","i.s3.glbimg.com","conteudo.imguol.com.br","imguol.com","image.tmdb.org","f.i.uol.com.br","fotografia.folha.uol.com.br"].includes(url.hostname)
     );
     let url=new URL(data.url);
-    if(!allowed(url))return {image:null};
+    // Article metadata is only fetched from explicitly trusted publishers.
+    const articleAllowed=(u:URL)=>u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&
+      ["www.uol.com.br","www1.folha.uol.com.br","ge.globo.com","tangerina.uol.com.br","www.omelete.com.br"].includes(u.hostname);
     try{
+      if(!allowed(url)){
+        if(!articleAllowed(url))return {image:null};
+        let page:Response|undefined;
+        const signal=AbortSignal.timeout(6500);
+        for(let i=0;i<3;i++){
+          page=await fetch(url,{redirect:"manual",signal,headers:{Accept:"text/html","User-Agent":"Mozilla/5.0"}});
+          if(page.status<300||page.status>=400)break;
+          const loc=page.headers.get("location");if(!loc)return {image:null};
+          url=new URL(loc,url);if(!articleAllowed(url))return {image:null};
+        }
+        if(!page?.ok||!page.body||!page.headers.get("content-type")?.includes("text/html"))return {image:null};
+        const reader=page.body.getReader(),decoder=new TextDecoder();
+        let html="",size=0;
+        try{
+          while(size<524288){
+            const {done,value}=await reader.read();if(done)break;
+            size+=value.byteLength;html+=decoder.decode(value.subarray(0,Math.max(0,524288-(size-value.byteLength))),{stream:true});
+            if(/<\/head\s*>/i.test(html))break;
+          }
+        }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+        const candidates:string[]=[];
+        for(const m of html.matchAll(/<meta\b[^>]*>/gi)){
+          const attrs=Object.fromEntries([...m[0].matchAll(/([\w:-]+)\s*=\s*["']([^"']*)["']/g)].map(x=>[x[1].toLowerCase(),x[2]]));
+          if(/^(og:image(?::secure_url|:url)?|twitter:image(?::src)?)$/i.test(attrs.property||attrs.name||"")&&attrs.content)candidates.push(attrs.content);
+        }
+        const found=candidates.map(v=>{try{return new URL(v.replace(/&amp;/g,"&").replace(/&#38;/g,"&"),url)}catch{return null}}).find(v=>v!==null&&allowed(v));
+        if(!found)return {image:null};
+        url=found;
+      }
       let res:Response|undefined;
       for(let i=0;i<3;i++){
         res=await fetch(url,{redirect:"manual",signal:AbortSignal.timeout(10000),headers:{Accept:"image/jpeg,image/png,image/webp,image/avif", "User-Agent":"StreamMonitor/1.0"}});
