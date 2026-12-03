@@ -1,5 +1,6 @@
 import {annualApi,annualScheduled} from "./annual-dns.mjs";
 import {tvplusApi,handleTvplusWebhook,tvplusScheduled} from "./tvplus-express.mjs";
+import {walletApi,walletScheduled,handleWalletWebhook,walletAdminEvents,acknowledgeWalletAdminEvent} from "./wallet.mjs";
 /**
  * Stream Monitor / AtiveAPP: NEW, dedicated Asaas account (payment rail).
  * No reuse of an existing Asaas integration or Stream Monitor subscription Pix.
@@ -399,7 +400,7 @@ async function summarizeOrder(env,order,withQr=false){
     order.supplier_state==="accepted"?"submitted":
     order.supplier_state==="needs_review"?"needs_review":order.status;
   const data={orderId:order.order_id,appId:order.app_id,mac:order.mac_normalized,
-    amountCents:order.amount_cents,status,supplierState:order.supplier_state,
+    amountCents:order.amount_cents,status,supplierState:order.supplier_state,paymentMethod:order.external_reference?.startsWith("wallet-order-")?"wallet":"pix",
     expiresAt:order.pix_expires_at||null,
     pix:order.status==="awaiting_payment"?order.pix_payload||null:null};
   if(withQr&&order.status==="awaiting_payment"&&order.asaas_payment_id){
@@ -516,6 +517,26 @@ async function resumeVerifiedPendingActivations(env){
     ).bind(p.order_id).run();
   }
 }
+async function submitWalletOrder(env,orderId){
+ const db=env.NEW_ASAAS_DB;
+ if(!env.ACTIVATION_SERVICE)return;
+ const nonce=crypto.randomUUID(),now=Date.now();
+ // Atomically claim only a verified wallet-funded order with its matching debit.
+ const claim=await db.prepare("UPDATE pix_orders SET supplier_state='submitting',fulfill_nonce=?,last_payment_check_at_ms=?,updated_at_ms=? WHERE order_id=? AND status='paid_pending_activation' AND supplier_state='not_submitted' AND external_reference='wallet-order-'||order_id AND EXISTS(SELECT 1 FROM activation_wallet_spends w JOIN activation_wallet_ledger l ON l.kind='activation' AND l.reference_id=w.order_id AND l.owner_user_id=w.owner_user_id AND l.delta_cents=-w.amount_cents WHERE w.order_id=pix_orders.order_id AND w.owner_user_id=pix_orders.owner_user_id AND w.amount_cents=pix_orders.amount_cents) AND NOT EXISTS(SELECT 1 FROM activation_wallet_holds h WHERE h.owner_user_id=pix_orders.owner_user_id)").bind(nonce,now,now,orderId).run();
+ if(!claim.meta?.changes)return;
+ try{
+  const res=await env.ACTIVATION_SERVICE.fetch("https://private.internal/internal/paid-activation",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({orderId,nonce})});
+  const result=await res.json().catch(()=>null);
+  if(res.status===202&&result?.accepted===true){
+   await db.prepare("UPDATE pix_orders SET supplier_state='accepted',updated_at_ms=? WHERE order_id=? AND supplier_state='submitting' AND fulfill_nonce=?").bind(Date.now(),orderId,nonce).run();
+   return;
+  }
+ }catch{}
+ await db.prepare("UPDATE pix_orders SET status='needs_review',supplier_state='needs_review',last_error_code='wallet_supplier_unconfirmed',updated_at_ms=? WHERE order_id=? AND supplier_state='submitting' AND fulfill_nonce=?").bind(Date.now(),orderId,nonce).run();
+}
+function walletDependencies(env){
+ return {authenticatedOwner,hasPaidEntitlement:hasPaidAppEntitlement,merchantReady:()=>merchantReady(env,false),asaasEnvironment:()=>{const host=asaasHost(env);return host?host.includes("sandbox")?"sandbox":"production":null},paymentCall:(path,options)=>paymentCall(env,path,options),macAddress,summarizeOrder:(order,withQr)=>summarizeOrder(env,order,withQr),submitWalletOrder:id=>submitWalletOrder(env,id)};
+}
 function annualDependencies(env){return {authenticatedOwner,hasPaidAppEntitlement,isAuthorizedAdmin,merchantReady,asaasHost,paymentCall:(path,opts)=>paymentCall(env,path,opts)};}
 function tvplusDependencies(env) {
   return {authenticatedOwner,hasPaidAppEntitlement,merchantReady,asaasHost,dueDate,
@@ -527,6 +548,7 @@ export default {
       ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
       ctx.waitUntil(resumeVerifiedPendingActivations(env).catch(()=>{}));
       ctx.waitUntil(annualScheduled(env,ctx,annualDependencies(env)).catch(()=>{}));
+      ctx.waitUntil(walletScheduled(env,ctx,walletDependencies(env)).catch(()=>{}));
     }
     else ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
     if(env.TVPLUS_DB)ctx.waitUntil(tvplusScheduled(env,ctx,tvplusDependencies(env)).catch(()=>{}));
@@ -540,7 +562,7 @@ export default {
         new Response(null,{status:403});
     }
     if(origin&&!SITE_ORIGINS.has(origin))return checkoutReply({error:"forbidden_origin"},403,origin);
-    if(url.pathname==="/internal/telegram/pix/create" || url.pathname==="/internal/telegram/pix/status" || url.pathname==="/internal/telegram/pix/events") {
+    if(url.pathname==="/internal/telegram/pix/create" || url.pathname==="/internal/telegram/pix/status" || url.pathname==="/internal/telegram/pix/events" || url.pathname==="/internal/telegram/wallet/events" || url.pathname==="/internal/telegram/wallet/ack") {
       if(request.method!=="POST")return json({error:"method_not_allowed"},405);
       // Private service-to-service bridge; the user UUID comes only from the
       // linked Telegram chat resolved by our trusted Stream Monitor backend.
@@ -559,6 +581,11 @@ export default {
       const raw=await request.text();
       if(raw.length>1400)return json({error:"request_too_large"},413);
       let data;try{data=JSON.parse(raw)}catch{return json({error:"invalid_json"},400)}
+      if(url.pathname==="/internal/telegram/wallet/events")return json({items:await walletAdminEvents(env)},200);
+      if(url.pathname==="/internal/telegram/wallet/ack"){
+        const ok=await acknowledgeWalletAdminEvent(env,data?.topupId);
+        return json({acknowledged:ok},ok?200:400);
+      }
       if(url.pathname==="/internal/telegram/pix/events"){
         // Private read-only event feed; MAC is included solely for the owner-bound Telegram alert.
         // Pix payloads, customer PII and payment credentials are never exposed.
@@ -598,6 +625,12 @@ export default {
         appId:data.appId,mac:data.mac,requestId:data.requestId,acknowledged:data.acknowledged
       },false,null,data.giftEligible===true?Date.now()+31*60_000:0);
       return json(result.body,result.status);
+    }
+    if(url.pathname.startsWith("/v1/wallet/")){
+      let response;
+      try{response=await walletApi(request,env,ctx,walletDependencies(env));}catch{return checkoutReply({error:"Não foi possível consultar a carteira. Nenhuma nova cobrança deve ser repetida sem conferir o histórico."},503,origin);}
+      for(const [k,v] of Object.entries(financialHeaders(origin)))response.headers.set(k,v);
+      return response;
     }
     if(url.pathname.startsWith("/v1/annual/")){
       let response;try{response=await annualApi(request,env,ctx,annualDependencies(env));}catch{response=json({error:"Não foi possível consultar o pedido anual."},503);}
@@ -735,6 +768,15 @@ export default {
           if(!matched)return json({error:"tvplus_order_unmatched"},503);
           return json({received:true});
         }catch{return json({error:"tvplus_storage_unavailable"},503);}
+      }
+      // Route recharge payments only to the wallet ledger, never to an app order.
+      try{
+        const wallet=await handleWalletWebhook(env,{eventId,eventType,paymentId,reference,qrId,status},walletDependencies(env));
+        if(wallet.matched)return json({received:wallet.ok},wallet.ok?200:503);
+      }catch{
+        // Only wallet-tagged events may be held for retry on a wallet failure.
+        // This preserves the existing app Pix flow when the wallet is unavailable.
+        if(typeof reference==="string"&&reference.startsWith("wallet-"))return json({error:"wallet_reconciliation_unavailable"},503);
       }
       // Minimal metadata only. Do not persist name, CPF/CNPJ, address or full webhook JSON.
       try{
