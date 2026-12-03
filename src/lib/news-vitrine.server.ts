@@ -28,7 +28,7 @@ export function normalizeAdminNews(raw:unknown,now=Date.now()):NewsArticle[]{
 }
 
 const rssUrls:Record<NewsCategory,string[]>={
- football:["https://pox.globo.com/rss/ge/futebol/","https://rss.uol.com.br/feed/esporte.xml"],
+ football:["https://pox.globo.com/rss/ge/futebol/","https://pox.globo.com/rss/ge/","https://rss.esporte.uol.com.br/ultimas/index.xml","https://www.gazetaesportiva.com/times/botafogo/feed/","https://www.gazetaesportiva.com/times/inter-rs/feed/","https://www.mg.superesportes.com.br/rss/noticias/futebol/futebol-nacional/rss.xml"],
  movie:["https://rss.uol.com.br/feed/cinema.xml"],
  series:["https://rss.uol.com.br/feed/cinema.xml","https://rss.uol.com.br/feed/entretenimento.xml"]
 };
@@ -61,10 +61,10 @@ export function parsePublisherRss(xml:string,category:NewsCategory,now=Date.now(
   const title=get("title").replace(/<[^>]*>/g,"").replace(/\s+/g," ").trim().slice(0,240);
   const url=safeUrl(get("link")),at=rssDate(get("pubDate"));
   if(!title||!url||!Number.isFinite(at)||at>now+300000||at<now-72*3600000)continue;
-  if(category==="football"&&!/\/futebol(?:\/|$)/i.test(new URL(url).pathname))continue;
+  if(category==="football"&&!/\/(?:futebol|times|campeonatos)(?:\/|$)/i.test(new URL(url).pathname))continue;
   const series=/\b(série|séries|temporada|temporadas|episódio|episódios|minissérie|minisséries|seriado|seriados)\b/i.test(title);
   if(category==="series"&&!series||category==="movie"&&series&&!/\bfilme[s]?\b/i.test(title))continue;
-  const desc=get("description");
+  const desc=get("description")||get("content:encoded");
   const media=row.match(/<media:content\b[^>]*\burl=["']([^"']+)["']/i)?.[1]||row.match(/<media:thumbnail\b[^>]*\burl=["']([^"']+)["']/i)?.[1]||desc.match(/<img\b[^>]*\bsrc=["']([^"']+)["']/i)?.[1];
   items.push({title,url,source:new URL(url).hostname,seenAt:new Date(at).toISOString(),image:safeUrl(media?xmlText(media):null),summary:shortNewsSummary(desc,title)});
  }
@@ -72,7 +72,15 @@ export function parsePublisherRss(xml:string,category:NewsCategory,now=Date.now(
 }
 async function loadPublisherNews(category:NewsCategory):Promise<Feed>{
  const responses=await Promise.allSettled(rssUrls[category].map(async url=>{
-  const r=await fetch(url,{headers:{Accept:"application/rss+xml, application/xml, text/xml","Cache-Control":"no-cache"},cache:"no-store",signal:AbortSignal.timeout(10000),redirect:"error"});
+  let target=new URL(url);const signal=AbortSignal.timeout(10000);let r:Response|undefined;
+  const trusted=new Set(["pox.globo.com","rss.esporte.uol.com.br","esporte.uol.com.br","rss.uol.com.br","www.uol.com.br","www.gazetaesportiva.com","gazetaesportiva.com","www.mg.superesportes.com.br"]);
+  for(let n=0;n<3;n++){
+   if(target.protocol!=="https:"||target.username||target.password||target.port||!trusted.has(target.hostname))throw Error("rss_redirect_denied");
+   r=await fetch(target,{headers:{Accept:"application/rss+xml, application/xml, text/xml","Cache-Control":"no-cache","User-Agent":"Mozilla/5.0 (compatible; StreamMonitor/1.0)"},cache:"no-store",signal,redirect:"manual"});
+   if(r.status<300||r.status>=400)break;
+   const location=r.headers.get("location");if(!location)throw Error("rss_redirect_missing");target=new URL(location,target);
+  }
+  if(!r)throw Error("rss_unavailable");
   if(!r.ok)throw Error("rss_unavailable");
   return parsePublisherRss(await r.text(),category);
  }));
@@ -97,7 +105,7 @@ export async function loadAdminNews(category:NewsCategory):Promise<{ok:true;feed
   const items=rankNews(category,[...feed.items,...(saved?.items??[])]);
   return {...feed,items,stale:!fresh({...feed,items})};
  };
- if(old&&now-old.fetchedAt<ttl&&!old.stale)return {ok:true,feed:old};
+ if(old&&now-old.fetchedAt<ttl)return {ok:true,feed:old};
  try{
   let task=pending.get(category);
   if(!task){
@@ -105,7 +113,8 @@ export async function loadAdminNews(category:NewsCategory):Promise<{ok:true;feed
     // Prefer the tested publisher feeds; GDELT is an additional source.
     let publisher:Feed|undefined;
     try{publisher=await loadPublisherNews(category);if(fresh(publisher)){const feed=merge(publisher);cache.set(category,feed);return feed;}}catch{}
-    if(Date.now()<blockedUntil){if(publisher)return merge(publisher);throw Error("news_rate_limited");}
+    if(publisher){const feed=merge(publisher);cache.set(category,{...feed,stale:true});}
+    if(Date.now()<blockedUntil){if(publisher)return {...merge(publisher),stale:true};throw Error("news_rate_limited");}
     const slot=Math.max(Date.now(),nextFetch);nextFetch=slot+6000;
     if(slot-Date.now()>15000)throw Error("news_rate_limited");
     if(slot>Date.now())await new Promise(resolve=>setTimeout(resolve,slot-Date.now()));
@@ -128,7 +137,8 @@ export async function loadAdminNews(category:NewsCategory):Promise<{ok:true;feed
   return {ok:true,feed:await task};
  }catch(error){
   const saved=snapshot();
-  if(old&&Date.now()-old.fetchedAt<86400000)return {ok:true,feed:{...old,items:rankNews(category,[...old.items.filter(a=>Date.parse(a.seenAt)>Date.now()-72*3600000),...(saved?.items??[])]),stale:true}};
+  const retained=cache.get(category)||old;
+  if(retained&&Date.now()-retained.fetchedAt<86400000)return {ok:true,feed:{...retained,items:rankNews(category,[...retained.items.filter(a=>Date.parse(a.seenAt)>Date.now()-72*3600000),...(saved?.items??[])]),stale:true}};
   if(saved)return {ok:true,feed:saved};
   return {ok:false,error:error instanceof Error&&error.message==="news_rate_limited"?"news_rate_limited":"news_unavailable"};
  }
