@@ -36,7 +36,7 @@ export async function reconcileWalletPayment(env,orderId,paymentId,deps){
  const p=await deps.paymentCall("/payments/"+encodeURIComponent(paymentId));
  const config=await merchant(db);
  // Confirm the current credential environment independently of stored configuration.
- if(!verifyWalletPayment(o,p,config)||deps.asaasEnvironment()!==o.environment){
+ if(p?.id!==paymentId||!verifyWalletPayment(o,p,config)||deps.asaasEnvironment()!==o.environment){
   if(o.status==="credited")await run(db,"INSERT OR IGNORE INTO activation_wallet_holds VALUES(?,?,?)",o.owner_user_id,"payment_mismatch",Date.now());
   else if(o.status==="awaiting_payment")await run(db,"UPDATE activation_wallet_topups SET status='needs_review',updated_at_ms=? WHERE id=? AND status='awaiting_payment'",Date.now(),o.id);
   return false;
@@ -122,7 +122,7 @@ async function spend(env,owner,input,deps,ctx){
   // One D1 transaction: either the new paid order AND its debit exist or neither exists.
   // No fabricated Asaas payment ID. The supplier validates the stored wallet debit.
   await db.batch([
-   db.prepare("INSERT INTO pix_orders(order_id,activation_request_id,owner_user_id,app_id,mac_normalized,amount_cents,asaas_environment,merchant_fingerprint,external_reference,status,created_at_ms,updated_at_ms,paid_at_ms,last_payment_check_at_ms,idempotency_token) VALUES(?,?,?,?,?,?,?,?,?,'paid_pending_activation',?,?,?,?,?)").bind(id,id,owner,appId,mac,app.cents,config.environment,config.merchant_fingerprint,id,now,now,now,now,input.requestId),
+   db.prepare("INSERT INTO pix_orders(order_id,activation_request_id,owner_user_id,app_id,mac_normalized,amount_cents,asaas_environment,merchant_fingerprint,external_reference,status,created_at_ms,updated_at_ms,paid_at_ms,last_payment_check_at_ms,idempotency_token) VALUES(?,?,?,?,?,?,?,?,?,'paid_pending_activation',?,?,?,?,?)").bind(id,id,owner,appId,mac,app.cents,config.environment,config.merchant_fingerprint,"wallet-order-"+id,now,now,now,now,input.requestId),
    db.prepare("INSERT INTO activation_wallet_spends VALUES(?,?,?,?)").bind(id,owner,app.cents,now)
   ]);
  }catch{
@@ -161,4 +161,32 @@ export async function walletApi(request,env,ctx,deps){
  if(u.pathname==="/v1/wallet/topup")return createTopup(env,owner,input,deps);
  if(u.pathname==="/v1/wallet/spend")return spend(env,owner,input,deps,ctx);
  return reply({error:"Operação inválida."},404);
+}
+
+export async function walletScheduled(env,ctx,deps){
+ const db=env.NEW_ASAAS_DB;
+ // Reconcile existing balances even if new purchases are paused.
+ const now=Date.now();
+ const pending=await all(db,"SELECT id,qr_id FROM activation_wallet_topups WHERE status='awaiting_payment' AND qr_id IS NOT NULL AND created_at_ms>? AND coalesce(last_checked_at_ms,0)<? ORDER BY coalesce(last_checked_at_ms,0) LIMIT 5",now-7*86400000,now-60000);
+ for(const o of pending){
+  const claimed=await run(db,"UPDATE activation_wallet_topups SET last_checked_at_ms=? WHERE id=? AND status='awaiting_payment' AND coalesce(last_checked_at_ms,0)<?",now,o.id,now-60000);
+  if(!claimed.meta?.changes)continue;
+  try{
+   const result=await deps.paymentCall("/payments?pixQrCodeId="+encodeURIComponent(o.qr_id)+"&limit=10");
+   for(const p of (result?.data||[])){if(p.pixQrCodeId===o.qr_id&&p.status==="RECEIVED"){await reconcileWalletPayment(env,o.id,p.id,deps);break;}}
+  }catch{}
+ }
+ const orders=await all(db,"SELECT p.order_id FROM pix_orders p JOIN activation_wallet_spends w ON p.order_id=w.order_id WHERE p.status='paid_pending_activation' AND p.supplier_state='not_submitted' ORDER BY p.created_at_ms LIMIT 5");
+ for(const o of orders)await deps.submitWalletOrder(o.order_id).catch(()=>{});
+ // Never blindly retry a supplier call whose result is uncertain.
+ await run(db,"UPDATE pix_orders SET status='needs_review',supplier_state='needs_review',last_error_code='wallet_supplier_timeout',updated_at_ms=? WHERE external_reference LIKE 'wallet-order-%' AND status='paid_pending_activation' AND supplier_state='submitting' AND updated_at_ms<?",now,now-300000);
+}
+export async function walletAdminEvents(env){
+ const db=env.NEW_ASAAS_DB;
+ return all(db,"SELECT topup_id AS topupId,owner_user_id AS ownerId,amount_cents AS amountCents,balance_before_cents AS balanceBeforeCents,balance_after_cents AS balanceAfterCents,created_at_ms AS createdAt FROM activation_wallet_admin_events WHERE forwarded_at_ms IS NULL ORDER BY created_at_ms LIMIT ?",20);
+}
+export async function acknowledgeWalletAdminEvent(env,id){
+ if(!uid(id))return false;
+ await run(env.NEW_ASAAS_DB,"UPDATE activation_wallet_admin_events SET forwarded_at_ms=coalesce(forwarded_at_ms,?) WHERE topup_id=?",Date.now(),id);
+ return true;
 }
