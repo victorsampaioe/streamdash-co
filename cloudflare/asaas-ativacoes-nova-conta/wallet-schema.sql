@@ -82,3 +82,20 @@ BEGIN
  INSERT INTO activation_wallet_ledger VALUES('reversal:'||NEW.id,NEW.owner_user_id,'reversal',NEW.id,-NEW.amount_cents,NEW.updated_at_ms);
  INSERT OR IGNORE INTO activation_wallet_holds VALUES(NEW.owner_user_id,'provider_reversal',NEW.updated_at_ms);
 END;
+
+-- Reject conflicting Pix/wallet orders atomically; preserve normal Pix behavior
+-- when neither order is wallet-funded.
+CREATE TRIGGER IF NOT EXISTS activation_wallet_cross_order_guard BEFORE INSERT ON pix_orders
+WHEN (NEW.status='paid_pending_activation' AND NEW.asaas_payment_id IS NULL AND NEW.static_qr_id IS NULL
+ OR EXISTS(SELECT 1 FROM pix_orders p JOIN activation_wallet_spends w ON w.order_id=p.order_id
+ WHERE p.owner_user_id=NEW.owner_user_id AND p.app_id=NEW.app_id AND p.mac_normalized=NEW.mac_normalized
+ AND (p.status IN('paid_pending_activation','needs_review') OR (p.status='activated' AND p.created_at_ms>NEW.created_at_ms-1800000))))
+ AND EXISTS(SELECT 1 FROM pix_orders p WHERE p.owner_user_id=NEW.owner_user_id AND p.app_id=NEW.app_id AND p.mac_normalized=NEW.mac_normalized
+ AND (p.status IN('prepared','creating_customer','creating_payment','awaiting_payment','confirmed','received','paid_pending_activation','needs_review') OR (p.status='activated' AND p.created_at_ms>NEW.created_at_ms-1800000)))
+BEGIN SELECT RAISE(IGNORE); END;
+CREATE TRIGGER IF NOT EXISTS activation_wallet_topup_transition_guard BEFORE UPDATE OF status ON activation_wallet_topups
+WHEN NEW.status!=OLD.status AND NOT (
+ (OLD.status='creating' AND NEW.status IN('awaiting_payment','needs_review')) OR
+ (OLD.status='awaiting_payment' AND NEW.status IN('credited','needs_review')) OR
+ (OLD.status='credited' AND NEW.status='reversed'))
+BEGIN SELECT RAISE(ABORT,'wallet_invalid_transition'); END;
