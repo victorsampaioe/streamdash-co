@@ -63,6 +63,10 @@ export async function runTelegramDeliveryCycle():Promise<TelegramDispatchResult|
       console.error("[telegram-core] app activation notifications",
         e instanceof Error?e.message:"unknown");
     });
+    await Promise.resolve().then(async()=>{
+      const {reconcileAdminWalletReceipts}=await import("./admin-payment-telegram.server");
+      return reconcileAdminWalletReceipts();
+    }).catch(e=>{console.error("[telegram-core] wallet receipts",e instanceof Error?e.name:"error");});
     const outbox=await Promise.resolve().then(()=>processTelegramOutbox(8))
       .catch(e=>{console.error("[telegram-core] outbox",e instanceof Error?e.name:"error");return {picked:0,sent:0,failed:1,dead:0};});
     const deliveryErrors=Number(offline.failed||0)+Number(online.failed||0)+Number(service.failed||0)+Number(outbox.failed||0);
