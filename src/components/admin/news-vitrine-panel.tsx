@@ -51,23 +51,28 @@ function fitted(ctx:CanvasRenderingContext2D,value:string,max:number,maxLines:nu
  for(let size=start;size>=min;size-=2){ctx.font=weight+" "+size+"px Arial, sans-serif";const rows=lines(ctx,value,max);if(rows.length<=maxLines)return {rows,size}}
  throw Error("Reduza o texto para caber na arte.");
 }
-async function renderArt(input:{category:Category;headline:string;subtitle:string;releaseDate?:string;brandName:string;whatsapp:string;logo:string;background:string}){
+async function renderArt(input:{category:Category;headline:string;subtitle:string;releaseDate?:string;brandName:string;whatsapp:string;logo:string;background:string;articleUrl:string}){
  const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1350;const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas indisponível.");
  const {banner,color}=categories.find(c=>c.id===input.category)!;
  const tryImage=async(src:string)=>{if(!src)return null;try{const im=await image(src);return im.naturalWidth&&im.naturalHeight&&im.naturalWidth*im.naturalHeight<=25000000?im:null}catch{return null}};
  const loadPhoto=async()=>{
-  if(!input.background)return null;
-  const direct=await tryImage(input.background);if(direct)return direct;
-  try{const result=await getNewsVitrineImage({data:{url:input.background}});const serverImage=result.image?await tryImage(result.image):null;if(serverImage)return serverImage;}catch{}
+  if(input.background){
+   const direct=await tryImage(input.background);if(direct)return direct;
+  }
+  for(const url of [...new Set([input.background,input.articleUrl].filter(Boolean))]){
+   try{const result=await getNewsVitrineImage({data:{url}});const serverImage=result.image?await tryImage(result.image):null;if(serverImage)return serverImage;}catch{}
+  }
   return null;
  };
  const [photo,logo]=await Promise.all([loadPhoto(),tryImage(input.logo)]);
+ const fallback=input.category==="football"&&!photo?await tryImage("/assets/vitrine-futebol-estadio.webp"):null;
  // Premium editorial layout: image first, readable text, compact brand footer.
  const palette=input.category==="football"?{dark:"#071c27",deep:"#04121c"}:input.category==="movie"?{dark:"#241b18",deep:"#120f16"}:{dark:"#19162d",deep:"#100e20"};
  const bg=ctx.createLinearGradient(0,0,1080,1350);
  bg.addColorStop(0,palette.dark);bg.addColorStop(1,palette.deep);
  ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1350);
  if(photo)cover(ctx,photo,0,0,1080,1160);
+ else if(fallback)cover(ctx,fallback,0,0,1080,1160);
  else{
   ctx.save();ctx.globalAlpha=.14;ctx.strokeStyle=color;ctx.lineWidth=2;
   for(let i=0;i<12;i++){ctx.beginPath();ctx.arc(950,180,100+i*70,0,Math.PI*2);ctx.stroke();}
@@ -171,7 +176,7 @@ export function NewsVitrinePanel(){
   setBusy(true);
   void (async()=>{
    try{
-    const art=await renderArt({category,headline:selected.title,subtitle:selected.summary||"",releaseDate:selected.releaseDate,brandName:brand.name,whatsapp:brand.whatsapp,logo:brand.logo_url,background:selected.image||""});
+    const art=await renderArt({category,headline:selected.title,subtitle:selected.summary||"",releaseDate:selected.releaseDate,brandName:brand.name,whatsapp:brand.whatsapp,logo:brand.logo_url,background:selected.image||"",articleUrl:selected.url});
     if(cancelled)return;
     const caption=selected.title+(selected.summary?"\n\n"+selected.summary:"")+"\n\nReceba as notícias em primeira mão: https://wa.me/"+phone+"\n\n"+(selected.source==="TMDB"?"Informações de lançamento (TMDB; datas sujeitas a mudanças): ":"Notícia original: ")+selected.url;
     setOutput({key,caption,...art});
@@ -199,7 +204,7 @@ export function NewsVitrinePanel(){
  {news.isSuccess&&!articles.length&&<p className="text-muted-foreground">Nenhum destaque encontrado nesta categoria.</p>}
  <div className="space-y-2 max-h-[500px] overflow-auto">{articles.map(a=>{const priority=newsPriority(category,a.title,a.url);return <div key={a.url} className={"rounded-xl border p-3 "+(selected?.url===a.url?"border-primary bg-primary/10":"border-border")}>
  <button className="flex w-full items-start gap-3 text-left" onClick={()=>setChosen(a.url)}>
- {a.image&&<img src={a.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.style.display="none"}} className="h-20 w-24 shrink-0 rounded-lg object-cover"/>}
+ {(a.image||category==="football")&&<img key={a.image||"fallback"} src={a.image||"/assets/vitrine-futebol-estadio.webp"} alt={a.image?"":"Imagem ilustrativa de estádio"} loading="lazy" referrerPolicy="no-referrer" onError={e=>{if(category==="football"&&!e.currentTarget.src.endsWith("/assets/vitrine-futebol-estadio.webp")){e.currentTarget.src="/assets/vitrine-futebol-estadio.webp";e.currentTarget.alt="Imagem ilustrativa de estádio"}else e.currentTarget.style.display="none"}} className="h-20 w-24 shrink-0 rounded-lg object-cover"/>}
  <span className="flex-1 min-w-0">{priority.label&&<span className="block mb-1 text-xs font-bold uppercase tracking-wide text-primary">{priority.label}</span>}<span className="block font-semibold text-sm">{a.title}</span><span className="block text-xs text-muted-foreground mt-1">{a.releaseDate?"Estreia prevista: "+a.releaseDate.split("-").reverse().join("/")+(category==="series"?" · data internacional":""):fmt(a.seenAt)}</span></span>
  </button><a className="block mt-2 text-xs underline text-primary" href={a.url} target="_blank" rel="noopener noreferrer">Conferir notícia original</a></div>})}</div>
  </Card>
