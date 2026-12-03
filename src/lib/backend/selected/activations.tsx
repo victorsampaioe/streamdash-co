@@ -1,4 +1,4 @@
-import { Link,useSearch } from "@tanstack/react-router";
+import { Link,useSearch,useRouteContext } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,6 +13,7 @@ import {
   CheckCircle2, RefreshCw, History, CreditCard, Tv2, LockKeyhole, Zap, TrendingUp, Sparkles, Layers3, X, Copy
 } from "lucide-react";
 import { toast } from "sonner";
+import {ActivationWallet,walletMoney,type WalletSummary,type WalletTopup} from "@/components/activation-wallet";
 import { NewUserTelegramSupport } from "@/components/subscription/new-user-telegram-support";
 type ActivationAccess = {allowed:boolean;kind:"paid"|"trial"|"trial_limit"|"inactive"|"email_unconfirmed"|"verification_required";expiresAt:string|null;serverTime:string;trialLimit?:number;trialUsed?:number;trialRemaining?:number};
 import { isNormalizedActivationMac } from "@/lib/activation-mac";
@@ -23,7 +24,7 @@ const PAYMENTS_API = "https://pagamentos.streammonitor.site";
 type CatalogApp = { id: string; name: string; module: string | null; logoUrl: string | null; priceCents: number | null; activationCount?: number };
 type Catalog = { items: CatalogApp[]; configured: boolean; live: boolean; canary?: boolean; supplierUnavailable?: boolean };
 type Item = { id: string; appName: string; mac: string; status: string; createdAt: number; providerId: string | null; expiresAt: string | null };
-type PixOrder = {orderId:string;appId:string;mac:string;amountCents:number;status:string;supplierState?:string;pix?:string|null;qrImage?:string|null;expiresAt?:string|null};
+type PixOrder = {orderId:string;appId:string;mac:string;amountCents:number;status:string;supplierState?:string;paymentMethod?:"pix"|"wallet";pix?:string|null;qrImage?:string|null;expiresAt?:string|null};
 const money = (cents: number | null) => cents != null && cents > 0
   ? (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
   : "Preço em configuração";
@@ -69,9 +70,9 @@ function PixLiveProgress({order, refreshing, hasError}: {
   const paid = supplierAccepted || order.status === "paid_pending_activation";
   const phase = activated ? 3 : supplierAccepted ? 2 : paid ? 1 : 0;
   const steps = [
-    { title: "Pix gerado", detail: "Pedido registrado com segurança" },
-    { title: paid ? "Pagamento confirmado" : "Aguardando pagamento", detail: paid ? "A Asaas reconheceu o pagamento" : "Reconhecimento automático da Asaas" },
-    { title: supplierAccepted ? "Solicitação enviada" : "Aguardando envio para ativação", detail: supplierAccepted ? "Fornecedor recebeu seu pedido" : "Enviado somente após confirmar o Pix" },
+    { title: order.paymentMethod==="wallet"?"Pagamento com saldo":"Pix gerado", detail: "Pedido registrado com segurança" },
+    { title: paid ? "Pagamento confirmado" : "Aguardando pagamento", detail: order.paymentMethod==="wallet"?"Débito confirmado no extrato da carteira":paid ? "A Asaas reconheceu o pagamento" : "Reconhecimento automático da Asaas" },
+    { title: supplierAccepted ? "Solicitação enviada" : "Aguardando envio para ativação", detail: supplierAccepted ? "Fornecedor recebeu seu pedido" : "Enviado somente após confirmar o pagamento" },
     { title: activated ? "Aplicativo ativado!" : "Aguardando ativação", detail: activated ? "Licença confirmada pelo fornecedor" : "Consultando o resultado da licença" },
   ];
   return <div className="rounded-2xl border border-blue-400/20 bg-slate-950/30 p-4">
@@ -120,6 +121,12 @@ function PixLiveProgress({order, refreshing, hasError}: {
 }
 export default function AppActivationPage() {
   const cache = useQueryClient();
+  const {user}=useRouteContext({from:"/_authenticated"});
+  const walletQuery=useQuery({queryKey:["activation-wallet",user.id],queryFn:()=>edge<WalletSummary>("/v1/wallet/summary",undefined,PAYMENTS_API),staleTime:0,refetchInterval:15000,retry:false});
+  const wallet=walletQuery.data;
+  const [walletOpen,setWalletOpen]=useState(false);
+  const checkoutInFlight=useRef(false);
+  const paymentAttempt=useRef<"wallet"|"pix"|null>(null);
   const entitlement = useQuery({
     queryKey:["activation-tool-access"],
     queryFn:()=>edge<ActivationAccess>("/v1/pix/access",undefined,PAYMENTS_API),
@@ -189,9 +196,9 @@ export default function AppActivationPage() {
     if (livePixStatus.status === "activated") {
       toast.success("Aplicativo ativado! O fornecedor confirmou a licença.");
     } else if (livePixStatus.status === "submitted") {
-      toast.success("Pix confirmado. A solicitação foi recebida pelo fornecedor.");
+      toast.success("Pagamento confirmado. A solicitação foi recebida pelo fornecedor.");
     } else if (livePixStatus.status === "paid_pending_activation") {
-      toast.success("Pix confirmado! Aguardando envio ao fornecedor.");
+      toast.success("Pagamento confirmado! Aguardando envio ao fornecedor.");
     } else if (livePixStatus.status === "needs_review") {
       toast.warning("Pedido em análise. Não gere outro Pix para o mesmo MAC.");
     }
@@ -240,7 +247,7 @@ export default function AppActivationPage() {
     <div className="relative mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-blue-300/10 pt-4">
       <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Valor da ativação</p><p className="mt-1 text-xl font-black tracking-tight text-white">{money(app.priceCents)}</p>{rank!==undefined&&<p className="mt-1 text-[11px] text-cyan-200">{count(app)} {count(app)===1?"ativação concluída":"ativações concluídas"}</p>}</div>
       <Button type="button" disabled={!app.priceCents||entitlement.isLoading||entitlement.isError||!canActivate} className="sm-blue-cta min-h-10 flex-1 gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 font-bold text-white shadow-[0_5px_18px_rgba(37,99,235,.22)] hover:from-blue-500 hover:to-cyan-400"
-        onClick={()=>{if(!canActivate)return;setSelected(app);setMac("");setAck(false);setReviewing(false);setPixOrder(null);setPurchaseId("");}}>
+        onClick={()=>{if(!canActivate)return;setSelected(app);setMac("");setAck(false);setReviewing(false);setPixOrder(null);setPurchaseId("");paymentAttempt.current=null;}}>
         {canActivate?<Zap size={16}/>:<LockKeyhole size={16}/>}
         {canActivate?(live?"Selecionar":"Conferir MAC (prévia)"):"Ativar assinatura"}
       </Button>
@@ -248,22 +255,26 @@ export default function AppActivationPage() {
   </Card>;
   const ready = canActivate && !!selected && validMac(mac) && ack && live &&
     Number(selected.priceCents) > 0;
-  async function submit() {
-    if (!ready || sending || !selected || !canActivate) return;
+  async function submit(method:"pix"|"wallet"="pix") {
+    if (!ready || sending || !selected || !canActivate || checkoutInFlight.current) return;
+    if(paymentAttempt.current&&paymentAttempt.current!==method){toast.warning("Confira o pedido anterior antes de trocar a forma de pagamento.");return}
+    if(method==="wallet"&&(!wallet?.enabled||walletQuery.isError||wallet.held||access?.kind!=="paid"||wallet.balanceCents<Number(selected.priceCents)))return;
+    paymentAttempt.current=method;
+    checkoutInFlight.current=true;
     const requestId=purchaseId||crypto.randomUUID();
     setPurchaseId(requestId);
     setSending(true);
     try {
-      const data=await edge<PixOrder>("/v1/pix/create",{
-        method:"POST",body:JSON.stringify({appId:selected.id,mac,requestId,acknowledged:true})
+      const data=await edge<PixOrder>(method==="wallet"?"/v1/wallet/spend":"/v1/pix/create",{
+        method:"POST",body:JSON.stringify({appId:selected.id,mac,requestId,acknowledged:true,...(method==="wallet"?{expectedCents:selected.priceCents}:{})})
       },PAYMENTS_API);
       lastNotifiedStatus.current = [data.orderId, data.status, data.supplierState ?? ""].join(":");
       setPixOrder(data);
-      toast.success("Pix gerado. A verificação automática está ativa.");
+      toast.success(method==="wallet"?"Pagamento com saldo registrado. Acompanhamento automático iniciado.":"Pix gerado. A verificação automática está ativa.");
       void cache.invalidateQueries({queryKey:["activation-tool-access"]});
     }catch(error){
       toast.error(error instanceof Error?error.message:"Não foi possível confirmar o Pix. Confira Meus pedidos antes de tentar novamente.");
-    }finally{setSending(false);void cache.invalidateQueries({queryKey:["activation-tool-access"]});void cache.invalidateQueries({queryKey:["ativeapp-catalog"]});}
+    }finally{checkoutInFlight.current=false;setSending(false);void cache.invalidateQueries({queryKey:["activation-wallet",user.id]});void cache.invalidateQueries({queryKey:["activation-tool-access"]});void cache.invalidateQueries({queryKey:["ativeapp-catalog"]});}
   }
   async function verifyPix() {
     if (!pixOrder || checkingPix) return;
@@ -295,6 +306,7 @@ export default function AppActivationPage() {
         </div>
       </div>
     </header>
+    {wallet&&(wallet.enabled||wallet.ledger.length>0||wallet.topups.length>0)&&<ActivationWallet key={user.id} summary={wallet} canRecharge={access?.kind==="paid"&&access.allowed&&!walletQuery.isError} open={walletOpen} onOpenChange={setWalletOpen} refresh={()=>walletQuery.refetch()} createTopup={(amountCents,requestId)=>edge<WalletTopup>("/v1/wallet/topup",{method:"POST",body:JSON.stringify({amountCents,requestId})},PAYMENTS_API)}/>}
 
     <div className="grid gap-3 md:grid-cols-2">
       <div className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
@@ -441,7 +453,7 @@ export default function AppActivationPage() {
             <RefreshCw size={16} className={checkingPix ? "motion-safe:animate-spin" : ""}/>
             {checkingPix?"Conferindo automaticamente...":"Atualizar status agora (opcional)"}
           </Button>}
-          <p className="text-xs text-amber-500">Não gere outro Pix para este pedido. A licença só é solicitada após confirmação do pagamento.</p>
+          <p className="text-xs text-amber-500">Não efetue outro pagamento para este pedido. A licença só é solicitada após confirmação do pagamento.</p>
         </div>}
         {reviewing && <div className="mt-4 rounded-xl border border-blue-400/30 bg-blue-400/5 p-3 text-xs">
           <p className="font-bold">Última conferência</p><p className="mt-1">App: {selected.name}</p><p>MAC: <span className="font-mono font-bold">{mac}</span></p><p>Preço: {money(selected.priceCents)}</p>
@@ -450,7 +462,7 @@ export default function AppActivationPage() {
         <div className="mt-6 flex flex-col gap-2 sm:flex-row">
           <Button variant="outline" onClick={() => {setSelected(null);setReviewing(false);}} disabled={sending} className="rounded-xl sm:flex-1">{pixOrder?"Fechar":"Cancelar"}</Button>
           {pixOrder?null:!reviewing ? <Button disabled={!validMac(mac) || !ack} className="gap-2 rounded-xl sm:flex-1" onClick={() => setReviewing(true)}><ShieldCheck size={16}/> Revisar dados</Button> :
-          <Button disabled={!ready || sending} onClick={() => void submit()} className="gap-2 rounded-xl sm:flex-1"><CreditCard size={16}/>{!live ? "Pix ainda indisponível" : sending ? "Gerando Pix..." : "Gerar Pix"}</Button>}
+          <div className="flex flex-1 flex-col gap-2">{wallet?.enabled&&access?.kind==="paid"&&!walletQuery.isError&&<><div className="rounded-lg border p-2 text-xs">Saldo disponível: <strong>{walletMoney(wallet.balanceCents)}</strong></div>{!wallet.held&&wallet.balanceCents>=Number(selected.priceCents)?<Button disabled={!ready||sending||paymentAttempt.current==="pix"} onClick={()=>void submit("wallet")} className="gap-2 rounded-xl"><CreditCard size={16}/> Pagar com saldo</Button>:<Button variant="outline" disabled={sending||wallet.held||!!paymentAttempt.current} onClick={()=>{setSelected(null);setWalletOpen(true)}}>Adicionar saldo</Button>}</>}<Button variant={wallet?.enabled?"outline":"default"} disabled={!ready||sending||paymentAttempt.current==="wallet"} onClick={()=>void submit("pix")} className="gap-2 rounded-xl"><CreditCard size={16}/>{!live?"Pix ainda indisponível":sending?"Processando...":"Pagar via Pix"}</Button></div>}
         </div>
       </Card>
     </div>}
