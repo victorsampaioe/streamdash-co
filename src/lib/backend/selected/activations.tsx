@@ -306,8 +306,9 @@ export default function AppActivationPage() {
         </div>
       </div>
     </header>
-    {wallet&&(wallet.enabled||wallet.ledger.length>0||wallet.topups.length>0)&&<ActivationWallet key={user.id} summary={wallet} canRecharge={access?.kind==="paid"&&access.allowed&&!walletQuery.isError} open={walletOpen} onOpenChange={setWalletOpen} refresh={()=>walletQuery.refetch()} createTopup={(amountCents,requestId)=>edge<WalletTopup>("/v1/wallet/topup",{method:"POST",body:JSON.stringify({amountCents,requestId})},PAYMENTS_API)}/>}
+    {wallet&&<ActivationWallet key={user.id} summary={wallet} canRecharge={access?.kind==="paid"&&access.allowed&&!walletQuery.isError} open={walletOpen} onOpenChange={setWalletOpen} refresh={()=>walletQuery.refetch()} createTopup={(amountCents,requestId)=>edge<WalletTopup>("/v1/wallet/topup",{method:"POST",body:JSON.stringify({amountCents,requestId})},PAYMENTS_API)}/>}
 
+    {!wallet&&<Card className="rounded-2xl border-cyan-400/30 p-5"><p className="font-bold">Minha carteira de ativações</p><p className="mt-2 text-sm text-muted-foreground">{walletQuery.isError?"Não foi possível consultar o saldo agora.":"Consultando seu saldo..."}</p>{walletQuery.isError&&<Button className="mt-3" variant="outline" onClick={()=>void walletQuery.refetch()}>Tentar novamente</Button>}</Card>}
     <div className="grid gap-3 md:grid-cols-2">
       <div className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
         <p className="flex items-center gap-2 text-sm font-extrabold text-amber-500"><AlertTriangle size={18}/> Confira o MAC antes de ativar</p>
