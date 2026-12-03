@@ -1,7 +1,7 @@
 import {rankNews} from "./news-vitrine-ranking";
 import {newsSnapshot} from "./news-vitrine-snapshot.server";
 export type NewsCategory="football"|"movie"|"series";
-export type NewsArticle={title:string;url:string;source:string;seenAt:string;image:string|null;summary?:string};
+export type NewsArticle={title:string;url:string;source:string;seenAt:string;image:string|null;summary?:string;releaseDate?:string};
 type Feed={category:NewsCategory;items:NewsArticle[];fetchedAt:number;stale?:boolean};
 const queries:Record<NewsCategory,string>={
  football:'(futebol OR brasileirao OR rebaixamento OR rebaixado OR "mercado da bola") sourcelang:portuguese sourcecountry:brazil',
