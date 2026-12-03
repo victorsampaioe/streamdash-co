@@ -4,9 +4,9 @@ export type NewsCategory="football"|"movie"|"series";
 export type NewsArticle={title:string;url:string;source:string;seenAt:string;image:string|null;summary?:string};
 type Feed={category:NewsCategory;items:NewsArticle[];fetchedAt:number;stale?:boolean};
 const queries:Record<NewsCategory,string>={
- football:'(football OR soccer OR "transfer market") sourcelang:portuguese sourcecountry:brazil',
- movie:'(cinema OR "movie premiere" OR "film release" OR "box office") sourcelang:portuguese sourcecountry:brazil',
- series:'("television series" OR "TV series" OR "new season" OR "streaming series") sourcelang:portuguese sourcecountry:brazil'
+ football:'(futebol OR brasileirao OR rebaixamento OR rebaixado OR "mercado da bola") sourcelang:portuguese sourcecountry:brazil',
+ movie:'(cinema OR filme OR filmes OR estreia) sourcelang:portuguese sourcecountry:brazil',
+ series:'("nova temporada" OR "série" OR "séries" OR "novo episódio") sourcelang:portuguese sourcecountry:brazil'
 };
 const cache=new Map<NewsCategory,Feed>(),pending=new Map<NewsCategory,Promise<Feed>>();
 let nextFetch=0,blockedUntil=0;
@@ -28,7 +28,7 @@ export function normalizeAdminNews(raw:unknown,now=Date.now()):NewsArticle[]{
 }
 
 const rssUrls:Record<NewsCategory,string[]>={
- football:["https://pox.globo.com/rss/ge/futebol/"],
+ football:["https://pox.globo.com/rss/ge/futebol/","https://rss.uol.com.br/feed/esporte.xml"],
  movie:["https://rss.uol.com.br/feed/cinema.xml"],
  series:["https://rss.uol.com.br/feed/cinema.xml","https://rss.uol.com.br/feed/entretenimento.xml"]
 };
@@ -61,6 +61,7 @@ export function parsePublisherRss(xml:string,category:NewsCategory,now=Date.now(
   const title=get("title").replace(/<[^>]*>/g,"").replace(/\s+/g," ").trim().slice(0,240);
   const url=safeUrl(get("link")),at=rssDate(get("pubDate"));
   if(!title||!url||!Number.isFinite(at)||at>now+300000||at<now-72*3600000)continue;
+  if(category==="football"&&!/\/futebol(?:\/|$)/i.test(new URL(url).pathname))continue;
   const series=/\b(série|séries|temporada|temporadas|episódio|episódios|minissérie|minisséries|seriado|seriados)\b/i.test(title);
   if(category==="series"&&!series||category==="movie"&&series&&!/\bfilme[s]?\b/i.test(title))continue;
   const desc=get("description");
@@ -71,7 +72,7 @@ export function parsePublisherRss(xml:string,category:NewsCategory,now=Date.now(
 }
 async function loadPublisherNews(category:NewsCategory):Promise<Feed>{
  const responses=await Promise.allSettled(rssUrls[category].map(async url=>{
-  const r=await fetch(url,{headers:{Accept:"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(10000),redirect:"error"});
+  const r=await fetch(url,{headers:{Accept:"application/rss+xml, application/xml, text/xml","Cache-Control":"no-cache"},cache:"no-store",signal:AbortSignal.timeout(10000),redirect:"error"});
   if(!r.ok)throw Error("rss_unavailable");
   return parsePublisherRss(await r.text(),category);
  }));
@@ -79,7 +80,7 @@ async function loadPublisherNews(category:NewsCategory):Promise<Feed>{
  const items=rankNews(category,responses.flatMap(r=>r.status==="fulfilled"?r.value:[]).sort((a,b)=>b.seenAt.localeCompare(a.seenAt)).filter(a=>{if(seen.has(a.url))return false;seen.add(a.url);return true}));
  if(!items.length)throw Error("rss_empty");
  const feed:Feed={category,items,fetchedAt:Date.now()};
- cache.set(category,feed);return feed;
+ return feed;
 }
 
 export async function loadAdminNews(category:NewsCategory):Promise<{ok:true;feed:Feed}|{ok:false;error:"news_rate_limited"|"news_unavailable"}>{
@@ -89,14 +90,22 @@ export async function loadAdminNews(category:NewsCategory):Promise<{ok:true;feed
   const items=rankNews(category,stored.items.filter(a=>Date.parse(a.seenAt)<=now+300000&&Date.parse(a.seenAt)>now-72*3600000).map(a=>({...a})));
   return items.length?{category,items,fetchedAt:stored.fetchedAt,stale:true}:null;
  };
- if(old&&now-old.fetchedAt<900000)return {ok:true,feed:old};
+ const ttl=5*60000;
+ const fresh=(feed:Feed)=>feed.items.some(a=>Date.parse(a.seenAt)>Date.now()-(category==="football"?3:12)*3600000);
+ const merge=(feed:Feed):Feed=>{
+  const saved=snapshot();
+  const items=rankNews(category,[...feed.items,...(saved?.items??[])]);
+  return {...feed,items,stale:!fresh({...feed,items})};
+ };
+ if(old&&now-old.fetchedAt<ttl&&!old.stale)return {ok:true,feed:old};
  try{
-  if(now<blockedUntil)throw Error("news_rate_limited");
   let task=pending.get(category);
   if(!task){
    task=(async()=>{
     // Prefer the tested publisher feeds; GDELT is an additional source.
-    try{return await loadPublisherNews(category)}catch{}
+    let publisher:Feed|undefined;
+    try{publisher=await loadPublisherNews(category);if(fresh(publisher)){const feed=merge(publisher);cache.set(category,feed);return feed;}}catch{}
+    if(Date.now()<blockedUntil){if(publisher)return merge(publisher);throw Error("news_rate_limited");}
     const slot=Math.max(Date.now(),nextFetch);nextFetch=slot+6000;
     if(slot-Date.now()>15000)throw Error("news_rate_limited");
     if(slot>Date.now())await new Promise(resolve=>setTimeout(resolve,slot-Date.now()));
@@ -109,8 +118,8 @@ export async function loadAdminNews(category:NewsCategory):Promise<{ok:true;feed
     if(r.status===429||/limit requests|too many requests|rate limit/i.test(raw.slice(0,500))){blockedUntil=Date.now()+300000;throw Error("news_rate_limited")}
     if(!r.ok||raw.length>1000000)throw Error("news_unavailable");
     const items=rankNews(category,normalizeAdminNews(JSON.parse(raw)));
-    if(!items.length)return loadPublisherNews(category);
-    const feed:Feed={category,items,fetchedAt:Date.now()};
+    if(!items.length&&!publisher)throw Error("news_unavailable");
+    const feed=merge({category,items:[...items,...(publisher?.items??[])],fetchedAt:Date.now()});
     cache.set(category,feed);return feed;
    })();
    pending.set(category,task);
@@ -118,8 +127,9 @@ export async function loadAdminNews(category:NewsCategory):Promise<{ok:true;feed
   }
   return {ok:true,feed:await task};
  }catch(error){
-  if(old&&Date.now()-old.fetchedAt<86400000)return {ok:true,feed:{...old,stale:true}};
-  const saved=snapshot();if(saved)return {ok:true,feed:saved};
+  const saved=snapshot();
+  if(old&&Date.now()-old.fetchedAt<86400000)return {ok:true,feed:{...old,items:rankNews(category,[...old.items.filter(a=>Date.parse(a.seenAt)>Date.now()-72*3600000),...(saved?.items??[])]),stale:true}};
+  if(saved)return {ok:true,feed:saved};
   return {ok:false,error:error instanceof Error&&error.message==="news_rate_limited"?"news_rate_limited":"news_unavailable"};
  }
 }
