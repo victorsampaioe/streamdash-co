@@ -10,12 +10,13 @@ function resolveTarget(target:string){
   if(chat.includes(":")){const [specific,chatId]=chat.split(":");token=specific;chat=chatId;}
   return {token,chat};
 }
-export async function rawTelegramSend(target:string,text:string){
+const RAFFLE_PRESENCE_EVENT="raffle_presence_reminder_20261202";
+export async function rawTelegramSend(target:string,text:string,rafflePresenceButton=false){
   const {token,chat}=resolveTarget(target);
   if(!token||!chat)throw new TelegramSendError(400,null,"telegram_configuration_missing");
   const response=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{
     method:"POST",headers:{"content-type":"application/json"},
-    body:JSON.stringify({chat_id:chat,text,parse_mode:"HTML",disable_web_page_preview:true}),
+    body:JSON.stringify({chat_id:chat,text,parse_mode:"HTML",disable_web_page_preview:true,...(rafflePresenceButton?{reply_markup:{inline_keyboard:[[{text:"🎁 Confirmar presença",url:"https://streammonitor.site/app/sorteios"}]]}}:{})}),
     signal:AbortSignal.timeout(10000)
   });
   const info=await response.json().catch(()=>null);
@@ -97,7 +98,12 @@ export async function processTelegramOutbox(limit=12){
         continue;
       }
       // A queued catalogue update must respect disconnection or opt-out after enqueue.
-      if(item.source==="iptv_catalog_update"){
+      if(item.source===RAFFLE_PRESENCE_EVENT && Date.now()>=Date.parse("2026-12-05T15:00:00Z")){
+        const {error:expireError}=await supabaseAdmin.from("telegram_outbox" as any).update({status:"dead",last_error:"raffle_registration_closed",updated_at:new Date().toISOString()}).eq("id",item.id);
+        if(expireError)throw new Error("telegram_raffle_expiry_write_failed");
+        dead++;continue;
+      }
+      if(item.source==="iptv_catalog_update"||item.source===RAFFLE_PRESENCE_EVENT){
         const {data:channel,error:channelError}=await supabaseAdmin.from("alert_channels")
           .select("owner_id,enabled,kind,target").eq("id",item.channel_id!).maybeSingle();
         if(channelError)throw new Error("telegram_channel_lookup_failed");
@@ -111,7 +117,7 @@ export async function processTelegramOutbox(limit=12){
       if(item.source===BANNER_RELEASE_EVENT){
         await sendBannerReleasePhoto(item.target,item.text);
       }else{
-        await rawTelegramSend(item.target,item.text);
+        await rawTelegramSend(item.target,item.text,item.source===RAFFLE_PRESENCE_EVENT);
       }
       const {error:saveError}=await supabaseAdmin.from("telegram_outbox" as any).update({
         status:"sent",delivered_at:new Date().toISOString(),last_error:null,
