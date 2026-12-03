@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import worker from "./original-frontend-gateway.mjs";
 const origin="https://staging.streammonitor.site",id="11111111-2222-4333-8444-555555555555";
-const db=(row)=>{const bind=vi.fn(()=>({first:async()=>row}));return {bind,MIGRATION_DB:{prepare:()=>({bind})}};};
+const db=(row,manifest={source_time_ms:row?.source_time_ms??Date.now()})=>{const bind=vi.fn(()=>({first:async()=>row}));return {bind,MIGRATION_DB:{prepare:()=>({bind}),batch:async()=>[{success:true,results:manifest?[manifest]:[]},{success:true,results:row?[row]:[]}]}};};
 describe("public reseller snapshots",()=>{
  const url=origin+"/cf-api/v1/public/reseller/minha-revenda/status";
  it("rejects query params, writes and invalid slugs",async()=>{
@@ -12,6 +12,8 @@ describe("public reseller snapshots",()=>{
  });
  it("returns 404 for unknown slug and 503 for stale data",async()=>{
   expect((await worker.fetch(new Request(url),db(null))).status).toBe(404);
+  expect((await worker.fetch(new Request(url),db(null,null))).status).toBe(503);
+  expect((await worker.fetch(new Request(url),db({payload_json:'{"servers":[]}',source_time_ms:Date.now()-1000},{source_time_ms:Date.now()}))).status).toBe(503);
   expect((await worker.fetch(new Request(url),db({payload_json:'{"servers":[]}',source_time_ms:Date.now()-3600_000}))).status).toBe(503);
  });
  it("binds the path slug and strips private server fields",async()=>{
