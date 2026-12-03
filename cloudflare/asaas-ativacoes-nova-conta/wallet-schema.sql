@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS activation_wallet_topups (
  merchant_fingerprint TEXT NOT NULL, environment TEXT NOT NULL CHECK(environment IN ('sandbox','production')),
  status TEXT NOT NULL CHECK(status IN('creating','awaiting_payment','credited','needs_review','reversed')),
  qr_id TEXT UNIQUE, payment_id TEXT UNIQUE, pix_payload TEXT, expires_at_ms INTEGER,
- created_at_ms INTEGER NOT NULL, updated_at_ms INTEGER NOT NULL, credited_at_ms INTEGER,
+ created_at_ms INTEGER NOT NULL, updated_at_ms INTEGER NOT NULL, credited_at_ms INTEGER, last_checked_at_ms INTEGER,
  UNIQUE(owner_user_id,request_id),
  CHECK(status!='credited' OR (qr_id IS NOT NULL AND payment_id IS NOT NULL AND credited_at_ms IS NOT NULL))
 );
@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS activation_wallet_admin_events (
  topup_id TEXT PRIMARY KEY REFERENCES activation_wallet_topups(id),
  owner_user_id TEXT NOT NULL, amount_cents INTEGER NOT NULL,
  balance_before_cents INTEGER NOT NULL, balance_after_cents INTEGER NOT NULL,
- created_at_ms INTEGER NOT NULL, delivered_at_ms INTEGER
+ created_at_ms INTEGER NOT NULL, forwarded_at_ms INTEGER
 );
 CREATE TRIGGER IF NOT EXISTS activation_wallet_ledger_immutable_update BEFORE UPDATE ON activation_wallet_ledger
 BEGIN SELECT RAISE(ABORT,'wallet_ledger_immutable'); END;
@@ -66,7 +66,7 @@ BEGIN
 END;
 CREATE TRIGGER IF NOT EXISTS activation_wallet_spend_guard BEFORE INSERT ON activation_wallet_spends
 WHEN EXISTS(SELECT 1 FROM activation_wallet_holds WHERE owner_user_id=NEW.owner_user_id)
- OR NOT EXISTS(SELECT 1 FROM pix_orders p WHERE p.order_id=NEW.order_id AND p.owner_user_id=NEW.owner_user_id AND p.amount_cents=NEW.amount_cents AND p.status='paid_pending_activation' AND p.asaas_payment_id IS NULL AND p.static_qr_id IS NULL AND p.supplier_state='not_submitted')
+ OR NOT EXISTS(SELECT 1 FROM pix_orders p WHERE p.order_id=NEW.order_id AND p.owner_user_id=NEW.owner_user_id AND p.amount_cents=NEW.amount_cents AND p.status='paid_pending_activation' AND p.external_reference='wallet-order-'||p.order_id AND p.asaas_payment_id IS NULL AND p.static_qr_id IS NULL AND p.supplier_state='not_submitted')
  OR coalesce((SELECT sum(delta_cents) FROM activation_wallet_ledger WHERE owner_user_id=NEW.owner_user_id),0)<NEW.amount_cents
 BEGIN SELECT RAISE(ABORT,'wallet_insufficient_or_invalid'); END;
 CREATE TRIGGER IF NOT EXISTS activation_wallet_debit AFTER INSERT ON activation_wallet_spends
@@ -86,7 +86,7 @@ END;
 -- Reject conflicting Pix/wallet orders atomically; preserve normal Pix behavior
 -- when neither order is wallet-funded.
 CREATE TRIGGER IF NOT EXISTS activation_wallet_cross_order_guard BEFORE INSERT ON pix_orders
-WHEN (NEW.status='paid_pending_activation' AND NEW.asaas_payment_id IS NULL AND NEW.static_qr_id IS NULL
+WHEN (NEW.external_reference LIKE 'wallet-order-%' AND NEW.status='paid_pending_activation' AND NEW.asaas_payment_id IS NULL AND NEW.static_qr_id IS NULL
  OR EXISTS(SELECT 1 FROM pix_orders p JOIN activation_wallet_spends w ON w.order_id=p.order_id
  WHERE p.owner_user_id=NEW.owner_user_id AND p.app_id=NEW.app_id AND p.mac_normalized=NEW.mac_normalized
  AND (p.status IN('paid_pending_activation','needs_review') OR (p.status='activated' AND p.created_at_ms>NEW.created_at_ms-1800000))))
