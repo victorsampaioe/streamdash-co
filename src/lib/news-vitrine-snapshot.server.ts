@@ -4,6 +4,27 @@ export const newsSnapshot = {
     "category": "football",
     "items": [
       {
+        "title": "Internacional e Botafogo são rebaixados à Série B do Campeonato Brasileiro",
+        "url": "https://www1.folha.uol.com.br/esporte/2026/12/internacional-e-botafogo-sao-rebaixados-a-serie-b-do-campeonato-brasileiro.shtml",
+        "source": "www1.folha.uol.com.br",
+        "seenAt": "2026-12-03T02:35:00.000Z",
+        "image": null
+      },
+      {
+        "title": "Alan Patrick lamenta rebaixamento do Internacional após derrota para o Cruzeiro",
+        "url": "https://www.uol.com.br/esporte/futebol/ultimas-noticias/2026/12/02/alan-patrick-inter-rebaixamento-2026-brasileirao.ghtm",
+        "source": "www.uol.com.br",
+        "seenAt": "2026-12-03T02:52:10.000Z",
+        "image": null
+      },
+      {
+        "title": "Alex Telles lamenta rebaixamento do Botafogo após derrota para o Santos",
+        "url": "https://www.uol.com.br/esporte/futebol/ultimas-noticias/2026/12/02/alex-telles-ve-pior-momento-da-carreira-e-desabafa-muita-coisa-errada.ghtm",
+        "source": "www.uol.com.br",
+        "seenAt": "2026-12-03T02:44:34.000Z",
+        "image": null
+      },
+      {
         "title": "Manchester City x Leeds United - Campeonato Inglês 2026/27 - globoesporte.com",
         "url": "https://ge.globo.com/futebol/futebol-internacional/futebol-ingles/jogo/02-12-2026/Manchestercity-leeds-united.ghtml",
         "source": "ge.globo.com",
@@ -88,7 +109,7 @@ export const newsSnapshot = {
         "image": "https://s2-ge.glbimg.com/Fcuqy6W_ovW0s4W2gw4pHiCZnMs=/i.s3.glbimg.com/v1/AUTH_bc8228b6673f488aa253bbcb03c80ec5/internal_photos/bs/2026/X/v/3vuByBR3eXBvGKrBpfzQ/01122026-cg-palmeiras-6199-12.png"
       }
     ],
-    "fetchedAt": 1796225827097
+    "fetchedAt": 1796266330000
   },
   "movie": {
     "category": "movie",
