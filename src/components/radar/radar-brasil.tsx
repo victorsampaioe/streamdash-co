@@ -1,0 +1,40 @@
+import {useQuery} from "@tanstack/react-query";
+import {Activity, Globe2, RefreshCw, Radar, ShieldCheck} from "lucide-react";
+import {backendConfig} from "@/lib/backend/mode";
+import {cloudflareApi,CloudflareApiError} from "@/lib/backend/cloudflare-client";
+type Summary={total:number;healthy:number;down:number;degraded:number;unknown:number;availability:number|null};
+type Snapshot={ok:true;asOf:string;windowMinutes:5;dns:Summary|null;probes:(Summary&{code:string})[];ispCoverage:"unavailable";diagnosis:"observations_only"};
+function valid(s:Summary|null):boolean{
+ return s===null||(!!s&&[s.total,s.healthy,s.down,s.degraded,s.unknown].every(v=>Number.isSafeInteger(v)&&v>=0)&&s.total>=10&&s.healthy+s.down+s.degraded+s.unknown===s.total&&(s.availability===null||(Number.isFinite(s.availability)&&s.availability>=0&&s.availability<=100)));
+}
+export function RadarBrasil(){
+ const base=backendConfig.apiBase;
+ const q=useQuery({queryKey:["radar-brasil-aggregate-v1",base],queryFn:async()=>{
+ if(!base)throw Error("Backend indisponível");
+ const d=await cloudflareApi<Snapshot>(base,"/v1/radar/brasil");
+ if(d.ok!==true||d.windowMinutes!==5||d.ispCoverage!=="unavailable"||d.diagnosis!=="observations_only"||!Number.isFinite(Date.parse(d.asOf))||!valid(d.dns)||!Array.isArray(d.probes)||d.probes.length>32||d.probes.some(r=>!r||typeof r.code!=="string"||!valid(r)))throw Error("Resposta inválida");
+ return d;
+ },staleTime:60000,refetchInterval:60000,retry:false,refetchOnWindowFocus:false});
+ const data=q.isSuccess?q.data:null;
+ const fresh=data&&Date.now()-Date.parse(data.asOf)<=120000&&Date.parse(data.asOf)<=Date.now()+10000?data:null;
+ const dns=fresh?.dns;
+ return <section className="rounded-2xl border border-sky-500/30 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-5 text-slate-100 space-y-5">
+ <header className="flex flex-wrap items-start justify-between gap-3">
+ <div><p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-sky-300"><Radar size={17}/> Inteligência coletiva · Beta</p><h2 className="mt-2 text-2xl font-bold">Radar Brasil</h2><p className="mt-1 text-sm text-slate-400">Visão agregada dos alvos monitorados. Atualização a cada minuto enquanto o painel estiver aberto.</p></div>
+ <button type="button" disabled={q.isFetching} onClick={()=>void q.refetch()} className="flex items-center gap-2 rounded-lg border border-sky-500/30 px-3 py-2 text-sm text-sky-200 disabled:opacity-50"><RefreshCw size={15} className={q.isFetching?"animate-spin":""}/>Atualizar</button>
+ </header>
+ {q.isLoading&&<p role="status" className="text-sm">Consultando medições reais…</p>}
+ {q.isError&&<p role="alert" className="text-sm text-amber-300">{q.error instanceof CloudflareApiError&&q.error.status===403?"Disponível para assinantes ativos e revendedores com créditos.":"Dados coletivos temporariamente indisponíveis. Nenhum estado pode ser confirmado."}</p>}
+ {fresh&&<>
+ <p className="text-xs text-slate-400">Janela: últimos 5 minutos · Consulta: {new Date(fresh.asOf).toLocaleString("pt-BR",{timeZone:"America/Fortaleza"})}</p>
+ <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+ {([["Alvos DNS únicos",dns?.total],["Respostas normais",dns?.healthy],["Falhas DNS observadas",dns?.down],["Respostas inconclusivas",dns?.unknown]] as const).map(([label,value])=><div key={label} className="rounded-xl border border-slate-700 bg-slate-800/60 p-3"><p className="text-xs text-slate-400">{label}</p><p className="mt-2 text-2xl font-bold tabular-nums">{value??"—"}</p></div>)}
+ </div>
+ {!dns&&<p className="text-sm text-amber-300">Amostra insuficiente para divulgar indicadores coletivos.</p>}
+ <h3 className="flex items-center gap-2 font-semibold"><Globe2 size={18}/> Pontos de teste HTTP</h3>
+ {fresh.probes.length===0?<p className="text-sm text-slate-400">Sem amostra recente suficiente nos pontos de teste.</p>:<div className="grid gap-3 sm:grid-cols-2">{fresh.probes.map(r=><article key={r.code} className="rounded-xl border border-slate-700 p-3"><div className="flex justify-between"><strong>{r.code}</strong><span className="text-sky-300">{r.total} alvos</span></div><p className="mt-2 text-sm text-slate-300">{r.healthy} normais · {r.down} falhas · {r.degraded} degradados · {r.unknown} inconclusivos</p></article>)}</div>}
+ </>}
+ <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4"><h3 className="flex items-center gap-2 font-semibold text-amber-200"><Activity size={18}/> Operadoras e estados</h3><p className="mt-1 text-sm text-slate-300">Cobertura residencial ainda não verificada. Pontos de teste não representam todas as operadoras; falhas de DNS/HTTP não provam indisponibilidade de streaming.</p></div>
+ <p className="flex items-start gap-2 text-xs text-slate-400"><ShieldCheck size={16} className="shrink-0"/> Nenhuma DNS privada, identidade ou credencial de outro revendedor é exibida. Grupos com menos de 10 alvos são ocultados.</p>
+ </section>;
+}
