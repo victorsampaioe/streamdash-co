@@ -1,7 +1,16 @@
 // Independent public-reference measurements. Never send customers' DNS to Globalping.
 const TARGET="streammonitor.site",API="https://api.globalping.io/v1/measurements";
-const CITIES={"ji parana":"Norte","formoso do araguaia":"Norte","fortaleza":"Nordeste","teresina":"Nordeste","feira de santana":"Nordeste","camacari":"Nordeste","sinop":"Centro-Oeste","goiatuba":"Centro-Oeste","sao paulo":"Sudeste","campinas":"Sudeste","porto alegre":"Sul","campo mourao":"Sul","itajai":"Sul"};
-const locations=["Ji Parana","Fortaleza","Sinop","Sao Paulo","Porto Alegre"].map(city=>({country:"BR",city,limit:2}));
+const CITIES={"ji parana":"Norte","formoso do araguaia":"Norte","fortaleza":"Nordeste","teresina":"Nordeste","feira de santana":"Nordeste","camacari":"Nordeste","sinop":"Centro-Oeste","goiatuba":"Centro-Oeste","sao paulo":"Sudeste","campinas":"Sudeste","porto alegre":"Sul","campo mourao":"Sul","itajai":"Sul","maceio":"Nordeste","maringa":"Sul","iturama":"Sudeste","rio de janeiro":"Sudeste","londrina":"Sul","sao jose do rio preto":"Sudeste","sao carlos":"Sudeste","cotia":"Sudeste","jundiai":"Sudeste","blumenau":"Sul","florianopolis":"Sul","curitiba":"Sul","bento goncalves":"Sul"};
+// Five geographic reference tests + five targeted access-network probes (10 max per round).
+// No Oi/Brisanet probe observed in the current inventory. V.tal is NOT treated as Oi.
+export const locations=[
+ ...["Ji Parana","Fortaleza","Sinop","Sao Paulo","Porto Alegre"].map(city=>({country:"BR",city,limit:1})),
+ {country:"BR",city:"Maceio",asn:28573,limit:1},
+ {country:"BR",city:"Sao Paulo",asn:27699,limit:1},
+ {country:"BR",city:"Campo Mourao",asn:26615,limit:1},
+ {country:"BR",city:"Maringa",asn:8167,limit:1},
+ {country:"BR",city:"Iturama",asn:53006,limit:1}
+];
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, nofollow"};
 const safe=(v,n=100)=>typeof v==="string"?v.replace(/[\u0000-\u001f\u007f]/g,"").slice(0,n):"";
 const normalize=v=>safe(v).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[-']/g," ").replace(/\s+/g," ").trim();
