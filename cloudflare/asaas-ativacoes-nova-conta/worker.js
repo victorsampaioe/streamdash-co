@@ -1,3 +1,4 @@
+import {cancelStaticPix} from "./cancel-static-pix.mjs";
 import {annualApi,annualScheduled} from "./annual-dns.mjs";
 import {tvplusApi,handleTvplusWebhook,tvplusScheduled} from "./tvplus-express.mjs";
 import {walletApi,walletScheduled,handleWalletWebhook,walletAdminEvents,acknowledgeWalletAdminEvent,walletEnabled,spendWallet} from "./wallet.mjs";
@@ -402,8 +403,8 @@ async function summarizeOrder(env,order,withQr=false){
   const data={orderId:order.order_id,appId:order.app_id,mac:order.mac_normalized,
     amountCents:order.amount_cents,status,supplierState:order.supplier_state,paymentMethod:order.external_reference?.startsWith("wallet-order-")?"wallet":"pix",
     expiresAt:order.pix_expires_at||null,
-    pix:order.status==="awaiting_payment"?order.pix_payload||null:null};
-  if(withQr&&order.status==="awaiting_payment"&&order.asaas_payment_id){
+    cancelPending:order.last_error_code==="pix_cancel_requested",pix:order.status==="awaiting_payment"&&order.last_error_code!=="pix_cancel_requested"?order.pix_payload||null:null};
+  if(withQr&&order.status==="awaiting_payment"&&order.last_error_code!=="pix_cancel_requested"&&order.asaas_payment_id){
     try{
       const qr=await paymentCall(env,"/payments/"+encodeURIComponent(order.asaas_payment_id)+"/pixQrCode");
       data.pix=typeof qr?.payload==="string"?qr.payload:data.pix;
@@ -660,6 +661,11 @@ export default {
         const admin=await isAuthorizedAdmin(request,userId);
         return checkoutReply({ready:await merchantReady(env,admin),canary:admin},200,origin);
       }
+      if(request.method==="POST"&&url.pathname==="/v1/pix/cancel-unpaid"){
+        const data=await request.json().catch(()=>null);
+        const result=await cancelStaticPix(env,userId,data,{uuid,merchantReady:()=>merchantReady(env,false),environment:()=>asaasHost(env)?.includes("sandbox")?"sandbox":"production",paymentCall:(path,options)=>paymentCall(env,path,options)});
+        return checkoutReply(result.body,result.status,origin);
+      }
       if(request.method==="POST"&&url.pathname==="/v1/pix/create"){
         const adminCanary=await isAuthorizedAdmin(request,userId);
         // Reject unpaid accounts BEFORE parsing payload, writing a payment
@@ -786,9 +792,9 @@ export default {
       // Minimal metadata only. Do not persist name, CPF/CNPJ, address or full webhook JSON.
       try{
         const order=await env.NEW_ASAAS_DB.prepare(
-          "SELECT order_id,static_qr_id FROM pix_orders WHERE "+
+          "SELECT order_id,static_qr_id,status,last_error_code FROM pix_orders WHERE "+
           "(asaas_payment_id=? AND external_reference=?) OR "+
-          "(static_qr_id=? AND status IN('awaiting_payment','paid_pending_activation','activated','needs_review')) LIMIT 1"
+          "(static_qr_id=? AND (status IN('awaiting_payment','paid_pending_activation','activated','needs_review') OR (status='cancelled' AND last_error_code='pix_cancelled_by_user'))) LIMIT 1"
         ).bind(paymentId,reference||"",qrId||"").first();
         if(order?.static_qr_id&&qrId===order.static_qr_id){
           // Only a signed Asaas event can attach the payment id; verification fetches it again.
@@ -797,6 +803,10 @@ export default {
             "asaas_customer_id=COALESCE(asaas_customer_id,?),updated_at_ms=? "+
             "WHERE order_id=? AND static_qr_id=? AND (asaas_payment_id IS NULL OR asaas_payment_id=?)"
           ).bind(paymentId,customerId||null,Date.now(),order.order_id,qrId,paymentId).run();
+        }
+        if(order?.status==="cancelled"&&order.last_error_code==="pix_cancelled_by_user"&&["PAYMENT_RECEIVED","PAYMENT_CONFIRMED"].includes(eventType)){
+          // A late signed receipt must go to manual reconciliation, never a second supplier call.
+          await env.NEW_ASAAS_DB.prepare("UPDATE pix_orders SET status='needs_review',supplier_state='needs_review',last_error_code='late_pix_after_cancel',updated_at_ms=? WHERE order_id=? AND status='cancelled'").bind(Date.now(),order.order_id).run();
         }
         const result=await env.NEW_ASAAS_DB.prepare(
           "INSERT OR IGNORE INTO pix_webhook_events"+

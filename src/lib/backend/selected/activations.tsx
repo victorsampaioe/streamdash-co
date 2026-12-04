@@ -24,7 +24,7 @@ const PAYMENTS_API = "https://pagamentos.streammonitor.site";
 type CatalogApp = { id: string; name: string; module: string | null; logoUrl: string | null; priceCents: number | null; activationCount?: number };
 type Catalog = { items: CatalogApp[]; configured: boolean; live: boolean; canary?: boolean; supplierUnavailable?: boolean };
 type Item = { id: string; appName: string; mac: string; status: string; createdAt: number; providerId: string | null; expiresAt: string | null };
-type PixOrder = {orderId:string;appId:string;mac:string;amountCents:number;status:string;supplierState?:string;paymentMethod?:"pix"|"wallet";pix?:string|null;qrImage?:string|null;expiresAt?:string|null};
+type PixOrder = {orderId:string;appId:string;mac:string;amountCents:number;status:string;supplierState?:string;paymentMethod?:"pix"|"wallet";cancelPending?:boolean;pix?:string|null;qrImage?:string|null;expiresAt?:string|null};
 const money = (cents: number | null) => cents != null && cents > 0
   ? (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
   : "Preço em configuração";
@@ -33,6 +33,7 @@ const macFormat = (value: string) => {
   return (hex.match(/.{1,2}/g) || []).join(":");
 };
 const validMac = isNormalizedActivationMac;
+class ActivationRequestError extends Error { constructor(message:string,public conflictOrderId?:string){super(message);} }
 async function edge<T>(path: string, init?: RequestInit, base = API): Promise<T> {
   const { data: { session }, error } = await supabase.auth.getSession();
   if (error || !session?.access_token) throw new Error("Entre na sua conta para continuar.");
@@ -48,7 +49,7 @@ async function edge<T>(path: string, init?: RequestInit, base = API): Promise<T>
     cache: "no-store",
   });
   const json = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(json?.error || "Não foi possível acessar as ativações.");
+  if (!response.ok) throw new ActivationRequestError(json?.error || "Não foi possível acessar as ativações.",typeof json?.conflictOrderId==="string"?json.conflictOrderId:undefined);
   return json as T;
 }
 function statusLabel(status: string) {
@@ -161,6 +162,7 @@ export default function AppActivationPage() {
   const [reviewing, setReviewing] = useState(false);
   const [purchaseId,setPurchaseId]=useState("");
   const [pixOrder,setPixOrder]=useState<PixOrder|null>(null);
+  const [cancelMessage,setCancelMessage]=useState("");
   const lastNotifiedStatus = useRef("");
   const orderId = pixOrder?.orderId ?? "";
   const {data: livePixStatus, isFetching: checkingPix, isError: pixPollingError, refetch: refetchPixStatus} = useQuery({
@@ -186,9 +188,9 @@ export default function AppActivationPage() {
     const previousSupplier = pixOrder?.supplierState;
     setPixOrder(current => {
       if (!current || current.orderId !== livePixStatus.orderId) return current;
-      if (current.status === livePixStatus.status && current.supplierState === livePixStatus.supplierState) return current;
-      return {...current, ...livePixStatus, pix: livePixStatus.pix ?? current.pix,
-        qrImage: livePixStatus.qrImage ?? current.qrImage};
+      if (current.status === livePixStatus.status && current.supplierState === livePixStatus.supplierState && current.cancelPending===livePixStatus.cancelPending) return current;
+      return {...current, ...livePixStatus, pix: livePixStatus.cancelPending?null:livePixStatus.pix ?? current.pix,
+        qrImage: livePixStatus.cancelPending?null:livePixStatus.qrImage ?? current.qrImage};
     });
     if (lastNotifiedStatus.current === signature) return;
     lastNotifiedStatus.current = signature;
@@ -273,8 +275,19 @@ export default function AppActivationPage() {
       toast.success(method==="wallet"?"Pagamento com saldo registrado. Acompanhamento automático iniciado.":"Pix gerado. A verificação automática está ativa.");
       void cache.invalidateQueries({queryKey:["activation-tool-access"]});
     }catch(error){
+      if(error instanceof ActivationRequestError&&error.conflictOrderId){try{const old=await edge<PixOrder>("/v1/pix/status?orderId="+encodeURIComponent(error.conflictOrderId),undefined,PAYMENTS_API);if(old.appId===selected.id&&old.mac===mac){setPixOrder(old);setCancelMessage("");}}catch{}}
       toast.error(error instanceof Error?error.message:"Não foi possível confirmar o Pix. Confira Meus pedidos antes de tentar novamente.");
     }finally{checkoutInFlight.current=false;setSending(false);void cache.invalidateQueries({queryKey:["activation-wallet",user.id]});void cache.invalidateQueries({queryKey:["activation-tool-access"]});void cache.invalidateQueries({queryKey:["ativeapp-catalog"]});}
+  }
+  async function cancelUnpaidPix(){
+    if(!pixOrder||sending||checkoutInFlight.current||pixOrder.status!=="awaiting_payment"||pixOrder.paymentMethod!=="pix")return;
+    if(!pixOrder.cancelPending&&!window.confirm("Cancelar este Pix na Asaas? Só poderá pagar com saldo após confirmar que o Pix não foi pago. Nenhuma cobrança será feita agora."))return;
+    checkoutInFlight.current=true;setSending(true);
+    try{const result=await edge<{cancelled:boolean;checking?:boolean;retryAfterSeconds?:number}>("/v1/pix/cancel-unpaid",{method:"POST",body:JSON.stringify({orderId:pixOrder.orderId,confirmed:true})},PAYMENTS_API);
+      if(result.cancelled){setPixOrder(null);setPurchaseId("");paymentAttempt.current=null;setCancelMessage("");setReviewing(true);toast.success("Pix cancelado. Confira os dados e escolha pagar com saldo.");}
+      else {setPixOrder(current=>current?{...current,cancelPending:true,pix:null,qrImage:null}:current);setCancelMessage("Pix desativado; conferência financeira em andamento. Confira novamente em "+Math.max(1,Math.ceil((result.retryAfterSeconds??120)/60))+" min.");}
+    }catch(e){toast.error(e instanceof Error?e.message:"Não foi possível confirmar o cancelamento.");void refetchPixStatus();}
+    finally{checkoutInFlight.current=false;setSending(false);void cache.invalidateQueries({queryKey:["activation-pix-orders"]});void cache.invalidateQueries({queryKey:["activation-wallet",user.id]});}
   }
   async function verifyPix() {
     if (!pixOrder || checkingPix) return;
@@ -438,9 +451,9 @@ export default function AppActivationPage() {
           <p className="text-sm font-bold">Seu pedido — {statusLabel(pixOrder.status)}</p>
           <PixLiveProgress order={pixOrder} refreshing={checkingPix} hasError={pixPollingError}/>
           <p className="text-xs text-muted-foreground">Valor: <strong>{money(pixOrder.amountCents)}</strong> • MAC: <code>{pixOrder.mac}</code></p>
-          {pixOrder.status === "awaiting_payment" && pixOrder.qrImage&&<img className="mx-auto h-48 w-48 bg-white p-2" alt="QR Code Pix da cobrança"
+          {pixOrder.status === "awaiting_payment" && !pixOrder.cancelPending && pixOrder.qrImage&&<img className="mx-auto h-48 w-48 bg-white p-2" alt="QR Code Pix da cobrança"
             src={"data:image/png;base64,"+pixOrder.qrImage}/>}
-          {pixOrder.status === "awaiting_payment" && pixOrder.pix&&<div className="space-y-2">
+          {pixOrder.status === "awaiting_payment" && !pixOrder.cancelPending && pixOrder.pix&&<div className="space-y-2">
             <label className="text-xs font-semibold">Pix Copia e Cola</label>
             <Input readOnly aria-label="Código Pix Copia e Cola" value={pixOrder.pix} className="font-mono text-xs"/>
             <Button type="button" variant="outline" className="w-full" onClick={()=>{
@@ -454,6 +467,7 @@ export default function AppActivationPage() {
             <RefreshCw size={16} className={checkingPix ? "motion-safe:animate-spin" : ""}/>
             {checkingPix?"Conferindo automaticamente...":"Atualizar status agora (opcional)"}
           </Button>}
+          {pixOrder.status==="awaiting_payment"&&pixOrder.paymentMethod==="pix"&&<div className="space-y-2"><Button type="button" variant="outline" className="w-full" disabled={sending} onClick={()=>void cancelUnpaidPix()}>{pixOrder.cancelPending?"Conferir cancelamento":"Cancelar Pix para pagar com saldo"}</Button>{pixOrder.cancelPending&&<p className="text-xs text-amber-400">{cancelMessage||"Cancelamento em conferência. Não pague o Pix anterior."}</p>}</div>}
           <p className="text-xs text-amber-500">Não efetue outro pagamento para este pedido. A licença só é solicitada após confirmação do pagamento.</p>
         </div>}
         {reviewing && <div className="mt-4 rounded-xl border border-blue-400/30 bg-blue-400/5 p-3 text-xs">

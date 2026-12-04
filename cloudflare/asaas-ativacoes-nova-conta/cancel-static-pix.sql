@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS activation_pix_cancellations(order_id TEXT PRIMARY KEY REFERENCES pix_orders(order_id),phase TEXT NOT NULL CHECK(phase IN ('deleting','deleted')),created_at_ms INTEGER NOT NULL,deleted_at_ms INTEGER);
