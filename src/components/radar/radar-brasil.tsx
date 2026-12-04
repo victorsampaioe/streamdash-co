@@ -1,8 +1,8 @@
 import {RadarBrasilMap,type ReferencePingRow} from "./radar-brasil-map";
 import {useQuery} from "@tanstack/react-query";
-import {Activity, RefreshCw, Radar, ShieldCheck, Layers, BarChart3, AlertTriangle, Network, BrainCircuit} from "lucide-react";
+import {RefreshCw, Radar, ShieldCheck, Layers, BarChart3, AlertTriangle, Network, BrainCircuit} from "lucide-react";
 import {backendConfig} from "@/lib/backend/mode";
-import {cloudflareApi,CloudflareApiError} from "@/lib/backend/cloudflare-client";
+import {cloudflareApi} from "@/lib/backend/cloudflare-client";
 type Summary={total:number;healthy:number;down:number;degraded:number;unknown:number;availability:number|null};
 type Snapshot={ok:true;asOf:string;windowMinutes:5;dns:Summary|null;probes:(Summary&{code:string})[];ispCoverage:"unavailable";diagnosis:"observations_only"};
 function valid(s:Summary|null):boolean{

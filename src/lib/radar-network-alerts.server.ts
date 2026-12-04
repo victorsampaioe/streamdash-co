@@ -42,7 +42,9 @@ export async function enqueueRadarNetworkAlerts(){
   }
   const active=await radarPaidOwners([...new Set<string>(channels.map(c=>c.owner_id))]);
   const selected=new Map<string,any>(),seen=new Set<string>();
-  for(const c of channels){const chat=String(c.target??"").trim();if(!active.has(c.owner_id)||seen.has(c.owner_id)||!/^[1-9][0-9]{4,15}$/.test(chat)||selected.has(chat))continue;selected.set(chat,c);seen.add(c.owner_id);}
+  const ownersByChat=new Map<string,Set<string>>();
+  for(const c of channels){const chat=String(c.target??"").trim();if(!/^[1-9][0-9]{4,15}$/.test(chat))continue;const owners=ownersByChat.get(chat)??new Set<string>();owners.add(c.owner_id);ownersByChat.set(chat,owners);}
+  for(const c of channels){const chat=String(c.target??"").trim();if(!active.has(c.owner_id)||seen.has(c.owner_id)||!/^[1-9][0-9]{4,15}$/.test(chat)||selected.has(chat)||ownersByChat.get(chat)?.size!==1)continue;selected.set(chat,c);seen.add(c.owner_id);}
   const message=["⚠️ <b>RADAR BRASIL — Possível instabilidade de conexão</b>","",...events.map(e=>"🌐 "+esc(e.name)+" · "+esc(e.city)+" / "+esc(e.region)+"\nPerda de pacotes: "+e.loss+"% na última amostra."),"","Duas rodadas consecutivas registraram perda no caminho até streammonitor.site, enquanto outras redes responderam. Isso não confirma queda de toda a operadora nem dos canais.","Acompanhe: https://streammonitor.site/app/radar-bloqueios"].join("\n");
   const key=events.map(e=>e.key+":"+e.episode).sort().join("|");
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key)))).map(v=>v.toString(16).padStart(2,"0")).join("");
