@@ -721,3 +721,18 @@ aside a[aria-current="page"],aside a[data-active="true"],[data-sidebar="menu-but
 .sm-next-catalog{background:radial-gradient(ellipse 800px 460px at 90% 0%,#0a36656b,transparent 78%),#070d18;}
 .sm-next-shell :focus-visible,.sm-next-catalog :focus-visible{outline-color:#49c8ff;}
 @media(max-width:639px){:root:not(.light) .sm-next-shell #main-content :is(.sm-panel,.sm-workspace-card,[data-slot="card"]){border-radius:13px;}}
+
+/* Stream Monitor 2.0 — reference edition: blue glass + wave contour. */
+:root:not(.light) .sm-next-shell{--background:#06111e;--foreground:#f3f8ff;--card:#0b192b;--card-foreground:#f3f8ff;--primary:#00c4f5;--primary-foreground:#06111e;--border:#104666;--input:#375776;--muted:#10243a;--muted-foreground:#a6bbd3;--ring:#00c4f5;background:radial-gradient(ellipse at 100% 0%,#102c4c80,transparent 55%),#06111e;}
+:root:not(.light) .sm-next-shell .sm-command-topbar{background:#091829f7;border-bottom:1px solid #205171;box-shadow:none;}
+:root:not(.light) .sm-next-shell .sm-command-sidebar{background:#09182a;border-color:#153c59;}
+:root:not(.light) .sm-next-shell #main-content :is(.sm-panel,.sm-workspace-card,[data-slot="card"]){background-image:linear-gradient(145deg,#10243a,#0b192b 74%);border:1px solid #104666;border-radius:18px;box-shadow:0 4px 14px #0002;}
+.sm-next-shell #main-content .sm-section-hero{background:linear-gradient(135deg,#10243a,#0b192b)!important;border:1px solid #205171!important;box-shadow:none!important;border-radius:18px!important;}
+.sm-next-activation .sm-blue-card,.sm-next-activation .sm-blue-card:nth-child(n){--sm-glow:#21caff;--sm-edge:#19b7e9;background:radial-gradient(ellipse at 0% 0%,color-mix(in srgb,var(--sm-glow) 19%,transparent),transparent 68%),linear-gradient(135deg,#102c40,#091a2a 75%)!important;border:1px solid var(--sm-edge)!important;border-radius:18px!important;box-shadow:inset 0 1px #ffffff12,0 6px 18px #0003!important;isolation:isolate;}
+.sm-next-activation .sm-blue-card:nth-child(3n+2){--sm-glow:#9d85f7;--sm-edge:#6459a2;}
+.sm-next-activation .sm-blue-card:nth-child(3n+3){--sm-glow:#efc255;--sm-edge:#88713d;}
+.sm-next-activation .sm-blue-card::before{display:block;content:"";position:absolute;z-index:-1;pointer-events:none;right:-45%;top:23%;width:130%;height:63%;border-radius:50%;border-top:1px solid color-mix(in srgb,var(--sm-glow) 46%,transparent);transform:rotate(-19deg);background:linear-gradient(165deg,color-mix(in srgb,var(--sm-glow) 15%,transparent),transparent 57%);}
+.sm-next-activation .sm-blue-card-logo{border:1px solid var(--sm-glow)!important;box-shadow:0 0 14px color-mix(in srgb,var(--sm-glow) 17%,transparent)!important;}
+.sm-next-activation .sm-blue-cta{background:linear-gradient(180deg,#24caf5 0%,#0785f4 45%,#0757e5 100%)!important;border:1px solid #56c7ff!important;border-radius:12px!important;box-shadow:inset 0 1px 3px #d4f6ff55,0 3px 12px #087eff28!important;color:white!important;font-weight:800;}
+.sm-next-activation .sm-blue-hero{background:linear-gradient(135deg,#102c40,#091a2a)!important;border:1px solid #205171!important;box-shadow:none!important;border-radius:18px!important;}
+@media(max-width:639px){.sm-next-shell .sm-command-topbar{min-height:67px;padding-inline:12px;}.sm-next-shell #main-content :is(.sm-panel,.sm-workspace-card,[data-slot="card"]){border-radius:15px;}.sm-next-activation .sm-blue-card{padding:15px!important;}.sm-next-activation .sm-blue-card-logo{width:70px;height:70px;}.sm-next-activation .sm-blue-cta{min-height:43px;font-size:14px;}.sm-next-activation .sm-blue-hero{padding:1.15rem!important;}}
