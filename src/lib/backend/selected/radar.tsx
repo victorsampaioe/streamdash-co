@@ -13,7 +13,7 @@ async function fetchBrasil(){
  const {data:{session},error}=await supabase.auth.getSession();
  const jwt=session?.access_token,key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
  if(error||!jwt||!key)throw new CloudflareApiError(401,"authentication_required");
- const res=await fetch("/api/radar-brasil",{headers:{Authorization:"Bearer "+jwt,"x-sm-public-key":key,Accept:"application/json"},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(16000)});
+ const res=await fetch("https://streammonitor-radar-brasil.victorsampaio133.workers.dev/api/radar-brasil",{headers:{Authorization:"Bearer "+jwt,"x-sm-public-key":key,Accept:"application/json"},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(16000)});
  if(!res.ok)throw new CloudflareApiError(res.status,"radar_unavailable");
  return res.json();
 }

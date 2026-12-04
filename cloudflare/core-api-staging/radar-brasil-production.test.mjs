@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from "vitest";
-import {handleRadarBrasil} from "./radar-brasil-production.mjs";
+import {handleRadarBrasil,serveRadarBrasil} from "./radar-brasil-production.mjs";
 const url="https://streammonitor.site/api/radar-brasil";
 const headers={Authorization:"Bearer "+"a".repeat(40),"x-sm-public-key":"b".repeat(20)};
 const req=()=>new Request(url,{headers});
@@ -12,4 +12,9 @@ describe("Radar Brasil production",()=>{
  it("returns actual aggregates despite cache errors",async()=>{const DNS_DB=db();const cache={match:vi.fn(async()=>{throw Error("cache unavailable")}),put:vi.fn(async()=>{throw Error("cache unavailable")})};const fetchImpl=mock();const r=await handleRadarBrasil(req(),{DNS_DB},{fetchImpl,cache});expect(r.status).toBe(200);expect((await r.json()).dns.total).toBe(12);expect(fetchImpl.mock.calls[1][1].method).toBe("POST");expect(r.headers.get("cache-control")).toBe("private, no-store")});
  it("does not allow caller-selected accounts",async()=>{expect((await handleRadarBrasil(new Request(url+"?user_id=x",{headers}),{})).status).toBe(404)});
  it("fails closed on invalid identity",async()=>{const fetchImpl=vi.fn(async()=>Response.json({id:"invalid"}));expect((await handleRadarBrasil(req(),{},{fetchImpl})).status).toBe(401)});
+});
+
+describe("Radar Brasil dedicated API CORS",()=>{
+ it("allows only the production site preflight",async()=>{const u="https://streammonitor-radar-brasil.victorsampaio133.workers.dev/api/radar-brasil";const r=await serveRadarBrasil(new Request(u,{method:"OPTIONS",headers:{Origin:"https://streammonitor.site"}}),{});expect(r.status).toBe(204);expect(r.headers.get("access-control-allow-origin")).toBe("https://streammonitor.site");expect((await serveRadarBrasil(new Request(u,{method:"OPTIONS",headers:{Origin:"https://other.example"}}),{})).status).toBe(403)});
+ it("still requires authentication on the dedicated endpoint",async()=>{const r=await serveRadarBrasil(new Request("https://streammonitor-radar-brasil.victorsampaio133.workers.dev/api/radar-brasil",{headers:{Origin:"https://streammonitor.site"}}),{});expect(r.status).toBe(401);expect(r.headers.get("access-control-allow-origin")).toBe("https://streammonitor.site")});
 });
