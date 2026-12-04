@@ -44,6 +44,7 @@ import { Route as AuthenticatedVitrineAiRouteImport } from './routes/_authentica
 import { Route as AuthenticatedVitrineBannerRouteImport } from './routes/_authenticated/vitrine-banner'
 import { Route as AuthenticatedVitrineBasqueteRouteImport } from './routes/_authenticated/vitrine-basquete'
 import { Route as AuthenticatedVitrineFutebolRouteImport } from './routes/_authenticated/vitrine-futebol'
+import { Route as AuthenticatedVitrineNoticiasRouteImport } from './routes/_authenticated/vitrine-noticias'
 import { Route as AuthenticatedVitrinePrecosRouteImport } from './routes/_authenticated/vitrine-precos'
 import { Route as AuthenticatedVitrineUfcRouteImport } from './routes/_authenticated/vitrine-ufc'
 import { Route as AuthenticatedVitrineVideoRouteImport } from './routes/_authenticated/vitrine-video'
@@ -87,6 +88,7 @@ import { Route as AuthenticatedAppRadarRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedAppRadarBloqueiosRouteImport } from './routes/_authenticated/app.radar-bloqueios'
 import { Route as AuthenticatedAppRankingRouteImport } from './routes/_authenticated/app.ranking'
 import { Route as AuthenticatedAppResellerRouteImport } from './routes/_authenticated/app.reseller'
+import { Route as AuthenticatedAppSorteiosRouteImport } from './routes/_authenticated/app.sorteios'
 import { Route as AuthenticatedAppStoreRouteImport } from './routes/_authenticated/app.store'
 import { Route as AuthenticatedAppStreamDoctorRouteImport } from './routes/_authenticated/app.stream-doctor'
 import { Route as AuthenticatedAppSubscriptionRouteImport } from './routes/_authenticated/app.subscription'
@@ -343,6 +345,12 @@ const AuthenticatedVitrineFutebolRoute =
     path: '/vitrine-futebol',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedVitrineNoticiasRoute =
+  AuthenticatedVitrineNoticiasRouteImport.update({
+    id: '/vitrine-noticias',
+    path: '/vitrine-noticias',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedVitrinePrecosRoute =
   AuthenticatedVitrinePrecosRouteImport.update({
     id: '/vitrine-precos',
@@ -576,6 +584,12 @@ const AuthenticatedAppResellerRoute =
   AuthenticatedAppResellerRouteImport.update({
     id: '/reseller',
     path: '/reseller',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
+const AuthenticatedAppSorteiosRoute =
+  AuthenticatedAppSorteiosRouteImport.update({
+    id: '/sorteios',
+    path: '/sorteios',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
 const AuthenticatedAppStoreRoute = AuthenticatedAppStoreRouteImport.update({
@@ -1033,6 +1047,7 @@ export interface FileRoutesByFullPath {
   '/vitrine-banner': typeof AuthenticatedVitrineBannerRoute
   '/vitrine-basquete': typeof AuthenticatedVitrineBasqueteRoute
   '/vitrine-futebol': typeof AuthenticatedVitrineFutebolRoute
+  '/vitrine-noticias': typeof AuthenticatedVitrineNoticiasRoute
   '/vitrine-precos': typeof AuthenticatedVitrinePrecosRoute
   '/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/vitrine-video': typeof AuthenticatedVitrineVideoRoute
@@ -1075,6 +1090,7 @@ export interface FileRoutesByFullPath {
   '/app/radar-bloqueios': typeof AuthenticatedAppRadarBloqueiosRoute
   '/app/ranking': typeof AuthenticatedAppRankingRoute
   '/app/reseller': typeof AuthenticatedAppResellerRoute
+  '/app/sorteios': typeof AuthenticatedAppSorteiosRoute
   '/app/store': typeof AuthenticatedAppStoreRoute
   '/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/app/subscription': typeof AuthenticatedAppSubscriptionRoute
@@ -1186,6 +1202,7 @@ export interface FileRoutesByTo {
   '/vitrine-banner': typeof AuthenticatedVitrineBannerRoute
   '/vitrine-basquete': typeof AuthenticatedVitrineBasqueteRoute
   '/vitrine-futebol': typeof AuthenticatedVitrineFutebolRoute
+  '/vitrine-noticias': typeof AuthenticatedVitrineNoticiasRoute
   '/vitrine-precos': typeof AuthenticatedVitrinePrecosRoute
   '/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/vitrine-video': typeof AuthenticatedVitrineVideoRoute
@@ -1228,6 +1245,7 @@ export interface FileRoutesByTo {
   '/app/radar-bloqueios': typeof AuthenticatedAppRadarBloqueiosRoute
   '/app/ranking': typeof AuthenticatedAppRankingRoute
   '/app/reseller': typeof AuthenticatedAppResellerRoute
+  '/app/sorteios': typeof AuthenticatedAppSorteiosRoute
   '/app/store': typeof AuthenticatedAppStoreRoute
   '/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/app/subscription': typeof AuthenticatedAppSubscriptionRoute
@@ -1342,6 +1360,7 @@ export interface FileRoutesById {
   '/_authenticated/vitrine-banner': typeof AuthenticatedVitrineBannerRoute
   '/_authenticated/vitrine-basquete': typeof AuthenticatedVitrineBasqueteRoute
   '/_authenticated/vitrine-futebol': typeof AuthenticatedVitrineFutebolRoute
+  '/_authenticated/vitrine-noticias': typeof AuthenticatedVitrineNoticiasRoute
   '/_authenticated/vitrine-precos': typeof AuthenticatedVitrinePrecosRoute
   '/_authenticated/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/_authenticated/vitrine-video': typeof AuthenticatedVitrineVideoRoute
@@ -1384,6 +1403,7 @@ export interface FileRoutesById {
   '/_authenticated/app/radar-bloqueios': typeof AuthenticatedAppRadarBloqueiosRoute
   '/_authenticated/app/ranking': typeof AuthenticatedAppRankingRoute
   '/_authenticated/app/reseller': typeof AuthenticatedAppResellerRoute
+  '/_authenticated/app/sorteios': typeof AuthenticatedAppSorteiosRoute
   '/_authenticated/app/store': typeof AuthenticatedAppStoreRoute
   '/_authenticated/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/_authenticated/app/subscription': typeof AuthenticatedAppSubscriptionRoute
@@ -1498,6 +1518,7 @@ export interface FileRouteTypes {
     | '/vitrine-banner'
     | '/vitrine-basquete'
     | '/vitrine-futebol'
+    | '/vitrine-noticias'
     | '/vitrine-precos'
     | '/vitrine-ufc'
     | '/vitrine-video'
@@ -1540,6 +1561,7 @@ export interface FileRouteTypes {
     | '/app/radar-bloqueios'
     | '/app/ranking'
     | '/app/reseller'
+    | '/app/sorteios'
     | '/app/store'
     | '/app/stream-doctor'
     | '/app/subscription'
@@ -1651,6 +1673,7 @@ export interface FileRouteTypes {
     | '/vitrine-banner'
     | '/vitrine-basquete'
     | '/vitrine-futebol'
+    | '/vitrine-noticias'
     | '/vitrine-precos'
     | '/vitrine-ufc'
     | '/vitrine-video'
@@ -1693,6 +1716,7 @@ export interface FileRouteTypes {
     | '/app/radar-bloqueios'
     | '/app/ranking'
     | '/app/reseller'
+    | '/app/sorteios'
     | '/app/store'
     | '/app/stream-doctor'
     | '/app/subscription'
@@ -1806,6 +1830,7 @@ export interface FileRouteTypes {
     | '/_authenticated/vitrine-banner'
     | '/_authenticated/vitrine-basquete'
     | '/_authenticated/vitrine-futebol'
+    | '/_authenticated/vitrine-noticias'
     | '/_authenticated/vitrine-precos'
     | '/_authenticated/vitrine-ufc'
     | '/_authenticated/vitrine-video'
@@ -1848,6 +1873,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/radar-bloqueios'
     | '/_authenticated/app/ranking'
     | '/_authenticated/app/reseller'
+    | '/_authenticated/app/sorteios'
     | '/_authenticated/app/store'
     | '/_authenticated/app/stream-doctor'
     | '/_authenticated/app/subscription'
@@ -2269,6 +2295,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedVitrineFutebolRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/vitrine-noticias': {
+      id: '/_authenticated/vitrine-noticias'
+      path: '/vitrine-noticias'
+      fullPath: '/vitrine-noticias'
+      preLoaderRoute: typeof AuthenticatedVitrineNoticiasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/vitrine-precos': {
       id: '/_authenticated/vitrine-precos'
       path: '/vitrine-precos'
@@ -2568,6 +2601,13 @@ declare module '@tanstack/react-router' {
       path: '/reseller'
       fullPath: '/app/reseller'
       preLoaderRoute: typeof AuthenticatedAppResellerRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
+    '/_authenticated/app/sorteios': {
+      id: '/_authenticated/app/sorteios'
+      path: '/sorteios'
+      fullPath: '/app/sorteios'
+      preLoaderRoute: typeof AuthenticatedAppSorteiosRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
     '/_authenticated/app/store': {
@@ -3143,6 +3183,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppRadarBloqueiosRoute: typeof AuthenticatedAppRadarBloqueiosRoute
   AuthenticatedAppRankingRoute: typeof AuthenticatedAppRankingRoute
   AuthenticatedAppResellerRoute: typeof AuthenticatedAppResellerRoute
+  AuthenticatedAppSorteiosRoute: typeof AuthenticatedAppSorteiosRoute
   AuthenticatedAppStoreRoute: typeof AuthenticatedAppStoreRoute
   AuthenticatedAppStreamDoctorRoute: typeof AuthenticatedAppStreamDoctorRoute
   AuthenticatedAppSubscriptionRoute: typeof AuthenticatedAppSubscriptionRoute
@@ -3191,6 +3232,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppRadarBloqueiosRoute: AuthenticatedAppRadarBloqueiosRoute,
   AuthenticatedAppRankingRoute: AuthenticatedAppRankingRoute,
   AuthenticatedAppResellerRoute: AuthenticatedAppResellerRoute,
+  AuthenticatedAppSorteiosRoute: AuthenticatedAppSorteiosRoute,
   AuthenticatedAppStoreRoute: AuthenticatedAppStoreRoute,
   AuthenticatedAppStreamDoctorRoute: AuthenticatedAppStreamDoctorRoute,
   AuthenticatedAppSubscriptionRoute: AuthenticatedAppSubscriptionRoute,
@@ -3227,6 +3269,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedVitrineBannerRoute: typeof AuthenticatedVitrineBannerRoute
   AuthenticatedVitrineBasqueteRoute: typeof AuthenticatedVitrineBasqueteRoute
   AuthenticatedVitrineFutebolRoute: typeof AuthenticatedVitrineFutebolRoute
+  AuthenticatedVitrineNoticiasRoute: typeof AuthenticatedVitrineNoticiasRoute
   AuthenticatedVitrinePrecosRoute: typeof AuthenticatedVitrinePrecosRoute
   AuthenticatedVitrineUfcRoute: typeof AuthenticatedVitrineUfcRoute
   AuthenticatedVitrineVideoRoute: typeof AuthenticatedVitrineVideoRoute
@@ -3239,6 +3282,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedVitrineBannerRoute: AuthenticatedVitrineBannerRoute,
   AuthenticatedVitrineBasqueteRoute: AuthenticatedVitrineBasqueteRoute,
   AuthenticatedVitrineFutebolRoute: AuthenticatedVitrineFutebolRoute,
+  AuthenticatedVitrineNoticiasRoute: AuthenticatedVitrineNoticiasRoute,
   AuthenticatedVitrinePrecosRoute: AuthenticatedVitrinePrecosRoute,
   AuthenticatedVitrineUfcRoute: AuthenticatedVitrineUfcRoute,
   AuthenticatedVitrineVideoRoute: AuthenticatedVitrineVideoRoute,
