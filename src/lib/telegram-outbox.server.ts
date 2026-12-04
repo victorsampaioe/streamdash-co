@@ -114,6 +114,13 @@ export async function processTelegramOutbox(limit=12){
           dead++;continue;
         }
       }
+      if(item.source==="radar_br_network_alert"){
+        const {radarRecipientStillActive}=await import("./radar-network-alerts.server");
+        if(!await radarRecipientStillActive(item.channel_id,item.target,item.alert_event)){
+          const {error}=await supabaseAdmin.from("telegram_outbox" as any).update({status:"dead",last_error:"radar_recipient_inactive_or_expired",updated_at:new Date().toISOString()}).eq("id",item.id);
+          if(error)throw Error("telegram_queue_state_write_failed");dead++;continue;
+        }
+      }
       if(item.source===BANNER_RELEASE_EVENT){
         await sendBannerReleasePhoto(item.target,item.text);
       }else{

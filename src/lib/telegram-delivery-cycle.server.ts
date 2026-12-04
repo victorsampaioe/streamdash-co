@@ -67,6 +67,7 @@ export async function runTelegramDeliveryCycle():Promise<TelegramDispatchResult|
       const {reconcileAdminWalletReceipts}=await import("./admin-payment-telegram.server");
       return reconcileAdminWalletReceipts();
     }).catch(e=>{console.error("[telegram-core] wallet receipts",e instanceof Error?e.name:"error");});
+    await Promise.resolve().then(async()=>{const {enqueueRadarNetworkAlerts}=await import("./radar-network-alerts.server");return enqueueRadarNetworkAlerts();}).catch(e=>console.error("[telegram-core] radar network alerts",e instanceof Error?e.name:"error"));
     const outbox=await Promise.resolve().then(()=>processTelegramOutbox(8))
       .catch(e=>{console.error("[telegram-core] outbox",e instanceof Error?e.name:"error");return {picked:0,sent:0,failed:1,dead:0};});
     const deliveryErrors=Number(offline.failed||0)+Number(online.failed||0)+Number(service.failed||0)+Number(outbox.failed||0);

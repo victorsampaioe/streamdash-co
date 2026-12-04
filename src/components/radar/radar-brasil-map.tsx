@@ -24,24 +24,24 @@ export function RadarBrasilMap({rows=[]}:{rows?:ReferencePingRow[]}){
  const id=useId().replace(/:/g,"");
  const [selected,setSelected]=useState<RegionName>("Nordeste");
  const sample=regionPing(rows,selected);
- return <section className="relative overflow-hidden rounded-2xl border border-cyan-400/30 bg-[#061321] p-4 shadow-[0_0_28px_rgba(34,211,238,0.09)] sm:p-6" aria-label="Mapa do Brasil">
+ return <section className="relative overflow-hidden rounded-2xl border border-cyan-400/70 bg-[#041321] p-3 shadow-[inset_0_0_24px_#00bfff20,0_0_20px_#00bfff30] sm:p-6" aria-label="Mapa do Brasil">
  <div className="flex flex-wrap items-start justify-between gap-2">
  <div><h3 className="flex items-center gap-2 text-lg font-bold text-white"><MapPin size={19} className="text-cyan-300"/> Mapa de cobertura</h3><p className="text-xs text-slate-400">Selecione uma das cinco regiões</p></div>
  <span className="rounded-full border border-slate-600 bg-slate-800/80 px-3 py-1 text-xs text-slate-300">{rows.length?"Ping de referência":"Aguardando sondas"}</span>
  </div>
  <svg viewBox="0 0 460 440" className="mx-auto block w-full max-w-[560px]" role="img" aria-label="Mapa do Brasil: resultados de ping por região, sem diagnóstico geral de operadoras">
  <defs>
- <pattern id={id+"grid"} width="23" height="23" patternUnits="userSpaceOnUse"><path d="M23 0H0V23" fill="none" stroke="#38bdf8" strokeOpacity=".13" strokeWidth=".65"/></pattern>
+ <pattern id={id+"grid"} width="23" height="23" patternUnits="userSpaceOnUse"><path d="M23 0H0V23" fill="none" stroke="#38bdf8" strokeOpacity=".20" strokeWidth=".65"/></pattern>
  <radialGradient id={id+"fill"}><stop stopColor="#10435a"/><stop offset="1" stopColor="#0a233b"/></radialGradient>
  <filter id={id+"glow"} x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.5"/></filter>
  </defs>
  <rect width="460" height="440" fill={"url(#"+id+"grid)"}/>
  <g fill="none" stroke="#38bdf8" strokeOpacity=".10">{[60,120,180,240].map(r=><circle key={r} cx="230" cy="220" r={r}/>)}</g>
  <path d={outline} fill="none" stroke="#22d3ee" strokeWidth="5" opacity=".55" filter={"url(#"+id+"glow)"}/>
- <path d={outline} fill={"url(#"+id+"fill)"} stroke="#67e8f9" strokeWidth="1.45" strokeLinejoin="round"/>
+ <path d={outline} fill={"url(#"+id+"fill)"} stroke="#67e8f9" strokeWidth="2.3" strokeLinejoin="round"/>
  {regions.map(r=>{const color=regionPing(rows,r.name).color;return <g key={r.name} transform={"translate("+r.x+" "+r.y+")"}>
  <circle r={selected===r.name?19:13} fill={color} fillOpacity=".16" stroke={selected===r.name?"#67e8f9":color} strokeWidth="1" strokeDasharray="3 3"/>
- <circle r="7" fill="#142b3e" stroke={color} strokeWidth="1.5"/><circle r="3" fill={color}/>
+ <circle r="11" fill={color} opacity=".55" filter={"url(#"+id+"glow)"}/><circle r="8" fill="#142b3e" stroke={color} strokeWidth="2"/><circle r="5" fill={color}/>
  <text y="-22" fill="#dbeafe" textAnchor="middle" fontSize="11" fontWeight="600" letterSpacing=".5" stroke="#061321" strokeWidth="3" paintOrder="stroke">{r.name.toUpperCase()}</text>
  </g>})}
  </svg>
