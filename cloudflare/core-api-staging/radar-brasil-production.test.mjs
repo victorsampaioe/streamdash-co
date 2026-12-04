@@ -1,10 +1,15 @@
 import {describe,it,expect,vi} from "vitest";
-import worker from "./radar-brasil-production.mjs";
+import {handleRadarBrasil} from "./radar-brasil-production.mjs";
 const url="https://streammonitor.site/api/radar-brasil";
-const auth={Authorization:"Bearer "+"a".repeat(40),"x-sm-public-key":"b".repeat(20)};
-describe("Radar Brasil production gateway",()=>{
- it("rejects unauthenticated access before contacting service",async()=>{const env={DNS_HISTORY:{fetch:vi.fn()}};expect((await worker.fetch(new Request(url),env)).status).toBe(401);expect(env.DNS_HISTORY.fetch).not.toHaveBeenCalled()});
- it("rejects query scope and cross-site requests",async()=>{expect((await worker.fetch(new Request(url+"?owner_id=x"),{})).status).toBe(404);expect((await worker.fetch(new Request(url,{headers:{...auth,"sec-fetch-site":"cross-site"}}),{})).status).toBe(403)});
- it("fails closed when current entitlement service denies access",async()=>{const env={DNS_HISTORY:{fetch:vi.fn(async()=>new Response("",{status:403}))}};expect((await worker.fetch(new Request(url,{headers:auth}),env)).status).toBe(403)});
- it("rejects an unverified successful response",async()=>{const env={DNS_HISTORY:{fetch:vi.fn(async()=>Response.json({verifiedOwnership:false,servers:[]}))}};expect((await worker.fetch(new Request(url,{headers:auth}),env)).status).toBe(503)});
+const headers={Authorization:"Bearer "+"a".repeat(40),"x-sm-public-key":"b".repeat(20)};
+const req=()=>new Request(url,{headers});
+const identity={id:"12345678-1234-1234-1234-123456789abc"};
+const mock=(allowed=true)=>vi.fn(async (u,init)=>u.endsWith("/auth/v1/user")?Response.json(identity):Response.json(allowed));
+const db=()=>({prepare:vi.fn(()=>({bind:()=>({})})),batch:vi.fn(async()=>[{success:true,results:[{total:12,healthy:10,down:1,degraded:0}]},{success:true,results:[]}])});
+describe("Radar Brasil production",()=>{
+ it("rejects anonymous and cross-site before auth",async()=>{const fetchImpl=vi.fn();expect((await handleRadarBrasil(new Request(url),{},{fetchImpl})).status).toBe(401);expect((await handleRadarBrasil(new Request(url,{headers:{...headers,"sec-fetch-site":"cross-site"}}),{},{fetchImpl})).status).toBe(403);expect(fetchImpl).not.toHaveBeenCalled()});
+ it("denies inactive before D1 or cache",async()=>{const DNS_DB=db();const cache={match:vi.fn()};expect((await handleRadarBrasil(req(),{DNS_DB},{fetchImpl:mock(false),cache})).status).toBe(403);expect(DNS_DB.batch).not.toHaveBeenCalled();expect(cache.match).not.toHaveBeenCalled()});
+ it("returns actual aggregates despite cache errors",async()=>{const DNS_DB=db();const cache={match:vi.fn(async()=>{throw Error("cache unavailable")}),put:vi.fn(async()=>{throw Error("cache unavailable")})};const fetchImpl=mock();const r=await handleRadarBrasil(req(),{DNS_DB},{fetchImpl,cache});expect(r.status).toBe(200);expect((await r.json()).dns.total).toBe(12);expect(fetchImpl.mock.calls[1][1].method).toBe("POST");expect(r.headers.get("cache-control")).toBe("private, no-store")});
+ it("does not allow caller-selected accounts",async()=>{expect((await handleRadarBrasil(new Request(url+"?user_id=x",{headers}),{})).status).toBe(404)});
+ it("fails closed on invalid identity",async()=>{const fetchImpl=vi.fn(async()=>Response.json({id:"invalid"}));expect((await handleRadarBrasil(req(),{},{fetchImpl})).status).toBe(401)});
 });
