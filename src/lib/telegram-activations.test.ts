@@ -38,5 +38,7 @@ describe("telegram activation MAC flow", () => {
     const r = await activationBotCallback(123456, "aa:confirm:abe_player", "APP-ID: abe_player\nMAC: 24:FC:E5:0B:03:36");
     expect(r.text).toContain("24:FC:E5:0B:03:36");
     expect(JSON.stringify(r.keyboard)).toContain("streammonitor.site/app/ativacao-aplicativos");
+    expect(JSON.stringify(r.keyboard)).toContain("aa:bal:abe_player:24FCE50B0336");
+    expect(r.text).toContain("VALOR-CENTAVOS: 1500");
   });
 });

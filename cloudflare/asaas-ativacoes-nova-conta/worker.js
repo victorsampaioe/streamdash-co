@@ -1,6 +1,6 @@
 import {annualApi,annualScheduled} from "./annual-dns.mjs";
 import {tvplusApi,handleTvplusWebhook,tvplusScheduled} from "./tvplus-express.mjs";
-import {walletApi,walletScheduled,handleWalletWebhook,walletAdminEvents,acknowledgeWalletAdminEvent} from "./wallet.mjs";
+import {walletApi,walletScheduled,handleWalletWebhook,walletAdminEvents,acknowledgeWalletAdminEvent,walletEnabled,spendWallet} from "./wallet.mjs";
 /**
  * Stream Monitor / AtiveAPP: NEW, dedicated Asaas account (payment rail).
  * No reuse of an existing Asaas integration or Stream Monitor subscription Pix.
@@ -562,7 +562,7 @@ export default {
         new Response(null,{status:403});
     }
     if(origin&&!SITE_ORIGINS.has(origin))return checkoutReply({error:"forbidden_origin"},403,origin);
-    if(url.pathname==="/internal/telegram/pix/create" || url.pathname==="/internal/telegram/pix/status" || url.pathname==="/internal/telegram/pix/events" || url.pathname==="/internal/telegram/wallet/events" || url.pathname==="/internal/telegram/wallet/ack") {
+    if(url.pathname==="/internal/telegram/pix/create" || url.pathname==="/internal/telegram/pix/status" || url.pathname==="/internal/telegram/pix/events" || url.pathname==="/internal/telegram/wallet/events" || url.pathname==="/internal/telegram/wallet/ack" || url.pathname==="/internal/telegram/wallet/spend") {
       if(request.method!=="POST")return json({error:"method_not_allowed"},405);
       // Private service-to-service bridge; the user UUID comes only from the
       // linked Telegram chat resolved by our trusted Stream Monitor backend.
@@ -600,6 +600,11 @@ export default {
         return json({items:rows.results||[]},200);
       }
       if(!uuid(data?.ownerId))return json({error:"owner_invalid"},400);
+      if(url.pathname==="/internal/telegram/wallet/spend"){
+        // Only the authenticated private bridge reaches this branch. Its server-side caller rechecks paid entitlement and chat ownership before every spend.
+        if(!await walletEnabled(env.NEW_ASAAS_DB))return json({error:"Carteira temporariamente indisponível."},503);
+        return spendWallet(env,data.ownerId,data,walletDependencies(env),ctx);
+      }
       if(url.pathname==="/internal/telegram/pix/status"){
         if(!uuid(data?.orderId))return json({error:"invalid_order"},400);
         const order=await env.NEW_ASAAS_DB.prepare(

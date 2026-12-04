@@ -100,19 +100,21 @@ async function createTopup(env,owner,input,deps){
   return reply({error:"Recarga em análise. Confira seu extrato antes de gerar outro Pix.",id},503);
  }
 }
-async function spend(env,owner,input,deps,ctx){
+export async function spendWallet(env,owner,input,deps,ctx){
  const db=env.NEW_ASAAS_DB;
  const mac=deps.macAddress(input?.mac),appId=input?.appId;
  if(!uid(input?.requestId)||!mac||typeof appId!=="string"||!/^[A-Za-z0-9_-]{5,90}$/.test(appId)||input.acknowledged!==true||!Number.isSafeInteger(input.expectedCents))return reply({error:"Confira o aplicativo, o MAC e o valor."},400);
  const existing=await first(db,"SELECT * FROM pix_orders WHERE owner_user_id=? AND idempotency_token=?",owner,input.requestId);
  if(existing){
   const debit=await first(db,"SELECT order_id FROM activation_wallet_spends WHERE order_id=?",existing.order_id);
-  if(!debit||existing.app_id!==appId||existing.mac_normalized!==mac||existing.amount_cents!==input.expectedCents)return reply({error:"Pedido já existente. Consulte o histórico."},409);
+  if(!debit||existing.app_id!==appId||existing.mac_normalized!==mac||existing.amount_cents!==input.expectedCents)return reply({error:!debit&&existing.app_id===appId&&existing.mac_normalized===mac?"Já existe um pedido Pix para este aplicativo e MAC. Confira Minhas ativações antes de pagar com saldo.":"Pedido já existente. Consulte o histórico."},409);
   return reply(await deps.summarizeOrder(existing,false));
  }
  if(!await deps.merchantReady())return reply({error:"Ativações temporariamente indisponíveis."},503);
  const app=await first(env.APP_DB,"SELECT app_id,sale_price_cents AS cents FROM app_catalog WHERE app_id=? AND is_active=1 AND sale_price_cents>=100",appId);
  if(!app||app.cents!==input.expectedCents)return reply({error:"O preço mudou. Atualize o catálogo antes de confirmar."},409);
+ const conflict=await first(db,"SELECT status,external_reference FROM pix_orders WHERE owner_user_id=? AND app_id=? AND mac_normalized=? AND (status IN ('prepared','creating_customer','creating_payment','awaiting_payment','confirmed','received','paid_pending_activation','needs_review') OR (status='activated' AND created_at_ms>?)) ORDER BY created_at_ms DESC LIMIT 1",owner,appId,mac,Date.now()-1800000);
+ if(conflict)return reply({error:conflict.status==="awaiting_payment"&&!conflict.external_reference.startsWith("wallet-order-")?"Já existe um Pix aguardando pagamento para este aplicativo e MAC. Confira Minhas ativações; não será debitado saldo enquanto houver Pix em aberto.":"Já existe uma ativação em andamento ou recente para este MAC. Confira Minhas ativações."},409);
  const config=await merchant(db);
  if(!/^[a-f0-9]{24}$/.test(config.merchant_fingerprint||"")||config.environment!==deps.asaasEnvironment())return reply(blocked,503);
  const state=await walletBalance(db,owner);
@@ -159,7 +161,7 @@ export async function walletApi(request,env,ctx,deps){
  if(raw.length>4096)return reply({error:"Solicitação inválida."},413);
  let input;try{input=JSON.parse(raw)}catch{return reply({error:"Dados inválidos."},400)}
  if(u.pathname==="/v1/wallet/topup")return createTopup(env,owner,input,deps);
- if(u.pathname==="/v1/wallet/spend")return spend(env,owner,input,deps,ctx);
+ if(u.pathname==="/v1/wallet/spend")return spendWallet(env,owner,input,deps,ctx);
  return reply({error:"Operação inválida."},404);
 }
 

@@ -1,0 +1,4 @@
+import {describe,it,expect,vi} from "vitest";
+import {spendWallet} from "./wallet.mjs";
+const owner="11111111-1111-4111-8111-111111111111",input={requestId:"22222222-2222-4222-8222-222222222222",appId:"smartone",mac:"AA:BB:CC:DD:EE:FF",expectedCents:1299,acknowledged:true};
+describe("wallet cross-channel",()=>{it("does not debit if a Pix is already pending",async()=>{const batch=vi.fn();const db={batch,prepare:vi.fn(sql=>({bind:()=>({first:async()=>sql.includes("idempotency_token")?null:sql.includes("external_reference FROM pix_orders")?{status:"awaiting_payment",external_reference:"pix-example"}:null})}))};const env={NEW_ASAAS_DB:db,APP_DB:{prepare:()=>({bind:()=>({first:async()=>({cents:1299})})})}};const res=await spendWallet(env,owner,input,{macAddress:v=>v,merchantReady:async()=>true},{});expect(res.status).toBe(409);expect((await res.json()).error).toContain("Pix aguardando pagamento");expect(batch).not.toHaveBeenCalled()});});

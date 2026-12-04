@@ -73,7 +73,7 @@ const asBRL = (cents: number) =>
 
 export async function createTelegramActivationPix(
   chatId: string | number, botMessageId: number, messageText: string,
-  appId: string, macHex: string,
+  appId: string, macHex: string, method: "pix"|"wallet" = "pix",
 ): Promise<TelegramActivationPixReply> {
   const chat = String(chatId);
   if (!/^[1-9][0-9]{4,15}$/.test(chat) || !APP_ID.test(appId)
@@ -101,18 +101,22 @@ export async function createTelegramActivationPix(
     return errorReply("Não foi possível verificar sua assinatura agora. Nenhuma cobrança foi criada. Tente novamente mais tarde.");
   }
   const requestId = stableRequestId(chat, botMessageId, appId, mac);
+  const expectedCents=Number(/^VALOR-CENTAVOS:\s*(\d{1,9})\s*$/m.exec(messageText)?.[1]);
+  if(method==="wallet"&&(!Number.isSafeInteger(expectedCents)||expectedCents<100))return errorReply("Confirmação de valor inválida. Inicie novamente pelo comando /ativacaoAplicativo.");
   try {
-    const result = await privateFinancialRequest("/internal/telegram/pix/create", owner, {
-      appId, mac, requestId, acknowledged: true, giftEligible,
+    const result = await privateFinancialRequest(method==="wallet"?"/internal/telegram/wallet/spend":"/internal/telegram/pix/create", owner, {
+      appId, mac, requestId, acknowledged: true, giftEligible,...(method==="wallet"?{expectedCents}:{}),
     });
     if (result.status >= 400)
-      return errorReply("Não foi possível confirmar a emissão do Pix. Confira seus pedidos antes de tentar novamente. "
+      return errorReply((method==="wallet"?"Não foi possível confirmar o pagamento com saldo. ":"Não foi possível confirmar a emissão do Pix. ")+"Confira seus pedidos antes de tentar novamente. "
         + (typeof result.data?.error === "string" ? esc(result.data.error).slice(0, 130) : ""));
     const order = result.data;
     if (!order || !ORDER_ID.test(order.orderId)) return errorReply("Pedido sem identificador válido. Confira seus pedidos.");
     const amount = Number(order.amountCents);
     if (!Number.isSafeInteger(amount) || amount < 100)
       return errorReply("O preço retornado é inválido. Não efetue pagamento.");
+    if(order.paymentMethod==="wallet"&&["paid_pending_activation","submitted","activated","needs_review"].includes(order.status))return {text:"💳 <b>Pedido pago com saldo da carteira</b>\n\nMAC: <code>"+esc(mac)+"</code>\nValor: <b>"+asBRL(amount)+"</b>\nSituação: <b>"+esc(String(order.status))+"</b>\nAcompanhe a confirmação da ativação. Não pague novamente.",keyboard:{inline_keyboard:[[{text:"🔎 Acompanhar ativação",callback_data:"aa:status:"+order.orderId}]]}};
+    if(method==="wallet")return errorReply("Não foi confirmado débito pela carteira. Confira o histórico antes de tentar novamente.");
     if (typeof order.pix !== "string" || order.pix.length < 40 || order.pix.length > 4096) {
       return {text: "📺 <b>Ativação localizada</b>\n\nMAC: <code>" + esc(mac) + "</code>\nValor: <b>" + asBRL(amount)
         + "</b>\nSituação: <b>" + esc(String(order.status ?? "em análise")) + "</b>\n"

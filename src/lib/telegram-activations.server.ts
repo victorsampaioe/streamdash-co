@@ -142,8 +142,10 @@ export async function activationBotCallback(chatId: string | number, data: strin
     // Callback data is restricted to <64 bytes (Telegram limit).
     const macHex = mac.replace(/:/g,"");
     const callbackData = "aa:pix:" + app.id + ":" + macHex;
+    const balanceCallback = "aa:bal:" + app.id + ":" + macHex;
+    const validPrice=Number.isSafeInteger(app.priceCents)&&Number(app.priceCents)>=100;
     const inline = callbackData.length <= 64
-      ? [[{text:"💠 Gerar Pix aqui no Telegram",callback_data:callbackData}],
+      ? [...(validPrice?[[{text:"💳 Pagar com saldo da carteira",callback_data:balanceCallback}]]:[]),[{text:"💠 Gerar Pix aqui no Telegram",callback_data:callbackData}],
          [{text:"🌐 Alternativa: abrir o site",url:SITE}]]
       : [[{text:"🌐 Abrir pagamento no Stream Monitor",url:SITE}]];
     return {
@@ -151,11 +153,12 @@ export async function activationBotCallback(chatId: string | number, data: strin
         "📱 Aplicativo: <b>"+esc(app.name)+"</b>\n"+
         "📺 MAC: <code>"+mac+"</code>\n"+
         "💰 Preço: <b>"+esc(price(app.priceCents))+"</b>\n\n"+
-        "💠 <b>Para gerar o Pix no próprio Telegram, toque no botão abaixo.</b>\n"+
+        "💳 <b>Escolha pagar com saldo ou gerar Pix.</b>\n"+
         "A cobrança será vinculada à sua conta do Stream Monitor.\n"+
         "⚠️ Confira o MAC antes de pagar. Dados errados não têm estorno.\n\n"+
         "APP-ID: "+esc(app.id)+"\n"+
-        "MAC: "+mac,
+        "MAC: "+mac+"\n"+
+        "VALOR-CENTAVOS: "+String(app.priceCents??0),
       keyboard:{inline_keyboard:inline}
     };
   }

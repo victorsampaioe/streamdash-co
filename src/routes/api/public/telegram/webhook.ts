@@ -187,18 +187,18 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
               try{
                 const data=String(callback.data);
                 let response;
-                if(data.startsWith("aa:pix:") || data.startsWith("aa:status:")){
+                if(data.startsWith("aa:pix:") || data.startsWith("aa:bal:") || data.startsWith("aa:status:")){
                   // Payment callbacks must originate from a real, readable message
                   // sent by THIS bot, not an inaccessible/forwarded message.
                   const botId=token.split(":")[0];
                   if(String(callback.message?.from?.id)!==botId || !callback.message?.text)
                     throw new Error("telegram_pix_confirmation_invalid");
                   const pix=await import("@/lib/telegram-activation-pix.server");
-                  if(data.startsWith("aa:pix:")){
-                    const match=/^aa:pix:([A-Za-z0-9_-]{5,43}):([A-F0-9]{12})$/.exec(data);
+                  if(data.startsWith("aa:pix:")||data.startsWith("aa:bal:")){
+                    const match=/^aa:(?:pix|bal):([A-Za-z0-9_-]{5,43}):([A-F0-9]{12})$/.exec(data);
                     if(!match)throw new Error("telegram_pix_callback_invalid");
                     response=await pix.createTelegramActivationPix(
-                      callbackChat,Number(callback.message.message_id),String(callback.message.text),match[1],match[2]
+                      callbackChat,Number(callback.message.message_id),String(callback.message.text),match[1],match[2],data.startsWith("aa:bal:")?"wallet":"pix"
                     );
                   }else{
                     const match=/^aa:status:([a-f0-9-]{36})$/i.exec(data);
