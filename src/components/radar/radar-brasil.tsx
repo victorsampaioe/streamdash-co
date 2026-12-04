@@ -1,3 +1,4 @@
+import {RadarBrasilMap} from "./radar-brasil-map";
 import {useQuery} from "@tanstack/react-query";
 import {Activity, Globe2, RefreshCw, Radar, ShieldCheck} from "lucide-react";
 import {backendConfig} from "@/lib/backend/mode";
@@ -28,12 +29,13 @@ export function RadarBrasil(){
  {fresh&&<>
  <p className="text-xs text-slate-400">Janela: últimos 5 minutos · Consulta: {new Date(fresh.asOf).toLocaleString("pt-BR",{timeZone:"America/Fortaleza"})}</p>
  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
- {([["Alvos DNS únicos",dns?.total],["Respostas normais",dns?.healthy],["Falhas DNS observadas",dns?.down],["Respostas inconclusivas",dns?.unknown]] as const).map(([label,value])=><div key={label} className="rounded-xl border border-slate-700 bg-slate-800/60 p-3"><p className="text-xs text-slate-400">{label}</p><p className="mt-2 text-2xl font-bold tabular-nums">{value??"—"}</p></div>)}
+ {([["DNS monitoradas (únicas)",dns?.total],["Disponibilidade DNS",dns?.availability==null?null:dns.availability.toLocaleString("pt-BR")+"%"],["Falhas DNS observadas",dns?.down],["Pontos de teste HTTP",fresh.probes.length]] as const).map(([label,value])=><div key={label} className="rounded-xl border border-cyan-500/25 bg-gradient-to-br from-[#102b43] to-[#0b1728] p-4 shadow-[0_0_16px_rgba(34,211,238,0.06)]"><p className="text-xs text-slate-400">{label}</p><p className="mt-2 text-2xl font-bold tabular-nums">{value??"—"}</p></div>)}
  </div>
  {!dns&&<p className="text-sm text-amber-300">Amostra insuficiente para divulgar indicadores coletivos.</p>}
  <h3 className="flex items-center gap-2 font-semibold"><Globe2 size={18}/> Pontos de teste HTTP</h3>
  {fresh.probes.length===0?<p className="text-sm text-slate-400">Sem amostra recente suficiente nos pontos de teste.</p>:<div className="grid gap-3 sm:grid-cols-2">{fresh.probes.map(r=><article key={r.code} className="rounded-xl border border-slate-700 p-3"><div className="flex justify-between"><strong>{r.code}</strong><span className="text-sky-300">{r.total} alvos</span></div><p className="mt-2 text-sm text-slate-300">{r.healthy} normais · {r.down} falhas · {r.degraded} degradados · {r.unknown} inconclusivos</p></article>)}</div>}
  </>}
+ <RadarBrasilMap/>
  <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4"><h3 className="flex items-center gap-2 font-semibold text-amber-200"><Activity size={18}/> Operadoras e estados</h3><p className="mt-1 text-sm text-slate-300">Cobertura residencial ainda não verificada. Pontos de teste não representam todas as operadoras; falhas de DNS/HTTP não provam indisponibilidade de streaming.</p></div>
  <p className="flex items-start gap-2 text-xs text-slate-400"><ShieldCheck size={16} className="shrink-0"/> Nenhuma DNS privada, identidade ou credencial de outro revendedor é exibida. Grupos com menos de 10 alvos são ocultados.</p>
  </section>;
