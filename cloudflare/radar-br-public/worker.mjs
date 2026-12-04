@@ -29,8 +29,12 @@ export function summarize(payload){
  }
  return [...groups.values()].map(({lossSum,lossN,latencySum,latencyN,...a})=>({...a,lossPct:lossN?Math.round(10*lossSum/lossN)/10:null,latencyMs:latencyN?Math.round(10*latencySum/latencyN)/10:null,validTests:lossN}));
 }
+export const SLOT_MS=300000;
+export function shouldCollect(last,now){return (!last||last.slot<Math.floor(now/SLOT_MS))&&!(last?.status==="rate_limited"&&now-last.started_ms<3600000);}
 async function run(env,now=Date.now()){
- const slot=Math.floor(now/300000);
+ const previous=await env.DNS_DB.prepare("SELECT slot,status,started_ms FROM radar_br_public_ping ORDER BY slot DESC LIMIT 1").first();
+ if(!shouldCollect(previous,now))return;
+ const slot=Math.floor(now/SLOT_MS);
  const lock=await env.DNS_DB.prepare("INSERT OR IGNORE INTO radar_br_public_ping(slot,started_ms,status) VALUES(?,?,'pending')").bind(slot,now).run();
  if(lock.meta.changes!==1)return;
  let status="error",rows=null;
@@ -39,24 +43,27 @@ async function run(env,now=Date.now()){
   if(r.status===429){status="rate_limited";return;}
   if(!r.ok){status="provider_http_"+r.status;return;}
   const j=await r.json();if(typeof j.id!=="string"||! /^[A-Za-z0-9_-]{8,80}$/.test(j.id))return;
-  for(let i=0;i<5;i++){
+  for(let i=0;i<10;i++){
    await new Promise(resolve=>setTimeout(resolve,2200));
    const q=await fetch(API+"/"+encodeURIComponent(j.id),{headers:{Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(5000)});
    if(!q.ok){status="provider_http_"+q.status;break;}
-   const p=await q.json();rows=summarize(p);if(rows!==null){status="finished";break;}
+   const p=await q.json();rows=summarize(p);if(rows!==null){status=rows.some(x=>x.validTests>0)?"finished":"no_valid_probes";break;}
   }
   if(rows===null&&status==="error")status="timeout";
  }catch{status="provider_unavailable";}
  finally{await env.DNS_DB.prepare("UPDATE radar_br_public_ping SET status=?,payload=?,finished_ms=? WHERE slot=?").bind(status,rows===null?null:JSON.stringify(rows),Date.now(),slot).run();await env.DNS_DB.prepare("DELETE FROM radar_br_public_ping WHERE slot<?").bind(slot-288).run();}
 }
-export default {async scheduled(event,env,ctx){ctx.waitUntil(run(env,event.scheduledTime));},async fetch(request,env){
+export default {async scheduled(event,env,ctx){await run(env,Date.now());},async fetch(request,env,ctx){
  const u=new URL(request.url),origin=request.headers.get("Origin");
  if(origin&&!["https://streammonitor.site","https://www.streammonitor.site"].includes(origin))return new Response(null,{status:403,headers});
  const h={...headers,...(origin?{"Access-Control-Allow-Origin":origin,Vary:"Origin"}:{})};
  if(u.pathname!=="/snapshot"||u.search||request.method!=="GET")return new Response(null,{status:404,headers:h});
  try{
-  const now=Date.now();const latest=await env.DNS_DB.prepare("SELECT status,finished_ms,payload FROM radar_br_public_ping WHERE status='finished' AND finished_ms BETWEEN ? AND ? ORDER BY slot DESC LIMIT 1").bind(now-900000,now).first();
-  const last=await env.DNS_DB.prepare("SELECT status FROM radar_br_public_ping ORDER BY slot DESC LIMIT 1").first();
-  return Response.json({ok:true,target:TARGET,kind:"reference_ping",asOf:latest?new Date(latest.finished_ms).toISOString():null,rows:latest?JSON.parse(latest.payload):[],collectorStatus:last?.status??"awaiting_first_run",intervalMinutes:5},{headers:h});
+  const now=Date.now();const latest=await env.DNS_DB.prepare("SELECT status,finished_ms,payload FROM radar_br_public_ping WHERE status='finished' AND finished_ms BETWEEN ? AND ? ORDER BY slot DESC LIMIT 1").bind(now-86400000,now).first();
+  const last=await env.DNS_DB.prepare("SELECT slot,status,started_ms FROM radar_br_public_ping ORDER BY slot DESC LIMIT 1").first();
+  // Fallback for missed cron: same D1 slot claim, fixed target and max 10 probes per five minutes.
+  if(ctx&&shouldCollect(last,now))ctx.waitUntil(run(env,now).catch(()=>{}));
+  const recent=latest&&now-latest.finished_ms<=900000?latest:null;
+  return Response.json({ok:true,target:TARGET,kind:"reference_ping",asOf:recent?new Date(recent.finished_ms).toISOString():null,rows:recent?JSON.parse(recent.payload):[],lastSuccessfulAt:latest?new Date(latest.finished_ms).toISOString():null,lastSuccessfulRows:latest?JSON.parse(latest.payload):[],collectorStatus:last?.status==="finished"&&!recent?"delayed":last?.status??"awaiting_first_run",intervalMinutes:5},{headers:h});
  }catch{return Response.json({ok:false,error:"unavailable"},{status:503,headers:h});}
 }};
