@@ -13,12 +13,12 @@ export async function handleRadarBrasil(request,env,{fetchImpl=fetch,cache=globa
  if(!/^Bearer [A-Za-z0-9._-]{30,8192}$/.test(auth)||!/^[A-Za-z0-9._-]{15,4096}$/.test(key))return fail(401,"login_required");
  const authHeaders={Authorization:auth,apikey:key,Accept:"application/json"};
  try{
-  const user=await fetchImpl(AUTH_ORIGIN+"/auth/v1/user",{headers:authHeaders,redirect:"error",signal:AbortSignal.timeout(6000),cf:{cacheTtl:0,cacheEverything:false}});
+  const user=await fetchImpl(AUTH_ORIGIN+"/auth/v1/user",{headers:authHeaders,redirect:"manual",signal:AbortSignal.timeout(6000),cf:{cacheTtl:0,cacheEverything:false}});
   if(!user.ok)return fail(user.status===401||user.status===403?401:503,"session_verification_failed");
   const identity=await user.json();
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identity?.id||""))return fail(401,"login_required");
   // The same live, auth.uid()-scoped RPC as Radar DNS, without querying individual servers.
-  const access=await fetchImpl(AUTH_ORIGIN+"/rest/v1/rpc/radar_current_user_entitled",{method:"POST",headers:{...authHeaders,"Content-Type":"application/json"},body:"{}",redirect:"error",signal:AbortSignal.timeout(6000),cf:{cacheTtl:0,cacheEverything:false}});
+  const access=await fetchImpl(AUTH_ORIGIN+"/rest/v1/rpc/radar_current_user_entitled",{method:"POST",headers:{...authHeaders,"Content-Type":"application/json"},body:"{}",redirect:"manual",signal:AbortSignal.timeout(6000),cf:{cacheTtl:0,cacheEverything:false}});
   if(!access.ok)return fail(access.status===401?401:503,"entitlement_verification_failed");
   const entitled=await access.json();
   if(entitled!==true)return fail(entitled===false?403:503,"active_plan_required");
