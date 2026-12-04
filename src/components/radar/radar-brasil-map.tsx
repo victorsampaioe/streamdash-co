@@ -12,15 +12,24 @@ const regions=[
  {name:"Sul",x:261,y:350},
 ] as const;
 type RegionName=typeof regions[number]["name"];
-export function RadarBrasilMap(){
+export type ReferencePingRow={region:string;city:string;network:string;asn:number;tests:number;answered:number;validTests:number;latencyMs:number|null;lossPct:number|null};
+export function regionPing(rows:ReferencePingRow[],region:string){
+ const all=rows.filter(r=>r.region===region&&r.validTests>0);
+ const tests=all.reduce((n,r)=>n+r.validTests,0),networks=new Set(all.map(r=>r.asn)).size;
+ if(!tests)return {color:"#94a3b8",label:"Sem medições válidas",tests,networks};
+ const partial=all.some(r=>r.lossPct!==0),answered=all.some(r=>r.answered>0);
+ return {color:!answered?"#f87171":partial?"#fbbf24":"#4ade80",label:!answered?"Sem resposta ao ping":partial?"Perda de pacotes observada":"Ping respondeu sem perda",tests,networks};
+}
+export function RadarBrasilMap({rows=[]}:{rows?:ReferencePingRow[]}){
  const id=useId().replace(/:/g,"");
  const [selected,setSelected]=useState<RegionName>("Nordeste");
+ const sample=regionPing(rows,selected);
  return <section className="relative overflow-hidden rounded-2xl border border-cyan-400/30 bg-[#061321] p-4 shadow-[0_0_28px_rgba(34,211,238,0.09)] sm:p-6" aria-label="Mapa do Brasil">
  <div className="flex flex-wrap items-start justify-between gap-2">
  <div><h3 className="flex items-center gap-2 text-lg font-bold text-white"><MapPin size={19} className="text-cyan-300"/> Mapa de cobertura</h3><p className="text-xs text-slate-400">Selecione uma das cinco regiões</p></div>
- <span className="rounded-full border border-slate-600 bg-slate-800/80 px-3 py-1 text-xs text-slate-300">Em validação</span>
+ <span className="rounded-full border border-slate-600 bg-slate-800/80 px-3 py-1 text-xs text-slate-300">{rows.length?"Ping de referência":"Aguardando sondas"}</span>
  </div>
- <svg viewBox="0 0 460 440" className="mx-auto block w-full max-w-[560px]" role="img" aria-label="Mapa do Brasil com cinco regiões, todas sem cobertura residencial verificada">
+ <svg viewBox="0 0 460 440" className="mx-auto block w-full max-w-[560px]" role="img" aria-label="Mapa do Brasil: resultados de ping por região, sem diagnóstico geral de operadoras">
  <defs>
  <pattern id={id+"grid"} width="23" height="23" patternUnits="userSpaceOnUse"><path d="M23 0H0V23" fill="none" stroke="#38bdf8" strokeOpacity=".13" strokeWidth=".65"/></pattern>
  <radialGradient id={id+"fill"}><stop stopColor="#10435a"/><stop offset="1" stopColor="#0a233b"/></radialGradient>
@@ -30,17 +39,17 @@ export function RadarBrasilMap(){
  <g fill="none" stroke="#38bdf8" strokeOpacity=".10">{[60,120,180,240].map(r=><circle key={r} cx="230" cy="220" r={r}/>)}</g>
  <path d={outline} fill="none" stroke="#22d3ee" strokeWidth="5" opacity=".55" filter={"url(#"+id+"glow)"}/>
  <path d={outline} fill={"url(#"+id+"fill)"} stroke="#67e8f9" strokeWidth="1.45" strokeLinejoin="round"/>
- {regions.map(r=><g key={r.name} transform={"translate("+r.x+" "+r.y+")"}>
- <circle r={selected===r.name?19:13} fill="#94a3b8" fillOpacity=".10" stroke={selected===r.name?"#67e8f9":"#64748b"} strokeWidth="1" strokeDasharray="3 3"/>
- <circle r="7" fill="#142b3e" stroke="#94a3b8" strokeWidth="1.5"/><circle r="3" fill="#94a3b8"/>
+ {regions.map(r=>{const color=regionPing(rows,r.name).color;return <g key={r.name} transform={"translate("+r.x+" "+r.y+")"}>
+ <circle r={selected===r.name?19:13} fill={color} fillOpacity=".16" stroke={selected===r.name?"#67e8f9":color} strokeWidth="1" strokeDasharray="3 3"/>
+ <circle r="7" fill="#142b3e" stroke={color} strokeWidth="1.5"/><circle r="3" fill={color}/>
  <text y="-22" fill="#dbeafe" textAnchor="middle" fontSize="11" fontWeight="600" letterSpacing=".5" stroke="#061321" strokeWidth="3" paintOrder="stroke">{r.name.toUpperCase()}</text>
- </g>)}
+ </g>})}
  </svg>
  <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-slate-300">
- {([["#4ade80","Normal"],["#fbbf24","Instabilidade"],["#f87171","Falha"],["#94a3b8","Sem dados"]] as const).map(([c,label])=><span className="inline-flex items-center gap-1.5" key={label}><span className="h-2.5 w-2.5 rounded-full" style={{background:c}}/>{label}</span>)}
+ {([["#4ade80","Ping sem perda"],["#fbbf24","Perda observada"],["#f87171","Sem resposta"],["#94a3b8","Sem dados"]] as const).map(([c,label])=><span className="inline-flex items-center gap-1.5" key={label}><span className="h-2.5 w-2.5 rounded-full" style={{background:c}}/>{label}</span>)}
  </div>
  <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Regiões do Brasil">{regions.map(r=><button key={r.name} type="button" aria-pressed={selected===r.name} onClick={()=>setSelected(r.name)} className={"rounded-lg border px-3 py-2 text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 "+(selected===r.name?"border-cyan-400/70 bg-cyan-400/10 text-cyan-200":"border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-500/50")}>{r.name}</button>)}</div>
- <div className="mt-3 rounded-xl border border-slate-700/70 bg-slate-900/80 p-3" aria-live="polite"><p className="font-semibold text-slate-100">{selected} · Sem dados regionais verificados</p><p className="mt-1 text-xs text-slate-400">Ainda não há medições residenciais suficientes para classificar esta região ou suas operadoras. Os marcadores indicam regiões, não sondas.</p></div>
+ <div className="mt-3 rounded-xl border border-slate-700/70 bg-slate-900/80 p-3" aria-live="polite"><p className="font-semibold text-slate-100">{selected} · {sample.label}</p><p className="mt-1 text-xs text-slate-400">{sample.tests?`${sample.tests} teste(s) válido(s) em ${sample.networks} rede(s). Apenas ping ao domínio streammonitor.site; não representa toda a região nem confirma reprodução de canais.`:"Ainda não há medições recentes válidas nesta região."}</p></div>
  <p className="mt-3 text-[10px] text-slate-500">Contorno geográfico simplificado: Natural Earth.</p>
  </section>;
 }
