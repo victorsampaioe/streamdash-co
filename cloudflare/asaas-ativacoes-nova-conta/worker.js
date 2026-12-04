@@ -804,9 +804,9 @@ export default {
             "WHERE order_id=? AND static_qr_id=? AND (asaas_payment_id IS NULL OR asaas_payment_id=?)"
           ).bind(paymentId,customerId||null,Date.now(),order.order_id,qrId,paymentId).run();
         }
-        if(order?.status==="cancelled"&&order.last_error_code==="pix_cancelled_by_user"&&["PAYMENT_RECEIVED","PAYMENT_CONFIRMED"].includes(eventType)){
+        if(order&&["PAYMENT_RECEIVED","PAYMENT_CONFIRMED"].includes(eventType)){
           // A late signed receipt must go to manual reconciliation, never a second supplier call.
-          await env.NEW_ASAAS_DB.prepare("UPDATE pix_orders SET status='needs_review',supplier_state='needs_review',last_error_code='late_pix_after_cancel',updated_at_ms=? WHERE order_id=? AND status='cancelled'").bind(Date.now(),order.order_id).run();
+          await env.NEW_ASAAS_DB.prepare("UPDATE pix_orders SET status='needs_review',supplier_state='needs_review',last_error_code='late_pix_after_cancel',updated_at_ms=? WHERE order_id=? AND status='cancelled' AND last_error_code='pix_cancelled_by_user'").bind(Date.now(),order.order_id).run();
         }
         const result=await env.NEW_ASAAS_DB.prepare(
           "INSERT OR IGNORE INTO pix_webhook_events"+
