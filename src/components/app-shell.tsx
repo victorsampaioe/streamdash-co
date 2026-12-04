@@ -51,7 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [designerOpen,setDesignerOpen]=useState(false);
   const [brandSettingsOpen,setBrandSettingsOpen]=useState(false);
   return (
-    <DesignerOpenContext.Provider value={()=>setDesignerOpen(true)}><BrandSettingsOpenContext.Provider value={()=>setBrandSettingsOpen(true)}><div className="sm-app-shell min-h-dvh flex min-w-0 bg-background text-foreground">
+    <DesignerOpenContext.Provider value={()=>setDesignerOpen(true)}><BrandSettingsOpenContext.Provider value={()=>setBrandSettingsOpen(true)}><div className="sm-app-shell sm-next-shell min-h-dvh flex min-w-0 bg-background text-foreground">
       {desktop && <Sidebar />}
       <div className="sm-app-body flex-1 flex flex-col min-w-0">
         <Topbar />
@@ -220,23 +220,22 @@ function useNavItems() {
 
 // Stable route-based grouping: each available destination is displayed exactly once.
 const MAIN_NAV=[
- {to:"/app",label:"Início"},
- {to:"/app/ativacao-aplicativos",label:"Ativar aplicativos"},
- {to:"/app/tvplus-express",label:"TV+ Express"},
- {to:"/app/ativacao-anual",label:"Ativação anual"},
- {to:"/app/sorteios",label:"Sorteios"},
- {to:"/app/servers",label:"Meus servidores"},
+ {to:"/app",label:"Visão geral"},
+ {to:"/app/ativacao-aplicativos",label:"Ativação de aplicativos"},
+ {to:"/app/servers",label:"DNS e servidores"},
+ {to:"/app/radar-bloqueios",label:"Radar Brasil e DNS"},
 ] as const;
 const NAV_GROUPS=[
- {name:"Artes e vitrines",icon:Sparkles,routes:["/vitrine-futebol","/vitrine-basquete","/vitrine-ufc","/vitrine-precos","/vitrine-banner","/vitrine-noticias","/vitrine-ai","/vitrine-video-modelos"]},
- {name:"Monitoramento DNS",icon:Activity,routes:["/app/falhas","/app/radar-bloqueios","/app/diagnostico","/app/performance","/app/ranking","/aplicativos","/app/evidencias"]},
+ {name:"Vitrines e artes",icon:Sparkles,routes:["/vitrine-futebol","/vitrine-basquete","/vitrine-ufc","/vitrine-precos","/vitrine-banner","/vitrine-noticias","/vitrine-ai","/vitrine-video-modelos"]},
+ {name:"Diagnósticos e alertas",icon:Activity,routes:["/app/alerts","/app/falhas","/app/radar-bloqueios","/app/diagnostico","/app/performance","/app/ranking","/aplicativos","/app/evidencias"]},
+ {name:"Outros aplicativos",icon:Smartphone,routes:["/app/tvplus-express","/app/ativacao-anual"]},
  {name:"Inteligência e conteúdo",icon:Film,routes:["/app/central","/app/radar","/app/inteligencia","/app/conteudo-servidor"]},
  {name:"Minha revenda",icon:ShoppingBag,routes:["/app/reseller","/app/pagina","/app/central-clientes","/app/indique","/app/achievements","/app/parceiro-aplicativo"]},
- {name:"Minha conta",icon:Settings2,routes:["/app/subscription","/app/configuracoes#identidade-visual","/app/ajuda"]},
+ {name:"Conta e suporte",icon:Settings2,routes:["/app/subscription","/app/configuracoes#identidade-visual","/app/ajuda","/app/sorteios"]},
 ] as const;
 const SHORT_LABELS:Record<string,string>={
  "/vitrine-futebol":"Futebol","/vitrine-basquete":"Basquete","/vitrine-ufc":"UFC","/vitrine-precos":"Tabela de preços","/vitrine-banner":"Banners de filmes e séries","/vitrine-noticias":"Notícias","/vitrine-ai":"Artes com IA","/vitrine-video-modelos":"Vídeos personalizados",
- "/app/radar-bloqueios":"Radar DNS","/app/central":"Central inteligente","/app/radar":"Radar Brasil","/app/inteligencia":"Inteligência de conteúdo","/app/conteudo-servidor":"Catálogo do servidor",
+ "/app/radar-bloqueios":"Radar DNS","/app/central":"Central inteligente","/app/radar":"Radar de conteúdo","/app/inteligencia":"Inteligência de conteúdo","/app/conteudo-servidor":"Catálogo do servidor",
  "/app/sorteios":"Sorteios","/app/configuracoes#identidade-visual":"Minha logo","/app/ajuda":"Ajuda e suporte","/app/subscription":"Minha assinatura","/app/reseller":"Painel de revenda","/app/pagina":"Minha página",
 };
 function NavList({onNavigate}:{onNavigate?:()=>void}){
@@ -245,7 +244,7 @@ function NavList({onNavigate}:{onNavigate?:()=>void}){
  const openDesigner=useContext(DesignerOpenContext),openBrandSettings=useContext(BrandSettingsOpenContext);
  const matches=(to:string)=>to==="/app"?pathname==="/app":pathname===to||pathname.startsWith(to+"/");
  const direct=MAIN_NAV.flatMap(entry=>{const item=items.find(it=>it.to===entry.to);return item?[{...item,label:entry.label}]:[]});
- const telegramSetup=items.find(i=>i.to==="/app/alerts");
+ const telegramSetup=undefined as (typeof items)[number]|undefined;
  const used=new Set([...direct.map(i=>i.to),...(telegramSetup?[telegramSetup.to]:[])]);
  const groups=NAV_GROUPS.map(g=>({...g,items:g.routes.flatMap(to=>{const item=items.find(it=>it.to===to&&!used.has(to));if(!item)return [];used.add(to);return [{...item,label:SHORT_LABELS[to]||item.label.replace(/ · demonstração$/,"")}];})}));
  const remaining=items.filter(i=>!used.has(i.to));
@@ -276,10 +275,10 @@ function NavList({onNavigate}:{onNavigate?:()=>void}){
 
 function Sidebar() {
   return (
-    <aside className="sm-command-sidebar hidden lg:flex w-[272px] xl:w-[290px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+    <aside className="sm-command-sidebar sm-next-sidebar hidden lg:flex w-[248px] xl:w-[260px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="p-6 flex items-center gap-3 border-b border-sidebar-border">
         <OfficialBrandMark className="h-10 w-10 shrink-0"/>
-        <div className="leading-tight"><div className="font-extrabold tracking-tight">stream<span className="text-primary">monitor</span></div><div className="text-[10px] uppercase tracking-[.2em] text-sky-300/80">MEU PAINEL</div></div>
+        <div className="leading-tight"><div className="font-extrabold tracking-tight">stream<span className="text-primary">monitor</span></div><div className="text-[10px] uppercase tracking-[.2em] text-sky-300/80">WORKSPACE · 2.0</div></div>
       </div>
       <div className="flex-1 overflow-y-auto custom-scrollbar">
         <NavList />
@@ -349,7 +348,7 @@ function Topbar() {
         <Activity className="h-6 w-6 shrink-0 text-sky-400 drop-shadow-[0_0_9px_rgba(56,189,248,.45)]" />
         <span className="truncate text-sm font-extrabold tracking-tight min-[390px]:text-base">Stream <span className="font-semibold text-sky-400">Monitor</span></span>
       </div>
-      <div className="hidden lg:flex flex-1 items-center gap-2 text-xs font-medium text-muted-foreground"><span className="h-2 w-2 rounded-full bg-primary" /> Stream Monitor · Meu painel</div>
+      <div className="hidden lg:flex flex-1 items-center gap-2 text-xs font-medium text-muted-foreground"><span className="h-2 w-2 rounded-full bg-primary" /> Stream Monitor · Workspace 2.0</div>
       <div className="flex-1 lg:hidden" />
       <div className="flex items-center gap-1 sm:gap-2">
         {canOpenAdmin && <Link to="/app/admin" aria-label="Abrir painel administrativo">
