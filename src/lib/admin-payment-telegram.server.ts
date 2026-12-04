@@ -1,3 +1,4 @@
+import {adminActivationReceipt,type AdminActivationEvent} from "./admin-activation-telegram-format";
 import {supabaseAdmin} from "@/integrations/supabase/client.server";
 import {formatAdminPaymentReceipt} from "./admin-payment-telegram-format";
 
@@ -119,5 +120,26 @@ export async function reconcileAdminWalletReceipts(){
   if(ack?.acknowledged!==true)throw Error("wallet_receipt_ack_failed");
   queued++;
  }
+ return {queued};
+}
+
+/** Only the existing private admin destination; independent keys for each order/status.
+ * No new payment, supplier request, balance change or user notification is made. */
+export async function enqueueAdminActivationReceipts(orders:AdminActivationEvent[]){
+ const target=await adminChat();
+ if(!target||!/^[1-9]\d{4,19}$/.test(target))return {queued:0};
+ const db=supabaseAdmin as any;
+ const candidates=orders.filter(o=>adminActivationReceipt(o,"Cliente")!==null);
+ if(!candidates.length)return {queued:0};
+ const ids=[...new Set(candidates.map(o=>o.ownerId))];
+ const profiles=new Map<string,string>();
+ for(let i=0;i<ids.length;i+=100){
+  const {data,error}=await db.from("profiles").select("id,full_name,username").in("id",ids.slice(i,i+100));
+  if(error)throw Error("admin_activation_profile_lookup_failed");
+  for(const p of data??[])profiles.set(p.id,String(p.full_name||p.username||"Cliente"));
+ }
+ const queue=candidates.flatMap(o=>{const receipt=adminActivationReceipt(o,profiles.get(o.ownerId)||"Cliente");return receipt?[{idempotency_key:receipt.key,target,text:receipt.text,source:"admin_app_activation",status:"pending",attempts:0,max_attempts:7,next_attempt_at:new Date().toISOString(),alert_event:"admin_app_activation"}]:[]});
+ let queued=0;
+ for(let i=0;i<queue.length;i+=50){const {data,error}=await db.from("telegram_outbox").upsert(queue.slice(i,i+50),{onConflict:"idempotency_key",ignoreDuplicates:true}).select("id");if(error)throw Error("admin_activation_enqueue_failed");queued+=data?.length??0;}
  return {queued};
 }

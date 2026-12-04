@@ -7,7 +7,9 @@
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
-type RemoteOrder = {
+import type {AdminActivationEvent} from "./admin-activation-telegram-format";
+
+type RemoteOrder = AdminActivationEvent & {
   orderId: string; ownerId: string; appId: string; mac: string; status: string;
   supplierState: string; paidAtMs: number; updatedAtMs: number;
 };
@@ -29,6 +31,7 @@ function statusMessage(o: RemoteOrder): string | null {
   if (!Number.isSafeInteger(o.paidAtMs) || o.paidAtMs <= 0) return null;
   const name = APP_NAMES[o.appId] || "Aplicativo solicitado";
   // Display only the device MAC; order ID is used internally for reconciliation/deduplication.
+  const payment=o.paymentMethod==="wallet"?"saldo da carteira":"Pix";
   const base = "📱 Aplicativo: <b>" + esc(name) + "</b>\n"
     + "📺 MAC: <code>" + esc(o.mac) + "</code>\n\n";
   if (o.status === "activated")
@@ -36,15 +39,15 @@ function statusMessage(o: RemoteOrder): string | null {
       + base + "✅ Seu aplicativo foi ativado com sucesso!";
   if (o.status === "needs_review" || o.status === "failed")
     return "⚠️ <b>STREAM MONITOR — ATIVAÇÃO EM ANÁLISE</b>\n\n"
-      + base + "💰 Pagamento Pix registrado. A ativação não foi confirmada pelo fornecedor.\n"
+      + base + "💰 Pagamento registrado via "+payment+". A ativação não foi confirmada pelo fornecedor.\n"
       + "Nossa equipe precisa analisar este pedido. Não pague nem ative novamente o mesmo MAC enquanto ele estiver em análise.";
   if (o.status === "paid_pending_activation" && o.supplierState === "accepted")
     return "📨 <b>STREAM MONITOR — SOLICITAÇÃO ENVIADA</b>\n\n"
-      + base + "💰 Pix confirmado. O fornecedor recebeu a solicitação de ativação.\n"
+      + base + "💰 Pagamento via "+payment+" confirmado. O fornecedor recebeu a solicitação de ativação.\n"
       + "Aguardando resultado definitivo. Não efetue outro pagamento.";
   if (o.status === "paid_pending_activation")
     return "💠 <b>STREAM MONITOR — PAGAMENTO CONFIRMADO</b>\n\n"
-      + base + "A confirmação do Pix foi recebida. O pedido está sendo processado.\n"
+      + base + "A confirmação do pagamento via "+payment+" foi recebida. O pedido está sendo processado.\n"
       + "Você receberá uma nova mensagem quando houver resultado verificado.";
   if (o.status === "refunded")
     return "↩️ <b>STREAM MONITOR — PAGAMENTO ESTORNADO</b>\n\n"
@@ -74,6 +77,8 @@ async function readOrderFeed(): Promise<RemoteOrder[]> {
 export async function enqueueActivationStatusNotifications(): Promise<{eligible:number;queued:number}> {
   const orders=await readOrderFeed();
   if(!orders.length)return{eligible:0,queued:0};
+  // Admin receipts do not depend on whether a customer has linked Telegram.
+  try{const {enqueueAdminActivationReceipts}=await import("./admin-payment-telegram.server");await enqueueAdminActivationReceipts(orders);}catch(e){console.error("[activation-admin] enqueue",e instanceof Error?e.name:"error");}
   const ownerIds=[...new Set(orders.map(x=>x.ownerId))];
   const {data:channels,error}=await supabaseAdmin.from("alert_channels")
     .select("id,owner_id,target").eq("kind","telegram").eq("enabled",true)

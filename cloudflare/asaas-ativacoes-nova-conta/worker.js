@@ -591,14 +591,24 @@ export default {
         // Private read-only event feed; MAC is included solely for the owner-bound Telegram alert.
         // Pix payloads, customer PII and payment credentials are never exposed.
         const rows=await env.NEW_ASAAS_DB.prepare(
-          "SELECT order_id AS orderId,owner_user_id AS ownerId,app_id AS appId,"+
-          "mac_normalized AS mac,status,supplier_state AS supplierState,paid_at_ms AS paidAtMs,"+
-          "updated_at_ms AS updatedAtMs FROM pix_orders "+
-          "WHERE paid_at_ms IS NOT NULL AND updated_at_ms>? "+
-          "AND status IN('paid_pending_activation','activated','needs_review','refunded','failed') "+
-          "ORDER BY updated_at_ms DESC LIMIT 200"
+          "SELECT p.order_id AS orderId,p.owner_user_id AS ownerId,p.app_id AS appId,"+
+          "p.mac_normalized AS mac,p.status,p.supplier_state AS supplierState,p.paid_at_ms AS paidAtMs,"+
+          "p.updated_at_ms AS updatedAtMs,p.amount_cents AS amountCents,"+
+          "CASE WHEN s.order_id IS NOT NULL AND l.id IS NOT NULL THEN 'wallet' WHEN p.external_reference NOT LIKE 'wallet-order-%' AND p.asaas_payment_id IS NOT NULL THEN 'pix' ELSE NULL END AS paymentMethod,"+
+          "CASE WHEN l.id IS NOT NULL AND (SELECT count(*) FROM activation_wallet_ledger z WHERE z.owner_user_id=l.owner_user_id AND z.created_at_ms=l.created_at_ms)=1 THEN (SELECT sum(z.delta_cents) FROM activation_wallet_ledger z WHERE z.owner_user_id=l.owner_user_id AND z.created_at_ms<=l.created_at_ms) ELSE NULL END AS balanceAfterCents "+
+          "FROM pix_orders p LEFT JOIN activation_wallet_spends s ON s.order_id=p.order_id AND s.owner_user_id=p.owner_user_id AND s.amount_cents=p.amount_cents "+
+          "LEFT JOIN activation_wallet_ledger l ON l.kind='activation' AND l.reference_id=p.order_id AND l.owner_user_id=p.owner_user_id AND l.delta_cents=-p.amount_cents "+
+          "WHERE p.paid_at_ms IS NOT NULL AND p.updated_at_ms>? "+
+          "AND p.status IN('paid_pending_activation','activated','needs_review','refunded','failed') "+
+          "ORDER BY p.updated_at_ms DESC LIMIT 200"
         ).bind(Date.now()-7*86400000).all();
-        return json({items:rows.results||[]},200);
+        const items=rows.results||[];
+        // Resolve catalog labels once per distinct app; fallback leaves receipt usable.
+        const names=new Map();
+        for(const id of new Set(items.map(o=>o.appId))){
+          try{const app=await env.APP_DB.prepare("SELECT name FROM app_catalog WHERE app_id=?").bind(id).first();if(typeof app?.name==="string")names.set(id,app.name.slice(0,120));}catch{}
+        }
+        return json({items:items.map(o=>({...o,appName:names.get(o.appId)||null}))},200);
       }
       if(!uuid(data?.ownerId))return json({error:"owner_invalid"},400);
       if(url.pathname==="/internal/telegram/wallet/spend"){
