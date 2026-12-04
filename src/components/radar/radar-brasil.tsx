@@ -8,11 +8,11 @@ type Snapshot={ok:true;asOf:string;windowMinutes:5;dns:Summary|null;probes:(Summ
 function valid(s:Summary|null):boolean{
  return s===null||(!!s&&[s.total,s.healthy,s.down,s.degraded,s.unknown].every(v=>Number.isSafeInteger(v)&&v>=0)&&s.total>=10&&s.healthy+s.down+s.degraded+s.unknown===s.total&&(s.availability===null||(Number.isFinite(s.availability)&&s.availability>=0&&s.availability<=100)));
 }
-export function RadarBrasil(){
+export function RadarBrasil({fetchSnapshot}:{fetchSnapshot?:()=>Promise<unknown>}={}){
  const base=backendConfig.apiBase;
- const q=useQuery({queryKey:["radar-brasil-aggregate-v1",base],queryFn:async()=>{
- if(!base)throw Error("Backend indisponível");
- const d=await cloudflareApi<Snapshot>(base,"/v1/radar/brasil");
+ const q=useQuery({queryKey:["radar-brasil-aggregate-v1",fetchSnapshot?"production":base],queryFn:async()=>{
+ if(!base&&!fetchSnapshot)throw Error("Backend indisponível");
+ const d=(fetchSnapshot?await fetchSnapshot():await cloudflareApi<Snapshot>(base!,"/v1/radar/brasil")) as Snapshot;
  if(d.ok!==true||d.windowMinutes!==5||d.ispCoverage!=="unavailable"||d.diagnosis!=="observations_only"||!Number.isFinite(Date.parse(d.asOf))||!valid(d.dns)||!Array.isArray(d.probes)||d.probes.length>32||d.probes.some(r=>!r||typeof r.code!=="string"||!valid(r)))throw Error("Resposta inválida");
  return d;
  },staleTime:60000,refetchInterval:60000,retry:false,refetchOnWindowFocus:false});

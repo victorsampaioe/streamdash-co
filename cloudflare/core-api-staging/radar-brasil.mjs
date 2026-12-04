@@ -24,6 +24,9 @@ export async function radarBrasilRead(request,env,url,now=Date.now()){
  const a=await access.json();
  if(a.ok!==true||a.mode!=="STAGING_READ_ONLY"||a.authoritative!==false)return fail(503);
  if(!["admin","reseller_credits","subscription_active"].includes(a.state))return fail(403);
+ return readRadarBrasilAggregate(env,now);
+}
+export async function readRadarBrasilAggregate(env,now=Date.now()){
  // Deduplicate by host; contradictory results are inconclusive, not proof of a fault.
  const dnsSQL=`WITH per_host AS (
  SELECT lower(trim(t.host)) host,
