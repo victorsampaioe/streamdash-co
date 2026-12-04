@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPermanentTelegramError, nextBackoffSeconds, outboxKey } from "./telegram-outbox";
+import { isPermanentTelegramError, nextBackoffSeconds, outboxKey, telegramFailureAction } from "./telegram-outbox";
 
 describe("Telegram Delivery Guard", () => {
   it("backoff cresce e respeita teto de 1h", () => {
@@ -20,4 +20,17 @@ describe("Telegram Delivery Guard", () => {
     expect(await outboxKey("1", "a")).toBe(await outboxKey("1", "a"));
     expect(await outboxKey("1", "a")).not.toBe(await outboxKey("2", "a"));
   });
+});
+
+describe("duplicate prevention",()=>{
+ it("does not replay an accepted or ambiguous request",()=>{
+  expect(telegramFailureAction(0,false,true,false)).toBe("uncertain");
+  expect(telegramFailureAction(502,false,true,false)).toBe("uncertain");
+  expect(telegramFailureAction(0,false,true,true)).toBe("uncertain");
+ });
+ it("retries only safe failures and respects explicit permanent rejection",()=>{
+  expect(telegramFailureAction(0,false,false,false)).toBe("retry");
+  expect(telegramFailureAction(429,true,true,false)).toBe("retry");
+  expect(telegramFailureAction(403,true,true,false)).toBe("dead");
+ });
 });

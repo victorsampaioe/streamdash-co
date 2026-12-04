@@ -1,8 +1,8 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { isPermanentTelegramError, nextBackoffSeconds, outboxKey } from "./telegram-outbox";
+import { nextBackoffSeconds, outboxKey, SEND_STARTED, DELIVERY_UNCERTAIN, telegramFailureAction } from "./telegram-outbox";
 
 export class TelegramSendError extends Error {
-  constructor(public status:number,public retryAfter:number|null,message:string){super(message);}
+  constructor(public status:number,public retryAfter:number|null,message:string,public confirmedRejected=false){super(message);}
 }
 function resolveTarget(target:string){
   let token=process.env.TELEGRAM_BOT_TOKEN??"";
@@ -13,7 +13,7 @@ function resolveTarget(target:string){
 const RAFFLE_PRESENCE_EVENT="raffle_presence_reminder_20261202";
 export async function rawTelegramSend(target:string,text:string,rafflePresenceButton=false){
   const {token,chat}=resolveTarget(target);
-  if(!token||!chat)throw new TelegramSendError(400,null,"telegram_configuration_missing");
+  if(!token||!chat)throw new TelegramSendError(400,null,"telegram_configuration_missing",true);
   const response=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{
     method:"POST",headers:{"content-type":"application/json"},
     body:JSON.stringify({chat_id:chat,text,parse_mode:"HTML",disable_web_page_preview:true,...(rafflePresenceButton?{reply_markup:{inline_keyboard:[[{text:"🎁 Confirmar presença",url:"https://streammonitor.site/app/sorteios"}]]}}:{})}),
@@ -24,7 +24,7 @@ export async function rawTelegramSend(target:string,text:string,rafflePresenceBu
     const status=Number.isInteger(info?.error_code)?info.error_code:response.ok?502:response.status;
     throw new TelegramSendError(status,
       Number.isFinite(Number(info?.parameters?.retry_after))?Number(info.parameters.retry_after):null,
-      `telegram_http_${status}`);
+      `telegram_http_${status}`,info?.ok===false&&Number.isInteger(info?.error_code));
   }
 }
 /**
@@ -36,7 +36,7 @@ const BANNER_RELEASE_EVENT="vitrine_banner_release_20261115";
 const BANNER_RELEASE_PHOTO="https://streamdash-co.lovable.app/examples/vitrine-banner-lancamento-20261115.jpg";
 async function sendBannerReleasePhoto(target:string,caption:string){
   const {token,chat}=resolveTarget(target);
-  if(!token||!chat)throw new TelegramSendError(400,null,"telegram_configuration_missing");
+  if(!token||!chat)throw new TelegramSendError(400,null,"telegram_configuration_missing",true);
   const response=await fetch(`https://api.telegram.org/bot${token}/sendPhoto`,{
     method:"POST",
     headers:{"content-type":"application/json"},
@@ -46,11 +46,11 @@ async function sendBannerReleasePhoto(target:string,caption:string){
     }),
     signal:AbortSignal.timeout(15000),
   });
-  if(!response.ok){
-    const info=await response.json().catch(()=>null);
+  const info=await response.json().catch(()=>null);
+  if(!response.ok||info?.ok!==true){
     throw new TelegramSendError(response.status,
       Number.isFinite(Number(info?.parameters?.retry_after))?Number(info.parameters.retry_after):null,
-      `telegram_photo_http_${response.status}`);
+      `telegram_photo_http_${response.status}`,info?.ok===false&&Number.isInteger(info?.error_code));
   }
 }
 export type TelegramRetryMeta={
@@ -64,12 +64,13 @@ export async function enqueueTelegramRetry(
   const status=err instanceof TelegramSendError?err.status:0;
   const retryAfter=err instanceof TelegramSendError?err.retryAfter:null;
   const key=meta.idempotencyKey || await outboxKey(target,text);
-  const dead=isPermanentTelegramError(status);
+  const action=err==null?"retry":telegramFailureAction(status,err instanceof TelegramSendError&&err.confirmedRejected,true,false);
+  const dead=action!=="retry";
   const {error}=await supabaseAdmin.from("telegram_outbox" as any).upsert({
     idempotency_key:key.slice(0,200),target,text,source:source.slice(0,60),
-    status:dead?"dead":"pending",attempts:1,max_attempts:7,
-    last_error:status?`telegram_http_${status}`:"telegram_transport_error",
-    next_attempt_at:new Date(Date.now()+nextBackoffSeconds(1,retryAfter)*1000).toISOString(),
+    status:dead?"dead":"pending",attempts:err==null?0:1,max_attempts:7,
+    last_error:action==="uncertain"?DELIVERY_UNCERTAIN:err==null?null:status?`telegram_http_${status}`:"telegram_transport_error",
+    next_attempt_at:new Date(Date.now()+(err==null?0:nextBackoffSeconds(1,retryAfter)*1000)).toISOString(),
     server_id:meta.serverId??null,incident_id:meta.incidentId??null,
     channel_id:meta.channelId??null,alert_event:meta.alertEvent??null
   },{onConflict:"idempotency_key",ignoreDuplicates:true});
@@ -78,7 +79,7 @@ export async function enqueueTelegramRetry(
 }
 type OutboxItem={
   id:string;source:string;target:string;text:string;attempts:number;max_attempts:number;
-  server_id:string|null;incident_id:string|null;channel_id:string|null;alert_event:string|null;
+  server_id:string|null;incident_id:string|null;channel_id:string|null;alert_event:string|null;last_error:string|null;
 };
 /** Atomic claim avoids concurrent workers processing the same pending item. */
 export async function processTelegramOutbox(limit=12){
@@ -87,7 +88,17 @@ export async function processTelegramOutbox(limit=12){
   const messages=(data??[]) as OutboxItem[];
   let sent=0,failed=0,dead=0;
   for(const item of messages){
+    let sendStarted=false,accepted=false;
+    // Compare the attempt number to avoid writing over a newer claim.
+    const updateClaim=async(values:Record<string,unknown>)=>{
+      const {data,error}=await (supabaseAdmin as any).from("telegram_outbox").update(values).eq("id",item.id).eq("status","processing").eq("attempts",item.attempts).select("id");
+      if(error||data?.length!==1)throw Error("telegram_queue_claim_lost");
+    };
     try{
+      // A stale processing claim may have reached Telegram before the old worker stopped.
+      if(item.last_error===SEND_STARTED||item.last_error===DELIVERY_UNCERTAIN){
+        await updateClaim({status:"dead",last_error:DELIVERY_UNCERTAIN,updated_at:new Date().toISOString()});dead++;continue;
+      }
       // Never send a time-sensitive offer after its advertised deadline.
       if(item.source==="promo_annual_20261119" && Date.now()>=Date.parse("2026-11-20T03:00:00Z")){
         const {error:expireError}=await supabaseAdmin.from("telegram_outbox" as any)
@@ -121,16 +132,19 @@ export async function processTelegramOutbox(limit=12){
           if(error)throw Error("telegram_queue_state_write_failed");dead++;continue;
         }
       }
+      // Durable marker BEFORE the network call. If a worker crashes, the next claim will not resend.
+      await updateClaim({last_error:SEND_STARTED,updated_at:new Date().toISOString()});
+      sendStarted=true;
       if(item.source===BANNER_RELEASE_EVENT){
         await sendBannerReleasePhoto(item.target,item.text);
       }else{
         await rawTelegramSend(item.target,item.text,item.source===RAFFLE_PRESENCE_EVENT);
       }
-      const {error:saveError}=await supabaseAdmin.from("telegram_outbox" as any).update({
-        status:"sent",delivered_at:new Date().toISOString(),last_error:null,
-        updated_at:new Date().toISOString()
-      }).eq("id",item.id);
-      if(saveError)throw new Error("telegram_queue_state_write_failed");
+      accepted=true;
+      await updateClaim({status:"sent",delivered_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()});
+      sent++;
+      // Follow-up logging is separate: a log failure cannot reopen a delivered message.
+      try{
       if(item.server_id && item.alert_event){
         await supabaseAdmin.from("notifications_log").insert({
           server_id:item.server_id,incident_id:item.incident_id??null,
@@ -141,18 +155,15 @@ export async function processTelegramOutbox(limit=12){
       if(item.incident_id && item.alert_event?.includes("offline")){
         await supabaseAdmin.from("incidents").update({alert_sent:true}).eq("id",item.incident_id);
       }
-      sent++;
+      }catch{console.error("[telegram-outbox] post-delivery log failed");}
     }catch(err){
       const status=err instanceof TelegramSendError?err.status:0;
       const retries=item.attempts;
-      const isDead=isPermanentTelegramError(status)||retries>=Math.max(1,item.max_attempts||7);
+      if(item.last_error===SEND_STARTED||item.last_error===DELIVERY_UNCERTAIN||(!sendStarted&&err instanceof Error&&err.message==="telegram_queue_claim_lost")){failed++;continue;}
+      const action=telegramFailureAction(status,err instanceof TelegramSendError&&err.confirmedRejected,sendStarted,accepted);
+      const isDead=action!=="retry"||retries>=Math.max(1,item.max_attempts||7);
       const delay=nextBackoffSeconds(retries,err instanceof TelegramSendError?err.retryAfter:null);
-      await supabaseAdmin.from("telegram_outbox" as any).update({
-        status:isDead?"dead":"pending",
-        last_error:status?`telegram_http_${status}`:"telegram_transport_error",
-        next_attempt_at:new Date(Date.now()+delay*1000).toISOString(),
-        updated_at:new Date().toISOString()
-      }).eq("id",item.id);
+      try{await updateClaim({status:isDead?"dead":"pending",last_error:action==="uncertain"?DELIVERY_UNCERTAIN:status?`telegram_http_${status}`:"telegram_pre_send_error",next_attempt_at:new Date(Date.now()+delay*1000).toISOString(),updated_at:new Date().toISOString()});}catch{console.error("[telegram-outbox] claim state write failed");}
       if(isDead)dead++;else failed++;
     }
     // Prevent a burst if many alerts share the same Telegram bot.
