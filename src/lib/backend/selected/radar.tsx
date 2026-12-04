@@ -1,3 +1,5 @@
+import {RadarBrasil} from "@/components/radar/radar-brasil";
+import {CloudflareApiError} from "@/lib/backend/cloudflare-client";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { ShieldCheck, Info, RefreshCw } from "lucide-react";
@@ -7,6 +9,14 @@ import { RadarBloqueiosDashboard, type RadarView } from "@/components/radar/rada
 const RADAR_URL="https://streammonitor-dns-history.victorsampaio133.workers.dev/v1/radar/mine";
 
 
+async function fetchBrasil(){
+ const {data:{session},error}=await supabase.auth.getSession();
+ const jwt=session?.access_token,key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+ if(error||!jwt||!key)throw new CloudflareApiError(401,"authentication_required");
+ const res=await fetch("/api/radar-brasil",{headers:{Authorization:"Bearer "+jwt,"x-sm-public-key":key,Accept:"application/json"},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(16000)});
+ if(!res.ok)throw new CloudflareApiError(res.status,"radar_unavailable");
+ return res.json();
+}
 export default function ResellerRadar(){
   const query=useQuery<RadarView>({
     queryKey:["tenant-radar-bloqueios-v1"],
@@ -35,6 +45,7 @@ export default function ResellerRadar(){
   });
   const refresh=useCallback(()=>{void query.refetch();},[query.refetch]);
   return <div className="space-y-5">
+    <RadarBrasil fetchSnapshot={fetchBrasil}/>
     <div className="rounded-xl border border-blue-500/25 bg-blue-500/10 p-4">
       <div className="flex items-center gap-2 text-sm font-semibold text-blue-300">
         <ShieldCheck className="h-5 w-5"/> Radar Inteligente DNS — Suas DNS
