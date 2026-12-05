@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots", "public_reseller_landings",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots", "public_reseller_landings", "achievement_snapshot",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots" | "public_reseller_landings">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots" | "public_reseller_landings" | "achievement_snapshot">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -151,6 +151,18 @@ async function readResource(resource: Resource, page: number) {
       .select("name,current_status,last_checked_at",{count:"exact"}).eq("is_public",true).order("name").limit(1000);
     if(directoryError||!Array.isArray(data)||count!==data.length)throw new Error("directory_incomplete");
     return {records:data,has_more:false,total_count:count};
+  }
+  if (resource === "achievement_snapshot") {
+    if(page!==0)throw Error("achievement_page_invalid");
+    const api=supabaseAdmin as any;
+    const [catalog,unlocked]=await Promise.all([
+      api.from("achievements").select("code,emoji,title,description",{count:"exact"}).order("code").limit(100),
+      api.from("user_achievements").select("id,user_id,achievement_code,unlocked_at,server_id",{count:"exact"}).order("id").limit(5000)
+    ]);
+    if([catalog,unlocked].some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length))throw Error("achievement_export_incomplete");
+    const records=[{catalog:catalog.data,unlocked:unlocked.data}];
+    if(JSON.stringify(records).length>1500000)throw Error("achievement_export_oversize");
+    return {records,has_more:false,total_count:1};
   }
   if (resource === "public_reseller_landings") {
     if (page !== 0) throw new Error("landing_page_invalid");
