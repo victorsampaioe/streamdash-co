@@ -1,0 +1,4 @@
+export type AuditRecord={id:string;label:string;target_url:string;status:string;http_status:number|null;duration_ms:number|null;screenshot_storage_path:string|null;checked_at:string|null;diagnostic:string|null;probe_mode:string|null};
+export type AuditResult={label:string;url:string;status:"ok"|"failed"|"partial"|"unavailable";httpStatus:number|null;durationMs:number|null;screenshot:boolean;mode:"browser"|"http";diagnostic:string|null;checkId:string};
+export type BrowserProbe={checkId:string;httpStatus:number|null;durationMs:number;hasExpectedContent:boolean;errorCode:"none"|"browser_network_failure"|"browser_timeout"|"browser_invalid_response"};
+export type AuditApi={list:()=>Promise<AuditRecord[]>;run:()=>Promise<{results:AuditResult[];mode:"browser"|"http"}>;saveBrowserProbe:(input:{data:BrowserProbe})=>Promise<{updated:boolean}>;open:(path:string)=>Promise<void>};

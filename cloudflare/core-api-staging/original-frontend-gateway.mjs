@@ -1,3 +1,4 @@
+import {nativeAuditLab} from "./audit-lab.mjs";
 import {nativePublicServerStatus} from "./public-server-status.mjs";
 import {nativeHelpSettings} from "./help-settings-read.mjs";
 import {nativeAchievements} from "./achievements-read.mjs";
@@ -312,6 +313,7 @@ export default {
      return new Response(response.body,{status:response.status,headers});
     }catch{return fail(503);}
    }
+   if(["/cf-api/v1/admin/audit-lab","/cf-api/v1/admin/audit-lab/run"].includes(url.pathname)){try{return await nativeAuditLab(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/admin/radar-bloqueios")return nativeRadarAdmin(request,env,url);
    const raffle=/^\/cf-api\/v1\/raffles\/(access|drafts|open|history)$/.exec(url.pathname);
    if(raffle){try{return await nativeRaffleRead(request,env,url,raffle[1]);}catch{return fail(503);}}
