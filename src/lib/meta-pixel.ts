@@ -1,7 +1,7 @@
 import { canTrack, onConsentChange } from "@/lib/consent";
 
-/** Pixel do Stream Monitor no Meta (conta de anúncios 1813033566413744). */
-const PIXEL_ID = "2289395685308884";
+/** Pixel do Stream Monitor no Meta (conta de anúncios 1145897645006922). */
+const PIXEL_ID = "1549237740374438";
 const ALLOWED_HOSTS = ["streammonitor.site", "www.streammonitor.site", "localhost"];
 const PRIVATE_PREFIXES = ["/app", "/admin", "/player", "/reset-password", "/verify-email"];
 
