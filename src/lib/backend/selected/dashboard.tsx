@@ -174,9 +174,9 @@ export default function Dashboard() {
       )}
 
 
-      <section className="rounded-2xl border border-blue-500/25 bg-[#08162c] p-5 text-white sm:p-6">
+      <section className="sm-next-welcome rounded-2xl border border-blue-500/25 bg-[#08162c] p-5 text-white sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div><p className="text-xs font-semibold text-sky-300">Meu painel</p><h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{firstName?"Olá, "+capitalize(firstName)+"!":"Bem-vindo ao Stream Monitor!"}</h1><p className="mt-1 text-sm text-slate-300">O que você quer fazer hoje?</p></div>
+          <div><p className="text-xs font-semibold text-sky-300">Meu painel</p><h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{firstName?"Olá, "+capitalize(firstName)+"!":"Bem-vindo ao Stream Monitor!"}</h1><p className="mt-1 text-sm text-slate-300">Ative aplicativos, crie artes e acompanhe seus servidores em um só lugar.</p></div>
           <Link to="/app/servers/new"><Button className="gap-2 rounded-xl"><Plus size={16}/>Novo servidor</Button></Link>
         </div>
         <div className="mt-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -184,7 +184,7 @@ export default function Dashboard() {
             {to:"/app/ativacao-aplicativos",title:"Ativar aplicativos",desc:"Compre licenças",icon:Smartphone,color:"text-cyan-300",bg:"bg-cyan-400/10"},
             {to:"/vitrine-futebol",title:"Criar artes",desc:"Futebol e vitrines",icon:Sparkles,color:"text-violet-300",bg:"bg-violet-400/10"},
             {to:"/app/servers",title:"Meus servidores",desc:"Monitoramento DNS",icon:ServerIcon,color:"text-emerald-300",bg:"bg-emerald-400/10"},
-            {to:"/app/subscription",title:"Minha assinatura",desc:"Plano e renovação",icon:CreditCard,color:"text-blue-300",bg:"bg-blue-400/10"},
+            {to:"/app/radar-bloqueios",title:"Radar Brasil",desc:"Diagnósticos e rede",icon:Activity,color:"text-blue-300",bg:"bg-blue-400/10"},
           ].map(item=><Link key={item.to} to={item.to} className="group flex min-w-0 flex-col gap-2 rounded-xl border border-white/10 bg-white/[0.035] p-3 transition hover:border-sky-400/40 hover:bg-white/[0.07] sm:flex-row sm:items-center"><span className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-lg "+item.bg+" "+item.color}><item.icon size={19}/></span><span className="min-w-0 flex-1"><span className="block text-sm font-bold leading-tight">{item.title}</span><span className="mt-1 block text-[11px] text-slate-400">{item.desc}</span></span><ArrowRight className="hidden h-4 w-4 shrink-0 text-slate-400 group-hover:text-sky-300 xl:block"/></Link>)}
         </div>
       </section>
