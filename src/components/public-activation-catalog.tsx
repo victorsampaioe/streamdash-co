@@ -9,12 +9,27 @@ import {useSubscription} from "@/hooks/use-subscription";
 import {loadDashboardCatalog,demoAccess,type ActivationApp} from "@/lib/backend/selected/activation-catalog-access";
 type App=ActivationApp;
 const money=(c:number)=>(c/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-async function loadCatalog():Promise<App[]>{
- const response=await fetch("https://streammonitor.site/api/public/activation-catalog",{headers:{Accept:"application/json"},cache:"no-store",credentials:"omit"});
- if(!response.ok)throw Error("Catálogo indisponível");
- const data=await response.json();
- if(!Array.isArray(data.items)||data.items.length>300||data.items.some((a:App)=>!a||typeof a.name!=="string"||!Number.isSafeInteger(a.priceCents)||a.priceCents<100))throw Error("Catálogo indisponível");
- return data.items;
+// Both endpoints expose the same public-only D1 catalog. Keep the public route
+// as the primary source; the isolated Cloudflare route protects against an
+// origin returning HTML instead of JSON. Never substitute invented prices.
+async function loadCatalog({signal}:{signal:AbortSignal}):Promise<App[]>{
+ const endpoints=["https://streammonitor.site/api/public/activation-catalog","https://staging.streammonitor.site/api/public/activation-catalog"];
+ for(const endpoint of endpoints){
+  if(signal.aborted)throw signal.reason;
+  const controller=new AbortController();
+  const cancel=()=>controller.abort(signal.reason);
+  signal.addEventListener("abort",cancel,{once:true});
+  const timer=setTimeout(()=>controller.abort(),5000);
+  try{
+   const response=await fetch(endpoint,{headers:{Accept:"application/json"},cache:"no-store",credentials:"omit",signal:controller.signal});
+   if(!response.ok||!response.headers.get("content-type")?.includes("application/json"))continue;
+   const data=await response.json();
+   if(!Array.isArray(data.items)||data.items.length>300||data.items.some((a:App)=>!a||typeof a.name!=="string"||!Number.isSafeInteger(a.priceCents)||a.priceCents<100))continue;
+   return data.items;
+  }catch(error){if(signal.aborted)throw error;}
+  finally{clearTimeout(timer);signal.removeEventListener("abort",cancel);}
+ }
+ throw Error("Catálogo indisponível");
 }
 export function PublicActivationCatalog({demo=false}:{demo?:boolean}={}){
  const [term,setTerm]=useState(""),[selected,setSelected]=useState<App|null>(null),[visibleCount,setVisibleCount]=useState(12);
