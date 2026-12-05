@@ -1,16 +1,13 @@
 import {useState} from "react";
 import {useMutation,useQuery,useQueryClient} from "@tanstack/react-query";
-import {useServerFn} from "@tanstack/react-start";
 import {Link} from "@tanstack/react-router";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Card} from "@/components/ui/card";
 import {toast} from "sonner";
 import {Trash2,Upload,RefreshCw,Video,Eye,EyeOff} from "lucide-react";
-import {
- listVideoModels,registerVideoModel,removeVideoModel,updateVideoModel
-} from "@/lib/vitrine-video-models.functions";
-import {uploadAdminVideoTemplate,validateVideoTemplateFile} from "@/lib/vitrine-video-template-upload";
+import {useVideoTemplateAdmin,nativeVideoLab} from "@/lib/backend/selected/video-admin";
+import {validateVideoTemplateFile} from "@/lib/video-template-validation";
 
 async function inspectVideo(file:File){
   const src=URL.createObjectURL(file);
@@ -38,10 +35,7 @@ async function inspectVideo(file:File){
 
 export function AdminVideoTemplatePanel(){
   const qc=useQueryClient();
-  const list=useServerFn(listVideoModels);
-  const register=useServerFn(registerVideoModel);
-  const toggle=useServerFn(updateVideoModel);
-  const remove=useServerFn(removeVideoModel);
+  const {list,create,toggle,remove}=useVideoTemplateAdmin();
   const templates=useQuery({queryKey:["video-template-catalog"],queryFn:()=>list(),staleTime:0});
   const [title,setTitle]=useState("");
   const [description,setDescription]=useState("");
@@ -51,12 +45,12 @@ export function AdminVideoTemplatePanel(){
   const [error,setError]=useState("");
   const [previewUrl,setPreviewUrl]=useState("");
   const toggleMutation=useMutation({
-    mutationFn:(args:{id:string;active:boolean})=>toggle({data:args}),
+    mutationFn:(args:{id:string;active:boolean})=>toggle(args.id,args.active),
     onSuccess:()=>{void qc.invalidateQueries({queryKey:["video-template-catalog"]});toast.success("Modelo atualizado");},
     onError:(err:Error)=>toast.error(err.message)
   });
   const removeMutation=useMutation({
-    mutationFn:(id:string)=>remove({data:{id}}),
+    mutationFn:(id:string)=>remove(id),
     onSuccess:()=>{void qc.invalidateQueries({queryKey:["video-template-catalog"]});toast.success("Vídeo removido");},
     onError:(err:Error)=>toast.error(err.message)
   });
@@ -67,10 +61,8 @@ export function AdminVideoTemplatePanel(){
       validateVideoTemplateFile(file);
       if(title.trim().length<2)throw new Error("Informe um título para o vídeo.");
       const info=await inspectVideo(file);
-      const path=await uploadAdminVideoTemplate(file,setProgress);
-      await register({data:{title:title.trim(),description:description.trim(),
-        path,seconds:info.seconds,width:info.width,height:info.height,bytes:file.size}});
-      toast.success("Vídeo cadastrado para as revendas!");
+      await create(file,{title:title.trim(),description:description.trim(),seconds:info.seconds,width:info.width,height:info.height},setProgress);
+      toast.success(nativeVideoLab?"Vídeo cadastrado no ambiente isolado.":"Vídeo cadastrado para as revendas!");
       setTitle("");setDescription("");setFile(null);setProgress(0);
       await qc.invalidateQueries({queryKey:["video-template-catalog"]});
     }catch(err){
@@ -87,10 +79,11 @@ export function AdminVideoTemplatePanel(){
         gerar uma versão personalizada com a própria logo e WhatsApp.
         Você controla quais vídeos aparecem na biblioteca.
       </p>
-      <Link to="/vitrine-video-modelos"
+      {!nativeVideoLab&&<Link to="/vitrine-video-modelos"
         className="mt-3 inline-block text-sm font-semibold text-blue-300 underline">
         Abrir a biblioteca do revendedor
-      </Link>
+      </Link>}
+      {nativeVideoLab&&<p role="status" className="mt-3 text-sm text-amber-300">Biblioteca isolada de teste no R2. Os vídeos existentes ainda não foram importados e nada é publicado para clientes.</p>}
     </header>
     <Card className="space-y-4 border-blue-400/30 p-5">
       <h2 className="text-lg font-bold">Adicionar vídeo MP4</h2>
@@ -116,9 +109,7 @@ export function AdminVideoTemplatePanel(){
           }}/>
       </label>
       <p className="text-xs text-muted-foreground">
-        MP4 até 100 MB e 120 segundos. Para vídeos maiores que 6 MB,
-        o upload utiliza transferência resumível. Cadastre apenas vídeos
-        próprios ou com autorização de divulgação.
+        {nativeVideoLab?"Teste: MP4 até 16 MB e 120 segundos.":"MP4 até 100 MB e 120 segundos, com transferência resumível."} Cadastre apenas vídeos próprios ou com autorização de divulgação.
       </p>
       {file&&<p className="text-sm text-blue-500">{file.name} · {(file.size/1048576).toFixed(1)} MB</p>}
       {error&&<p className="text-sm text-red-500" role="alert">{error}</p>}
@@ -130,7 +121,7 @@ export function AdminVideoTemplatePanel(){
       </div>}
       <Button onClick={()=>void submit()} disabled={busy||!file||!title.trim()||!!error}>
         {busy?<RefreshCw className="mr-2 h-4 w-4 animate-spin"/>:<Upload className="mr-2 h-4 w-4"/>}
-        {busy?"Salvando MP4...":"Publicar vídeo na biblioteca"}
+        {busy?"Salvando MP4...":nativeVideoLab?"Cadastrar vídeo de teste":"Publicar vídeo na biblioteca"}
       </Button>
     </Card>
     <section className="space-y-3">
@@ -149,7 +140,7 @@ export function AdminVideoTemplatePanel(){
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-bold">{model.title}</h3>
               <span className={model.active?"text-xs text-green-600":"text-xs text-muted-foreground"}>
-                {model.active?"Publicado":"Oculto"}
+                {model.active?(nativeVideoLab?"Ativo no teste":"Publicado"):"Oculto"}
               </span>
             </div>
             <p className="text-sm text-muted-foreground">{model.description}</p>

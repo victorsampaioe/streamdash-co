@@ -1,0 +1,2 @@
+-- Native video staging only; no existing catalog is overwritten.
+CREATE TABLE IF NOT EXISTS migration_video_lab_models(id TEXT PRIMARY KEY,title TEXT NOT NULL,description TEXT NOT NULL,storage_path TEXT NOT NULL UNIQUE,duration_seconds INTEGER NOT NULL,width INTEGER NOT NULL,height INTEGER NOT NULL,size_bytes INTEGER NOT NULL,active INTEGER NOT NULL CHECK(active IN(0,1)),sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,created_by TEXT NOT NULL,deleted_at TEXT);

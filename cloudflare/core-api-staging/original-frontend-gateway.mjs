@@ -280,6 +280,7 @@ async function rankingRead(request,env,url){
 }
 
 const vitrinePath=(pathname)=>{
+ if(/^\/cf-api\/v1\/vitrine\/video-lab(?:\/(?:create|toggle|remove|file\/[0-9a-f-]{36}))?$/.test(pathname))return pathname.replace("/cf-api/v1/vitrine","/native");
  const exact={"/cf-api/v1/vitrine/identity":"/native/identity","/cf-api/v1/vitrine/generations":"/native/generations","/cf-api/v1/vitrine/quota":"/native/quota","/cf-api/v1/vitrine/brand":"/native/brand","/cf-api/v1/vitrine/brand/logo":"/native/brand/logo","/cf-api/v1/vitrine/ai/generate":"/native/generate","/cf-api/v1/vitrine/catalog":"/native/catalog","/cf-api/v1/vitrine/catalog/detail":"/native/catalog/detail"};
  if(Object.hasOwn(exact,pathname))return exact[pathname];
  const generation=/^\/cf-api\/v1\/vitrine\/generations\/([0-9a-f-]{36})\/file$/.exec(pathname);
