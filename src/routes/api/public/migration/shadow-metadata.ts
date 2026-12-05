@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots", "public_reseller_landings", "achievement_snapshot",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots", "public_reseller_landings", "achievement_snapshot", "help_settings_snapshot",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots" | "public_reseller_landings" | "achievement_snapshot">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots" | "public_reseller_landings" | "achievement_snapshot" | "help_settings_snapshot">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -151,6 +151,19 @@ async function readResource(resource: Resource, page: number) {
       .select("name,current_status,last_checked_at",{count:"exact"}).eq("is_public",true).order("name").limit(1000);
     if(directoryError||!Array.isArray(data)||count!==data.length)throw new Error("directory_incomplete");
     return {records:data,has_more:false,total_count:count};
+  }
+  if (resource === "help_settings_snapshot") {
+    if(page!==0)throw Error("help_page_invalid");
+    const api=supabaseAdmin as any;
+    const [help,legacy,links]=await Promise.all([
+      api.from("reseller_help_settings").select("owner_id,slug,display_name,tagline,logo_url,whatsapp,enabled",{count:"exact"}).order("owner_id").limit(1000),
+      api.from("reseller_pages").select("owner_id,slug,display_name,tagline,logo_url,whatsapp",{count:"exact"}).order("owner_id").limit(1000),
+      api.from("reseller_help_servers").select("owner_id,server_id",{count:"exact"}).order("owner_id").order("server_id").limit(5000)
+    ]);
+    if([help,legacy,links].some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length))throw Error("help_export_incomplete");
+    const records=[{help:help.data,legacy:legacy.data,links:links.data}];
+    if(JSON.stringify(records).length>1500000)throw Error("help_export_oversize");
+    return {records,has_more:false,total_count:1};
   }
   if (resource === "achievement_snapshot") {
     if(page!==0)throw Error("achievement_page_invalid");

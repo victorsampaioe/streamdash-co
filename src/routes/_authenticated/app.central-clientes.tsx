@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import {loadHelpSettings,saveHelpSettings,helpSettingsReadOnly} from "@/lib/backend/selected/help-settings";
+import type {HelpForm} from "@/lib/help-settings-contract";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,11 +16,6 @@ export const Route = createFileRoute("/_authenticated/app/central-clientes")({
   component: CustomerHelpSettings,
 });
 
-type HelpForm = {
-  slug:string;display_name:string;tagline:string;logo_url:string;
-  whatsapp:string;enabled:boolean;
-};
-type ServerInfo = {id:string;name:string};
 const defaults:HelpForm={slug:"",display_name:"",tagline:"Central de Ajuda",logo_url:"",whatsapp:"",enabled:true};
 function slugify(value:string) {
   return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
@@ -32,22 +28,7 @@ function CustomerHelpSettings(){
   const {data:account,isLoading}=useQuery({
     queryKey:["customer-help-settings-account"],
     queryFn:async()=>{
-      const {data:{user},error}=await supabase.auth.getUser();
-      if(error||!user)throw new Error("Faça login para configurar a central.");
-      const [help,legacy,servers,allowed]=await Promise.all([
-        (supabase as any).from("reseller_help_settings").select("*").eq("owner_id",user.id).maybeSingle(),
-        (supabase as any).from("reseller_pages").select("slug,display_name,tagline,logo_url,whatsapp").eq("owner_id",user.id).maybeSingle(),
-        supabase.from("servers").select("id,name").eq("owner_id",user.id).order("name"),
-        (supabase as any).from("reseller_help_servers").select("server_id").eq("owner_id",user.id)
-      ]);
-      for(const r of [help,legacy,servers,allowed])if(r.error)throw r.error;
-      return {
-        userId:user.id,
-        settings:help.data as HelpForm|null,
-        legacy:legacy.data as Partial<HelpForm>|null,
-        servers:(servers.data??[]) as ServerInfo[],
-        selected:(allowed.data??[]).map((row:{server_id:string})=>row.server_id) as string[],
-      };
+      return loadHelpSettings();
     }
   });
   useEffect(()=>{
@@ -67,25 +48,7 @@ function CustomerHelpSettings(){
       const name=form.display_name.trim();
       if(slug.length<2)throw new Error("Escolha um link válido, com pelo menos 2 caracteres.");
       if(name.length<2)throw new Error("Informe o nome da central.");
-      const {error:settingsError}=await (supabase as any).from("reseller_help_settings").upsert({
-        owner_id:account.userId,slug,display_name:name,
-        tagline:form.tagline.trim().slice(0,160)||"Central de Ajuda",
-        logo_url:form.logo_url.trim()||null,whatsapp:form.whatsapp.replace(/\D/g,"")||null,
-        enabled:form.enabled,updated_at:new Date().toISOString()
-      },{onConflict:"owner_id"});
-      if(settingsError)throw new Error(settingsError.code==="23505"?"Esse link já está em uso por outra revenda.":settingsError.message);
-      const previous=new Set(account.selected);
-      const next=new Set(selected);
-      const inserts=selected.filter(id=>!previous.has(id));
-      const removals=account.selected.filter(id=>!next.has(id));
-      if(inserts.length){
-        const {error}=await (supabase as any).from("reseller_help_servers").insert(inserts.map(server_id=>({owner_id:account.userId,server_id})));
-        if(error)throw error;
-      }
-      if(removals.length){
-        const {error}=await (supabase as any).from("reseller_help_servers").delete().eq("owner_id",account.userId).in("server_id",removals);
-        if(error)throw error;
-      }
+      await saveHelpSettings(account,form,selected,slug,name);
       return slug;
     },
     onSuccess:slug=>{
@@ -114,6 +77,7 @@ function CustomerHelpSettings(){
         <span className="rounded-full bg-white/10 px-3 py-1.5">Sem expor DNS privados</span>
       </div>
     </section>
+    {helpSettingsReadOnly&&<Card role="status" className="p-4 text-sm text-muted-foreground">Ambiente de migração: consulta das configurações existentes. Alterações ainda não são salvas aqui.</Card>}
     {isLoading?<Card className="p-6">Carregando suas configurações...</Card>:!account?<Card className="p-6">Não foi possível consultar sua conta.</Card>:<>
       <Card className="border-sky-500/20 p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-2 font-bold"><Link2 className="h-5 w-5 text-sky-500"/> Link exclusivo da central</div>
@@ -142,7 +106,7 @@ function CustomerHelpSettings(){
           <p className="flex items-start gap-2 text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500"/> A central pública não mostra host, usuário nem senha de seus servidores.</p>
         </Card>
       </div>
-      <Button className="h-12 gap-2 bg-blue-600 text-white hover:bg-blue-500" disabled={save.isPending} onClick={()=>save.mutate()}><Save className="h-4 w-4"/>{save.isPending?"Salvando...":"Salvar Central de Ajuda"}</Button>
+      <Button className="h-12 gap-2 bg-blue-600 text-white hover:bg-blue-500" disabled={helpSettingsReadOnly||save.isPending} onClick={()=>save.mutate()}><Save className="h-4 w-4"/>{save.isPending?"Salvando...":"Salvar Central de Ajuda"}</Button>
     </>}
   </div>;
 }

@@ -1,3 +1,4 @@
+import {nativeHelpSettings} from "./help-settings-read.mjs";
 import {nativeAchievements} from "./achievements-read.mjs";
 import {nativeLanding} from "./public-landing.mjs";
 import {nativeRadarAdmin} from "../radar-bloqueios/native-admin.mjs";
@@ -312,6 +313,7 @@ export default {
    if(url.pathname==="/cf-api/v1/admin/radar-bloqueios")return nativeRadarAdmin(request,env,url);
    const raffle=/^\/cf-api\/v1\/raffles\/(access|drafts|open|history)$/.exec(url.pathname);
    if(raffle){try{return await nativeRaffleRead(request,env,url,raffle[1]);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/help/settings"){try{return await nativeHelpSettings(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/achievements"){try{return await nativeAchievements(request,env,url);}catch{return fail(503);}}
    const landing=/^\/cf-api\/v1\/public\/landing\/([a-z0-9-]{1,64})$/.exec(url.pathname);
    if(landing){try{return await nativeLanding(request,env,url,landing[1]);}catch{return fail(503);}}
