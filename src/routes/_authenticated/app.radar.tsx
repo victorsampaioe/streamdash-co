@@ -145,7 +145,7 @@ function RadarPage() {
   );
 }
 function Metric({icon,label,value,description}:{icon:ReactNode;label:string;value:number;description:string}){
-  return <div className="rounded-2xl border border-sky-500/15 bg-card/80 p-3.5">
+  return <div className="sm-radar-metric rounded-2xl border border-sky-500/15 bg-card/80 p-3.5">
     <div className="flex items-center gap-2 text-sky-300">{icon}<span className="text-xs font-semibold text-muted-foreground">{label}</span></div>
     <div className="mt-2 text-2xl font-extrabold tabular-nums">{value}</div>
     <p className="mt-1 text-[11px] text-muted-foreground">{description}</p>

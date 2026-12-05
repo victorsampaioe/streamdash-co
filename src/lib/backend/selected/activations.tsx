@@ -298,7 +298,7 @@ export default function AppActivationPage() {
       toast.info("Nenhuma mudança até agora. O acompanhamento automático continua ativo.");
     }
   }
-  return <div className="sm-blue-activation mx-auto max-w-[1600px] space-y-5 pb-16">
+  return <div className="sm-blue-activation sm-next-activation mx-auto max-w-[1600px] space-y-5 pb-16">
     <header className="sm-blue-hero relative isolate overflow-hidden rounded-[26px] border border-cyan-400/20 bg-gradient-to-br from-[#061326] via-[#0b2345] to-[#0d1938] px-6 py-7 text-white shadow-xl sm:px-8 sm:py-9">
       <div className="pointer-events-none absolute -right-16 -top-24 h-96 w-96 rounded-full bg-cyan-500/15 blur-3xl" aria-hidden="true"/>
       <div className="relative grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_190px_220px]">
