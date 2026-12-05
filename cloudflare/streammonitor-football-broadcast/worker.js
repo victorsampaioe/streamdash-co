@@ -472,7 +472,7 @@ async function basketballBackgroundV2(request,env){
 }
 
 // Basketball-specific evidence. Never reuse the football cache or league TV guesses.
-const BASKET_CHANNELS=[["NBA League Pass",/\bnba\s+league\s+pass\b/i],["Prime Video",/\b(?:amazon\s+)?prime\s+video\b/i],["Disney+",/\bdisney\s*\+/i],["ESPN 4",/\bespn\s*4\b/i],["ESPN 3",/\bespn\s*3\b/i],["ESPN 2",/\bespn\s*2\b/i],["ESPN",/\bespn\b(?!\s*[234])/i],["SporTV 3",/\bsportv\s*3\b/i],["SporTV 2",/\bsportv\s*2\b/i],["SporTV",/\bsportv\b(?!\s*[23])/i],["BandSports",/\bbandsports\b/i],["CazéTV",/\bcaz[eé]\s*tv\b/i],["NBA Brasil (YouTube)",/\bnba brasil\b.{0,30}\byoutube\b/i],["NBB (YouTube)",/\b(?:nbb|liga nacional de basquete)\b.{0,35}\byoutube\b/i],["DAZN",/\bdazn\b/i],["Courtside 1891",/\bcourtside\s*1891\b/i],["TNT Sports",/\btnt\s*sports\b/i],["Max",/\bhbo\s*max\b/i],["NSports",/\bnsports\b/i],["Canal GOAT",/\bcanal\s+goat\b/i],["XSPORTS",/\bxsports\b/i]];
+const BASKET_CHANNELS=[["NBA League Pass",/\bnba\s+league\s+pass\b/i],["Prime Video",/\b(?:amazon\s+)?prime\s+video\b/i],["Disney+",/\bdisney\s*\+/i],["ESPN 4",/\bespn\s*4\b/i],["ESPN 3",/\bespn\s*3\b/i],["ESPN 2",/\bespn\s*2\b/i],["ESPN",/\bespn\b(?!\s*[234])/i],["SporTV 3",/\bsportv\s*3\b/i],["SporTV 2",/\bsportv\s*2\b/i],["SporTV",/\bsportv\b(?!\s*[23])/i],["BandSports",/\bbandsports\b/i],["CazéTV",/\bcaz[eé]\s*tv\b/i],["NBA Brasil (YouTube)",/\bnba brasil\b.{0,30}\byoutube\b/i],["NBB (YouTube)",/\b(?:(?:nbb|liga nacional de basquete)\b.{0,35}\byoutube|youtube\b.{0,25}\b(?:nbb|liga nacional de basquete))\b/i],["TV Sesi Franca Basquete",/\b(?:tv\s+sfb|tv\s+sesi\s+franca(?:\s+basquete)?)\b/i],["BasqueteTV",/\bbasquete\s*tv\b/i],["DAZN",/\bdazn\b/i],["Courtside 1891",/\bcourtside\s*1891\b/i],["TNT Sports",/\btnt\s*sports\b/i],["Max",/\bhbo\s*max\b/i],["NSports",/\bnsports\b/i],["Canal GOAT",/\bcanal\s+goat\b/i],["XSPORTS",/\bxsports\b/i]];
 const BASKET_PRESS=["nba.com","lnb.com.br","fiba.basketball","euroleaguebasketball.net","espn.com.br","ge.globo.com","lance.com.br","uol.com.br","terra.com.br","cnnbrasil.com.br","olhardigital.com.br","noataque.com.br","band.uol.com.br","sportingnews.com","theplayoffs.com.br","jumperbrasil.com.br","basquetebrasil.org.br","cbb.com.br"];
 function basketTrusted(link){try{const u=new URL(link);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&BASKET_PRESS.some(d=>u.hostname===d||u.hostname.endsWith("."+d));}catch{return false;}}
 function basketDateMention(text,date){
@@ -483,7 +483,7 @@ function basketDateMention(text,date){
 function basketTeamMention(text,name){
  const t=norm(text),n=canonicalTeam(name);if(!n)return false;
  if((" "+t+" ").includes(" "+n+" "))return true;
- const aliases={"united states":["eua","estados unidos","usa"],"usa":["eua","estados unidos","united states"],"estados unidos":["eua","usa","united states"],"boston celtics":["celtics"],"los angeles lakers":["lakers"],"golden state warriors":["warriors"],"new york knicks":["knicks"],"denver nuggets":["nuggets"],"miami heat":["miami heat"],"chicago bulls":["bulls"],"oklahoma city thunder":["thunder"],"cleveland cavaliers":["cavaliers"],"san antonio spurs":["spurs"]};
+ const aliases={"united states":["eua","estados unidos","usa"],"usa":["eua","estados unidos","united states"],"estados unidos":["eua","usa","united states"],"boston celtics":["celtics"],"los angeles lakers":["lakers"],"golden state warriors":["warriors"],"new york knicks":["knicks"],"denver nuggets":["nuggets"],"miami heat":["miami heat"],"chicago bulls":["bulls"],"oklahoma city thunder":["thunder"],"cleveland cavaliers":["cavaliers"],"san antonio spurs":["spurs"],"pato basquete":["pato"],"sesi franca":["franca"],"sesi franca basquete":["franca"],"minas storm":["minas"],"sao jose basketball":["sao jose"],"ec pinheiros":["pinheiros"],"mogi basquete":["mogi"],"caixa brasilia basquete":["brasilia"],"detroit pistons":["pistons"],"memphis grizzlies":["grizzlies"],"portland trail blazers":["trail blazers","blazers"]};
  return (aliases[n]||[]).some(a=>(" "+t+" ").includes(" "+a+" "));
 }
 async function basketNews(q){
@@ -529,6 +529,7 @@ async function basketDailyAgenda(day){
  const slug=weekday+"-"+Number(d)+"-de-"+months[Number(m)-1]+"-de-"+y;
  const sources=[
  {url:"https://ondeassistir.net.br/agenda-de-transmissoes/?oa_dia="+day,kind:"guide"},
+ {url:"https://auvaromaia.com/"+y+"/"+m+"/"+d+"/agenda-esportiva-deste-"+weekday+"-"+d+"-"+m+"-"+y+"-onde-assistir-na-tv-e-streaming/",kind:"daily-br"},
  {url:"https://www.mixvale.com.br/programacao/basquete/nba/jogos-de-hoje-"+slug+"/",kind:"nba"},
  {url:"https://www.mixvale.com.br/programacao/basquete/jogos-de-hoje-"+slug+"/",kind:"basket"}
  ];
@@ -537,6 +538,13 @@ async function basketDailyAgenda(day){
    const response=await fetch(source.url,{redirect:"manual",headers:{accept:"text/html"},signal:AbortSignal.timeout(6000)});
    if(!response.ok)return [];
    let html=(await response.text()).slice(0,900000).replace(/<(script|style|noscript|svg)\b[^>]*>[\s\S]*?<\/\1>/gi," ");
+   if(source.kind==="daily-br"){
+    const section=/<p\b[^>]*>\s*<strong>\s*BASQUETE\s*<\/strong>([\s\S]*?)<\/p>/i.exec(html);
+    if(!section)return [];
+    const heading=html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]||"";
+    if(!basketDateMention(decode(heading),day))return [];
+    return section[1].split(/<br\s*\/?\s*>/i).map(x=>decode(x).trim()).filter(x=>x.length>15&&x.length<400).map(text=>({text,source:source.url,kind:"daily-br"}));
+   }
    if(source.kind==="guide"){
     const section=/<h[2-4]\b[^>]*>\s*(?:<[^>]+>\s*)*Basquete\s*(?:<\/[^>]+>\s*)*<\/h[2-4]>/i.exec(html);
     if(!section)return [];
@@ -564,6 +572,7 @@ function agendaBasketEvidence(rows,m){
   // A dated row must contain both opponents, a time, and an explicit channel.
   if(!/\b(?:[01]?\d|2[0-3])(?:h|:)[0-5]\d\b/i.test(row.text))continue;
   const channels=BASKET_CHANNELS.filter(([,re])=>re.test(row.text)).map(([name])=>name);
+  if(row.kind==="daily-br"&&/\bnbb\b/i.test(m.league)&&/\s[–—-]\s(?:nbb)(?:\s+e\s+tv\s+sfb)?\s*\(nbb\)\s*$/i.test(row.text)&&!channels.includes("NBB (YouTube)"))channels.unshift("NBB (YouTube)");
   if(channels.length)found.push({channels:channels.slice(0,3),source:row.source});
  }
  return found;
@@ -592,7 +601,7 @@ async function basketballBroadcasts(request,env){
  const results=await Promise.all(matches.map(async m=>{
   const key="basketball:broadcast:v2:"+m.date+":"+norm(m.league)+":"+[norm(m.home),norm(m.away)].sort().join(":");
   let cached=null;try{cached=await env.VERIFIED_BROADCASTS.get(key,{type:"json"});}catch{}
-  if(cached&&Array.isArray(cached.channels)&&(!payload.forceRefresh||Date.now()-Number(cached.at)<60000))return {id:m.id,channels:cached.channels,verified:cached.channels.length>0};
+  if(cached&&Array.isArray(cached.channels)&&cached.channels.length&&(!payload.forceRefresh||Date.now()-Number(cached.at)<60000))return {id:m.id,channels:cached.channels,verified:cached.channels.length>0};
   const [y,mo,d]=m.date.split("-");
   const q=m.home+" x "+m.away+" "+m.league+" basquete onde assistir "+d+"/"+mo+"/"+y;
   const rows=await basketNews(q);

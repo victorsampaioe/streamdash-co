@@ -640,7 +640,9 @@ export async function drawUfcPng(data:FootballCanvasData,thumbnail=false):Promis
  if(m.away){fitText(ctx,m.home.toUpperCase(),495,y+49,385,27,13,"right","#fff");textLine(ctx,"×",540,y+49,36,"#ff4545","center",950);fitText(ctx,m.away.toUpperCase(),585,y+49,385,27,13,"left","#fff");}
  else fitText(ctx,m.home.toUpperCase(),540,y+49,875,27,12,"center","#fff");
  ctx.fillStyle="#352027";rounded(ctx,185,y+73,710,23,10);ctx.fill();
- fitText(ctx,((m.broadcasts||[]).slice(0,3).join(" | ")||"Transmissão não informada")+"  •  "+(m.time||"A confirmar"),540,y+84,685,16,10,"center","#fff");
+ const channel=(m.broadcasts||[]).slice(0,3).join(" | ")||"Transmissão não informada";
+ const timing=m.cardStartTime?"Início do card: "+m.cardStartTime:/^\d{2}:\d{2}$/.test(m.time)?m.time:"";
+ fitText(ctx,channel+(timing?"  •  "+timing:""),540,y+84,685,16,10,"center","#fff");
  }
  const phone=formatBrazilianWhatsApp(data.contact);
  if(phone){const x=35,y=982,w=525,h=73;ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=12;ctx.fillStyle="#063320ed";rounded(ctx,x,y,w,h,24);ctx.fill();ctx.strokeStyle="#36e96b";ctx.lineWidth=3;rounded(ctx,x,y,w,h,24);ctx.stroke();ctx.restore();whatsappIcon(ctx,x+16,y+14);textLine(ctx,"FALE PELO WHATSAPP",x+80,y+21,15,"#baffd0");fitText(ctx,phone,x+80,y+49,w-105,31,18,"left","#fff");}

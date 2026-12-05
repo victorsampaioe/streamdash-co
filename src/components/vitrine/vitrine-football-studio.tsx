@@ -54,7 +54,7 @@ async function compactCrest(input:string):Promise<string>{
     };
     image.onerror=()=>{clearTimeout(timer);resolve("");};
     timer=setTimeout(()=>resolve(""),5000);
-    if(/^https:\/\/a\.espncdn\.com\//i.test(input))image.crossOrigin="anonymous";
+    if(/^https:\/\/(?:a\.espncdn\.com|dcf17fmbywxbi\.cloudfront\.net)\//i.test(input))image.crossOrigin="anonymous";
     image.src=input;
   });
 }
@@ -319,7 +319,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       await Promise.all(Object.entries(received).map(async([url,data])=>{
         images[url]=await compactCrest(data);
       }));
-      if(sport==="basketball")await Promise.all(crestUrls.filter(url=>!images[url]&&/^https:\/\/a\.espncdn\.com\/i\/teamlogos\/nba\//i.test(url)).map(async url=>{images[url]=await compactCrest(url);}));
+      if(sport==="basketball")await Promise.all(crestUrls.filter(url=>!images[url]&&/^https:\/\/(?:a\.espncdn\.com\/i\/teamlogos\/nba\/|dcf17fmbywxbi\.cloudfront\.net\/api-sports\/basketball\/teams\/)/i.test(url)).map(async url=>{images[url]=await compactCrest(url);}));
       if(cancelled)return;
       setCrestMedia({key:crestKey,ready:true,images,
         unavailable:crestUrls.filter(url=>!images[url])});

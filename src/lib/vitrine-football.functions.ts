@@ -7,7 +7,8 @@ import { extractFtwbBroadcasts } from "@/lib/vitrine-ftwb-broadcasts";
 import { cleanVerifiedBroadcasts } from "@/lib/vitrine-football-broadcast-cache";
 import { isFinishedFootballStatus,matchFinalScore,preferFootballFixture } from "@/lib/vitrine-football-results";
 import { ftwbTeamCrest } from "@/lib/vitrine-ftwb-crests";
-import { nbaTeamBadge } from "@/lib/vitrine-basketball-team-badges";
+import { basketballTeamBadge } from "@/lib/vitrine-basketball-team-badges";
+import { verifiedBasketballChannels,verifiedUfcCardSchedule } from "@/lib/vitrine-verified-daily-sports";
 
 /**
  * FTWB is the primary fixture provider for subscribed users.
@@ -57,6 +58,7 @@ export type FootballMatch = {
   homeBadge: string;
   awayBadge: string;
   leagueBadge?: string;
+  cardStartTime?: string;
   homeBadgeFallback?: string;
   awayBadgeFallback?: string;
   league: string;
@@ -304,7 +306,7 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
           const confirmed=/\b(?:basquete|basketball|basket|baloncesto|nba|wnba|fiba|nbb|ncaa|euroleague|eurocup|g league|liga acb|bcl|lbf)\b/.test(evidence)||
             /\b(?:lakers|celtics|knicks|warriors|nuggets|cavaliers|timberwolves|thunder|clippers|grizzlies|mavericks|76ers|pacers|pelicans|trail blazers|sacramento kings|phoenix suns|orlando magic|miami heat|chicago bulls|brooklyn nets|toronto raptors|milwaukee bucks|atlanta hawks|charlotte hornets|detroit pistons|houston rockets|utah jazz|washington wizards|san antonio spurs)\b/.test(teams);
           if(invalid||!confirmed||m.day!==data.date){excludedRecords++;continue;}
-          const homeNba=nbaTeamBadge(m.home,m.league),awayNba=nbaTeamBadge(m.away,m.league);
+          const homeNba=basketballTeamBadge(m.home,m.league),awayNba=basketballTeamBadge(m.away,m.league);
           matches.push({...m,homeBadge:homeNba||m.homeBadge,awayBadge:awayNba||m.awayBadge,homeBadgeFallback:homeNba&&m.homeBadge!==homeNba?m.homeBadge:undefined,awayBadgeFallback:awayNba&&m.awayBadge!==awayNba?m.awayBadge:undefined,broadcasts:cleanVerifiedBroadcasts(m.broadcasts??[]),playerPhoto:undefined,playerName:undefined});
         }
         if(items.length&&matches.length===0)throw Error("no_verified_basketball");
@@ -339,6 +341,14 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     const unique=new Map<string,FootballMatch>();
     for(const m of feed.matches){
       const match={...m,broadcasts:cleanVerifiedBroadcasts(m.broadcasts)};
+      if(data.sport==="basketball"){
+        const confirmed=verifiedBasketballChannels(m.home,m.away,m.league,data.date);
+        if(confirmed.length)match.broadcasts=cleanVerifiedBroadcasts([...confirmed,...match.broadcasts]);
+      }
+      if(data.sport==="ufc"){
+        const verified=verifiedUfcCardSchedule(data.date,m.league,m.home,m.away);
+        if(verified){match.cardStartTime=verified.cardStartTime;match.broadcasts=cleanVerifiedBroadcasts(verified.broadcasts);}
+      }
       // Explicit, club/competition-scoped override for the supplied incorrect Vila Nova crest.
       // Source: Vila Nova FC's brand manual, mirrored at Wikimedia Commons.
       if(data.sport==="football"&&/brasileir|serie b|goiano|copa do brasil/i.test(m.league.normalize("NFD").replace(/[\u0300-\u036f]/g,""))){
