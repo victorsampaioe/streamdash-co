@@ -101,7 +101,12 @@ export function expandUfcEvents(list){
   // explicit matchup from the verified event title, without inventing names.
   const main=title.replace(/^UFC(?: Fight Night| on ESPN)?\s*:\s*/i,"");
   const pair=fightPair(main);
-  if(pair&&!fights.some(f=>norm(f.lutador1)===norm(pair[0])&&norm(f.lutador2)===norm(pair[1])||norm(f.lutador1)===norm(pair[1])&&norm(f.lutador2)===norm(pair[0])))fights.unshift({...event,lutador1:pair[0],lutador2:pair[1],campeonato:"UFC · Luta principal",horario:"A confirmar",card_principal:undefined,preliminares:undefined,_ufcExpanded:true,_ufcOrder:-1});
+  if(pair){
+   const same=(full,short)=>norm(full)===norm(short)||full.trim().split(/\s+/).some(part=>norm(part)===norm(short));
+   const index=fights.findIndex(f=>same(f.lutador1,pair[0])&&same(f.lutador2,pair[1])||same(f.lutador1,pair[1])&&same(f.lutador2,pair[0]));
+   if(index>=0){const [main]=fights.splice(index,1);fights.unshift({...main,campeonato:"UFC · Luta principal",_ufcOrder:-1});}
+   else fights.unshift({...event,lutador1:pair[0],lutador2:pair[1],campeonato:"UFC · Luta principal",horario:"A confirmar",card_principal:undefined,preliminares:undefined,_ufcExpanded:true,_ufcOrder:-1});
+  }
   return fights;
  });
 }

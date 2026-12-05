@@ -1,0 +1,3 @@
+import {describe,it,expect} from "vitest";
+import {normalizeTropaFeed} from "./tropa-football.mjs";
+describe("UFC nested card",()=>{it("expands bouts and deduplicates the shortened event headliner",()=>{const feed=normalizeTropaFeed([{evento:"UFC Fight Night: Adesanya vs Kopylov",data_evento:"05/12/2026, 12:00",canal_transmissao:"Paramount+",card_principal:[{lutador1:"Ian Machado Garry",lutador2:"Yaroslav Amosov"},{lutador1:"Israel Adesanya",lutador2:"Roman Kopylov"}],preliminares:[{lutadores:[{nome:"Bruno Silva"},{nome:"Jafel Filho"}]}]}],"2026-12-05","ufc");expect(feed.matches).toHaveLength(3);expect(feed.matches[0].home).toBe("Israel Adesanya");expect(feed.matches[0].time).toBe("A confirmar");expect(feed.providerRecords).toBe(3);});});
