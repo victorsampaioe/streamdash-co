@@ -65,7 +65,7 @@ export function parsePublisherRss(xml:string,category:NewsCategory,now=Date.now(
 }
 async function loadPublisherNews(category:NewsCategory):Promise<Feed>{
  const responses=await Promise.allSettled(rssUrls[category].map(async url=>{
-  let target=new URL(url);const signal=AbortSignal.timeout(10000);let r:Response|undefined;
+  let target=new URL(url);const signal=AbortSignal.timeout(6500);let r:Response|undefined;
   const trusted=new Set(["pox.globo.com","rss.esporte.uol.com.br","esporte.uol.com.br","rss.uol.com.br","www.uol.com.br","www.gazetaesportiva.com","gazetaesportiva.com","www.mg.superesportes.com.br"]);
   for(let n=0;n<3;n++){
    if(target.protocol!=="https:"||target.username||target.password||target.port||!trusted.has(target.hostname))throw Error("rss_redirect_denied");
@@ -105,17 +105,16 @@ export async function loadAdminNews(category:NewsCategory):Promise<{ok:true;feed
    task=(async()=>{
     // Prefer the tested publisher feeds; GDELT is an additional source.
     let publisher:Feed|undefined;
-    try{publisher=await loadPublisherNews(category);if(fresh(publisher)){const feed=merge(publisher);cache.set(category,feed);return feed;}}catch{}
-    if(publisher){const feed=merge(publisher);cache.set(category,{...feed,stale:true});}
+    try{publisher=await loadPublisherNews(category);const feed=merge(publisher);cache.set(category,feed);return feed;}catch{}
     if(Date.now()<blockedUntil){if(publisher)return {...merge(publisher),stale:true};throw Error("news_rate_limited");}
     const slot=Math.max(Date.now(),nextFetch);nextFetch=slot+6000;
-    if(slot-Date.now()>15000)throw Error("news_rate_limited");
+    if(slot-Date.now()>2000)throw Error("news_rate_limited");
     if(slot>Date.now())await new Promise(resolve=>setTimeout(resolve,slot-Date.now()));
     if(Date.now()<blockedUntil)throw Error("news_rate_limited");
     const u=new URL("https://api.gdeltproject.org/api/v2/doc/doc");
     u.search=new URLSearchParams({query:queries[category],mode:"ArtList",format:"json",maxrecords:"50",timespan:"3d",sort:"DateDesc"}).toString();
     // Never forward the user's session or API credentials to the news provider.
-    const r=await fetch(u,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(18000),redirect:"error"});
+    const r=await fetch(u,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(6500),redirect:"error"});
     const raw=await r.text();
     if(r.status===429||/limit requests|too many requests|rate limit/i.test(raw.slice(0,500))){blockedUntil=Date.now()+300000;throw Error("news_rate_limited")}
     if(!r.ok||raw.length>1000000)throw Error("news_unavailable");

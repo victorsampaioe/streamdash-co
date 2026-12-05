@@ -1,6 +1,13 @@
 import {describe,expect,it} from "vitest";
 import {summarizeNews} from "./news-vitrine-summary";
 describe("news summaries",()=>{
+ it("handles long RSS text with no sentence terminator without blocking",()=>{
+  const long="notícia sem pontuação ".repeat(1500);
+  expect(summarizeNews(long,"Notícia")).toBe("");
+ });
+ it("preserves decimal numbers and rejects unfinished ellipsis",()=>{
+  expect(summarizeNews("O clube investiu R$ 2,5 milhões no atleta. O próximo jogo será…","Mercado")).toBe("O clube investiu R$ 2,5 milhões no atleta.");
+ });
  it("removes RSS wrappers, captions and photo credits before selecting a complete sentence",()=>{
   const raw="<![CDATA[<img src='https://example.org/a.jpg'/> Lateral saiu do clube em 2019 Divulgação/Coritiba O Araguaína anunciou a contratação do lateral-direito Rodrigo Ramos para a temporada de 2027. O jogador chega para reforçar o elenco.]]>";
   const result=summarizeNews(raw,"Araguaína anuncia lateral",190);

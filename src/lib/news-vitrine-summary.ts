@@ -1,7 +1,7 @@
 // Presentation-safe excerpts: only use facts present in the publisher metadata.
 function plain(value:string){
  const entities:Record<string,string>={amp:"&",lt:"<",gt:">",quot:'"',apos:"'",nbsp:" ",hellip:"…",ndash:"–",mdash:"—",ldquo:"“",rdquo:"”",lsquo:"‘",rsquo:"’"};
- let text=value.slice(0,24000);
+ let text=value.slice(0,6000);
  for(let pass=0;pass<2;pass++)text=text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi,(match,key:string)=>{
   if(key[0]!=="#")return entities[key.toLowerCase()]??match;
   const hex=key[1]?.toLowerCase()==="x",n=parseInt(key.slice(hex?2:1),hex?16:10);
@@ -32,7 +32,22 @@ export function summarizeNews(value:string|undefined,title:string,max=220):strin
  const titleKey=normalized(title),sentences:string[]=[];
  // Preserve normal punctuation and ignore common abbreviations and decimal numbers.
  const text=clean.replace(/\s+/g," ").trim();
- const matches=text.match(/[^.!?…]+(?:\.(?=\d)|\b(?:Sr|Sra|Dr|Dra|Prof|etc|Av)\.(?=\s))*[^.!?…]*[.!?](?![.!?…\d])(?:[”"’])?(?=\s|$)/giu)??[];
+ // A single forward scan avoids pathological regex backtracking on long RSS text.
+ const matches:string[]=[];
+ let from=0;
+ for(let i=0;i<text.length;i++){
+  const ch=text[i];
+  if(ch!=="."&&ch!=="!"&&ch!=="?"&&ch!=="…")continue;
+  if(ch==="."&&/\d/.test(text[i-1]||"")&&/\d/.test(text[i+1]||""))continue;
+  if(ch==="."&&/\b(?:Sr|Sra|Dr|Dra|Prof|etc|Av)$/i.test(text.slice(Math.max(0,i-8),i)))continue;
+  let to=i+1;
+  while(to<text.length&&".!?…".includes(text[to]))to++;
+  while(to<text.length&&"”\"’".includes(text[to]))to++;
+  if(to<text.length&&!/\s/.test(text[to])){i=to-1;continue;}
+  const part=text.slice(from,to).trim();
+  if(part&&!/(?:\.{2,}|…)[”"’]*$/.test(part))matches.push(part);
+  from=to;i=to-1;
+ }
  for(const raw of matches){
   const part=raw.trim();
   if(part.length<25||part.length>max||normalized(part)===titleKey||credit.test(part)||/^[\W_]*$/u.test(part)||/^(?:leia também|veja também|saiba mais|clique aqui|assista|confira também)\b/i.test(part))continue;

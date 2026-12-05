@@ -24,7 +24,11 @@ function formatBrazilianWhatsApp(value:string){
  return value.trim();
 }
 async function loadNews(category:Category){
- const result=await getNewsVitrineFeed({data:{category}});
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ const result=await Promise.race([
+  getNewsVitrineFeed({data:{category}}),
+  new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error("A consulta demorou mais do que o esperado. Clique em Atualizar para tentar novamente.")),18000);})
+ ]).finally(()=>{if(timer!==undefined)clearTimeout(timer);});
  if(!result.ok)throw Error(result.error==="news_rate_limited"?"GDELT limitou temporariamente as consultas. Tente novamente mais tarde.":"Fonte de notícias temporariamente indisponível. Tente novamente mais tarde.");
  const body=result.feed;
  if(body.category!==category||!Array.isArray(body.items)||body.items.some(a=>!validUrl(a.url)||typeof a.title!=="string"))throw Error("Resposta de notícias inválida.");
@@ -165,7 +169,7 @@ export function NewsVitrinePanel(){
  useEffect(()=>{if(!output){setImageUrl(null);return;}const url=URL.createObjectURL(output.blob);setImageUrl({blob:output.blob,url});return ()=>URL.revokeObjectURL(url)},[output]);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
  const brands=useQuery({queryKey:["news-vitrine-own-brand",user.id],queryFn:()=>getNewsVitrineBrand(),retry:1,staleTime:300000});
- const news=useQuery({queryKey:["news-vitrine",user.id,category],queryFn:()=>loadNews(category),retry:1,retryDelay:15000,staleTime:5*60000,refetchInterval:5*60000,refetchOnWindowFocus:true});
+ const news=useQuery({queryKey:["news-vitrine",user.id,category],queryFn:()=>loadNews(category),retry:false,staleTime:5*60000,refetchInterval:5*60000,refetchOnWindowFocus:true});
  const articles=useMemo(()=>rankNews(category,news.data?.items??[]),[category,news.data]);
  const brand=brands.data?.brands.find(b=>b.owner_id===user.id&&b.owner_id===brands.data?.currentOwner);
  const selected=articles.find(a=>a.url===chosen)??articles[0]??null;
@@ -203,7 +207,7 @@ export function NewsVitrinePanel(){
  <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{news.data?"Consulta: "+fmt(new Date(news.data.fetchedAt).toISOString()):"Novidades e próximas estreias"}</p><Button size="sm" variant="outline" disabled={news.isFetching} onClick={()=>news.refetch()}><RefreshCw className="h-4 w-4 mr-1"/>Atualizar</Button></div>
  {news.data?.stale&&<p className="text-amber-400 text-sm">Fonte ao vivo temporariamente indisponível ou desatualizada. Exibindo as últimas notícias verificadas.</p>}
  {news.isPending&&<p>Buscando os principais destaques...</p>}
- {news.isError&&<p role="alert" className="text-destructive">{(news.error as Error).message}</p>}
+ {news.isError&&<div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive"><span>{(news.error as Error).message}</span><Button size="sm" variant="outline" disabled={news.isFetching} onClick={()=>void news.refetch()}>Tentar novamente</Button></div>}
  {news.isSuccess&&!articles.length&&<p className="text-muted-foreground">Nenhum destaque encontrado nesta categoria.</p>}
  <div className="space-y-2 max-h-[500px] overflow-auto">{articles.map(a=>{const priority=newsPriority(category,a.title,a.url);return <div key={a.url} className={"rounded-xl border p-3 "+(selected?.url===a.url?"border-primary bg-primary/10":"border-border")}>
  <button className="flex w-full items-start gap-3 text-left" onClick={()=>setChosen(a.url)}>
