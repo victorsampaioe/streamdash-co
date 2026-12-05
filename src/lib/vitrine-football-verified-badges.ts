@@ -13,10 +13,10 @@ export function verifiedTeamBadge(team:string,league:string,sourceUrl:string,
   if(local)return local;
   // FTWB can embed the actual crest bytes directly in the day's fixture.
   // Trust that inline image as-is; do not send it through a URL proxy.
-  if(/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(sourceUrl))return sourceUrl;
+  if(/^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,/i.test(sourceUrl))return sourceUrl;
   const source=proxied[sourceUrl]||proxied[flag]||"";
   // Do not draw third-party URLs with broken CORS or fallback initials.
-  return /^data:image\/(?:png|jpeg|jpg|webp|gif|svg\+xml);/i.test(source)?source:"";
+  return /^data:image\/(?:png|jpeg|jpg|webp|gif|avif|svg\+xml);/i.test(source)?source:"";
 }
 export type FootballVisibleSelection={
   visible:FootballMatch[];hidden:FootballMatch[];
@@ -26,8 +26,8 @@ export function onlyMatchesWithRealBadges(
 ):FootballVisibleSelection{
   const visible:FootballMatch[]=[],hidden:FootballMatch[]=[];
   for(const match of matches){
-    const home=verifiedTeamBadge(match.home,match.league,match.homeBadge||"",proxied);
-    const away=verifiedTeamBadge(match.away,match.league,match.awayBadge||"",proxied);
+    const home=verifiedTeamBadge(match.home,match.league,match.homeBadge||"",proxied)||verifiedTeamBadge(match.home,match.league,match.homeBadgeFallback||"",proxied);
+    const away=verifiedTeamBadge(match.away,match.league,match.awayBadge||"",proxied)||verifiedTeamBadge(match.away,match.league,match.awayBadgeFallback||"",proxied);
     if(!home||!away){hidden.push(match);continue;}
     visible.push({...match,homeBadge:home,awayBadge:away});
   }
@@ -44,8 +44,8 @@ export function resolveMatchesWithAvailableBadges(
 ):{visible:FootballMatch[];missingImages:number;matchesWithMissingImages:number}{
   let missingImages=0,matchesWithMissingImages=0;
   const visible=matches.map(match=>{
-    const home=verifiedTeamBadge(match.home,match.league,match.homeBadge||"",proxied);
-    const away=verifiedTeamBadge(match.away,match.league,match.awayBadge||"",proxied);
+    const home=verifiedTeamBadge(match.home,match.league,match.homeBadge||"",proxied)||verifiedTeamBadge(match.home,match.league,match.homeBadgeFallback||"",proxied);
+    const away=verifiedTeamBadge(match.away,match.league,match.awayBadge||"",proxied)||verifiedTeamBadge(match.away,match.league,match.awayBadgeFallback||"",proxied);
     missingImages+=Number(!home)+Number(!away);
     if(!home||!away)matchesWithMissingImages++;
     return {...match,homeBadge:home,awayBadge:away};
