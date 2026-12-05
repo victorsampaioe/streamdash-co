@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots", "public_reseller_landings",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots" | "public_reseller_landings">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -151,6 +151,41 @@ async function readResource(resource: Resource, page: number) {
       .select("name,current_status,last_checked_at",{count:"exact"}).eq("is_public",true).order("name").limit(1000);
     if(directoryError||!Array.isArray(data)||count!==data.length)throw new Error("directory_incomplete");
     return {records:data,has_more:false,total_count:count};
+  }
+  if (resource === "public_reseller_landings") {
+    if (page !== 0) throw new Error("landing_page_invalid");
+    const api = supabaseAdmin as any;
+    const {data:list,count,error}=await api.from("reseller_pages").select("slug",{count:"exact"}).eq("published",true).order("slug").limit(40);
+    if(error||!Array.isArray(list)||count!==list.length)throw new Error("landing_export_incomplete");
+    const records:{snapshot_key:string;payload:Record<string,unknown>}[]=[];
+    const text=(v:unknown,max:number)=>typeof v==="string"?v.slice(0,max):null;
+    const number=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)?v:null;
+    const color=(v:unknown,fallback:string)=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
+    const https=(v:unknown)=>{try{if(typeof v!=="string"||v.length>2048)return null;const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:null;}catch{return null;}};
+    for(let offset=0;offset<list.length;offset+=4){
+      const batch=await Promise.all(list.slice(offset,offset+4).map(async ({slug}:{slug:string})=>{
+        if(!/^[a-z0-9-]{1,64}$/.test(slug))throw new Error("landing_slug_invalid");
+        const {data,error}=await api.rpc("get_reseller_page",{_slug:slug});
+        if(error)throw new Error("landing_rpc_unavailable");
+        if(data===null)return null;
+        const p=data?.page;
+        if(!p||p.slug!==slug||typeof p.display_name!=="string"||typeof p.tagline!=="string"||!["show_servers","show_dns","show_novidades"].every(k=>typeof p[k]==="boolean")||!Array.isArray(data.servers)||data.servers.length>80||!Array.isArray(data.news)||data.news.length>60)throw new Error("landing_rpc_invalid");
+        const servers=(p.show_servers||p.show_dns?data.servers:[]).map((s:Record<string,unknown>)=>{
+          if(typeof s.id!=="string"||typeof s.name!=="string")throw new Error("landing_server_invalid");
+          return {id:s.id,name:text(s.name,200),status:text(s.status,30),health:number(s.health),latency_ms:number(s.latency_ms),last_checked_at:text(s.last_checked_at,40),dns:p.show_dns?text(s.dns,200):null};
+        });
+        const news=(p.show_novidades?data.news:[]).map((n:Record<string,unknown>)=>{
+          if(typeof n.kind!=="string"||typeof n.name!=="string"||typeof n.detected_at!=="string")throw new Error("landing_news_invalid");
+          return {kind:text(n.kind,30),name:text(n.name,300),category:text(n.category,120),detected_at:text(n.detected_at,40)};
+        });
+        const payload={page:{slug,display_name:text(p.display_name,100),tagline:text(p.tagline,240),intro:text(p.intro,1000),logo_url:https(p.logo_url),primary_color:color(p.primary_color,"#22c55e"),accent_color:color(p.accent_color,"#0ea5e9"),whatsapp:text(p.whatsapp,40),telegram:text(p.telegram,80),show_servers:p.show_servers,show_dns:p.show_dns,show_novidades:p.show_novidades},servers,news};
+        if(JSON.stringify(payload).length>80000)throw new Error("landing_payload_oversize");
+        return {snapshot_key:"landing:"+slug,payload};
+      }));
+      for(const row of batch)if(row)records.push(row);
+    }
+    if(JSON.stringify(records).length>500000)throw new Error("landing_export_oversize");
+    return {records,has_more:false,total_count:records.length};
   }
   if (resource === "public_reseller_snapshots") {
     if (page !== 0) throw new Error("snapshot_page_invalid");
