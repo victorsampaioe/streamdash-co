@@ -1,3 +1,4 @@
+import {nativeRaffleRead} from "../sorteios/native-read.mjs";
 import {radarBrasilRead} from "./radar-brasil.mjs";
 import {handleNativeVitrine} from "../vitrine-ai/native.mjs";
 // Same-origin gateway for the original application's Cloudflare migration.
@@ -305,6 +306,8 @@ export default {
      return new Response(response.body,{status:response.status,headers});
     }catch{return fail(503);}
    }
+   const raffle=/^\/cf-api\/v1\/raffles\/(access|drafts|open|history)$/.exec(url.pathname);
+   if(raffle){try{return await nativeRaffleRead(request,env,url,raffle[1]);}catch{return fail(503);}}
    const pubReseller=/^\/cf-api\/v1\/public\/reseller\/([a-z0-9-]{1,64})\/(status|help)$/.exec(url.pathname);
    if(pubReseller){try{return await publicReseller(request,env,url,pubReseller[1],pubReseller[2]);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/ranking"){try{return await rankingRead(request,env,url);}catch{return fail(503);}}
