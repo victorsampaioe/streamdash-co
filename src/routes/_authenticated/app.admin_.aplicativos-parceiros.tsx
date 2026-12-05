@@ -1,9 +1,8 @@
-import {createFileRoute,redirect} from "@tanstack/react-router";
+import {createFileRoute} from "@tanstack/react-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
 import {useState} from "react";
-import {supabase} from "@/integrations/supabase/client";
-import {isAdminMaster} from "@/lib/permissions";
+import {requireAdminRoute} from "@/lib/backend/selected/admin-route-guard";
 import {getAdminAppPartners,createAppPartner,updateAppPartner,assignAppPartnerOwner,
  testAppPartnerApi,markPartnerPayoutPaid} from "@/lib/app-partners.functions";
 import {Activity,CheckCircle2,Copy,ExternalLink,Plus,RefreshCw,ShieldCheck,Smartphone,Wallet} from "lucide-react";
@@ -13,13 +12,7 @@ import {Input} from "@/components/ui/input";
 import {toast} from "sonner";
 
 export const Route=createFileRoute("/_authenticated/app/admin_/aplicativos-parceiros")({
- beforeLoad:async()=>{
-  const {data:{user}}=await supabase.auth.getUser();
-  if(!user)throw redirect({to:"/auth"});
-  if(isAdminMaster(user.email))return;
-  const {data,error}=await supabase.rpc("has_role",{_user_id:user.id,_role:"admin"});
-  if(error||data!==true)throw redirect({to:"/app"});
- },
+ beforeLoad: requireAdminRoute,
  head:()=>({meta:[{title:"Parceiros de Aplicativos | Stream Monitor"},{name:"robots",content:"noindex,nofollow"}]}),
  component:AdminApplicationPartners,
 });
