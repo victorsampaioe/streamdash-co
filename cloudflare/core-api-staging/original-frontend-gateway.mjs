@@ -1,3 +1,4 @@
+import {nativeRadarAdmin} from "../radar-bloqueios/native-admin.mjs";
 import {nativeRaffleRead} from "../sorteios/native-read.mjs";
 import {radarBrasilRead} from "./radar-brasil.mjs";
 import {handleNativeVitrine} from "../vitrine-ai/native.mjs";
@@ -306,6 +307,7 @@ export default {
      return new Response(response.body,{status:response.status,headers});
     }catch{return fail(503);}
    }
+   if(url.pathname==="/cf-api/v1/admin/radar-bloqueios")return nativeRadarAdmin(request,env,url);
    const raffle=/^\/cf-api\/v1\/raffles\/(access|drafts|open|history)$/.exec(url.pathname);
    if(raffle){try{return await nativeRaffleRead(request,env,url,raffle[1]);}catch{return fail(503);}}
    const pubReseller=/^\/cf-api\/v1\/public\/reseller\/([a-z0-9-]{1,64})\/(status|help)$/.exec(url.pathname);
