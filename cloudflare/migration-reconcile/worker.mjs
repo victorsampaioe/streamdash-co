@@ -1,3 +1,4 @@
+import {refreshPublicServerStatus} from "../migration-sandbox/server-status-sync.mjs";
 import {refreshHelpSettings} from "../migration-sandbox/help-settings-sync.mjs";
 import {refreshAchievementSnapshot} from "../migration-sandbox/achievement-sync.mjs";
 import {refreshPublicResellerLandings} from "../migration-sandbox/landing-sync.mjs";
@@ -531,6 +532,7 @@ async function refreshPublicDnsDirectory(env,fetchImpl=fetch){
 
 export default {
  async scheduled(_event,env,ctx){
+  if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_SERVER_STATUS_ENABLED==="true")ctx.waitUntil(refreshPublicServerStatus(env).catch(()=>console.warn("migration_public_server_status_sync_failed")));
   if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_HELP_SETTINGS_ENABLED==="true")ctx.waitUntil(refreshHelpSettings(env).catch(()=>console.warn("migration_help_settings_sync_failed")));
   if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_ACHIEVEMENTS_ENABLED==="true")ctx.waitUntil(refreshAchievementSnapshot(env).catch(()=>console.warn("migration_achievement_sync_failed")));
   if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_LANDINGS_ENABLED==="true")ctx.waitUntil(refreshPublicResellerLandings(env).catch(()=>console.warn("migration_landing_sync_failed")));

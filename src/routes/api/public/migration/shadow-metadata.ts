@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots", "public_reseller_landings", "achievement_snapshot", "help_settings_snapshot",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots", "public_reseller_landings", "achievement_snapshot", "help_settings_snapshot", "public_server_status_snapshot",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots" | "public_reseller_landings" | "achievement_snapshot" | "help_settings_snapshot">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots" | "public_reseller_landings" | "achievement_snapshot" | "help_settings_snapshot" | "public_server_status_snapshot">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -151,6 +151,36 @@ async function readResource(resource: Resource, page: number) {
       .select("name,current_status,last_checked_at",{count:"exact"}).eq("is_public",true).order("name").limit(1000);
     if(directoryError||!Array.isArray(data)||count!==data.length)throw new Error("directory_incomplete");
     return {records:data,has_more:false,total_count:count};
+  }
+  if(resource==="public_server_status_snapshot"){
+    if(page!==0)throw Error("server_status_page_invalid");
+    const api=supabaseAdmin as any;
+    const {data:list,count,error}=await api.from("servers").select("public_slug",{count:"exact"}).eq("is_public",true).not("public_slug","is",null).order("public_slug").limit(40);
+    if(error||!Array.isArray(list)||count!==list.length)throw Error("server_status_export_incomplete");
+    const records:{snapshot_key:string;payload:Record<string,unknown>}[]=[];
+    const project=(o:Record<string,unknown>,keys:string[])=>Object.fromEntries(keys.map(k=>[k,o[k]??null]));
+    for(let i=0;i<list.length;i+=4){
+      const batch=await Promise.all(list.slice(i,i+4).map(async ({public_slug:slug}:{public_slug:string})=>{
+        if(!/^[a-z0-9-]{1,64}$/.test(slug))throw Error("server_status_slug_invalid");
+        const s=await api.rpc("get_public_status_v2",{_slug:slug});
+        if(s.error||!Array.isArray(s.data)||s.data.length>1)throw Error("server_status_rpc_invalid");
+        if(!s.data.length)return null;
+        const [checks,stats,again]=await Promise.all([
+          api.rpc("get_public_checks",{_slug:slug,_limit:60}),
+          api.rpc("get_region_stats",{_server_id:s.data[0].id,_minutes:1440}),
+          api.rpc("get_public_status_v2",{_slug:slug})
+        ]);
+        if([checks,stats,again].some(x=>x.error||!Array.isArray(x.data)))throw Error("server_status_history_unavailable");
+        if(again.data.length!==1||again.data[0].id!==s.data[0].id)return null;
+        if(checks.data.length>60||stats.data.length>80)throw Error("server_status_history_invalid");
+        const payload={server:project(again.data[0],["id","name","description","current_status","last_latency_ms","last_checked_at","ssl_days_remaining","dns_status","last_dns_check_at","monitoring_paused","dns_enabled"]),checks:checks.data.map((c:Record<string,unknown>)=>project(c,["status","checked_at","latency_ms"])),regions:stats.data.map((c:Record<string,unknown>)=>project(c,["region_code","total","ups","downs","min_ms","max_ms","avg_ms","p95_ms"]))};
+        if(JSON.stringify(payload).length>80000)throw Error("server_status_payload_oversize");
+        return {snapshot_key:"server-status:"+slug,payload};
+      }));
+      for(const row of batch)if(row)records.push(row);
+    }
+    if(JSON.stringify(records).length>1000000)throw Error("server_status_export_oversize");
+    return {records,has_more:false,total_count:records.length};
   }
   if (resource === "help_settings_snapshot") {
     if(page!==0)throw Error("help_page_invalid");

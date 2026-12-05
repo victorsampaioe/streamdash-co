@@ -1,3 +1,4 @@
+import {nativePublicServerStatus} from "./public-server-status.mjs";
 import {nativeHelpSettings} from "./help-settings-read.mjs";
 import {nativeAchievements} from "./achievements-read.mjs";
 import {nativeLanding} from "./public-landing.mjs";
@@ -315,6 +316,8 @@ export default {
    if(raffle){try{return await nativeRaffleRead(request,env,url,raffle[1]);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/help/settings"){try{return await nativeHelpSettings(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/achievements"){try{return await nativeAchievements(request,env,url);}catch{return fail(503);}}
+   const serverStatus=/^\/cf-api\/v1\/public\/server-status\/([a-z0-9-]{1,64})$/.exec(url.pathname);
+   if(serverStatus){try{return await nativePublicServerStatus(request,env,url,serverStatus[1]);}catch{return fail(503);}}
    const landing=/^\/cf-api\/v1\/public\/landing\/([a-z0-9-]{1,64})$/.exec(url.pathname);
    if(landing){try{return await nativeLanding(request,env,url,landing[1]);}catch{return fail(503);}}
    const pubReseller=/^\/cf-api\/v1\/public\/reseller\/([a-z0-9-]{1,64})\/(status|help)$/.exec(url.pathname);

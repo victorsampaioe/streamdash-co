@@ -1,11 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import {loadPublicStatus,PublicRegionPanel} from "@/lib/backend/selected/public-server-status";
 import { Activity, ShieldCheck, Clock, Gauge } from "lucide-react";
 import { StatusDot, StatusLabel } from "@/components/status-dot";
 import { UptimeSparkline } from "@/components/uptime-sparkline";
 import { Card } from "@/components/ui/card";
-import { GlobalCheckMap } from "@/components/global-check-map";
 import { effectiveAccessStatus, accessStatusLabel, DNS_STALE_AFTER_MS } from "@/lib/dns-state";
 
 
@@ -25,25 +24,10 @@ export const Route = createFileRoute("/status/$slug")({
 
 function PublicStatus() {
   const { slug } = Route.useParams();
-  const { data: server, isLoading, isError } = useQuery({
-    queryKey: ["public-server", slug],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc("get_public_status_v2", { _slug: slug });
-      if (error) throw error;
-      return (data as any[])?.[0] ?? null;
-    },
-    refetchInterval: 20000,
-  });
-
-  const { data: checks = [] } = useQuery({
-    enabled: !!server?.id,
-    queryKey: ["public-checks", slug],
-    queryFn: async () => {
-      const { data } = await supabase.rpc("get_public_checks", { _slug: slug, _limit: 60 });
-      return (data as any[]) ?? [];
-    },
-    refetchInterval: 20000,
-  });
+  const {data,isLoading,isError}=useQuery({queryKey:["public-server-status",slug],queryFn:()=>loadPublicStatus(slug),refetchInterval:20000});
+  const server=isError?null:data?.server;
+  const checks=isError?[]:data?.checks??[];
+  const regions=isError?[]:data?.regions??[];
 
   const upCount = checks.filter((c: any) => c.status === "up").length;
   const uptimePct = checks.length ? (upCount / checks.length) * 100 : null;
@@ -95,7 +79,7 @@ function PublicStatus() {
               <p className="mt-2 text-sm text-muted-foreground">
                 {staleStatus ? "Há verificações atrasadas, ou o monitoramento está pausado. O estado anterior não confirma disponibilidade atual." :
                   lastIncident ? `Última verificação com problema: ${new Date(lastIncident.checked_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`
-                  : "Nenhuma falha nas verificações exibidas."}
+                  : checks.length ? "Nenhuma falha nas verificações exibidas." : "Histórico de verificações indisponível."}
               </p>
             </Card>
 
@@ -129,7 +113,7 @@ function PublicStatus() {
             </Card>
 
             <div className="mt-6">
-              <GlobalCheckMap serverId={server.id} />
+              <PublicRegionPanel serverId={server.id} regions={regions} />
             </div>
 
           </>
