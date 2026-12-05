@@ -9,6 +9,7 @@ import { Newspaper, Trophy, Film, Tv, Download, RefreshCw, Copy, Maximize2, Shar
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { rankNews, newsPriority } from "@/lib/news-vitrine-ranking";
+import { summarizeNews } from "@/lib/news-vitrine-summary";
 
 type Category="football"|"movie"|"series";
 type Article={title:string;url:string;source:string;seenAt:string;image:string|null;releaseDate?:string;summary?:string};
@@ -97,17 +98,18 @@ async function renderArt(input:{category:Category;headline:string;subtitle:strin
  // Fit both blocks before painting; anchor to footer rather than leave a large empty gap.
  const heading=fitted(ctx,title||input.headline,960,5,date?76:66,34,900);
  const lineHeight=heading.size*1.08;
- ctx.font="400 34px Arial, sans-serif";
- const allSummary=sub?lines(ctx,sub,960):[];
- const maxSummaryLines=Math.max(2,Math.min(5,Math.floor((415-heading.rows.length*lineHeight-(date?60:0))/42)));
- const summary=allSummary.slice(0,maxSummaryLines);
- if(allSummary.length>summary.length){
-  let tail=summary[summary.length-1].replace(/[.,;:\s]+$/,"");
-  while(tail&&ctx.measureText(tail+"…").width>960)tail=tail.slice(0,-1);
-  summary[summary.length-1]=tail+"…";
+ const available=Math.max(84,415-heading.rows.length*lineHeight-(date?60:0));
+ let summary:string[]=[],summarySize=34,summaryLineHeight=42;
+ // Fit the whole excerpt. Never crop the final word or append ellipses.
+ if(sub){
+  for(let size=34;size>=26;size-=2){
+   ctx.font="400 "+size+"px Arial, sans-serif";
+   const rows=lines(ctx,sub,960),height=Math.ceil(size*1.23);
+   if(rows.length<=5&&rows.length*height<=available){summary=rows;summarySize=size;summaryLineHeight=height;break;}
+  }
  }
  const afterTitle=30+heading.size*.82+heading.rows.length*lineHeight;
- const contentEnd=summary.length?afterTitle+(date?77:0)+12+(summary.length-1)*42+10:date?afterTitle+49:afterTitle-lineHeight+10;
+ const contentEnd=summary.length?afterTitle+(date?77:0)+12+(summary.length-1)*summaryLineHeight+10:date?afterTitle+49:afterTitle-lineHeight+10;
  const top=Math.max(450,1118-contentEnd);
  ctx.fillStyle=color;rounded(56,top,90,7,3);ctx.fill();
  let y=top+30+heading.size*.82;
@@ -121,8 +123,8 @@ async function renderArt(input:{category:Category;headline:string;subtitle:strin
   ctx.fillStyle=palette.deep;ctx.fillText(dateText,76,y+30);y+=77;
  }
  if(summary.length){
-  ctx.font="400 34px Arial, sans-serif";ctx.fillStyle="#e7eaf3";y+=12;
-  for(const row of summary){ctx.fillText(row,56,y);y+=42;}
+  ctx.font="400 "+summarySize+"px Arial, sans-serif";ctx.fillStyle="#e7eaf3";y+=12;
+  for(const row of summary){ctx.fillText(row,56,y);y+=summaryLineHeight;}
  }
  // Footer retains existing account identity, but gives the logo more room.
  ctx.fillStyle=palette.dark;ctx.fillRect(0,1160,1080,190);
@@ -176,9 +178,10 @@ export function NewsVitrinePanel(){
   setBusy(true);
   void (async()=>{
    try{
-    const art=await renderArt({category,headline:selected.title,subtitle:selected.summary||"",releaseDate:selected.releaseDate,brandName:brand.name,whatsapp:brand.whatsapp,logo:brand.logo_url,background:selected.image||"",articleUrl:selected.url});
+    const summary=summarizeNews(selected.summary,selected.title,190);
+    const art=await renderArt({category,headline:selected.title,subtitle:summary,releaseDate:selected.releaseDate,brandName:brand.name,whatsapp:brand.whatsapp,logo:brand.logo_url,background:selected.image||"",articleUrl:selected.url});
     if(cancelled)return;
-    const caption=selected.title+(selected.summary?"\n\n"+selected.summary:"")+"\n\nReceba as notícias em primeira mão: https://wa.me/"+phone+"\n\n"+(selected.source==="TMDB"?"Informações de lançamento (TMDB; datas sujeitas a mudanças): ":"Notícia original: ")+selected.url;
+    const caption=selected.title+(summary?"\n\n"+summary:"")+"\n\nReceba as notícias em primeira mão: https://wa.me/"+phone+"\n\n"+(selected.source==="TMDB"?"Informações de lançamento (TMDB; datas sujeitas a mudanças): ":"Notícia original: ")+selected.url;
     setOutput({key,caption,...art});
    }catch(e){if(!cancelled)setError(e instanceof Error?e.message:"Não foi possível gerar a arte.")}
    finally{if(!cancelled)setBusy(false)}
