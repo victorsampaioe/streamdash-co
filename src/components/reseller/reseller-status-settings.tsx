@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import {loadStatus,saveStatus,pageSettingsReadOnly} from "@/lib/backend/selected/page-settings";
+import type {StatusSettings} from "@/lib/page-settings-types";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,10 +10,6 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { ExternalLink, ShieldCheck } from "lucide-react";
 
-type StatusSettings = {
-  owner_id: string; slug: string; display_name: string;
-  description: string; is_public: boolean;
-};
 const normalize = (text: string) => text.toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-")
   .replace(/^-+|-+$/g,"").slice(0,40);
@@ -25,15 +22,7 @@ export function ResellerStatusSettings() {
   const [published,setPublished]=useState(false);
   const query=useQuery<StatusSettings|null>({
     queryKey:["my-reseller-status-page"],
-    queryFn:async()=>{
-      const {data:u}=await supabase.auth.getUser();
-      if(!u.user)throw new Error("Faça login para editar.");
-      const {data,error}=await (supabase as any).from("reseller_status_pages")
-        .select("owner_id,slug,display_name,description,is_public")
-        .eq("owner_id",u.user.id).maybeSingle();
-      if(error)throw error;
-      return data as StatusSettings|null;
-    },
+    queryFn:loadStatus,
   });
   useEffect(()=>{
     if(query.data){
@@ -43,18 +32,11 @@ export function ResellerStatusSettings() {
   },[query.data]);
   const save=useMutation({
     mutationFn:async()=>{
-      const {data:u}=await supabase.auth.getUser();
-      if(!u.user)throw new Error("Sessão não encontrada.");
       const clean=normalize(slug||name);
       if(clean.length<3)throw new Error("Escolha um endereço de 3 a 40 caracteres.");
       if(name.trim().length<2||name.trim().length>80)throw new Error("Informe um nome de 2 a 80 caracteres.");
       if(description.length>240)throw new Error("Descrição com no máximo 240 caracteres.");
-      const {error}=await (supabase as any).from("reseller_status_pages").upsert({
-        owner_id:u.user.id,slug:clean,display_name:name.trim(),
-        description:description.trim(),is_public:published,
-        updated_at:new Date().toISOString(),
-      },{onConflict:"owner_id"});
-      if(error)throw new Error(error.code==="23505"?"Este endereço já está em uso.":error.message);
+      await saveStatus({slug:clean,display_name:name.trim(),description:description.trim(),is_public:published});
       return clean;
     },
     onSuccess:clean=>{
@@ -88,11 +70,11 @@ export function ResellerStatusSettings() {
     <div className="flex flex-wrap items-center justify-between gap-3 border rounded-lg p-3">
       <div><p className="font-medium text-sm">Publicar status</p>
         <p className="text-xs text-muted-foreground">Requer seu consentimento e servidores públicos configurados</p></div>
-      <Switch aria-label="Publicar página de status" checked={published} onCheckedChange={setPublished}/>
+      <Switch aria-label="Publicar página de status" disabled={pageSettingsReadOnly} checked={published} onCheckedChange={setPublished}/>
     </div>
     <p className="text-xs text-muted-foreground break-all">{url}</p>
     <div className="flex gap-2 flex-wrap">
-      <Button disabled={save.isPending||query.isLoading||query.isError} onClick={()=>save.mutate()}>{save.isPending?"Salvando...":"Salvar configuração"}</Button>
+      <Button disabled={pageSettingsReadOnly||save.isPending||query.isLoading||query.isError} onClick={()=>save.mutate()}>{save.isPending?"Salvando...":"Salvar configuração"}</Button>
       {!!query.data?.is_public&&<a href={url} target="_blank" rel="noopener noreferrer"><Button variant="outline"><ExternalLink className="w-4 h-4 mr-1"/>Abrir página</Button></a>}
     </div>
   </Card>;

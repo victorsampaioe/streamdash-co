@@ -1,3 +1,4 @@
+import {nativePageSettings} from "./page-settings-read.mjs";
 import {nativeAuditLab} from "./audit-lab.mjs";
 import {nativePublicServerStatus} from "./public-server-status.mjs";
 import {nativeHelpSettings} from "./help-settings-read.mjs";
@@ -317,6 +318,7 @@ export default {
    if(url.pathname==="/cf-api/v1/admin/radar-bloqueios")return nativeRadarAdmin(request,env,url);
    const raffle=/^\/cf-api\/v1\/raffles\/(access|drafts|open|history)$/.exec(url.pathname);
    if(raffle){try{return await nativeRaffleRead(request,env,url,raffle[1]);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/page/settings"){try{return await nativePageSettings(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/help/settings"){try{return await nativeHelpSettings(request,env,url);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/achievements"){try{return await nativeAchievements(request,env,url);}catch{return fail(503);}}
    const serverStatus=/^\/cf-api\/v1\/public\/server-status\/([a-z0-9-]{1,64})$/.exec(url.pathname);

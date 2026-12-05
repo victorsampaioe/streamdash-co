@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots", "public_reseller_landings", "achievement_snapshot", "help_settings_snapshot", "public_server_status_snapshot",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots", "public_reseller_landings", "achievement_snapshot", "help_settings_snapshot", "public_server_status_snapshot", "page_settings_snapshot",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots" | "public_reseller_landings" | "achievement_snapshot" | "help_settings_snapshot" | "public_server_status_snapshot">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots" | "public_reseller_landings" | "achievement_snapshot" | "help_settings_snapshot" | "public_server_status_snapshot" | "page_settings_snapshot">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -181,6 +181,19 @@ async function readResource(resource: Resource, page: number) {
     }
     if(JSON.stringify(records).length>1000000)throw Error("server_status_export_oversize");
     return {records,has_more:false,total_count:records.length};
+  }
+  if (resource === "page_settings_snapshot") {
+    if(page!==0)throw Error("page_settings_invalid_page");
+    const api=supabaseAdmin as any;
+    const [pages,status,servers]=await Promise.all([
+      api.from("reseller_pages").select("owner_id,id,slug,display_name,tagline,intro,logo_url,primary_color,accent_color,whatsapp,telegram,show_servers,show_dns,show_novidades,published",{count:"exact"}).order("owner_id").limit(1000),
+      api.from("reseller_status_pages").select("owner_id,slug,display_name,description,is_public",{count:"exact"}).order("owner_id").limit(1000),
+      api.from("servers").select("owner_id,id,name,public_display_name,public_dns_label,show_on_reseller_page",{count:"exact"}).order("id").limit(1000)
+    ]);
+    if([pages,status,servers].some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length))throw Error("page_settings_incomplete");
+    const records=[{pages:pages.data,status:status.data,servers:servers.data}];
+    if(JSON.stringify(records).length>1500000)throw Error("page_settings_oversize");
+    return {records,has_more:false,total_count:1};
   }
   if (resource === "help_settings_snapshot") {
     if(page!==0)throw Error("help_page_invalid");
