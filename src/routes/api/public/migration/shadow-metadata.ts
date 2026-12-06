@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots", "mcp_activity_snapshot", "page_settings_snapshot", "help_settings_snapshot", "achievement_snapshot",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots" | "mcp_activity_snapshot" | "page_settings_snapshot" | "help_settings_snapshot" | "achievement_snapshot">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -151,6 +151,52 @@ async function readResource(resource: Resource, page: number) {
       .select("name,current_status,last_checked_at",{count:"exact"}).eq("is_public",true).order("name").limit(1000);
     if(directoryError||!Array.isArray(data)||count!==data.length)throw new Error("directory_incomplete");
     return {records:data,has_more:false,total_count:count};
+  }
+  if (resource === "mcp_activity_snapshot") {
+    if(page!==0)throw Error("mcp_activity_page_invalid");
+    const api=supabaseAdmin as any;
+    // Do not transfer arguments, free-form details, client identifiers or OAuth credentials.
+    const r=await api.from("mcp_activity_log").select("id,user_id,tool,outcome,created_at",{count:"exact"}).order("created_at",{ascending:false}).order("id").limit(1000);
+    if(r.error||!Array.isArray(r.data)||r.count!==r.data.length)throw Error("mcp_activity_export_incomplete");
+    return {records:r.data,has_more:false,total_count:r.data.length};
+  }
+  if (resource === "page_settings_snapshot") {
+    if(page!==0)throw Error("page_settings_invalid_page");
+    const api=supabaseAdmin as any;
+    const [pages,status,servers]=await Promise.all([
+      api.from("reseller_pages").select("owner_id,id,slug,display_name,tagline,intro,logo_url,primary_color,accent_color,whatsapp,telegram,show_servers,show_dns,show_novidades,published",{count:"exact"}).order("owner_id").limit(1000),
+      api.from("reseller_status_pages").select("owner_id,slug,display_name,description,is_public",{count:"exact"}).order("owner_id").limit(1000),
+      api.from("servers").select("owner_id,id,name,public_display_name,public_dns_label,show_on_reseller_page",{count:"exact"}).order("id").limit(1000)
+    ]);
+    if([pages,status,servers].some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length))throw Error("page_settings_incomplete");
+    const records=[{pages:pages.data,status:status.data,servers:servers.data}];
+    if(JSON.stringify(records).length>1500000)throw Error("page_settings_oversize");
+    return {records,has_more:false,total_count:1};
+  }
+  if (resource === "help_settings_snapshot") {
+    if(page!==0)throw Error("help_page_invalid");
+    const api=supabaseAdmin as any;
+    const [help,legacy,links]=await Promise.all([
+      api.from("reseller_help_settings").select("owner_id,slug,display_name,tagline,logo_url,whatsapp,enabled",{count:"exact"}).order("owner_id").limit(1000),
+      api.from("reseller_pages").select("owner_id,slug,display_name,tagline,logo_url,whatsapp",{count:"exact"}).order("owner_id").limit(1000),
+      api.from("reseller_help_servers").select("owner_id,server_id",{count:"exact"}).order("owner_id").order("server_id").limit(5000)
+    ]);
+    if([help,legacy,links].some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length))throw Error("help_export_incomplete");
+    const records=[{help:help.data,legacy:legacy.data,links:links.data}];
+    if(JSON.stringify(records).length>1500000)throw Error("help_export_oversize");
+    return {records,has_more:false,total_count:1};
+  }
+  if (resource === "achievement_snapshot") {
+    if(page!==0)throw Error("achievement_page_invalid");
+    const api=supabaseAdmin as any;
+    const [catalog,unlocked]=await Promise.all([
+      api.from("achievements").select("code,emoji,title,description",{count:"exact"}).order("code").limit(100),
+      api.from("user_achievements").select("id,user_id,achievement_code,unlocked_at,server_id",{count:"exact"}).order("id").limit(5000)
+    ]);
+    if([catalog,unlocked].some(r=>r.error||!Array.isArray(r.data)||r.count!==r.data.length))throw Error("achievement_export_incomplete");
+    const records=[{catalog:catalog.data,unlocked:unlocked.data}];
+    if(JSON.stringify(records).length>1500000)throw Error("achievement_export_oversize");
+    return {records,has_more:false,total_count:1};
   }
   if (resource === "public_reseller_snapshots") {
     if (page !== 0) throw new Error("snapshot_page_invalid");
