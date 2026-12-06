@@ -1,0 +1,31 @@
+name: Cloudflare migration validation
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cloudflare-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.0"
+      - run: bun install --frozen-lockfile
+      - name: Inventory and guard against legacy browser dependencies
+        run: node scripts/migration/route-runtime-inventory.mjs /tmp/route-runtime-inventory.json --check-cloudflare
+      - name: Upload route inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudflare-route-inventory
+          path: /tmp/route-runtime-inventory.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Cloudflare build (no deployment)
+        run: bun run build:cloudflare

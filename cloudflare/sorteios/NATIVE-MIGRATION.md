@@ -1,0 +1,2 @@
+# Native raffle migration
+Read-only staging gateway, requires CORE and RAFFLES D1 binding. Existing production worker stays unchanged. Native eligibility projections are not authoritative for participation or admin mutations; the staging UI disables all writes. Native session, fresh access snapshot, admin dual verification and session-derived participant ID are required. Before production: verify real account parity and authoritative entitlement, implement CSRF-protected writes and atomic enrollment, run isolated end-to-end tests. No cutover approval.

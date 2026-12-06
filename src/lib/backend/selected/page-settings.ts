@@ -1,0 +1,11 @@
+import {supabase} from "@/integrations/supabase/client";
+import type {Page,PublicServer,StatusSettings} from "@/lib/page-settings-types";
+export const pageSettingsReadOnly=false;
+async function owner(){const {data,error}=await supabase.auth.getUser();if(error||!data.user)throw Error("Não autenticado");return data.user.id;}
+export async function loadPage():Promise<Page|null>{const id=await owner();const {data,error}=await (supabase as any).from("reseller_pages").select("*").eq("owner_id",id).maybeSingle();if(error)throw error;return data??null;}
+export async function loadServers():Promise<PublicServer[]>{const id=await owner();const {data,error}=await (supabase as any).from("servers").select("id,name,public_display_name,public_dns_label,show_on_reseller_page").eq("owner_id",id).order("name");if(error)throw error;return data??[];}
+export async function loadStatus():Promise<StatusSettings|null>{const id=await owner();const {data,error}=await (supabase as any).from("reseller_status_pages").select("owner_id,slug,display_name,description,is_public").eq("owner_id",id).maybeSingle();if(error)throw error;return data??null;}
+export async function savePage(payload:Page){const id=await owner();const {error}=await (supabase as any).from("reseller_pages").upsert({...payload,owner_id:id},{onConflict:"owner_id"});if(error)throw Error(error.message.includes("duplicate")?"Este endereço já está em uso.":error.message);}
+export async function saveStatus(payload:Omit<StatusSettings,"owner_id">){const id=await owner();const {error}=await (supabase as any).from("reseller_status_pages").upsert({...payload,owner_id:id,updated_at:new Date().toISOString()},{onConflict:"owner_id"});if(error)throw Error(error.code==="23505"?"Este endereço já está em uso.":error.message);}
+export async function updatePublicServer(id:string,patch:Record<string,unknown>){const uid=await owner();const {data,error}=await (supabase as any).from("servers").update(patch).eq("owner_id",uid).eq("id",id).select("id");if(error||!data?.length)throw Error("Não foi possível salvar este servidor.");}
+export async function togglePublicServers(ids:string[],value:boolean){if(!ids.length)return;const uid=await owner();const {error}=await (supabase as any).from("servers").update({show_on_reseller_page:value}).eq("owner_id",uid).in("id",ids);if(error)throw error;}

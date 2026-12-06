@@ -1,3 +1,9 @@
+import {refreshMcpActivity} from "../migration-sandbox/mcp-activity-sync.mjs";
+import {refreshPageSettings} from "../migration-sandbox/page-settings-sync.mjs";
+import {refreshPublicServerStatus} from "../migration-sandbox/server-status-sync.mjs";
+import {refreshHelpSettings} from "../migration-sandbox/help-settings-sync.mjs";
+import {refreshAchievementSnapshot} from "../migration-sandbox/achievement-sync.mjs";
+import {refreshPublicResellerLandings} from "../migration-sandbox/landing-sync.mjs";
 /**
  * Stream Monitor migration read-only drift monitor.
  * This Worker DOES NOT perform database cutover, authenticate customers,
@@ -528,6 +534,12 @@ async function refreshPublicDnsDirectory(env,fetchImpl=fetch){
 
 export default {
  async scheduled(_event,env,ctx){
+  if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_MCP_ACTIVITY_ENABLED==="true")ctx.waitUntil(refreshMcpActivity(env).catch(()=>console.warn("migration_mcp_activity_sync_failed")));
+  if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_PAGE_SETTINGS_ENABLED==="true")ctx.waitUntil(refreshPageSettings(env).catch(()=>console.warn("migration_page_settings_sync_failed")));
+  if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_SERVER_STATUS_ENABLED==="true")ctx.waitUntil(refreshPublicServerStatus(env).catch(()=>console.warn("migration_public_server_status_sync_failed")));
+  if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_HELP_SETTINGS_ENABLED==="true")ctx.waitUntil(refreshHelpSettings(env).catch(()=>console.warn("migration_help_settings_sync_failed")));
+  if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_ACHIEVEMENTS_ENABLED==="true")ctx.waitUntil(refreshAchievementSnapshot(env).catch(()=>console.warn("migration_achievement_sync_failed")));
+  if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_LANDINGS_ENABLED==="true")ctx.waitUntil(refreshPublicResellerLandings(env).catch(()=>console.warn("migration_landing_sync_failed")));
   if(_event.cron==="* * * * *"){ctx.waitUntil(pullRsaCredentialExport(env));ctx.waitUntil(refreshPublicDnsDirectory(env).then(async()=>{await env.MIGRATION_DB.prepare("INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) SELECT 'auto_shadow_public_dns_directory','metadata_synced',json_array_length(rows_json),json_array_length(rows_json),'Published-only staging snapshot',datetime('now') FROM migration_public_dns_directory WHERE id=1 ON CONFLICT(module) DO UPDATE SET status=excluded.status,source_count=excluded.source_count,edge_count=excluded.edge_count,blocker=excluded.blocker,last_checked_at=excluded.last_checked_at").run()}).catch(async err=>{const reason=String(err?.message||"unknown").slice(0,100);await env.MIGRATION_DB.prepare("INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) VALUES('auto_shadow_public_dns_directory','sync_failed',0,0,?,datetime('now')) ON CONFLICT(module) DO UPDATE SET status=excluded.status,blocker=excluded.blocker,last_checked_at=excluded.last_checked_at").bind(reason).run().catch(()=>{})}));return;}
   ctx.waitUntil(internalGateScan(env).catch(()=>{}));
   if(env.MIGRATION_SHADOW_PROFILES_ENABLED==="true"){

@@ -1,3 +1,12 @@
+import {nativeMcpActivity} from "./mcp-activity-read.mjs";
+import {nativePageSettings} from "./page-settings-read.mjs";
+import {nativeAuditLab} from "./audit-lab.mjs";
+import {nativePublicServerStatus} from "./public-server-status.mjs";
+import {nativeHelpSettings} from "./help-settings-read.mjs";
+import {nativeAchievements} from "./achievements-read.mjs";
+import {nativeLanding} from "./public-landing.mjs";
+import {nativeRadarAdmin} from "../radar-bloqueios/native-admin.mjs";
+import {nativeRaffleRead} from "../sorteios/native-read.mjs";
 import {radarBrasilRead} from "./radar-brasil.mjs";
 import {handleNativeVitrine} from "../vitrine-ai/native.mjs";
 // Same-origin gateway for the original application's Cloudflare migration.
@@ -274,6 +283,7 @@ async function rankingRead(request,env,url){
 }
 
 const vitrinePath=(pathname)=>{
+ if(/^\/cf-api\/v1\/vitrine\/video-lab(?:\/(?:create|toggle|remove|file\/[0-9a-f-]{36}))?$/.test(pathname))return pathname.replace("/cf-api/v1/vitrine","/native");
  const exact={"/cf-api/v1/vitrine/identity":"/native/identity","/cf-api/v1/vitrine/generations":"/native/generations","/cf-api/v1/vitrine/quota":"/native/quota","/cf-api/v1/vitrine/brand":"/native/brand","/cf-api/v1/vitrine/brand/logo":"/native/brand/logo","/cf-api/v1/vitrine/ai/generate":"/native/generate","/cf-api/v1/vitrine/catalog":"/native/catalog","/cf-api/v1/vitrine/catalog/detail":"/native/catalog/detail"};
  if(Object.hasOwn(exact,pathname))return exact[pathname];
  const generation=/^\/cf-api\/v1\/vitrine\/generations\/([0-9a-f-]{36})\/file$/.exec(pathname);
@@ -305,6 +315,18 @@ export default {
      return new Response(response.body,{status:response.status,headers});
     }catch{return fail(503);}
    }
+   if(["/cf-api/v1/admin/audit-lab","/cf-api/v1/admin/audit-lab/run"].includes(url.pathname)){try{return await nativeAuditLab(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/admin/radar-bloqueios")return nativeRadarAdmin(request,env,url);
+   const raffle=/^\/cf-api\/v1\/raffles\/(access|drafts|open|history)$/.exec(url.pathname);
+   if(raffle){try{return await nativeRaffleRead(request,env,url,raffle[1]);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/mcp/activity"){try{return await nativeMcpActivity(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/page/settings"){try{return await nativePageSettings(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/help/settings"){try{return await nativeHelpSettings(request,env,url);}catch{return fail(503);}}
+   if(url.pathname==="/cf-api/v1/achievements"){try{return await nativeAchievements(request,env,url);}catch{return fail(503);}}
+   const serverStatus=/^\/cf-api\/v1\/public\/server-status\/([a-z0-9-]{1,64})$/.exec(url.pathname);
+   if(serverStatus){try{return await nativePublicServerStatus(request,env,url,serverStatus[1]);}catch{return fail(503);}}
+   const landing=/^\/cf-api\/v1\/public\/landing\/([a-z0-9-]{1,64})$/.exec(url.pathname);
+   if(landing){try{return await nativeLanding(request,env,url,landing[1]);}catch{return fail(503);}}
    const pubReseller=/^\/cf-api\/v1\/public\/reseller\/([a-z0-9-]{1,64})\/(status|help)$/.exec(url.pathname);
    if(pubReseller){try{return await publicReseller(request,env,url,pubReseller[1],pubReseller[2]);}catch{return fail(503);}}
    if(url.pathname==="/cf-api/v1/ranking"){try{return await rankingRead(request,env,url);}catch{return fail(503);}}

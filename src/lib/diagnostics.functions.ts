@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireActiveSubscription } from "@/lib/subscription-guard";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export const runDiagnostic = createServerFn({ method: "POST" })
   .middleware([requireActiveSubscription])
@@ -69,16 +70,8 @@ export const runDiagnostic = createServerFn({ method: "POST" })
 
 
 export const getCircuitBreakers = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
   .handler(async ({ context }: any) => {
-    if (!context?.supabase) {
-      // Fallback para quando o middleware não está presente
-      const { supabase } = await import("@/integrations/supabase/client");
-      const { data, error } = await supabase
-        .from('diagnostic_circuit_breakers' as any)
-        .select('*, servers(name)');
-      if (error) throw error;
-      return data;
-    }
     const { data, error } = await context.supabase
       .from('diagnostic_circuit_breakers' as any)
       .select('*, servers(name)');

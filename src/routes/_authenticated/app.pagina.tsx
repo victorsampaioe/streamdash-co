@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import {loadPage,loadServers,savePage,updatePublicServer,togglePublicServers,pageSettingsReadOnly} from "@/lib/backend/selected/page-settings";
+import type {Page} from "@/lib/page-settings-types";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,22 +17,6 @@ export const Route = createFileRoute("/_authenticated/app/pagina")({
   component: ResellerPageEditor,
 });
 
-type Page = {
-  id?: string;
-  slug: string;
-  display_name: string;
-  tagline: string;
-  intro: string | null;
-  logo_url: string | null;
-  primary_color: string;
-  accent_color: string;
-  whatsapp: string | null;
-  telegram: string | null;
-  show_servers: boolean;
-  show_dns: boolean;
-  show_novidades: boolean;
-  published: boolean;
-};
 
 const EMPTY: Page = {
   slug: "",
@@ -57,40 +42,26 @@ function ResellerPageEditor() {
   const qc = useQueryClient();
   const [form, setForm] = useState<Page>(EMPTY);
 
-  const { data: existing, isLoading } = useQuery({
+  const { data: existing, isLoading, isError } = useQuery({
     queryKey: ["reseller-page-mine"],
-    queryFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) return null;
-      const { data } = await (supabase as any).from("reseller_pages").select("*").eq("owner_id", u.user.id).maybeSingle();
-      return (data as Page | null) ?? null;
-    },
+    queryFn: loadPage,
   });
 
   useEffect(() => {
     if (existing) setForm({ ...EMPTY, ...existing });
   }, [existing]);
 
-  const { data: servers = [] } = useQuery({
+  const { data: servers = [], isError: serversError, isLoading: serversLoading } = useQuery({
     queryKey: ["my-servers-public-page"],
-    queryFn: async () => {
-      const { data } = await (supabase as any)
-        .from("servers")
-        .select("id, name, public_display_name, public_dns_label, show_on_reseller_page")
-        .order("name");
-      return (data as Array<{ id: string; name: string; public_display_name: string | null; public_dns_label: string | null; show_on_reseller_page: boolean }>) ?? [];
-    },
+    queryFn: loadServers,
   });
 
   const save = useMutation({
     mutationFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) throw new Error("Não autenticado");
       const slug = slugify(form.slug || form.display_name);
       if (slug.length < 2) throw new Error("Informe um endereço válido (mínimo 2 caracteres)");
       if (!form.display_name.trim()) throw new Error("Informe o nome da página");
       const payload = {
-        owner_id: u.user.id,
         slug,
         display_name: form.display_name.trim(),
         tagline: form.tagline || EMPTY.tagline,
@@ -105,8 +76,7 @@ function ResellerPageEditor() {
         show_novidades: form.show_novidades,
         published: form.published,
       };
-      const { error } = await (supabase as any).from("reseller_pages").upsert(payload, { onConflict: "owner_id" });
-      if (error) throw new Error(error.message.includes("duplicate") ? "Este endereço já está em uso." : error.message);
+      await savePage(payload);
       return slug;
     },
     onSuccess: (slug) => {
@@ -119,9 +89,7 @@ function ResellerPageEditor() {
 
   const updateServer = useMutation({
     mutationFn: async ({ id, patch }: { id: string; patch: Record<string, unknown> }) => {
-      const { data, error } = await (supabase as any).from("servers").update(patch).eq("id", id).select("id, show_on_reseller_page");
-      if (error) throw new Error(error.message);
-      if (!data || data.length === 0) throw new Error("Não foi possível salvar este servidor. Recarregue e tente novamente.");
+      await updatePublicServer(id,patch);
     },
     onMutate: async ({ id, patch }) => {
       await qc.cancelQueries({ queryKey: ["my-servers-public-page"] });
@@ -147,8 +115,7 @@ function ResellerPageEditor() {
     mutationFn: async (value: boolean) => {
       const ids = servers.map((s) => s.id);
       if (ids.length === 0) return;
-      const { error } = await (supabase as any).from("servers").update({ show_on_reseller_page: value }).in("id", ids);
-      if (error) throw new Error(error.message);
+      await togglePublicServers(ids,value);
     },
     onSuccess: () => {
       toast.success("Servidores atualizados!");
@@ -192,6 +159,8 @@ function ResellerPageEditor() {
       )}
 
 
+      {pageSettingsReadOnly&&<Card role="status" className="p-4 text-sm text-muted-foreground">Consulta das configurações sincronizadas. Edição e publicação ainda em migração.</Card>}
+      {isError&&<Card role="alert" className="p-4">Não foi possível consultar sua página.</Card>}
       <ResellerStatusSettings />
 
       <Card className="p-5 space-y-4">
@@ -252,7 +221,7 @@ function ResellerPageEditor() {
           ))}
         </div>
 
-        <Button onClick={() => save.mutate()} disabled={save.isPending || isLoading}>
+        <Button onClick={() => save.mutate()} disabled={pageSettingsReadOnly || save.isPending || isLoading || isError}>
           {save.isPending ? "Salvando..." : "Salvar página"}
         </Button>
       </Card>
@@ -269,17 +238,19 @@ function ResellerPageEditor() {
             </p>
           </div>
           <div className="flex gap-2">
-            <Button size="sm" variant="secondary" disabled={toggleAll.isPending} onClick={() => toggleAll.mutate(true)}>Exibir todos</Button>
-            <Button size="sm" variant="outline" disabled={toggleAll.isPending} onClick={() => toggleAll.mutate(false)}>Ocultar todos</Button>
+            <Button size="sm" variant="secondary" disabled={pageSettingsReadOnly || toggleAll.isPending || serversError || serversLoading} onClick={() => toggleAll.mutate(true)}>Exibir todos</Button>
+            <Button size="sm" variant="outline" disabled={pageSettingsReadOnly || toggleAll.isPending || serversError || serversLoading} onClick={() => toggleAll.mutate(false)}>Ocultar todos</Button>
           </div>
         </div>
-        {servers.length === 0 && <p className="text-sm text-muted-foreground">Nenhum servidor cadastrado ainda.</p>}
+        {serversError&&<p role="alert">Lista de servidores indisponível.</p>}
+        {!serversError&&!serversLoading&&servers.length === 0 && <p className="text-sm text-muted-foreground">Nenhum servidor cadastrado ainda.</p>}
         <div className="space-y-3">
           {servers.map((s) => (
             <div key={s.id} className="rounded-lg border border-border/60 p-3 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <span className="font-medium truncate">{s.name}</span>
                 <Switch
+                  disabled={pageSettingsReadOnly}
                   checked={s.show_on_reseller_page}
                   onCheckedChange={(v) => updateServer.mutate({ id: s.id, patch: { show_on_reseller_page: v } })}
                 />
@@ -291,7 +262,8 @@ function ResellerPageEditor() {
                     <Input
                       defaultValue={s.public_display_name ?? ""}
                       placeholder="Servidor Premium"
-                      onBlur={(e) => updateServer.mutate({ id: s.id, patch: { public_display_name: e.target.value || null } })}
+                      disabled={pageSettingsReadOnly}
+                      onBlur={(e) => !pageSettingsReadOnly && updateServer.mutate({ id: s.id, patch: { public_display_name: e.target.value || null } })}
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -299,7 +271,8 @@ function ResellerPageEditor() {
                     <Input
                       defaultValue={s.public_dns_label ?? ""}
                       placeholder="dns.exemplo.com"
-                      onBlur={(e) => updateServer.mutate({ id: s.id, patch: { public_dns_label: e.target.value || null } })}
+                      disabled={pageSettingsReadOnly}
+                      onBlur={(e) => !pageSettingsReadOnly && updateServer.mutate({ id: s.id, patch: { public_dns_label: e.target.value || null } })}
                     />
                   </div>
                 </div>

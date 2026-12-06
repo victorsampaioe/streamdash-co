@@ -1,11 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import {achievementsReadOnly,loadAchievements,useEvaluateAchievements} from "@/lib/backend/selected/achievements-data";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Trophy, Lock, Sparkles } from "lucide-react";
-import { useServerFn } from "@tanstack/react-start";
-import { evaluateMyAchievements } from "@/lib/achievements.functions";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/app/achievements")({
@@ -23,17 +21,11 @@ type Unlocked = { achievement_code: string; unlocked_at: string; server_id: stri
 
 function AchievementsPage() {
   const qc = useQueryClient();
-  const evalFn = useServerFn(evaluateMyAchievements);
+  const evalFn = useEvaluateAchievements();
 
-  const { data: catalog = [] } = useQuery({
-    queryKey: ["achievements-catalog"],
-    queryFn: async () => ((await supabase.from("achievements").select("*").order("code")).data ?? []) as Achievement[],
-  });
-
-  const { data: unlocked = [] } = useQuery({
-    queryKey: ["my-achievements"],
-    queryFn: async () => ((await supabase.from("user_achievements").select("achievement_code, unlocked_at, server_id")).data ?? []) as Unlocked[],
-  });
+  const result = useQuery({queryKey:["my-achievements"],queryFn:loadAchievements,retry:false});
+  const catalog:Achievement[]=result.data?.catalog??[];
+  const unlocked:Unlocked[]=result.data?.unlocked??[];
 
   const evaluate = useMutation({
     mutationFn: () => evalFn(),
@@ -58,13 +50,16 @@ function AchievementsPage() {
             Reconhecimentos automáticos pelo cuidado com sua infraestrutura.
           </p>
         </div>
-        <Button onClick={() => evaluate.mutate()} disabled={evaluate.isPending}>
+        <Button onClick={() => evaluate.mutate()} disabled={achievementsReadOnly||evaluate.isPending||result.isError}>
           <Sparkles className="h-4 w-4 mr-1" />
           {evaluate.isPending ? "Verificando..." : "Verificar agora"}
         </Button>
       </div>
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {achievementsReadOnly&&<p className="text-sm text-muted-foreground">Consulta do histórico sincronizado; avaliação de novas conquistas ainda em migração.</p>}
+      {result.isPending&&<p>Consultando conquistas...</p>}
+      {result.isError&&<Card role="alert" className="p-4">Histórico indisponível. <Button variant="outline" onClick={()=>void result.refetch()}>Tentar novamente</Button></Card>}
+      {result.isSuccess&&<div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {catalog.map((a) => {
           const isOn = unlockedSet.has(a.code);
           const count = unlocked.filter((u) => u.achievement_code === a.code).length;
@@ -86,11 +81,11 @@ function AchievementsPage() {
             </Card>
           );
         })}
-      </div>
+      </div>}
 
-      <p className="text-xs text-muted-foreground">
+      {result.isSuccess&&<p className="text-xs text-muted-foreground">
         Total desbloqueado: <strong>{unlocked.length}</strong> · Disponível: <strong>{catalog.length}</strong>
-      </p>
+      </p>}
     </div>
   );
 }

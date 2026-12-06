@@ -1,4 +1,6 @@
 import "./lib/error-capture";
+import {backendConfig} from "./lib/backend/mode";
+import {legacyMcpBlocked,legacyMcpUnavailable} from "./lib/backend/mcp-boundary";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
@@ -120,6 +122,7 @@ function hostingPreflight(): Response {
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    if(legacyMcpBlocked(new URL(request.url).pathname,backendConfig.mode))return withSecurityHeaders(legacyMcpUnavailable());
     if (isCloudflareHostingPreview(request) &&
       new URL(request.url).pathname === "/_hosting-preflight" &&
       request.method === "GET") {

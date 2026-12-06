@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import {fetchResellerLanding} from "@/lib/backend/selected/public-landing";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusDot, StatusLabel } from "@/components/status-dot";
@@ -76,11 +76,10 @@ function CopyButton({ text, color, label = "Copiar" }: { text: string; color: st
 
 function ResellerPublicPage() {
   const { slug } = Route.useParams();
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["reseller-page", slug],
     queryFn: async () => {
-      const { data } = await (supabase as any).rpc("get_reseller_page", { _slug: slug });
-      return (data as PageData | null) ?? null;
+      return await fetchResellerLanding(slug) as PageData | null;
     },
     staleTime: 0,
     gcTime: 0,
@@ -93,6 +92,7 @@ function ResellerPublicPage() {
   if (isLoading) {
     return <div className="min-h-screen bg-background flex items-center justify-center text-muted-foreground">Carregando...</div>;
   }
+  if (isError) return <main className="min-h-screen grid place-items-center p-6"><Card role="alert" className="p-6">Não foi possível consultar esta página agora. Tente atualizar.</Card></main>;
   if (!data) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center px-6">
@@ -188,8 +188,8 @@ function ResellerPublicPage() {
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
             { icon: Activity, label: "Servidores online", value: `${onlineCount}/${servers.length || 0}`, color: p.primary_color },
-            { icon: Zap, label: "Latência média", value: avgLatency ? `${avgLatency}ms` : "Baixa", color: p.accent_color },
-            { icon: ShieldCheck, label: "Saúde geral", value: avgHealth != null ? `${avgHealth}%` : "Alta", color: p.primary_color },
+            { icon: Zap, label: "Latência média", value: latencies.length ? `${avgLatency}ms` : "—", color: p.accent_color },
+            { icon: ShieldCheck, label: "Saúde geral", value: avgHealth != null ? `${avgHealth}%` : "—", color: p.primary_color },
             { icon: Sparkles, label: "Novidades 7 dias", value: `${news.length}`, color: p.accent_color },
           ].map(({ icon: Icon, label, value, color }) => (
             <Card key={label} className="relative overflow-hidden p-4 border-border/60 bg-card/60 backdrop-blur">
