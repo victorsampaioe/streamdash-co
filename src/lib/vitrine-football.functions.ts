@@ -7,7 +7,8 @@ import { extractFtwbBroadcasts } from "@/lib/vitrine-ftwb-broadcasts";
 import { cleanVerifiedBroadcasts } from "@/lib/vitrine-football-broadcast-cache";
 import { isFinishedFootballStatus,matchFinalScore,preferFootballFixture } from "@/lib/vitrine-football-results";
 import { ftwbTeamCrest } from "@/lib/vitrine-ftwb-crests";
-import { nbaTeamBadge } from "@/lib/vitrine-basketball-team-badges";
+import { basketballTeamBadge } from "@/lib/vitrine-basketball-team-badges";
+import { verifiedBasketballChannels,verifiedUfcCardSchedule } from "@/lib/vitrine-verified-daily-sports";
 
 /**
  * FTWB is the primary fixture provider for subscribed users.
@@ -57,6 +58,9 @@ export type FootballMatch = {
   homeBadge: string;
   awayBadge: string;
   leagueBadge?: string;
+  cardStartTime?: string;
+  homeBadgeFallback?: string;
+  awayBadgeFallback?: string;
   league: string;
   leagueId?: string;
   time: string;
@@ -168,9 +172,9 @@ function teamLogo(source: unknown): string {
 function apiFixture(record: unknown, index: number, date: string): FootballMatch | null {
   const nested=pick(record,"times","equipes","teams");
   const homeObj = pick(record,"mandante","time_casa","home_team","casa","home","teamHome","team_home","equipe_mandante","timeA","equipeA","time1","time_1","team1","equipe1","clube1")
-    ?? pick(nested,"mandante","casa","home","homeTeam","time1","team1","timeA");
+    ?? pick(nested,"mandante","casa","home","homeTeam","time1","team1","timeA")??(Array.isArray(nested)?nested[0]:undefined);
   const awayObj = pick(record,"visitante","time_fora","away_team","fora","away","teamAway","team_away","equipe_visitante","timeB","equipeB","time2","time_2","team2","equipe2","clube2")
-    ?? pick(nested,"visitante","fora","away","awayTeam","time2","team2","timeB");
+    ?? pick(nested,"visitante","fora","away","awayTeam","time2","team2","timeB")??(Array.isArray(nested)?nested[1]:undefined);
   const home = teamName(homeObj), away = teamName(awayObj);
   if (!home || !away) return null;
   const competition = pick(record,"campeonato","competicao","league","competition","tournament","torneio","nome_campeonato","campeonato_nome","leagueName","competitionName");
@@ -293,7 +297,7 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
         let excludedRecords=0;
         for(const [index,row] of items.entries()){
           const m=apiFixture(row,index,data.date);
-          if(!m)throw Error("invalid_fixture");
+          if(!m){excludedRecords++;continue;}
           const sport=simplify(teamName(pick(row,"esporte","sport","modalidade","categoria")));
           const league=simplify(m.league);
           const teams=simplify(m.home+" "+m.away);
@@ -302,7 +306,8 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
           const confirmed=/\b(?:basquete|basketball|basket|baloncesto|nba|wnba|fiba|nbb|ncaa|euroleague|eurocup|g league|liga acb|bcl|lbf)\b/.test(evidence)||
             /\b(?:lakers|celtics|knicks|warriors|nuggets|cavaliers|timberwolves|thunder|clippers|grizzlies|mavericks|76ers|pacers|pelicans|trail blazers|sacramento kings|phoenix suns|orlando magic|miami heat|chicago bulls|brooklyn nets|toronto raptors|milwaukee bucks|atlanta hawks|charlotte hornets|detroit pistons|houston rockets|utah jazz|washington wizards|san antonio spurs)\b/.test(teams);
           if(invalid||!confirmed||m.day!==data.date){excludedRecords++;continue;}
-          matches.push({...m,homeBadge:nbaTeamBadge(m.home,m.league)||m.homeBadge,awayBadge:nbaTeamBadge(m.away,m.league)||m.awayBadge,broadcasts:cleanVerifiedBroadcasts(m.broadcasts??[]),playerPhoto:undefined,playerName:undefined});
+          const homeNba=basketballTeamBadge(m.home,m.league),awayNba=basketballTeamBadge(m.away,m.league);
+          matches.push({...m,homeBadge:homeNba||m.homeBadge,awayBadge:awayNba||m.awayBadge,homeBadgeFallback:homeNba&&m.homeBadge!==homeNba?m.homeBadge:undefined,awayBadgeFallback:awayNba&&m.awayBadge!==awayNba?m.awayBadge:undefined,broadcasts:cleanVerifiedBroadcasts(m.broadcasts??[]),playerPhoto:undefined,playerName:undefined});
         }
         if(items.length&&matches.length===0)throw Error("no_verified_basketball");
         feed={matches,source:"FTWB",sport:"basketball",queriedDate:data.date,checkedAt:new Date().toISOString(),providerRecords:items.length,excludedRecords};
@@ -336,6 +341,14 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     const unique=new Map<string,FootballMatch>();
     for(const m of feed.matches){
       const match={...m,broadcasts:cleanVerifiedBroadcasts(m.broadcasts)};
+      if(data.sport==="basketball"){
+        const confirmed=verifiedBasketballChannels(m.home,m.away,m.league,data.date);
+        if(confirmed.length)match.broadcasts=cleanVerifiedBroadcasts([...confirmed,...match.broadcasts]);
+      }
+      if(data.sport==="ufc"){
+        const verified=verifiedUfcCardSchedule(data.date,m.league,m.home,m.away);
+        if(verified){match.cardStartTime=verified.cardStartTime;match.broadcasts=cleanVerifiedBroadcasts(verified.broadcasts);}
+      }
       // Explicit, club/competition-scoped override for the supplied incorrect Vila Nova crest.
       // Source: Vila Nova FC's brand manual, mirrored at Wikimedia Commons.
       if(data.sport==="football"&&/brasileir|serie b|goiano|copa do brasil/i.test(m.league.normalize("NFD").replace(/[\u0300-\u036f]/g,""))){
@@ -351,7 +364,7 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     const allMatches=[...unique.values()];
     const matches=data.sport==="basketball"?allMatches.filter(m=>basketballPriority(m)>=0)
       .sort((a,b)=>basketballPriority(a)-basketballPriority(b)||a.time.localeCompare(b.time)).slice(0,12)
-      :allMatches.sort((a,b)=>a.time.localeCompare(b.time));
+      :data.sport==="ufc"?allMatches:allMatches.sort((a,b)=>a.time.localeCompare(b.time));
     if(data.sport==="basketball"){
       await fillBasketballBroadcasts(matches,data.date,data.refreshTransmissions===true);
       matches.sort((a,b)=>basketballPriority(a)-basketballPriority(b)||a.time.localeCompare(b.time));
@@ -359,7 +372,7 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     const {signFootballCrestUrl}=await import("@/lib/vitrine-football-crest-proof.server");
     const crestProofs:Record<string,string>={};
     const proofKey=process.env.FOOTBALL_CREST_PROOF_SECRET||process.env.FTWB_API_KEY||"";
-    for(const match of matches)for(const url of [match.homeBadge,match.awayBadge]){
+    for(const match of matches)for(const url of [match.homeBadge,match.awayBadge,match.homeBadgeFallback,match.awayBadgeFallback]){
       if(typeof url!=="string"||!url.startsWith("https://")||crestProofs[url])continue;
       const proof=signFootballCrestUrl(url,data.date,proofKey);
       if(proof)crestProofs[url]=proof;

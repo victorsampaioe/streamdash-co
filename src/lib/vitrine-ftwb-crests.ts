@@ -27,7 +27,7 @@ export function ftwbCrestUrl(raw:unknown):string{
  const s=raw.trim().replaceAll("&amp;","&");
  if(!s)return "";
  // FTWB may supply an inline image; check it before the URL length cap.
- if(/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i.test(s)&&
+ if(/^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,[a-z0-9+/=]+$/i.test(s)&&
     s.length<1_600_000)return s;
  if(s.length>2048)return "";
  // A team NAME must never be interpreted as a relative logo path.
@@ -84,7 +84,7 @@ const homeKeys=[
  "img_time1_url","img_time_1_url","imagem_time1","imgTime1",
  "escudo_time1","escudo_time_1","escudoTime1","logo_time1","logo_time_1",
  "logoTime1","time1_logo","team1_logo","team1_badge","home_crest",
- "home_image","img_home","imagem_casa","image_home","img_mandante",
+ "logo_time_1_url","escudo_time_1_url","time1_logo_url","time1_img","time1_image","home_image","img_home","imagem_casa","image_home","img_mandante",
  "imagem_mandante","mandante_imagem","foto_mandante","logo_mandante_url","escudo_mandante_url",
  "escudo_home_url","home_logo_url","time1_escudo","time1_imagem","time1_badge",
 ];
@@ -97,7 +97,7 @@ const awayKeys=[
  "img_time2_url","img_time_2_url","imagem_time2","imgTime2",
  "escudo_time2","escudo_time_2","escudoTime2","logo_time2","logo_time_2",
  "logoTime2","time2_logo","team2_logo","team2_badge","away_crest",
- "away_image","img_away","imagem_fora","image_away","img_visitante",
+ "logo_time_2_url","escudo_time_2_url","time2_logo_url","time2_img","time2_image","away_image","img_away","imagem_fora","image_away","img_visitante",
  "imagem_visitante","visitante_imagem","foto_visitante","logo_visitante_url","escudo_visitante_url",
  "escudo_away_url","away_logo_url","time2_escudo","time2_imagem","time2_badge",
 ];

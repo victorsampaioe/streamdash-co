@@ -37,21 +37,24 @@ const fallbackBrand: Branding = {name:"Stream Monitor",logo:"/favicon.ico",conta
 async function compactCrest(input:string):Promise<string>{
   return new Promise(resolve=>{
     const image=new Image();
-    image.onload=()=>{
+    let timer:ReturnType<typeof setTimeout>;
+    image.onload=()=>{clearTimeout(timer);
       try{
         const scale=Math.min(1,192/Math.max(image.naturalWidth,image.naturalHeight));
         const canvas=document.createElement("canvas");
         canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
         canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
         const context=canvas.getContext("2d");
-        if(!context)return resolve(input);
+        if(!context)return resolve("");
         context.drawImage(image,0,0,canvas.width,canvas.height);
         const compact=canvas.toDataURL("image/png");
         canvas.width=canvas.height=0;
-        resolve(compact.length>30?compact:input);
-      }catch{resolve(input)}
+        resolve(compact.length>30?compact:"");
+      }catch{resolve("")}
     };
-    image.onerror=()=>resolve(input);
+    image.onerror=()=>{clearTimeout(timer);resolve("");};
+    timer=setTimeout(()=>resolve(""),5000);
+    if(/^https:\/\/(?:a\.espncdn\.com|dcf17fmbywxbi\.cloudfront\.net)\//i.test(input))image.crossOrigin="anonymous";
     image.src=input;
   });
 }
@@ -271,9 +274,9 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     return choices.flatMap(([source,flag])=>{
       const code=flag?.match(/\/([\w-]+)\.png$/)?.[1]||"";
       if(offlineFootballFlag(code))return [] as string[];
-      return [source,flag];
+      return [source,flag,...(sport==="basketball"?[match.homeBadgeFallback,match.awayBadgeFallback]:[])];
     });
-  }).filter((url):url is string=>!!url&&/^https:\/\//i.test(url)))],[sourceMatches,ufc]);
+  }).filter((url):url is string=>!!url&&/^https:\/\//i.test(url)))],[sourceMatches,ufc,sport]);
   // Server authorizes the official crest URLs returned for THIS fixture date.
   // There is no fixed team list or overall badge limit, only per-call batches.
   const crestProofs:Record<string,string>=games.data?.crestProofs||{};
@@ -316,6 +319,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       await Promise.all(Object.entries(received).map(async([url,data])=>{
         images[url]=await compactCrest(data);
       }));
+      if(sport==="basketball")await Promise.all(crestUrls.filter(url=>!images[url]&&/^https:\/\/(?:a\.espncdn\.com\/i\/teamlogos\/nba\/|dcf17fmbywxbi\.cloudfront\.net\/api-sports\/basketball\/teams\/)/i.test(url)).map(async url=>{images[url]=await compactCrest(url);}));
       if(cancelled)return;
       setCrestMedia({key:crestKey,ready:true,images,
         unavailable:crestUrls.filter(url=>!images[url])});
@@ -508,7 +512,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Escolha os jogos, personalize sua arte e compartilhe com seus clientes.</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1"><p className="text-xs text-slate-300">{ufc?(day===tomorrow()?"Eventos de amanhã":"Eventos de hoje"):posterMode==="finished"?"Resultados finais confirmados":day===tomorrow()?"Jogos de amanhã":"Jogos de hoje"}</p>{games.isSuccess&&<p className="text-xs font-semibold text-sky-300">{games.data.fixtureCount} {games.data.fixtureCount===1?(ufc?"evento":"jogo"):(ufc?"eventos":"jogos")}</p>}{games.isSuccess&&<p className="text-xs text-slate-300">Atualizado: {new Date(games.data.checkedAt).toLocaleString("pt-BR")}</p>}</div>
+          <div className="space-y-1"><p className="text-xs text-slate-300">{ufc?(day===tomorrow()?"Eventos de amanhã":"Eventos de hoje"):posterMode==="finished"?"Resultados finais confirmados":day===tomorrow()?"Jogos de amanhã":"Jogos de hoje"}</p>{games.isSuccess&&<p className="text-xs font-semibold text-sky-300">{games.data.fixtureCount} {games.data.fixtureCount===1?(ufc?"luta/evento":"jogo"):(ufc?"lutas/eventos":"jogos")}</p>}{games.isSuccess&&<p className="text-xs text-slate-300">Atualizado: {new Date(games.data.checkedAt).toLocaleString("pt-BR")}</p>}</div>
           <Button type="button" variant="outline" disabled={games.isFetching}
             className="h-10 rounded-xl border-sky-400/30 bg-sky-400/10 text-sky-100 hover:bg-sky-400/20"
             onClick={()=>{ manualTransmissionRefresh.current=true; void games.refetch(); }}>

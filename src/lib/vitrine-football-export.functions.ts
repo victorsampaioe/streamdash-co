@@ -13,7 +13,8 @@ export function isAllowedPosterImageUrl(raw:string):boolean {
     const host=url.hostname.toLowerCase();
     return host==="ftwb.notiffly.com.br" ||
       host==="flagcdn.com" || host==="www.flagcdn.com" ||
-      host==="a.espncdn.com" || host==="img.thesports.com" ||
+      host==="a.espncdn.com" ||
+      (host==="dcf17fmbywxbi.cloudfront.net" && /^\/api-sports\/basketball\/teams\/\d+\.png$/.test(url.pathname)) || host==="img.thesports.com" ||
       host==="media.api-sports.io" || host==="media.sportmonks.com" ||
       host==="upload.wikimedia.org" || host==="res.cloudinary.com" ||
       host==="storage.googleapis.com" || host==="lh3.googleusercontent.com" ||

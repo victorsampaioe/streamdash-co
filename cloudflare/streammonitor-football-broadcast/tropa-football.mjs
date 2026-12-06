@@ -54,10 +54,67 @@ export function isBasketballFixture(row,league,home,away){
  return /\b(?:basquete|basketball|basket|baloncesto|nba|wnba|fiba|nbb|ncaa|euroleague|eurocup|gleague|g league|liga acb|bcl|lbf)\b/.test(sport+" "+l)||
  /\b(?:lakers|celtics|knicks|warriors|nuggets|cavaliers|timberwolves|thunder|clippers|grizzlies|mavericks|76ers|pacers|pelicans|trail blazers|sacramento kings|phoenix suns|orlando magic|miami heat|chicago bulls|brooklyn nets|toronto raptors|milwaukee bucks|atlanta hawks|charlotte hornets|detroit pistons|houston rockets|utah jazz|washington wizards|san antonio spurs)\b/.test(teams);
 }
+// UFC's provider returns one event with separate nested fight cards.
+function fighterName(value){
+ if(obj(value))return label(pick(value,"nome","name","nome_lutador","fighter_name","athlete_name","displayName","fullName","lutador","fighter","atleta","athlete"));
+ return label(value);
+}
+function fightPair(row){
+ const group=pick(row,"lutadores","fighters","atletas","athletes","competitors","participantes","combatentes","confronto");
+ const a=pick(row,"lutador1","lutador_1","lutador_a","lutador_vermelho","fighter1","fighter_a","fighter_red","red_corner","red","atleta1","atleta_a","nome_lutador1","nome_lutador_1","nome1","name1","time1","home")??pick(group,"lutador1","fighter1","red","home","a","1")??(Array.isArray(group)?group[0]:undefined);
+ const b=pick(row,"lutador2","lutador_2","lutador_b","lutador_azul","fighter2","fighter_b","fighter_blue","blue_corner","blue","atleta2","atleta_b","nome_lutador2","nome_lutador_2","nome2","name2","time2","away")??pick(group,"lutador2","fighter2","blue","away","b","2")??(Array.isArray(group)?group[1]:undefined);
+ if(fighterName(a)&&fighterName(b))return [fighterName(a),fighterName(b)];
+ // Only explicit matchup text, never unrelated event metadata.
+ const raw=typeof row==="string"?row:pick(row,"luta","fight","confronto","matchup","combate","titulo","title","nome","name");
+ if(typeof raw==="string"){
+  const pair=raw.split(/\s+(?:x|×|vs\.?|versus)\s+/i);
+  if(pair.length===2&&label(pair[0])&&label(pair[1]))return pair.map(x=>label(x));
+ }
+ // Some suppliers use different names for two athlete objects. Accept
+ // exactly two explicitly named objects, excluding unrelated metadata.
+ if(obj(row)){
+  const names=Object.entries(row).filter(([k,v])=>obj(v)&&/lutador|fighter|atleta|athlete|corner|competitor/i.test(k)).map(([,v])=>fighterName(v)).filter(Boolean);
+  if(names.length===2)return names;
+ }
+ return null;
+}
+export function expandUfcEvents(list){
+ return list.flatMap(event=>{
+  if(!obj(event))return [event];
+  const title=label(pick(event,"evento","event","event_name","titulo","title","nome","name"));
+  const groups=[["Card principal",pick(event,"card_principal","main_card","mainCard")],["Preliminares",pick(event,"preliminares","card_preliminar","prelims","preliminary_card")]];
+  const fights=[];
+  for(const [stage,raw] of groups){
+   const rows=Array.isArray(raw)?raw:pick(raw,"lutas","fights","combates","matches","items");
+   if(!Array.isArray(rows))continue;
+   for(const [i,row] of rows.slice(0,40).entries()){
+    const pair=fightPair(row);
+    if(!pair||pair[0]===pair[1])continue;
+    // Event start is not an individual bout time. Only use explicit bout time.
+    const time=label(pick(row,"horario","hora","time","inicio","start_time"),35);
+    const weight=label(pick(row,"categoria","peso","weight_class","division"),55);
+    fights.push({...event,lutador1:pair[0],lutador2:pair[1],campeonato:"UFC · "+stage+(weight?" · "+weight:""),horario:time||"A confirmar",evento:title,card_principal:undefined,preliminares:undefined,_ufcExpanded:true,_ufcOrder:fights.length});
+   }
+  }
+  if(!fights.length)return [event];
+  // If provider omits headliner from the nested array, recover only the
+  // explicit matchup from the verified event title, without inventing names.
+  const main=title.replace(/^UFC(?: Fight Night| on ESPN)?\s*:\s*/i,"");
+  const pair=fightPair(main);
+  if(pair){
+   const same=(full,short)=>norm(full)===norm(short)||full.trim().split(/\s+/).some(part=>norm(part)===norm(short));
+   const index=fights.findIndex(f=>same(f.lutador1,pair[0])&&same(f.lutador2,pair[1])||same(f.lutador1,pair[1])&&same(f.lutador2,pair[0]));
+   if(index>=0){const [main]=fights.splice(index,1);fights.unshift({...main,campeonato:"UFC · Luta principal",_ufcOrder:-1});}
+   else fights.unshift({...event,lutador1:pair[0],lutador2:pair[1],campeonato:"UFC · Luta principal",horario:"A confirmar",card_principal:undefined,preliminares:undefined,_ufcExpanded:true,_ufcOrder:-1});
+  }
+  return fights;
+ });
+}
 export function normalizeTropaFeed(payload,date,sport="football"){
  let list=Array.isArray(payload)?payload:pick(payload,"jogos","partidas","matches","events","data","results",sport==="ufc"?"ufc":sport==="basketball"?"basquete":"futebol",sport==="ufc"?"lutas":"nba","eventos","fights");
  if(obj(list))list=pick(list,"jogos","partidas","matches","events","data","results","eventos","lutas","fights");
  if(!Array.isArray(list)||list.length>500)throw Error("unsupported_feed_shape");
+ if(sport==="ufc")list=expandUfcEvents(list);
  const matches=[];let excludedRecords=0;
  for(const [index,row] of list.entries()){
   if(!obj(row))continue;

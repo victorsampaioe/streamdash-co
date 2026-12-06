@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { isChristmasQuarterlyPromoActive } from "@/lib/payments";
 import {RxPurplePartnership} from "@/components/landing/rx-purple-partnership";
 import {SportsVitrineUpdates} from "@/components/landing/sports-vitrine-updates";
+import {DnsCustomerAlertCase} from "@/components/landing/dns-customer-alert-case";
 
 import heroVideoAsset from "@/assets/hero-video.mp4.asset.json";
 import { telegramAlertExample, maintenanceNoticeExample } from "@/assets/alert-examples";
@@ -183,6 +184,8 @@ function Landing() {
 
       {/* Parceria RX Purple preservada abaixo do destaque de aplicativos e da apresentação. */}
       <RxPurplePartnership />
+
+      <DnsCustomerAlertCase />
 
       {/* Real-world timing example supplied by a user. DNS status and platform
           availability remain separate signals; never equate DNS failure with
