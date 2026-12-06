@@ -14,7 +14,7 @@ const PATH = "/api/public/migration/shadow-metadata";
 const PAGE_SIZE = 100;
 const RESOURCES = [
   "auth_users", "roles", "servers", "subscriptions", "payments",
-  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots", "public_reseller_landings", "achievement_snapshot", "help_settings_snapshot", "public_server_status_snapshot", "page_settings_snapshot",
+  "alert_channels", "telegram_outbox", "reseller_wallet", "reseller_credit_history", "credit_history", "payment_finance", "telegram_registry", "public_dns_directory", "public_reseller_snapshots", "public_reseller_landings", "achievement_snapshot", "help_settings_snapshot", "public_server_status_snapshot", "page_settings_snapshot", "mcp_activity_snapshot",
 ] as const;
 type Resource = (typeof RESOURCES)[number];
 const HEADERS = {
@@ -74,7 +74,7 @@ const TABLES = {
   },
 } as const;
 
-function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots" | "public_reseller_landings" | "achievement_snapshot" | "help_settings_snapshot" | "public_server_status_snapshot" | "page_settings_snapshot">, item: Record<string, unknown>) {
+function sanitize(resource: Exclude<Resource, "auth_users" | "public_dns_directory" | "public_reseller_snapshots" | "public_reseller_landings" | "achievement_snapshot" | "help_settings_snapshot" | "public_server_status_snapshot" | "page_settings_snapshot" | "mcp_activity_snapshot">, item: Record<string, unknown>) {
   switch (resource) {
     case "roles":
       return { user_id: item.user_id, role: item.role };
@@ -181,6 +181,14 @@ async function readResource(resource: Resource, page: number) {
     }
     if(JSON.stringify(records).length>1000000)throw Error("server_status_export_oversize");
     return {records,has_more:false,total_count:records.length};
+  }
+  if (resource === "mcp_activity_snapshot") {
+    if(page!==0)throw Error("mcp_activity_page_invalid");
+    const api=supabaseAdmin as any;
+    // Do not transfer arguments, free-form details, client identifiers or OAuth credentials.
+    const r=await api.from("mcp_activity_log").select("id,user_id,tool,outcome,created_at",{count:"exact"}).order("created_at",{ascending:false}).order("id").limit(1000);
+    if(r.error||!Array.isArray(r.data)||r.count!==r.data.length)throw Error("mcp_activity_export_incomplete");
+    return {records:r.data,has_more:false,total_count:r.data.length};
   }
   if (resource === "page_settings_snapshot") {
     if(page!==0)throw Error("page_settings_invalid_page");

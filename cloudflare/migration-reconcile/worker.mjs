@@ -1,3 +1,4 @@
+import {refreshMcpActivity} from "../migration-sandbox/mcp-activity-sync.mjs";
 import {refreshPageSettings} from "../migration-sandbox/page-settings-sync.mjs";
 import {refreshPublicServerStatus} from "../migration-sandbox/server-status-sync.mjs";
 import {refreshHelpSettings} from "../migration-sandbox/help-settings-sync.mjs";
@@ -533,6 +534,7 @@ async function refreshPublicDnsDirectory(env,fetchImpl=fetch){
 
 export default {
  async scheduled(_event,env,ctx){
+  if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_MCP_ACTIVITY_ENABLED==="true")ctx.waitUntil(refreshMcpActivity(env).catch(()=>console.warn("migration_mcp_activity_sync_failed")));
   if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_PAGE_SETTINGS_ENABLED==="true")ctx.waitUntil(refreshPageSettings(env).catch(()=>console.warn("migration_page_settings_sync_failed")));
   if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_SERVER_STATUS_ENABLED==="true")ctx.waitUntil(refreshPublicServerStatus(env).catch(()=>console.warn("migration_public_server_status_sync_failed")));
   if(_event.cron==="* * * * *"&&env.MIGRATION_SHADOW_HELP_SETTINGS_ENABLED==="true")ctx.waitUntil(refreshHelpSettings(env).catch(()=>console.warn("migration_help_settings_sync_failed")));
