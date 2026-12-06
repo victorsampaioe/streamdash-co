@@ -255,7 +255,7 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
             }
             return Response.json({ok:true});
           }
-          if(isPrivate && command){
+          if(isPrivate && command && String(callback.from?.id)===String(callbackChat) && String(callback.message?.from?.id)===token.split(":")[0]){
             const {handleTelegramCommand}=await import("@/lib/telegram-commands.server");
             try{
               const reply=await handleTelegramCommand(callbackChat,command);

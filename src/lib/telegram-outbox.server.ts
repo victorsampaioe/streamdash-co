@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { billingReminderKeyboard,isPaidReminderPhase } from "./telegram-billing-policy";
 import { nextBackoffSeconds, outboxKey, SEND_STARTED, DELIVERY_UNCERTAIN, telegramFailureAction } from "./telegram-outbox";
 
 export class TelegramSendError extends Error {
@@ -11,12 +12,13 @@ function resolveTarget(target:string){
   return {token,chat};
 }
 const RAFFLE_PRESENCE_EVENT="raffle_presence_reminder_20261202";
-export async function rawTelegramSend(target:string,text:string,rafflePresenceButton=false){
+export async function rawTelegramSend(target:string,text:string,rafflePresenceButton=false,billingButton=false){
   const {token,chat}=resolveTarget(target);
   if(!token||!chat)throw new TelegramSendError(400,null,"telegram_configuration_missing",true);
+  if(billingButton&&!/^[1-9][0-9]{4,15}$/.test(chat))throw new TelegramSendError(400,null,"billing_private_chat_required",true);
   const response=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{
     method:"POST",headers:{"content-type":"application/json"},
-    body:JSON.stringify({chat_id:chat,text,parse_mode:"HTML",disable_web_page_preview:true,...(rafflePresenceButton?{reply_markup:{inline_keyboard:[[{text:"🎁 Confirmar presença",url:"https://streammonitor.site/app/sorteios"}]]}}:{})}),
+    body:JSON.stringify({chat_id:chat,text,parse_mode:"HTML",disable_web_page_preview:true,...(rafflePresenceButton?{reply_markup:{inline_keyboard:[[{text:"🎁 Confirmar presença",url:"https://streammonitor.site/app/sorteios"}]]}}:billingButton?{reply_markup:billingReminderKeyboard()}:{})}),
     signal:AbortSignal.timeout(10000)
   });
   const info=await response.json().catch(()=>null);
@@ -78,7 +80,7 @@ export async function enqueueTelegramRetry(
   return {queued:!dead};
 }
 type OutboxItem={
-  id:string;source:string;target:string;text:string;attempts:number;max_attempts:number;
+  id:string;idempotency_key:string;source:string;target:string;text:string;attempts:number;max_attempts:number;
   server_id:string|null;incident_id:string|null;channel_id:string|null;alert_event:string|null;last_error:string|null;
 };
 /** Atomic claim avoids concurrent workers processing the same pending item. */
@@ -132,13 +134,20 @@ export async function processTelegramOutbox(limit=12){
           if(error)throw Error("telegram_queue_state_write_failed");dead++;continue;
         }
       }
+      const paidBilling=item.source==="billing_reminder"&&(isPaidReminderPhase(item.alert_event)||/^billing:sub:/.test(item.idempotency_key||""));
+      if(paidBilling){
+        const {paidBillingReminderStillValid}=await import("./telegram-billing.server");
+        if(!await paidBillingReminderStillValid(item)){
+          await updateClaim({status:"dead",last_error:"billing_reminder_obsolete",updated_at:new Date().toISOString()});dead++;continue;
+        }
+      }
       // Durable marker BEFORE the network call. If a worker crashes, the next claim will not resend.
       await updateClaim({last_error:SEND_STARTED,updated_at:new Date().toISOString()});
       sendStarted=true;
       if(item.source===BANNER_RELEASE_EVENT){
         await sendBannerReleasePhoto(item.target,item.text);
       }else{
-        await rawTelegramSend(item.target,item.text,item.source===RAFFLE_PRESENCE_EVENT);
+        await rawTelegramSend(item.target,item.text,item.source===RAFFLE_PRESENCE_EVENT,paidBilling);
       }
       accepted=true;
       await updateClaim({status:"sent",delivered_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()});

@@ -5,6 +5,7 @@
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { effectivePriceCents, formatBRL, PLANS } from "./payments";
+import { reminderPhase, paidReminderKey, isPaidReminderPhase } from "./telegram-billing-policy";
 
 const BILLING_PANEL = "https://streammonitor.site/app/subscription";
 const FORTALEZA = "America/Fortaleza";
@@ -93,27 +94,15 @@ export async function formatTelegramInvoice(userId:string):Promise<string> {
     `A confirmação do pagamento é automática pelo Mercado Pago; não envie comprovante.`;
 }
 
-function reminderPhase(days:number):string|null {
-  if(days===7)return "due-7";
-  if(days===3)return "due-3";
-  if(days===1)return "due-1";
-  if(days===0)return "due-today";
-  if(days===-1)return "expired-1";
-  if(days===-3)return "expired-3";
-  if(days===-7)return "expired-7";
-  if(days===-14)return "expired-14";
-  if(days<=-21)return "reactivation-once";
-  return null;
-}
 function remindText(sub:Subscription,days:number):string {
   const plan=planName(sub.plan);
   const when=validDate(sub.expires_at);
   const title=days>0?`⏰ <b>Sua assinatura vence em ${days} dia${days===1?"":"s"}</b>`
     :days===0?"⚠️ <b>Sua assinatura vence hoje</b>":
-    "🔴 <b>Sua assinatura Stream Monitor está vencida</b>";
+    `🔴 <b>Sua assinatura venceu há ${Math.abs(days)} dia${days===-1?"":"s"}</b>`;
   return `${title}\n\n📦 Plano: <b>${esc(plan)}</b>\n📅 Vencimento: <b>${when}</b>\n`+
     (days<0?"💙 Volte a monitorar seus DNS e servidores renovando sua assinatura.\n":"💙 Renove com antecedência e evite a pausa do monitoramento.\n")+
-    `\n🧾 Confira /fatura ou solicite /pix diretamente neste Telegram.\n`+
+    `\n💠 Toque em Gerar Pix para renovar aqui no Telegram, ou digite /pix.\n`+
     `🔒 <a href="${BILLING_PANEL}">Abrir fatura no painel</a>\n\n`+
     `O pagamento é confirmado automaticamente pelo Mercado Pago.\n`+
     `Para deixar de receber lembretes: /avisos_off`;
@@ -154,6 +143,14 @@ export async function enqueueDailyTelegramBillingReminders() {
   }
   let queued=0,skipped=0,errors=0;
   const now=new Date();
+  const seenPaidChats=new Set<string>();
+  // Existing legacy keys lacked the expiration cycle. Only suppress an old
+  // reminder if it was already queued today, including a failed/uncertain send.
+  const localToday=new Intl.DateTimeFormat("sv-SE",{timeZone:FORTALEZA,year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+  const todayStart=new Date(localToday+"T00:00:00-03:00").toISOString();
+  const {data:todayNotices,error:todayError}=await (supabaseAdmin as any).from("telegram_outbox").select("target,alert_event").eq("source","billing_reminder").gte("created_at",todayStart).limit(1000);
+  if(todayError||todayNotices?.length===1000)throw Error("billing_daily_dedup_unavailable");
+  const alreadyToday=new Set((todayNotices??[]).map((r:{target:string;alert_event:string})=>privateTelegramChat(r.target)+":"+r.alert_event));
   for(const channel of channels){
     if(noReminder.has(channel.owner_id)||adminIds.has(channel.owner_id)){skipped++;continue;}
     const sub=latest.get(channel.owner_id);
@@ -161,15 +158,22 @@ export async function enqueueDailyTelegramBillingReminders() {
     let stage:string|null=null;
     let message:string|null=null;
     let keyId:string;
+    let paidKey:string|null=null;
     if(wallet!==undefined && (!sub||!PAID_PLANS.has(sub.plan))){
       if(wallet===0){stage="wallet-empty";message=`🪙 <b>Seus créditos do Stream Monitor acabaram.</b>\n\nRecarregue pelo painel: ${BILLING_PANEL}\n\nPara desativar avisos de cobrança: /avisos_off`;}
       else if(wallet<=2){stage="wallet-low";message=`🟡 <b>Saldo baixo de créditos</b>\n\nRestam <b>${wallet}</b> crédito(s). Para recarregar: ${BILLING_PANEL}\n\nPara desativar avisos de cobrança: /avisos_off`;}
       // This reminder is once per credit state (not every morning).
       keyId=`wallet:${channel.owner_id}:qty-${wallet}`;
-    } else if(sub && PAID_PLANS.has(sub.plan) && sub.status!=="cancelled"){
+    } else if(sub && PAID_PLANS.has(sub.plan) && ["active","expired"].includes(sub.status)){
       const days=daysUntil(sub.expires_at,now);
       stage=reminderPhase(days);
-      if(stage)message=remindText(sub,days);
+      if(stage){
+        const dailyChat=channel.chatId+":"+stage;
+        if(seenPaidChats.has(dailyChat)||alreadyToday.has(dailyChat)){skipped++;continue;}
+        seenPaidChats.add(dailyChat);
+        message=remindText(sub,days);
+        paidKey=paidReminderKey(sub,stage,channel.chatId);
+      }
       keyId=`sub:${sub.id}`;
     } else if(sub && sub.plan==="trial" && sub.status!=="cancelled") {
       const days=daysUntil(sub.expires_at,now);
@@ -186,7 +190,7 @@ export async function enqueueDailyTelegramBillingReminders() {
       keyId=`trial:${sub.id}`;
     } else {skipped++;continue;}
     if(!message||!stage){skipped++;continue;}
-    const key=`billing:${keyId}:${stage}:${channel.id}`;
+    const key=paidKey??`billing:${keyId}:${stage}:${channel.id}`;
     const {data:result,error}=await (supabaseAdmin as any).from("telegram_outbox").upsert({
       idempotency_key:key,target:channel.target,text:message,source:"billing_reminder",
       status:"pending", attempts:0,max_attempts:6,
@@ -235,4 +239,16 @@ export async function enqueueTelegramPaymentApproved(input:{
     if(data?.length)queued++;
   }
   return {queued};
+}
+
+/** Revalidate before sending: do not deliver stale or renewed billing notices. */
+export async function paidBillingReminderStillValid(item:{channel_id:string|null;target:string;alert_event:string|null;idempotency_key:string}){
+ if(!item.channel_id||!isPaidReminderPhase(item.alert_event))return false;
+ const channel=(await registeredPrivateChannels()).find(c=>c.id===item.channel_id&&c.target.trim()===item.target.trim());
+ if(!channel||!await getBillingPreference(channel.owner_id))return false;
+ const {subscription:sub}=await getBillingState(channel.owner_id);
+ if(!sub||!PAID_PLANS.has(sub.plan)||!["active","expired"].includes(sub.status))return false;
+ const stage=reminderPhase(daysUntil(sub.expires_at));
+ if(!stage||stage!==item.alert_event)return false;
+ return item.idempotency_key===paidReminderKey(sub,stage,channel.chatId)||item.idempotency_key===`billing:sub:${sub.id}:${stage}:${channel.id}`;
 }
