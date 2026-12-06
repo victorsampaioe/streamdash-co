@@ -1,0 +1,2 @@
+# OAuth migration boundary
+The legacy OAuth consent is selected only for legacy builds. Cloudflare builds reject old authorization IDs and refuse legacy MCP server endpoints. This removes direct browser SDK access without claiming native OAuth support. The production legacy path is unchanged. Do not cut over on this basis: new MCP OAuth issuer and tool implementation, paid entitlement, refresh/revocation and client tests are pending. The inventory guard is unmodified. 

@@ -2,32 +2,10 @@
 // The path with a dot must be escaped: [.]lovable.oauth.consent → /.lovable/oauth/consent
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import {oauth,hasOAuthSession,legacyOAuthAvailable} from "@/lib/backend/selected/oauth-consent";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Activity, ShieldCheck, XCircle } from "lucide-react";
-
-type SupabaseOAuthAuthorizationDetails = {
-  redirect_url?: string | null;
-  redirect_to?: string | null;
-  client?: { name?: string | null } | null;
-  scope?: string[] | null;
-};
-
-type SupabaseOAuthResult = {
-  data: SupabaseOAuthAuthorizationDetails | null;
-  error: { message: string } | null;
-};
-
-type SupabaseOAuthClient = {
-  getAuthorizationDetails: (authorizationId: string) => Promise<SupabaseOAuthResult>;
-  approveAuthorization: (authorizationId: string) => Promise<SupabaseOAuthResult>;
-  denyAuthorization: (authorizationId: string) => Promise<SupabaseOAuthResult>;
-};
-
-function oauth(): SupabaseOAuthClient {
-  return (supabase.auth as unknown as { oauth: SupabaseOAuthClient }).oauth;
-}
 
 export const Route = createFileRoute("/.lovable/oauth/consent")({
   ssr: false,
@@ -35,14 +13,15 @@ export const Route = createFileRoute("/.lovable/oauth/consent")({
     authorization_id: typeof s.authorization_id === "string" ? s.authorization_id : "",
   }),
   beforeLoad: async ({ search, location }) => {
+    if (!legacyOAuthAvailable) return;
     if (!search.authorization_id) throw new Error("Missing authorization_id");
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) {
+    if (!await hasOAuthSession()) {
       const next = location.pathname + location.searchStr;
       throw redirect({ to: "/auth", search: { redirect: next } });
     }
   },
   loader: async ({ location }) => {
+    if (!legacyOAuthAvailable) return null;
     const authorizationId = new URLSearchParams(location.search).get("authorization_id")!;
     const { data, error } = await oauth().getAuthorizationDetails(authorizationId);
     if (error) throw error;
@@ -50,7 +29,7 @@ export const Route = createFileRoute("/.lovable/oauth/consent")({
     if (immediate && !data?.client) throw redirect({ href: immediate });
     return data;
   },
-  component: Consent,
+  component: ConsentBoundary,
   errorComponent: ({ error }) => (
     <main className="min-h-screen flex items-center justify-center p-6">
       <Card className="max-w-md w-full p-6 space-y-2">
@@ -62,6 +41,11 @@ export const Route = createFileRoute("/.lovable/oauth/consent")({
   ),
 });
 
+function ConsentBoundary(){
+ if(!legacyOAuthAvailable)return <main className="min-h-screen grid place-items-center p-6"><Card className="max-w-md p-6 space-y-3"><ShieldCheck className="h-8 w-8 text-primary"/><h1 className="font-semibold">Integração com IA em migração</h1><p className="text-sm text-muted-foreground">Este ambiente de testes não aceita autorizações do sistema antigo. Nenhuma conexão foi criada ou alterada.</p><a className="text-primary underline" href="/app">Voltar ao painel</a></Card></main>;
+ return <Consent/>;
+}
+
 function Consent() {
   const details = Route.useLoaderData();
   const { authorization_id } = Route.useSearch();
@@ -69,6 +53,7 @@ function Consent() {
   const [error, setError] = useState<string | null>(null);
 
   async function decide(approve: boolean) {
+    if (!legacyOAuthAvailable) return;
     setBusy(true);
     setError(null);
     const { data, error } = approve
