@@ -116,6 +116,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const htmlLang = /^\/es(\/|$)/.test(pathname) ? "es" : /^\/en(\/|$)/.test(pathname) ? "en" : "pt-BR";
   const structuredData = [
     {
       "@context": "https://schema.org",
@@ -144,7 +146,7 @@ function RootShell({ children }: { children: ReactNode }) {
   ];
 
   return (
-    <html lang="pt-BR">
+    <html lang={htmlLang}>
       <head>
         <HeadContent />
         <script type="application/ld+json">

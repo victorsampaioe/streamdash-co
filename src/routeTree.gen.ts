@@ -59,6 +59,16 @@ import { Route as BlogDnsIptvNaoResolveRouteImport } from './routes/blog.dns-ipt
 import { Route as ConviteSlugRouteImport } from './routes/convite.$slug'
 import { Route as DevelopersChangelogRouteImport } from './routes/developers.changelog'
 import { Route as DownloadAndroidRouteImport } from './routes/download.android'
+import { Route as EnIndexRouteImport } from './routes/en.index'
+import { Route as EnAppActivationRouteImport } from './routes/en.app-activation'
+import { Route as EnDnsMonitoringRouteImport } from './routes/en.dns-monitoring'
+import { Route as EnIptvMonitoringRouteImport } from './routes/en.iptv-monitoring'
+import { Route as EnResellersRouteImport } from './routes/en.resellers'
+import { Route as EsIndexRouteImport } from './routes/es.index'
+import { Route as EsActivacionDeAplicacionesRouteImport } from './routes/es.activacion-de-aplicaciones'
+import { Route as EsMonitoreoDnsRouteImport } from './routes/es.monitoreo-dns'
+import { Route as EsMonitoreoIptvRouteImport } from './routes/es.monitoreo-iptv'
+import { Route as EsRevendedoresRouteImport } from './routes/es.revendedores'
 import { Route as StatusSlugRouteImport } from './routes/status.$slug'
 import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
 import { Route as Char91DotmcpChar93InvokeToolToolRouteImport } from './routes/[.mcp]/invoke-tool/$tool'
@@ -423,6 +433,57 @@ const DevelopersChangelogRoute = DevelopersChangelogRouteImport.update({
 const DownloadAndroidRoute = DownloadAndroidRouteImport.update({
   id: '/download/android',
   path: '/download/android',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EnIndexRoute = EnIndexRouteImport.update({
+  id: '/en/',
+  path: '/en/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EnAppActivationRoute = EnAppActivationRouteImport.update({
+  id: '/en/app-activation',
+  path: '/en/app-activation',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EnDnsMonitoringRoute = EnDnsMonitoringRouteImport.update({
+  id: '/en/dns-monitoring',
+  path: '/en/dns-monitoring',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EnIptvMonitoringRoute = EnIptvMonitoringRouteImport.update({
+  id: '/en/iptv-monitoring',
+  path: '/en/iptv-monitoring',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EnResellersRoute = EnResellersRouteImport.update({
+  id: '/en/resellers',
+  path: '/en/resellers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EsIndexRoute = EsIndexRouteImport.update({
+  id: '/es/',
+  path: '/es/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EsActivacionDeAplicacionesRoute =
+  EsActivacionDeAplicacionesRouteImport.update({
+    id: '/es/activacion-de-aplicaciones',
+    path: '/es/activacion-de-aplicaciones',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const EsMonitoreoDnsRoute = EsMonitoreoDnsRouteImport.update({
+  id: '/es/monitoreo-dns',
+  path: '/es/monitoreo-dns',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EsMonitoreoIptvRoute = EsMonitoreoIptvRouteImport.update({
+  id: '/es/monitoreo-iptv',
+  path: '/es/monitoreo-iptv',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EsRevendedoresRoute = EsRevendedoresRouteImport.update({
+  id: '/es/revendedores',
+  path: '/es/revendedores',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StatusSlugRoute = StatusSlugRouteImport.update({
@@ -1062,7 +1123,17 @@ export interface FileRoutesByFullPath {
   '/convite/$slug': typeof ConviteSlugRoute
   '/developers/changelog': typeof DevelopersChangelogRoute
   '/download/android': typeof DownloadAndroidRoute
+  '/en/app-activation': typeof EnAppActivationRoute
+  '/en/dns-monitoring': typeof EnDnsMonitoringRoute
+  '/en/iptv-monitoring': typeof EnIptvMonitoringRoute
+  '/en/resellers': typeof EnResellersRoute
+  '/es/activacion-de-aplicaciones': typeof EsActivacionDeAplicacionesRoute
+  '/es/monitoreo-dns': typeof EsMonitoreoDnsRoute
+  '/es/monitoreo-iptv': typeof EsMonitoreoIptvRoute
+  '/es/revendedores': typeof EsRevendedoresRoute
   '/status/$slug': typeof StatusSlugRoute
+  '/en/': typeof EnIndexRoute
+  '/es/': typeof EsIndexRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/app/achievements': typeof AuthenticatedAppAchievementsRoute
@@ -1217,7 +1288,17 @@ export interface FileRoutesByTo {
   '/convite/$slug': typeof ConviteSlugRoute
   '/developers/changelog': typeof DevelopersChangelogRoute
   '/download/android': typeof DownloadAndroidRoute
+  '/en/app-activation': typeof EnAppActivationRoute
+  '/en/dns-monitoring': typeof EnDnsMonitoringRoute
+  '/en/iptv-monitoring': typeof EnIptvMonitoringRoute
+  '/en/resellers': typeof EnResellersRoute
+  '/es/activacion-de-aplicaciones': typeof EsActivacionDeAplicacionesRoute
+  '/es/monitoreo-dns': typeof EsMonitoreoDnsRoute
+  '/es/monitoreo-iptv': typeof EsMonitoreoIptvRoute
+  '/es/revendedores': typeof EsRevendedoresRoute
   '/status/$slug': typeof StatusSlugRoute
+  '/en': typeof EnIndexRoute
+  '/es': typeof EsIndexRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/app/achievements': typeof AuthenticatedAppAchievementsRoute
@@ -1375,7 +1456,17 @@ export interface FileRoutesById {
   '/convite/$slug': typeof ConviteSlugRoute
   '/developers/changelog': typeof DevelopersChangelogRoute
   '/download/android': typeof DownloadAndroidRoute
+  '/en/app-activation': typeof EnAppActivationRoute
+  '/en/dns-monitoring': typeof EnDnsMonitoringRoute
+  '/en/iptv-monitoring': typeof EnIptvMonitoringRoute
+  '/en/resellers': typeof EnResellersRoute
+  '/es/activacion-de-aplicaciones': typeof EsActivacionDeAplicacionesRoute
+  '/es/monitoreo-dns': typeof EsMonitoreoDnsRoute
+  '/es/monitoreo-iptv': typeof EsMonitoreoIptvRoute
+  '/es/revendedores': typeof EsRevendedoresRoute
   '/status/$slug': typeof StatusSlugRoute
+  '/en/': typeof EnIndexRoute
+  '/es/': typeof EsIndexRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/_authenticated/app/achievements': typeof AuthenticatedAppAchievementsRoute
@@ -1533,7 +1624,17 @@ export interface FileRouteTypes {
     | '/convite/$slug'
     | '/developers/changelog'
     | '/download/android'
+    | '/en/app-activation'
+    | '/en/dns-monitoring'
+    | '/en/iptv-monitoring'
+    | '/en/resellers'
+    | '/es/activacion-de-aplicaciones'
+    | '/es/monitoreo-dns'
+    | '/es/monitoreo-iptv'
+    | '/es/revendedores'
     | '/status/$slug'
+    | '/en/'
+    | '/es/'
     | '/.lovable/oauth/consent'
     | '/.mcp/invoke-tool/$tool'
     | '/app/achievements'
@@ -1688,7 +1789,17 @@ export interface FileRouteTypes {
     | '/convite/$slug'
     | '/developers/changelog'
     | '/download/android'
+    | '/en/app-activation'
+    | '/en/dns-monitoring'
+    | '/en/iptv-monitoring'
+    | '/en/resellers'
+    | '/es/activacion-de-aplicaciones'
+    | '/es/monitoreo-dns'
+    | '/es/monitoreo-iptv'
+    | '/es/revendedores'
     | '/status/$slug'
+    | '/en'
+    | '/es'
     | '/.lovable/oauth/consent'
     | '/.mcp/invoke-tool/$tool'
     | '/app/achievements'
@@ -1845,7 +1956,17 @@ export interface FileRouteTypes {
     | '/convite/$slug'
     | '/developers/changelog'
     | '/download/android'
+    | '/en/app-activation'
+    | '/en/dns-monitoring'
+    | '/en/iptv-monitoring'
+    | '/en/resellers'
+    | '/es/activacion-de-aplicaciones'
+    | '/es/monitoreo-dns'
+    | '/es/monitoreo-iptv'
+    | '/es/revendedores'
     | '/status/$slug'
+    | '/en/'
+    | '/es/'
     | '/.lovable/oauth/consent'
     | '/.mcp/invoke-tool/$tool'
     | '/_authenticated/app/achievements'
@@ -1989,7 +2110,17 @@ export interface RootRouteChildren {
   ApiV1Route: typeof ApiV1RouteWithChildren
   ConviteSlugRoute: typeof ConviteSlugRoute
   DownloadAndroidRoute: typeof DownloadAndroidRoute
+  EnAppActivationRoute: typeof EnAppActivationRoute
+  EnDnsMonitoringRoute: typeof EnDnsMonitoringRoute
+  EnIptvMonitoringRoute: typeof EnIptvMonitoringRoute
+  EnResellersRoute: typeof EnResellersRoute
+  EsActivacionDeAplicacionesRoute: typeof EsActivacionDeAplicacionesRoute
+  EsMonitoreoDnsRoute: typeof EsMonitoreoDnsRoute
+  EsMonitoreoIptvRoute: typeof EsMonitoreoIptvRoute
+  EsRevendedoresRoute: typeof EsRevendedoresRoute
   StatusSlugRoute: typeof StatusSlugRoute
+  EnIndexRoute: typeof EnIndexRoute
+  EsIndexRoute: typeof EsIndexRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
   Char91DotmcpChar93InvokeToolToolRoute: typeof Char91DotmcpChar93InvokeToolToolRoute
   ApiPublicAccountAvailabilityRoute: typeof ApiPublicAccountAvailabilityRoute
@@ -2398,6 +2529,76 @@ declare module '@tanstack/react-router' {
       path: '/download/android'
       fullPath: '/download/android'
       preLoaderRoute: typeof DownloadAndroidRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/en/': {
+      id: '/en/'
+      path: '/en'
+      fullPath: '/en/'
+      preLoaderRoute: typeof EnIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/en/app-activation': {
+      id: '/en/app-activation'
+      path: '/en/app-activation'
+      fullPath: '/en/app-activation'
+      preLoaderRoute: typeof EnAppActivationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/en/dns-monitoring': {
+      id: '/en/dns-monitoring'
+      path: '/en/dns-monitoring'
+      fullPath: '/en/dns-monitoring'
+      preLoaderRoute: typeof EnDnsMonitoringRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/en/iptv-monitoring': {
+      id: '/en/iptv-monitoring'
+      path: '/en/iptv-monitoring'
+      fullPath: '/en/iptv-monitoring'
+      preLoaderRoute: typeof EnIptvMonitoringRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/en/resellers': {
+      id: '/en/resellers'
+      path: '/en/resellers'
+      fullPath: '/en/resellers'
+      preLoaderRoute: typeof EnResellersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/es/': {
+      id: '/es/'
+      path: '/es'
+      fullPath: '/es/'
+      preLoaderRoute: typeof EsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/es/activacion-de-aplicaciones': {
+      id: '/es/activacion-de-aplicaciones'
+      path: '/es/activacion-de-aplicaciones'
+      fullPath: '/es/activacion-de-aplicaciones'
+      preLoaderRoute: typeof EsActivacionDeAplicacionesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/es/monitoreo-dns': {
+      id: '/es/monitoreo-dns'
+      path: '/es/monitoreo-dns'
+      fullPath: '/es/monitoreo-dns'
+      preLoaderRoute: typeof EsMonitoreoDnsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/es/monitoreo-iptv': {
+      id: '/es/monitoreo-iptv'
+      path: '/es/monitoreo-iptv'
+      fullPath: '/es/monitoreo-iptv'
+      preLoaderRoute: typeof EsMonitoreoIptvRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/es/revendedores': {
+      id: '/es/revendedores'
+      path: '/es/revendedores'
+      fullPath: '/es/revendedores'
+      preLoaderRoute: typeof EsRevendedoresRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/status/$slug': {
@@ -3366,7 +3567,17 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1Route: ApiV1RouteWithChildren,
   ConviteSlugRoute: ConviteSlugRoute,
   DownloadAndroidRoute: DownloadAndroidRoute,
+  EnAppActivationRoute: EnAppActivationRoute,
+  EnDnsMonitoringRoute: EnDnsMonitoringRoute,
+  EnIptvMonitoringRoute: EnIptvMonitoringRoute,
+  EnResellersRoute: EnResellersRoute,
+  EsActivacionDeAplicacionesRoute: EsActivacionDeAplicacionesRoute,
+  EsMonitoreoDnsRoute: EsMonitoreoDnsRoute,
+  EsMonitoreoIptvRoute: EsMonitoreoIptvRoute,
+  EsRevendedoresRoute: EsRevendedoresRoute,
   StatusSlugRoute: StatusSlugRoute,
+  EnIndexRoute: EnIndexRoute,
+  EsIndexRoute: EsIndexRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
   Char91DotmcpChar93InvokeToolToolRoute: Char91DotmcpChar93InvokeToolToolRoute,
   ApiPublicAccountAvailabilityRoute: ApiPublicAccountAvailabilityRoute,

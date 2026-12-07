@@ -1,3 +1,4 @@
+import { hreflangLinks } from "@/lib/i18n/public-pages";
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { Button } from "@/components/ui/button";
 import { Users, CreditCard, TrendingUp, DollarSign } from "lucide-react";
@@ -14,7 +15,7 @@ export const Route = createFileRoute('/revendedor-stream-monitor')({
       { property: "og:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/zowG5KmEoBQiJwfUQDz2ZUEdQ2a2/social-images/social-1783131758542-ChatGPT_Image_3_de_jul._de_2026,_23_22_19.webp" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
-    links: [{ rel: "canonical", href: "https://streammonitor.site/revendedor-stream-monitor" }],
+    links: [{ rel: "canonical", href: "https://streammonitor.site/revendedor-stream-monitor" }, ...hreflangLinks("resellers")],
   }),
   component: ResellerPage,
 });

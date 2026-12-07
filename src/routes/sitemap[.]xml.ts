@@ -1,4 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { PAGE_PATHS } from "@/lib/i18n/public-pages";
+
+const LOCALIZED_PATHS = Object.values(PAGE_PATHS).flatMap((p) => [p.es, p.en]);
 
 /**
  * Sitemap com páginas públicas que existem no projeto.
@@ -28,6 +31,7 @@ export const Route = createFileRoute("/sitemap.xml")({
           "/blog/como-evitar-queda-iptv",
           "/blog/como-saber-se-servidor-iptv-caiu",
           "/blog/dns-iptv-nao-resolve",
+          ...LOCALIZED_PATHS,
         ];
         const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

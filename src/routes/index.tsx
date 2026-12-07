@@ -6,6 +6,8 @@ import { isChristmasQuarterlyPromoActive } from "@/lib/payments";
 import {RxPurplePartnership} from "@/components/landing/rx-purple-partnership";
 import {SportsVitrineUpdates} from "@/components/landing/sports-vitrine-updates";
 import {DnsCustomerAlertCase} from "@/components/landing/dns-customer-alert-case";
+import { LanguageSwitcher } from "@/components/i18n/language-switcher";
+import { hreflangLinks } from "@/lib/i18n/public-pages";
 
 import heroVideoAsset from "@/assets/hero-video.mp4.asset.json";
 import { telegramAlertExample, maintenanceNoticeExample } from "@/assets/alert-examples";
@@ -35,7 +37,7 @@ export const Route = createFileRoute("/")({
       { name: "twitter:description", content: "Evite quedas no seu servidor IPTV com nosso monitoramento inteligente." },
       { name: "twitter:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/zowG5KmEoBQiJwfUQDz2ZUEdQ2a2/social-images/social-1783131758542-ChatGPT_Image_3_de_jul._de_2026,_23_22_19.webp" },
     ],
-    links: [{ rel: "canonical", href: "https://streammonitor.site/" }],
+    links: [{ rel: "canonical", href: "https://streammonitor.site/" }, ...hreflangLinks("home")],
   }),
   component: Landing,
   loader: async ({ context }) => {
@@ -51,9 +53,10 @@ function Landing() {
         <div className="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 gap-3">
           <div className="sm-public-brand flex min-w-0 items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-400/25 bg-blue-500/10"><Activity className="h-5 w-5 text-blue-400" aria-hidden="true" /></span>
-            <span className="font-extrabold tracking-tight text-[17px] sm:text-xl">stream<span className="text-blue-400">monitor</span></span>
+            <span className="hidden font-extrabold tracking-tight text-[17px] sm:inline sm:text-xl">stream<span className="text-blue-400">monitor</span></span>
           </div>
           <div className="flex items-center gap-2">
+            <LanguageSwitcher page="home" current="pt" />
             <Link to="/blog" className="hidden sm:inline-flex">
               <Button variant="ghost" size="sm" className="gap-2">
                 <BookOpen className="h-4 w-4" />Blog
@@ -550,6 +553,8 @@ function Landing() {
               <Link to="/auth" className="w-fit hover:text-blue-400">Entrar na plataforma</Link>
               <a href="https://t.me/+RId642Ac4AFkOWFh" target="_blank" rel="noopener noreferrer" className="w-fit hover:text-blue-400">Telegram</a>
               <Link to="/privacidade" className="w-fit hover:text-blue-400">Privacidade e anúncios</Link>
+              <a href="/es" hrefLang="es" lang="es" className="w-fit hover:text-blue-400">Español</a>
+              <a href="/en" hrefLang="en" lang="en" className="w-fit hover:text-blue-400">English</a>
             </nav>
           </div>
         </div>
