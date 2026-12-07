@@ -57,6 +57,8 @@ export function WelcomeOffer() {
     toast.success("Pagamento confirmado! Todas as ferramentas foram liberadas.");
     await queryClient.invalidateQueries({ queryKey: ["subscription"] });
     await queryClient.invalidateQueries({ queryKey: ["native-subscription-access"] });
+    // The outer premium gate keeps its own entitlement check; refresh it so the panel unlocks at once.
+    await queryClient.invalidateQueries({ queryKey: ["premium-vitrine-access"] });
   }
 
   async function payWithPix() {

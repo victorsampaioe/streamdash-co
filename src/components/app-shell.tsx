@@ -100,6 +100,17 @@ function GatedOutlet() {
   return <UnpaidGate isReseller={roles.includes("reseller")||roles.includes("sub_reseller")||!!data?.profile?.is_reseller}
     newSignupWithoutPlan={!data?.subscription&&isNewSignup(data?.profile?.created_at)}/>;
 }
+/**
+ * Screen for an unpaid account, used by every gate (this shell and the outer
+ * premium gate): the R$ 15 welcome offer for new signups, otherwise the
+ * read-only preview.
+ */
+export function UnpaidLanding(){
+  const {data}=useSubscription();
+  const {data:roles=[]}=useQuery({queryKey:["user-roles"],queryFn:()=>fetchUserRoles(false)});
+  return <UnpaidGate isReseller={roles.includes("reseller")||roles.includes("sub_reseller")||!!data?.profile?.is_reseller}
+    newSignupWithoutPlan={!!data&&!data.subscription&&isNewSignup(data.profile?.created_at)}/>;
+}
 /** New signups that never paid see the R$ 15 welcome offer; everyone else sees the read-only preview.
  * Neither screen mounts live server lists, credentials, generation forms or reseller operations. */
 function UnpaidGate({isReseller,newSignupWithoutPlan}:{isReseller:boolean;newSignupWithoutPlan:boolean}){
