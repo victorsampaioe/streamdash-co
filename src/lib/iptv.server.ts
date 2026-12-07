@@ -55,6 +55,12 @@ export const UA_VLC = "VLC/3.0.20 LibVLC/3.0.20";
 
 /** Catálogo completo é pesado: só relemos a lista inteira a cada 6h. */
 const CATALOG_TTL_MS = 6 * 3600_000;
+/**
+ * Content catalog (films, series, channels and their history) is switched off
+ * to cut database load and hosting cost. Syncs only run the light "counts"
+ * probe; stored catalog data is kept but no longer refreshed.
+ */
+export const CONTENT_CATALOG_ENABLED = false;
 /** Pausa progressiva entre tentativas para não parecer varredura automática. */
 const STEP_BACKOFF_MS = [0, 900, 2200];
 
@@ -1059,7 +1065,7 @@ export async function runIptvSync(serverId: string, opts: { mode?: "smart" | "fu
   const catalogFresh =
     !!catalogSyncedAt && Date.now() - new Date(catalogSyncedAt).getTime() < CATALOG_TTL_MS;
   const catalogMode: "counts" | "full" =
-    opts.force || mode === "full" || !catalogFresh ? "full" : "counts";
+    CONTENT_CATALOG_ENABLED && (opts.force || mode === "full" || !catalogFresh) ? "full" : "counts";
 
   stage("Executando probeXtream (login + catálogo)");
   const x = await probeXtream(server.host, username, password, { catalogMode });
@@ -1220,7 +1226,7 @@ export async function runIptvSync(serverId: string, opts: { mode?: "smart" | "fu
 
   /* ---- Inteligência de Conteúdo: catálogo, novidades e histórico ---- */
   let catalogDiff: Awaited<ReturnType<typeof import("./iptv-catalog.server").syncCatalog>> | null = null;
-  if (x.login_ok && x.catalog.live.length + x.catalog.vod.length + x.catalog.series.length > 0) {
+  if (CONTENT_CATALOG_ENABLED && x.login_ok && x.catalog.live.length + x.catalog.vod.length + x.catalog.series.length > 0) {
     try {
       const { syncCatalog } = await import("./iptv-catalog.server");
       catalogDiff = await syncCatalog(serverId, x.catalog);
