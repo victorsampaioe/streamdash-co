@@ -7,6 +7,7 @@ export const CARD_RETURN_PATHS = [
   "/app/subscription",
   "/app/store",
   "/app/api-integrations",
+  "/app",
 ] as const;
 export type CardReturnPath = (typeof CARD_RETURN_PATHS)[number];
 

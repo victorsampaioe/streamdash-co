@@ -59,6 +59,15 @@ async function resolveCheckoutItem(data: CheckoutInput, context: any) {
         amountCents = annualPromo?.priceCents ?? effectivePriceCents(standardPlan);
         annualPromoEndsAt = annualPromo?.endsAt ?? (planId === "quarterly" && paymentType === "subscription" && isChristmasQuarterlyPromoActive() ? CHRISTMAS_QUARTERLY_PROMO.endsAt : null);
         description = `StreamMonitor — Plano ${standardPlan.name}${annualPromo ? " (Promoção até 23h59)" : planId === "quarterly" && annualPromoEndsAt ? " (Promoção de Natal até 15/12)" : ""}`;
+        // Welcome offer: first paid month at R$ 15 for accounts that never paid a subscription.
+        if (planId === "monthly" && paymentType === "subscription") {
+          const { isFirstMonthEligible } = await import("./first-month-offer.server");
+          if (await isFirstMonthEligible(context.userId)) {
+            const { FIRST_MONTH_OFFER } = await import("./first-month-offer");
+            amountCents = FIRST_MONTH_OFFER.priceCents;
+            description = "StreamMonitor — Plano Mensal (primeiro mês)";
+          }
+        }
       } else if (planId.startsWith("credits_")) {
         // Only packages supported by the SQL plan enum and payment finalizer
         // may be sold. Unsupported amounts must fail BEFORE a Pix is created.
@@ -87,6 +96,15 @@ async function resolveCheckoutItem(data: CheckoutInput, context: any) {
     }
     return { amountCents, description, planId, storeProductId, apiPlanId, paymentType, annualPromoEndsAt };
 }
+
+/** Whether the signed-in account can still get the R$ 15 first month. */
+export const getFirstMonthOffer = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { isFirstMonthEligible } = await import("./first-month-offer.server");
+    const { FIRST_MONTH_OFFER } = await import("./first-month-offer");
+    return { eligible: await isFirstMonthEligible(context.userId), ...FIRST_MONTH_OFFER };
+  });
 
 export const createPixPayment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

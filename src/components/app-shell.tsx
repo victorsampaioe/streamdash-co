@@ -4,6 +4,9 @@ import { SubscriptionBanner } from "@/components/subscription/subscription-banne
 import { ConversionReminders } from "@/components/subscription/conversion-reminders";
 import { TelegramBanner } from "@/components/telegram-banner";
 import { UnpaidPreview } from "@/components/subscription/unpaid-preview";
+import { WelcomeOffer } from "@/components/subscription/welcome-offer";
+import { useServerFn } from "@tanstack/react-start";
+import { getFirstMonthOffer } from "@/lib/mercadopago.functions";
 import {OfficialBrandMark} from "@/components/vitrine/football-model-gallery";
 
 
@@ -55,9 +58,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {desktop && <Sidebar />}
       <div className="sm-app-body flex-1 flex flex-col min-w-0">
         <Topbar />
-        <SubscriptionBanner />
-        <TelegramBanner />
-        <ConversionReminders />
+        <ShellBanners />
         <main id="main-content" className="sm-command-content flex-1 min-w-0 px-4 py-5 sm:px-6 sm:py-7 xl:px-10 xl:py-9 max-w-[1720px] w-full mx-auto">{children}</main>
       </div>
       {designerOpen&&<DesignerAdminDialog open={designerOpen} onOpenChange={setDesignerOpen}/>}
@@ -66,6 +67,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
+
+/** The welcome offer is the only thing a brand-new unpaid signup sees, so the usual banners stay hidden then. */
+function ShellBanners(){
+  const {data}=useSubscription();
+  const readOffer=useServerFn(getFirstMonthOffer);
+  const unpaid=!!data&&data.isActive!==true&&!data.profile?.is_reseller;
+  const {data:offer}=useQuery({queryKey:["first-month-offer"],queryFn:()=>readOffer(),enabled:unpaid,staleTime:60_000,retry:1});
+  if(unpaid&&offer?.eligible===true)return null;
+  return <><SubscriptionBanner /><TelegramBanner /><ConversionReminders /></>;
+}
 
 function GatedOutlet() {
   const pathname=useRouterState({select:r=>r.location.pathname});
@@ -87,8 +98,15 @@ function GatedOutlet() {
     <Link to="/app/subscription" className="mt-4 inline-block text-sm font-semibold text-primary">Ver minha assinatura</Link>
   </div>;
   if(data?.isActive===true)return <Outlet/>;
-  // Show marketing-category previews; never mount live server lists, private
-  // credentials, generation forms or reseller operations for unpaid accounts.
+  return <UnpaidGate isReseller={roles.includes("reseller")||roles.includes("sub_reseller")||!!data?.profile?.is_reseller}/>;
+}
+/** New signups that never paid see the R$ 15 welcome offer; everyone else sees the read-only preview.
+ * Neither screen mounts live server lists, credentials, generation forms or reseller operations. */
+function UnpaidGate({isReseller}:{isReseller:boolean}){
+  const readOffer=useServerFn(getFirstMonthOffer);
+  const {data:offer,isLoading}=useQuery({queryKey:["first-month-offer"],queryFn:()=>readOffer(),enabled:!isReseller,staleTime:60_000,retry:1});
+  if(!isReseller&&isLoading)return <div className="py-12 text-center text-sm text-muted-foreground">Carregando...</div>;
+  if(!isReseller&&offer?.eligible===true)return <WelcomeOffer/>;
   return <UnpaidPreview/>;
 }
 export function AppOutletShell() {

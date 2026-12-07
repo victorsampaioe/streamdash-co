@@ -15,6 +15,7 @@ import { PixDialog } from "@/components/payments/pix-dialog";
 import { CardReturnWatcher } from "@/components/payments/card-return-watcher";
 import { getParentResellerPlans } from "@/lib/reseller.functions";
 import { getAnnualPromo } from "@/lib/annual-promo.functions";
+import { getFirstMonthOffer } from "@/lib/mercadopago.functions";
 import { ResellerCreditRules } from "@/components/subscription/reseller-credit-rules";
 import { NewUserTelegramSupport } from "@/components/subscription/new-user-telegram-support";
 import { useQuery } from "@tanstack/react-query";
@@ -39,6 +40,13 @@ export default function SubscriptionPage() {
     enabled: !!data,
     staleTime: 10_000,
     refetchInterval: 15_000,
+  });
+  const readFirstMonthOffer = useServerFn(getFirstMonthOffer);
+  const { data: firstMonthOffer } = useQuery({
+    queryKey: ["first-month-offer"],
+    queryFn: () => readFirstMonthOffer(),
+    enabled: !!data,
+    staleTime: 60_000,
   });
   const { data: parentPlans } = useQuery({ 
     queryKey: ["parent-plans", data?.parentId || data?.ownerId || "admin"], 
@@ -221,9 +229,10 @@ export default function SubscriptionPage() {
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {useAdminPix ? PLANS.map((plan) => {
-            const isPromo = plan.id === "monthly" ? isMonthlyPromoActive() : plan.id === "yearly" ? !!annualPromo : plan.id === "quarterly" ? isChristmasQuarterlyPromoActive() : false;
-            const promoLabel = plan.id === "quarterly" ? "🎄 Natal até 15/12" : "🔥 Só hoje";
-            const price = plan.id === "yearly" && annualPromo ? annualPromo.priceCents : effectivePriceCents(plan);
+            const firstMonth = plan.id === "monthly" && firstMonthOffer?.eligible === true;
+            const isPromo = firstMonth || (plan.id === "monthly" ? isMonthlyPromoActive() : plan.id === "yearly" ? !!annualPromo : plan.id === "quarterly" ? isChristmasQuarterlyPromoActive() : false);
+            const promoLabel = firstMonth ? "🎁 Primeiro mês" : plan.id === "quarterly" ? "🎄 Natal até 15/12" : "🔥 Só hoje";
+            const price = firstMonth ? firstMonthOffer!.priceCents : plan.id === "yearly" && annualPromo ? annualPromo.priceCents : effectivePriceCents(plan);
             return (
             <Card key={plan.id} className={cn("p-6 relative", plan.highlight && !isPromo && "border-primary/60 ring-1 ring-primary/30", isPromo && "border-warning/60 ring-1 ring-warning/30")}>
               {isPromo ? (
@@ -239,7 +248,7 @@ export default function SubscriptionPage() {
                   <span className="text-sm text-muted-foreground font-normal"> /{plan.id === "monthly" ? "mês" : plan.id === "quarterly" ? "3 meses" : "ano"}</span>
                 </div>
                 {isPromo && (
-                  <p className="text-xs text-warning font-medium">{plan.id === "quarterly" ? "Oferta válida até 15/12/2026 às 23h59 (Brasília). Depois volta para " : "Promoção válida só hoje — amanhã volta para "}{formatBRL(plan.priceCents)}.</p>
+                  <p className="text-xs text-warning font-medium">{firstMonth ? "Oferta de boas-vindas: só no primeiro mês. Depois, " : plan.id === "quarterly" ? "Oferta válida até 15/12/2026 às 23h59 (Brasília). Depois volta para " : "Promoção válida só hoje — amanhã volta para "}{formatBRL(plan.priceCents)}{firstMonth ? "/mês" : ""}.</p>
                 )}
                 <ul className="space-y-1.5 text-sm text-muted-foreground">
                   {plan.perks.map((p) => (
