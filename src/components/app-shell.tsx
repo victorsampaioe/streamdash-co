@@ -7,6 +7,7 @@ import { UnpaidPreview } from "@/components/subscription/unpaid-preview";
 import { WelcomeOffer } from "@/components/subscription/welcome-offer";
 import { useServerFn } from "@tanstack/react-start";
 import { getFirstMonthOffer } from "@/lib/mercadopago.functions";
+import { isNewSignup } from "@/lib/first-month-offer";
 import {OfficialBrandMark} from "@/components/vitrine/football-model-gallery";
 
 
@@ -73,8 +74,9 @@ function ShellBanners(){
   const {data}=useSubscription();
   const readOffer=useServerFn(getFirstMonthOffer);
   const unpaid=!!data&&data.isActive!==true&&!data.profile?.is_reseller;
-  const {data:offer}=useQuery({queryKey:["first-month-offer"],queryFn:()=>readOffer(),enabled:unpaid,staleTime:60_000,retry:1});
-  if(unpaid&&offer?.eligible===true)return null;
+  const {data:offer,isLoading,isError}=useQuery({queryKey:["first-month-offer"],queryFn:()=>readOffer(),enabled:unpaid,staleTime:60_000,retry:3});
+  const newSignup=!data?.subscription&&isNewSignup(data?.profile?.created_at);
+  if(unpaid&&(offer?.eligible===true||((isLoading||isError)&&newSignup)))return null;
   return <><SubscriptionBanner /><TelegramBanner /><ConversionReminders /></>;
 }
 
@@ -98,15 +100,18 @@ function GatedOutlet() {
     <Link to="/app/subscription" className="mt-4 inline-block text-sm font-semibold text-primary">Ver minha assinatura</Link>
   </div>;
   if(data?.isActive===true)return <Outlet/>;
-  return <UnpaidGate isReseller={roles.includes("reseller")||roles.includes("sub_reseller")||!!data?.profile?.is_reseller}/>;
+  return <UnpaidGate isReseller={roles.includes("reseller")||roles.includes("sub_reseller")||!!data?.profile?.is_reseller}
+    newSignupWithoutPlan={!data?.subscription&&isNewSignup(data?.profile?.created_at)}/>;
 }
 /** New signups that never paid see the R$ 15 welcome offer; everyone else sees the read-only preview.
  * Neither screen mounts live server lists, credentials, generation forms or reseller operations. */
-function UnpaidGate({isReseller}:{isReseller:boolean}){
+function UnpaidGate({isReseller,newSignupWithoutPlan}:{isReseller:boolean;newSignupWithoutPlan:boolean}){
   const readOffer=useServerFn(getFirstMonthOffer);
-  const {data:offer,isLoading}=useQuery({queryKey:["first-month-offer"],queryFn:()=>readOffer(),enabled:!isReseller,staleTime:60_000,retry:1});
-  if(!isReseller&&isLoading)return <div className="py-12 text-center text-sm text-muted-foreground">Carregando...</div>;
-  if(!isReseller&&offer?.eligible===true)return <WelcomeOffer/>;
+  const {data:offer,isLoading,isError}=useQuery({queryKey:["first-month-offer"],queryFn:()=>readOffer(),enabled:!isReseller,staleTime:60_000,retry:3});
+  if(isReseller)return <UnpaidPreview/>;
+  // Display only: the server still decides the price when the Pix or card charge is created.
+  if(offer?.eligible===true||((isLoading||isError)&&newSignupWithoutPlan))return <WelcomeOffer/>;
+  if(isLoading)return <div className="py-12 text-center text-sm text-muted-foreground">Carregando...</div>;
   return <UnpaidPreview/>;
 }
 export function AppOutletShell() {
