@@ -226,6 +226,8 @@ async function hasPaidAppEntitlement(request,userId){
   return Array.isArray(wallet)&&wallet.some(w=>Number(w.credits)>0);
 }
 
+// Free trial activation is switched off: app activations are for subscribers only.
+const APP_TRIAL_ENABLED=false;
 const APP_TRIAL_START=Date.parse("2026-11-25T03:00:00Z");
 const APP_TRIAL_DURATION=86400000;
 function canonicalTrialEmail(email){
@@ -260,6 +262,7 @@ async function activationEntitlement(request,env,account,admin=false){
  if(admin||await hasPaidAppEntitlement(request,account.id))return {allowed:true,kind:"paid",expiresAt:null};
  const now=Date.now(),created=Date.parse(account.created_at),verified=Date.parse(account.email_confirmed_at);
  const expires=created+APP_TRIAL_DURATION;
+ if(!APP_TRIAL_ENABLED)return {allowed:false,kind:"inactive",expiresAt:null};
  if(!Number.isFinite(created)||created<APP_TRIAL_START||created>now||now>=expires)
    return {allowed:false,kind:"inactive",expiresAt:null};
  if(!Number.isFinite(verified)||verified>now)return {allowed:false,kind:"email_unconfirmed",expiresAt:new Date(expires).toISOString()};
@@ -698,7 +701,7 @@ export default {
           let access;
           try{access=await trialQuota(env,account,await activationEntitlement(request,env,account));}
           catch{return checkoutReply({error:"Não foi possível validar seu acesso agora. Tente novamente.",charged:false},503,origin);}
-          if(!access.allowed&&access.kind!=="trial_limit")return checkoutReply({error:access.kind==="email_unconfirmed"?"Confirme seu e-mail para usar o teste de 24 horas.":access.kind==="verification_required"?"Teste indisponível por segurança. Entre em contato com o suporte ou ative sua assinatura.":"Seu teste não está disponível ou terminou. Ative o Stream Monitor para continuar.",charged:false,requiresSubscription:true},403,origin);
+          if(!access.allowed&&access.kind!=="trial_limit")return checkoutReply({error:access.kind==="email_unconfirmed"?"Confirme seu e-mail para usar o teste de 24 horas.":access.kind==="verification_required"?"Teste indisponível por segurança. Entre em contato com o suporte ou ative sua assinatura.":"A ativação de aplicativos é exclusiva para assinantes. Assine o Stream Monitor para continuar.",charged:false,requiresSubscription:true},403,origin);
           if(access.kind==="trial"||access.kind==="trial_limit")trial=access;
         }
         const data=await request.json().catch(()=>null);

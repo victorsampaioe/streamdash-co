@@ -1,4 +1,4 @@
-import { Link,useSearch,useRouteContext } from "@tanstack/react-router";
+import { Link,useNavigate,useSearch,useRouteContext } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -153,6 +153,7 @@ export default function AppActivationPage() {
     try{await navigator.clipboard.writeText(receiptText);toast.success("Texto copiado com sucesso!");}
     catch{receiptRef.current?.focus();receiptRef.current?.select();toast.info("Selecione e copie o texto para enviar ao cliente.");}
   }
+  const navigate=useNavigate();
   const selectedApp=useSearch({from:"/_authenticated/app/ativacao-aplicativos"}).app;
   const [search, setSearch] = useState(selectedApp??"");
   const [selected, setSelected] = useState<CatalogApp | null>(null);
@@ -249,7 +250,7 @@ export default function AppActivationPage() {
     <div className="relative mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-blue-300/10 pt-4">
       <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Valor da ativação</p><p className="mt-1 text-xl font-black tracking-tight text-white">{money(app.priceCents)}</p>{rank!==undefined&&<p className="mt-1 text-[11px] text-cyan-200">{count(app)} {count(app)===1?"ativação concluída":"ativações concluídas"}</p>}</div>
       <Button type="button" disabled={!app.priceCents||entitlement.isLoading||entitlement.isError||!canActivate} className="sm-blue-cta min-h-10 flex-1 gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 font-bold text-white shadow-[0_5px_18px_rgba(37,99,235,.22)] hover:from-blue-500 hover:to-cyan-400"
-        onClick={()=>{if(!canActivate)return;setSelected(app);setMac("");setAck(false);setReviewing(false);setPixOrder(null);setPurchaseId("");paymentAttempt.current=null;}}>
+        onClick={()=>{if(!canActivate){toast.info("A ativação de aplicativos é exclusiva para assinantes.");void navigate({to:"/app/subscription"});return;}setSelected(app);setMac("");setAck(false);setReviewing(false);setPixOrder(null);setPurchaseId("");paymentAttempt.current=null;}}>
         {canActivate?<Zap size={16}/>:<LockKeyhole size={16}/>}
         {canActivate?(live?"Selecionar":"Conferir MAC (prévia)"):"Ativar assinatura"}
       </Button>
@@ -345,12 +346,12 @@ export default function AppActivationPage() {
       <div className="flex items-start gap-3">
         <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-sky-400"/>
         <div className="space-y-2">
-          <h2 className="text-base font-bold">Conheça os aplicativos antes de assinar</h2>
+          <h2 className="text-base font-bold">Ativação de aplicativos é exclusiva para assinantes</h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            {access?.kind==="email_unconfirmed"?"Confirme seu e-mail para aproveitar o período de 24 horas contado desde o cadastro.":access?.kind==="verification_required"?"Não foi possível liberar o teste por segurança. Entre em contato com o suporte ou ative sua assinatura.":access?.kind==="trial_limit"?"Você já utilizou sua ativação de teste ou tem um Pix reservado. Ative sua assinatura para continuar. Seus pedidos existentes continuam disponíveis no histórico.":"O teste de 24 horas não está disponível ou já terminou. Você pode consultar os aplicativos e preços; para comprar uma licença, ative o Stream Monitor ou utilize créditos válidos de revenda."}
+            {access?.kind==="email_unconfirmed"?"Confirme seu e-mail para aproveitar o período de 24 horas contado desde o cadastro.":access?.kind==="verification_required"?"Não foi possível liberar o teste por segurança. Entre em contato com o suporte ou ative sua assinatura.":access?.kind==="trial_limit"?"Você já utilizou sua ativação de teste ou tem um Pix reservado. Ative sua assinatura para continuar. Seus pedidos existentes continuam disponíveis no histórico.":"Para ativar aplicativos você precisa ser assinante do Stream Monitor. Você pode consultar os aplicativos e preços; assine para liberar as ativações."}
           </p>
           <Link to="/app/subscription" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-500">
-            <CreditCard size={16}/> Ver planos e liberar ativações <ArrowRight size={15}/>
+            <CreditCard size={16}/> Assinar e liberar ativações <ArrowRight size={15}/>
           </Link>
         </div>
       </div>
