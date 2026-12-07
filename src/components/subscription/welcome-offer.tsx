@@ -31,6 +31,7 @@ import {
 import { createCardCheckout, createPixPayment } from "@/lib/mercadopago.functions";
 import { FIRST_MONTH_OFFER } from "@/lib/first-month-offer";
 import { formatBRL } from "@/lib/payments";
+import { FEATURED_APPS } from "@/components/i18n/localized-home";
 
 const TOOLS = [
   { icon: Activity, title: "Monitoramento 24 horas", text: "DNS, disponibilidade e latência dos seus servidores, verificados sem parar." },
@@ -128,6 +129,16 @@ export function WelcomeOffer() {
                 no primeiro mês por {price}.
               </span>
             </h1>
+            <button
+              type="button"
+              onClick={payWithPix}
+              disabled={loading !== null}
+              className="inline-flex min-h-14 w-full items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-emerald-500 px-5 text-base font-extrabold sm:text-lg text-emerald-950 shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-400 disabled:opacity-60 sm:w-auto"
+            >
+              {loading === "pix" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}
+              Assinar agora por R$ 15
+            </button>
+            <p className="-mt-2 text-xs text-slate-400">Pix na hora ou cartão de crédito, você escolhe na próxima tela.</p>
             <p className="max-w-xl text-base leading-7 text-slate-300">
               Tudo o que você precisa para cuidar dos seus servidores e da sua revenda em um só painel. Pagou, liberou: o acesso
               completo abre na hora.
@@ -179,47 +190,37 @@ export function WelcomeOffer() {
         </div>
       </section>
 
-      {/* Telegram community */}
+      {/* App activation savings */}
       <section
-        aria-labelledby="welcome-telegram"
-        className="relative overflow-hidden rounded-3xl border border-sky-400/35 bg-gradient-to-r from-[#0b2a4a] via-[#0a2140] to-[#081a33] p-6 text-white sm:p-8"
+        aria-labelledby="welcome-activations"
+        className="rounded-3xl border border-emerald-400/30 bg-gradient-to-br from-[#06261f] via-[#0a1f2b] to-[#071426] p-6 text-white sm:p-8"
       >
-        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-sky-400/20 blur-3xl" />
-        <div className="relative flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-start gap-4">
-            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-sky-400/15 text-sky-300">
-              <Users className="h-7 w-7" />
-            </span>
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-[.16em] text-sky-300">Comunidade oficial</p>
-              <h2 id="welcome-telegram" className="mt-1 text-xl font-black tracking-tight sm:text-2xl">
-                Entre no nosso grupo do Telegram
-              </h2>
-              <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">
-                Novidades, dicas de uso, promoções e avisos importantes em primeira mão. Lá você também tira dúvidas com a
-                gente e com outros revendedores.
-              </p>
-            </div>
-          </div>
-          <div className="flex w-full flex-col gap-2.5 md:w-auto">
-            <a
-              href={STREAM_MONITOR_COMMUNITY_TELEGRAM}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-sky-500 px-6 font-extrabold text-white shadow-lg shadow-sky-500/25 transition hover:bg-sky-400"
-            >
-              <Send className="h-5 w-5" /> Entrar no grupo do Telegram
-            </a>
-            <a
-              href={STREAM_MONITOR_SUPPORT_TELEGRAM}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-sky-300/30 px-5 text-sm font-semibold text-sky-200 transition hover:bg-sky-400/10"
-            >
-              <MessageCircle className="h-4 w-4" /> Falar com o suporte
-            </a>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-[.16em] text-emerald-300">Economia nas ativações</p>
+            <h2 id="welcome-activations" className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">
+              Ative aplicativos IPTV a partir de <span className="text-emerald-300">R$ 8,90</span>
+            </h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
+              Assinantes ativam IBO Player, BOB Player, SmartOne e mais de 200 aplicativos direto no painel ou pelo Telegram.
+              Pagamento em reais, no Pix, sem cartão internacional e sem pagar em euro.
+            </p>
           </div>
         </div>
+        <div className="mt-5 grid grid-cols-3 gap-2.5 sm:grid-cols-5 sm:gap-3">
+          {FEATURED_APPS.map((app) => (
+            <div key={app.name} className="flex flex-col items-center rounded-2xl border border-white/10 bg-white/[.05] p-3 text-center">
+              <span className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5">
+                <img src={app.logo} alt={app.name} width={48} height={48} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-contain" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+              </span>
+              <p className="mt-2 text-[11px] font-bold leading-tight sm:text-xs">{app.name}</p>
+              <p className="mt-1 text-base font-black tabular-nums text-emerald-300 sm:text-lg">{app.price}</p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-4 text-xs leading-5 text-slate-400">
+          Ativação liberada para assinantes. A licença de cada aplicativo é paga à parte, pelo Pix, e não inclui canais, filmes ou séries.
+        </p>
       </section>
 
       {/* Tools */}
@@ -267,6 +268,49 @@ export function WelcomeOffer() {
           >
             <CreditCard className="h-5 w-5" /> Pagar com cartão
           </button>
+        </div>
+      </section>
+
+      {/* Telegram community */}
+      <section
+        aria-labelledby="welcome-telegram"
+        className="relative overflow-hidden rounded-3xl border border-sky-400/35 bg-gradient-to-r from-[#0b2a4a] via-[#0a2140] to-[#081a33] p-6 text-white sm:p-8"
+      >
+        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-sky-400/20 blur-3xl" />
+        <div className="relative flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-sky-400/15 text-sky-300">
+              <Users className="h-7 w-7" />
+            </span>
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-[.16em] text-sky-300">Comunidade oficial</p>
+              <h2 id="welcome-telegram" className="mt-1 text-xl font-black tracking-tight sm:text-2xl">
+                Entre no nosso grupo do Telegram
+              </h2>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">
+                Novidades, dicas de uso, promoções e avisos importantes em primeira mão. Lá você também tira dúvidas com a
+                gente e com outros revendedores.
+              </p>
+            </div>
+          </div>
+          <div className="flex w-full flex-col gap-2.5 md:w-auto">
+            <a
+              href={STREAM_MONITOR_COMMUNITY_TELEGRAM}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-sky-500 px-6 font-extrabold text-white shadow-lg shadow-sky-500/25 transition hover:bg-sky-400"
+            >
+              <Send className="h-5 w-5" /> Entrar no grupo do Telegram
+            </a>
+            <a
+              href={STREAM_MONITOR_SUPPORT_TELEGRAM}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-sky-300/30 px-5 text-sm font-semibold text-sky-200 transition hover:bg-sky-400/10"
+            >
+              <MessageCircle className="h-4 w-4" /> Falar com o suporte
+            </a>
+          </div>
         </div>
       </section>
 

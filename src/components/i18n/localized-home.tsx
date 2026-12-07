@@ -16,7 +16,7 @@ import { HOME, PAGE_PATHS, TELEGRAM_BOT, TELEGRAM_CHANNEL } from "@/lib/i18n/pub
 import { telegramAlertExample, maintenanceNoticeExample } from "@/assets/alert-examples";
 
 /** Same catalog and prices shown on the Portuguese home page. */
-const APPS = [
+export const FEATURED_APPS = [
   {
     name: "IBO PLAYER",
     price: "R$ 12,70",
@@ -139,7 +139,7 @@ export function LocalizedHome({ locale }: { locale: "es" | "en" }) {
             <p className="mt-4 text-sm leading-7 text-slate-300 sm:text-base">{t.appsText}</p>
           </div>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {APPS.map((app) => (
+            {FEATURED_APPS.map((app) => (
               <article
                 key={app.name}
                 className="flex flex-col rounded-2xl border border-blue-300/20 bg-white/[.045] p-5"
