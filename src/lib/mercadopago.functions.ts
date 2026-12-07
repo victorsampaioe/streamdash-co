@@ -98,7 +98,8 @@ async function resolveCheckoutItem(data: CheckoutInput, context: any) {
 }
 
 /** Whether the signed-in account can still get the R$ 15 first month. */
-export const getFirstMonthOffer = createServerFn({ method: "GET" })
+// POST on purpose: a GET without input has the same URL for every account and could be cached.
+export const getFirstMonthOffer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { isFirstMonthEligible } = await import("./first-month-offer.server");

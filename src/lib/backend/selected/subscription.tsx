@@ -43,7 +43,7 @@ export default function SubscriptionPage() {
   });
   const readFirstMonthOffer = useServerFn(getFirstMonthOffer);
   const { data: firstMonthOffer } = useQuery({
-    queryKey: ["first-month-offer"],
+    queryKey: ["first-month-offer", data?.profile?.id],
     queryFn: () => readFirstMonthOffer(),
     enabled: !!data,
     staleTime: 60_000,

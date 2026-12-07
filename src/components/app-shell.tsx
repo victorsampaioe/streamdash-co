@@ -5,8 +5,6 @@ import { ConversionReminders } from "@/components/subscription/conversion-remind
 import { TelegramBanner } from "@/components/telegram-banner";
 import { UnpaidPreview } from "@/components/subscription/unpaid-preview";
 import { WelcomeOffer } from "@/components/subscription/welcome-offer";
-import { useServerFn } from "@tanstack/react-start";
-import { getFirstMonthOffer } from "@/lib/mercadopago.functions";
 import { isNewSignup } from "@/lib/first-month-offer";
 import {OfficialBrandMark} from "@/components/vitrine/football-model-gallery";
 
@@ -72,11 +70,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 /** The welcome offer is the only thing a brand-new unpaid signup sees, so the usual banners stay hidden then. */
 function ShellBanners(){
   const {data}=useSubscription();
-  const readOffer=useServerFn(getFirstMonthOffer);
-  const unpaid=!!data&&data.isActive!==true&&!data.profile?.is_reseller;
-  const {data:offer,isLoading,isError}=useQuery({queryKey:["first-month-offer"],queryFn:()=>readOffer(),enabled:unpaid,staleTime:60_000,retry:3});
-  const newSignup=!data?.subscription&&isNewSignup(data?.profile?.created_at);
-  if(unpaid&&(offer?.eligible===true||((isLoading||isError)&&newSignup)))return null;
+  const welcome=!!data&&data.isActive!==true&&!data.profile?.is_reseller&&!data.subscription&&isNewSignup(data.profile?.created_at);
+  if(welcome)return null;
   return <><SubscriptionBanner /><TelegramBanner /><ConversionReminders /></>;
 }
 
@@ -106,12 +101,10 @@ function GatedOutlet() {
 /** New signups that never paid see the R$ 15 welcome offer; everyone else sees the read-only preview.
  * Neither screen mounts live server lists, credentials, generation forms or reseller operations. */
 function UnpaidGate({isReseller,newSignupWithoutPlan}:{isReseller:boolean;newSignupWithoutPlan:boolean}){
-  const readOffer=useServerFn(getFirstMonthOffer);
-  const {data:offer,isLoading,isError}=useQuery({queryKey:["first-month-offer"],queryFn:()=>readOffer(),enabled:!isReseller,staleTime:60_000,retry:3});
-  if(isReseller)return <UnpaidPreview/>;
-  // Display only: the server still decides the price when the Pix or card charge is created.
-  if(offer?.eligible===true||((isLoading||isError)&&newSignupWithoutPlan))return <WelcomeOffer/>;
-  if(isLoading)return <div className="py-12 text-center text-sm text-muted-foreground">Carregando...</div>;
+  // Display decision uses only this account's own data: created since the launch
+  // and no subscription row (any approved plan payment creates one). The server
+  // still decides the price when the Pix or card charge is created.
+  if(!isReseller&&newSignupWithoutPlan)return <WelcomeOffer/>;
   return <UnpaidPreview/>;
 }
 export function AppOutletShell() {
