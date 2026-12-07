@@ -1,3 +1,4 @@
+import {refreshRecoveryQueue} from "./recovery-queue.mjs";
 import {refreshAchievementSnapshot} from "./achievement-sync.mjs";
 import {refreshHelpSettings} from "./help-settings-sync.mjs";
 import {refreshPageSettings} from "./page-settings-sync.mjs";
@@ -288,6 +289,7 @@ async function refreshSignedMetadata(env){
     "jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]
   );
   const path="/api/public/migration/shadow-metadata";
+  const synced=new Set();
   for(const resource of SHADOW_METADATA_RESOURCES){
     const spec=SHADOW_METADATA_SPEC[resource];
     const snapshot="signed-meta-"+resource+"-"+Date.now();
@@ -378,6 +380,7 @@ async function refreshSignedMetadata(env){
         " WHERE ("+spec.id+") NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table=?)"
       ).bind(resource).first();
       const status=Number(count?.n)===identities.size?"metadata_synced":"parity_pending";
+      if(status==="metadata_synced")synced.add(resource);
       await env.MIGRATION_DB.prepare(
         "INSERT INTO migration_module_audit(module,status,source_count,edge_count,last_checked_at,blocker) "+
         "VALUES(?,?,?,?,datetime('now'),?) "+
@@ -395,6 +398,26 @@ async function refreshSignedMetadata(env){
         "ON CONFLICT(module) DO UPDATE SET status=excluded.status,last_checked_at=excluded.last_checked_at,blocker=excluded.blocker"
       ).bind("auto_shadow_"+resource,reason).run().catch(()=>{});
     }
+  }
+  // Only refresh the recovery worklist from a fully synced identity + subscription view.
+  if(synced.has("auth_users")&&synced.has("subscriptions")){
+    let status="queue_refreshed",blocker="Tracking only; no mail sent, no login granted";
+    try{
+      const r=await refreshRecoveryQueue(env.MIGRATION_DB);
+      blocker+=" (queued "+r.queued+", closed "+r.closed+")";
+    }catch(err){
+      status="sync_failed";blocker=String(err?.message||"recovery_queue_error").slice(0,100);
+      console.warn("migration_recovery_queue_failed",blocker);
+    }
+    const n=await env.MIGRATION_DB.prepare(
+      "SELECT count(*) AS n FROM migration_account_recovery_queue WHERE status='awaiting_verified_delivery'"
+    ).first().catch(()=>null);
+    await env.MIGRATION_DB.prepare(
+      "INSERT INTO migration_module_audit(module,status,source_count,edge_count,last_checked_at,blocker) "+
+      "VALUES('auth_recovery_queue',?,?,?,datetime('now'),?) "+
+      "ON CONFLICT(module) DO UPDATE SET status=excluded.status,source_count=excluded.source_count,"+
+      "edge_count=excluded.edge_count,last_checked_at=excluded.last_checked_at,blocker=excluded.blocker"
+    ).bind(status,Number(n?.n)||0,Number(n?.n)||0,blocker).run().catch(()=>{});
   }
 }
 
