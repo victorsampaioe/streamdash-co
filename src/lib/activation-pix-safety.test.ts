@@ -40,7 +40,7 @@ describe("Pix de aplicativos — proteções de produção",()=>{
 });
 
 describe("Cota demonstrativa de uma ativação",()=>{
- it("permite a primeira reserva e bloqueia a segunda sem afetar assinantes",async()=>{
+ it("bloqueia não assinantes (sem ativação de teste) e libera assinantes",async()=>{
   const now=Date.parse("2026-11-30T14:00:00Z"),created=now-3600000,expires=created+86400000;
   const secret="mock-test-secret-no-production",email="demo@example.test";
   const id="11111111-1111-4111-8111-111111111111";
@@ -59,9 +59,10 @@ describe("Cota demonstrativa de uma ativação",()=>{
   const env={SM_TELEGRAM_PIX_BRIDGE_SECRET:secret,NEW_ASAAS_DB:{prepare(sql:string){return {bind(){return {first:async()=>sql.includes("activation_trial_claims")?{identity_hash:hash,expires_at_ms:expires}:sql.includes("COUNT(*)")?{n:count}:null}}}}}};
   const access=async()=>{const res=await worker.fetch(new Request(endpoint+"/v1/pix/access",{headers:{authorization:"Bearer "+"a".repeat(40),"x-sm-public-key":"b".repeat(20),origin:"https://streammonitor.site"}}),env);expect(res.status).toBe(200);return res.json();};
   try{
-   expect(await access()).toMatchObject({kind:"trial",allowed:true,trialLimit:1,trialUsed:0,trialRemaining:1});
+   // The free trial activation is switched off: a new signup gets no app activation.
+   expect(await access()).toMatchObject({kind:"inactive",allowed:false});
    count=1;
-   expect(await access()).toMatchObject({kind:"trial_limit",allowed:false,trialLimit:1,trialUsed:1,trialRemaining:0});
+   expect(await access()).toMatchObject({kind:"inactive",allowed:false});
    paid=true;
    expect(await access()).toMatchObject({kind:"paid",allowed:true});
   }finally{vi.restoreAllMocks();vi.unstubAllGlobals();}
