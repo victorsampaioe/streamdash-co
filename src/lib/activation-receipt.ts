@@ -18,5 +18,5 @@ export function activationRequestedLabel(value:number):string{
 }
 export function activationReceiptText(item:ActivationReceiptData):string|null{
  if(item.status!=="activated")return null;
- return ["Aplicativo ativado com sucesso!","","App ativado: "+item.appName,"MAC: "+item.mac,"Solicitado em: "+activationRequestedLabel(item.createdAt),"Data de expiração: "+activationExpiryLabel(item.expiresAt)].join("\n");
+ return ["Aplicativo ativado com sucesso!","","App ativado: "+item.appName,(item.mac.includes("@")?"Gmail: ":"MAC: ")+item.mac,"Solicitado em: "+activationRequestedLabel(item.createdAt),"Data de expiração: "+activationExpiryLabel(item.expiresAt)].join("\n");
 }

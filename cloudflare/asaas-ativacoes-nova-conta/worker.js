@@ -131,6 +131,18 @@ async function authenticatedAccount(request){
 }
 async function authenticatedOwner(request){return (await authenticatedAccount(request))?.id??null;}
 function uuid(value){return typeof value==="string"&&/^[a-f0-9-]{36}$/i.test(value);}
+// Apps whose license is tied to the customer's Gmail instead of a device MAC.
+// Keep in sync with src/lib/activation-identifier.ts.
+const EMAIL_ID_APPS=new Set(["1704893723251x643314035887587760"]); // CLOUDDY
+function activationEmail(value){
+  if(typeof value!=="string")return null;
+  const v=value.trim().toLowerCase();
+  if(v.length<6||v.length>254||v.includes(".."))return null;
+  return /^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}$/.test(v)?v:null;
+}
+function activationIdentifier(appId,value){
+  return EMAIL_ID_APPS.has(appId)?activationEmail(value):macAddress(value);
+}
 function macAddress(value){
   if(typeof value!=="string"||value.length>64)return null;
   const hex=value.trim().toUpperCase().replace(/[:-]/g,"");
@@ -299,11 +311,11 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null,gift
   if(!await merchantReady(env,adminCanary))return{status:503,body:{error:"checkout_indisponivel",charged:false}};
   const appId=typeof input?.appId==="string"&&/^[A-Za-z0-9_-]{5,90}$/.test(input.appId)?
     input.appId:null;
-  const mac=macAddress(input?.mac);
+  const mac=appId?activationIdentifier(appId,input?.mac):null;
   const token=uuid(input?.requestId)?input.requestId:null;
   // The logged-in account is established by authenticatedOwner; do not collect payer PII.
   if(!appId||!mac||!token||input?.acknowledged!==true)
-    return {status:400,body:{error:"Confira o aplicativo e o MAC antes de gerar o Pix.",charged:false}};
+    return {status:400,body:{error:"Confira o aplicativo e o MAC (ou Gmail) antes de gerar o Pix.",charged:false}};
   const db=env.NEW_ASAAS_DB;
   const merchant=await db.prepare(
     "SELECT value FROM merchant_config WHERE key='merchant_fingerprint'"
@@ -536,7 +548,7 @@ async function submitWalletOrder(env,orderId){
  await db.prepare("UPDATE pix_orders SET status='needs_review',supplier_state='needs_review',last_error_code='wallet_supplier_unconfirmed',updated_at_ms=? WHERE order_id=? AND supplier_state='submitting' AND fulfill_nonce=?").bind(Date.now(),orderId,nonce).run();
 }
 function walletDependencies(env){
- return {authenticatedOwner,hasPaidEntitlement:async(request,owner)=>await isAuthorizedAdmin(request,owner)||await hasPaidAppEntitlement(request,owner),merchantReady:()=>merchantReady(env,false),asaasEnvironment:()=>{const host=asaasHost(env);return host?host.includes("sandbox")?"sandbox":"production":null},paymentCall:(path,options)=>paymentCall(env,path,options),macAddress,summarizeOrder:(order,withQr)=>summarizeOrder(env,order,withQr),submitWalletOrder:id=>submitWalletOrder(env,id)};
+ return {authenticatedOwner,hasPaidEntitlement:async(request,owner)=>await isAuthorizedAdmin(request,owner)||await hasPaidAppEntitlement(request,owner),merchantReady:()=>merchantReady(env,false),asaasEnvironment:()=>{const host=asaasHost(env);return host?host.includes("sandbox")?"sandbox":"production":null},paymentCall:(path,options)=>paymentCall(env,path,options),macAddress,activationIdentifier,summarizeOrder:(order,withQr)=>summarizeOrder(env,order,withQr),submitWalletOrder:id=>submitWalletOrder(env,id)};
 }
 function annualDependencies(env){return {authenticatedOwner,hasPaidAppEntitlement,isAuthorizedAdmin,merchantReady,asaasHost,paymentCall:(path,opts)=>paymentCall(env,path,opts)};}
 function tvplusDependencies(env) {

@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import {ActivationWallet,walletMoney,type WalletSummary,type WalletTopup} from "@/components/activation-wallet";
 import { NewUserTelegramSupport } from "@/components/subscription/new-user-telegram-support";
 type ActivationAccess = {allowed:boolean;kind:"paid"|"trial"|"trial_limit"|"inactive"|"email_unconfirmed"|"verification_required";expiresAt:string|null;serverTime:string;trialLimit?:number;trialUsed?:number;trialRemaining?:number};
-import { isNormalizedActivationMac } from "@/lib/activation-mac";
+import { activationIdentifierKind, isNormalizedActivationIdentifier } from "@/lib/activation-identifier";
 
 
 const API = "https://streammonitor-app-activations.victorsampaio133.workers.dev";
@@ -32,7 +32,7 @@ const macFormat = (value: string) => {
   const hex = value.toUpperCase().replace(/[^0-9A-F]/g, "").slice(0, 12);
   return (hex.match(/.{1,2}/g) || []).join(":");
 };
-const validMac = isNormalizedActivationMac;
+const idLabel = (value: string) => value.includes("@") ? "Gmail" : "MAC";
 class ActivationRequestError extends Error { constructor(message:string,public conflictOrderId?:string){super(message);} }
 async function edge<T>(path: string, init?: RequestInit, base = API): Promise<T> {
   const { data: { session }, error } = await supabase.auth.getSession();
@@ -255,7 +255,9 @@ export default function AppActivationPage() {
       </Button>
     </div>
   </Card>;
-  const ready = canActivate && !!selected && validMac(mac) && ack && live &&
+  const emailApp = activationIdentifierKind(selected?.id) === "email";
+  const validId = !!selected && isNormalizedActivationIdentifier(selected.id, mac);
+  const ready = canActivate && !!selected && validId && ack && live &&
     Number(selected.priceCents) > 0;
   async function submit(method:"pix"|"wallet"="pix") {
     if (!ready || sending || !selected || !canActivate || checkoutInFlight.current) return;
@@ -424,7 +426,7 @@ export default function AppActivationPage() {
         !history?.items?.length ? <Card className="flex flex-col items-center gap-3 rounded-2xl border-dashed p-12 text-center">
           <History size={32} className="text-muted-foreground"/><p className="font-semibold">Nenhuma ativação solicitada</p><p className="text-xs text-muted-foreground">Quando suas ativações começarem, o acompanhamento aparecerá aqui.</p>
         </Card> : <div className="space-y-3">{history.items.map(item => <Card key={item.id} className="flex items-start justify-between gap-3 rounded-2xl p-3 sm:p-4">
-          <div className="min-w-0 flex-1"><p className="break-words text-sm font-bold sm:text-base">{item.appName}</p><p className="mt-1 break-all font-mono text-xs text-muted-foreground">MAC: {item.mac}</p>
+          <div className="min-w-0 flex-1"><p className="break-words text-sm font-bold sm:text-base">{item.appName}</p><p className="mt-1 break-all font-mono text-xs text-muted-foreground">{idLabel(item.mac)}: {item.mac}</p>
             <p className="mt-1 text-xs text-muted-foreground">{activationRequestedLabel(item.createdAt)}</p></div>
           {item.status==="activated"?<Button type="button" size="sm" variant="outline" onClick={()=>setReceipt(item)} aria-label={"Ativado · copiar comprovante de "+item.appName} className="h-auto shrink-0 flex-col gap-1 rounded-xl border-emerald-400/30 bg-emerald-500/10 px-2.5 py-2 text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300"><span className="flex items-center gap-1.5 font-bold"><CheckCircle2 size={14}/>Ativado</span><span className="flex items-center gap-1 text-[10px]"><Copy size={11}/>Copiar dados</span></Button>:<Badge variant="outline" className="shrink-0">{statusLabel(item.status)}</Badge>}
         </Card>)}</div>}
@@ -435,22 +437,29 @@ export default function AppActivationPage() {
         <h2 className="text-2xl font-extrabold">{live ? "Confirmar ativação" : "Prévia da ativação"}</h2>
         <p className="mt-2 text-sm text-muted-foreground">Aplicativo: <strong className="text-foreground">{selected.name}</strong></p>
         <div className="mt-5 space-y-2">
-          <label htmlFor="activation-mac" className="text-xs font-bold uppercase tracking-wider">MAC do dispositivo</label>
-          <Input id="activation-mac" placeholder="AA:BB:CC:DD:EE:FF" autoComplete="off" className="h-12 font-mono text-base tracking-wider" value={mac} disabled={!!pixOrder} onChange={e => { setMac(macFormat(e.target.value)); setReviewing(false); }}/>
-          <p className="text-xs text-muted-foreground">Informe somente o MAC exibido no aplicativo. Não é necessária Device KEY.</p>
+          {emailApp ? <>
+            <label htmlFor="activation-mac" className="text-xs font-bold uppercase tracking-wider">Gmail usado no aplicativo</label>
+            <Input id="activation-mac" type="email" inputMode="email" placeholder="seuemail@gmail.com" autoComplete="off" autoCapitalize="none" spellCheck={false} className="h-12 text-base" value={mac} disabled={!!pixOrder} onChange={e => { setMac(e.target.value.trim().toLowerCase().slice(0,254)); setReviewing(false); }}/>
+            <p className="text-xs text-muted-foreground">Este aplicativo é ativado pelo <strong>Gmail</strong>, não pelo MAC. Informe o mesmo e-mail cadastrado no {selected.name}.</p>
+            {mac.length > 5 && !validId && <p className="text-xs text-amber-500">Digite um e-mail válido, por exemplo: nome@gmail.com</p>}
+          </> : <>
+            <label htmlFor="activation-mac" className="text-xs font-bold uppercase tracking-wider">MAC do dispositivo</label>
+            <Input id="activation-mac" placeholder="AA:BB:CC:DD:EE:FF" autoComplete="off" className="h-12 font-mono text-base tracking-wider" value={mac} disabled={!!pixOrder} onChange={e => { setMac(macFormat(e.target.value)); setReviewing(false); }}/>
+            <p className="text-xs text-muted-foreground">Informe somente o MAC exibido no aplicativo. Não é necessária Device KEY.</p>
+          </>}
         </div>
         <div className="mt-5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm">
           <p className="flex items-center gap-2 font-bold text-amber-500"><AlertTriangle size={17}/> Atenção: não há estorno</p>
-          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">Confira cuidadosamente o aplicativo e cada caractere do MAC. Não envie informações incorretas.</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">Confira cuidadosamente o aplicativo e cada caractere do {emailApp ? "Gmail" : "MAC"}. Não envie informações incorretas.</p>
         </div>
         <label className="mt-5 flex cursor-pointer items-start gap-3 text-sm">
           <input type="checkbox" checked={ack} disabled={!!pixOrder} onChange={e => setAck(e.target.checked)} className="mt-1 h-4 w-4 accent-blue-500"/>
-          <span>Conferi o MAC e o aplicativo e estou ciente de que <strong>não haverá estorno por dados incorretos</strong>.</span>
+          <span>Conferi o {emailApp ? "Gmail" : "MAC"} e o aplicativo e estou ciente de que <strong>não haverá estorno por dados incorretos</strong>.</span>
         </label>
         {pixOrder && <div className="mt-5 space-y-3 rounded-2xl border border-blue-400/25 bg-blue-500/5 p-4">
           <p className="text-sm font-bold">Seu pedido — {statusLabel(pixOrder.status)}</p>
           <PixLiveProgress order={pixOrder} refreshing={checkingPix} hasError={pixPollingError}/>
-          <p className="text-xs text-muted-foreground">Valor: <strong>{money(pixOrder.amountCents)}</strong> • MAC: <code>{pixOrder.mac}</code></p>
+          <p className="text-xs text-muted-foreground">Valor: <strong>{money(pixOrder.amountCents)}</strong> • {idLabel(pixOrder.mac)}: <code>{pixOrder.mac}</code></p>
           {pixOrder.status === "awaiting_payment" && !pixOrder.cancelPending && pixOrder.qrImage&&<img className="mx-auto h-48 w-48 bg-white p-2" alt="QR Code Pix da cobrança"
             src={"data:image/png;base64,"+pixOrder.qrImage}/>}
           {pixOrder.status === "awaiting_payment" && !pixOrder.cancelPending && pixOrder.pix&&<div className="space-y-2">
@@ -471,12 +480,12 @@ export default function AppActivationPage() {
           <p className="text-xs text-amber-500">Não efetue outro pagamento para este pedido. A licença só é solicitada após confirmação do pagamento.</p>
         </div>}
         {reviewing && <div className="mt-4 rounded-xl border border-blue-400/30 bg-blue-400/5 p-3 text-xs">
-          <p className="font-bold">Última conferência</p><p className="mt-1">App: {selected.name}</p><p>MAC: <span className="font-mono font-bold">{mac}</span></p><p>Preço: {money(selected.priceCents)}</p>
+          <p className="font-bold">Última conferência</p><p className="mt-1">App: {selected.name}</p><p>{emailApp ? "Gmail" : "MAC"}: <span className="font-mono font-bold">{mac}</span></p><p>Preço: {money(selected.priceCents)}</p>
           {!live && <p className="mt-2 font-semibold text-amber-500">Somente conferência: nenhum Pix será gerado e nenhuma ativação será enviada.</p>}
         </div>}
         <div className="mt-6 flex flex-col gap-2 sm:flex-row">
           <Button variant="outline" onClick={() => {setSelected(null);setReviewing(false);}} disabled={sending} className="rounded-xl sm:flex-1">{pixOrder?"Fechar":"Cancelar"}</Button>
-          {pixOrder?null:!reviewing ? <Button disabled={!validMac(mac) || !ack} className="gap-2 rounded-xl sm:flex-1" onClick={() => setReviewing(true)}><ShieldCheck size={16}/> Revisar dados</Button> :
+          {pixOrder?null:!reviewing ? <Button disabled={!validId || !ack} className="gap-2 rounded-xl sm:flex-1" onClick={() => setReviewing(true)}><ShieldCheck size={16}/> Revisar dados</Button> :
           <div className="flex flex-1 flex-col gap-2">{wallet?.enabled&&access?.kind==="paid"&&!walletQuery.isError&&<><div className="rounded-lg border p-2 text-xs">Saldo disponível: <strong>{walletMoney(wallet.balanceCents)}</strong></div>{!wallet.held&&wallet.balanceCents>=Number(selected.priceCents)?<Button disabled={!ready||sending||paymentAttempt.current==="pix"} onClick={()=>void submit("wallet")} className="gap-2 rounded-xl"><CreditCard size={16}/> Pagar com saldo</Button>:<Button variant="outline" disabled={sending||wallet.held||!!paymentAttempt.current} onClick={()=>{setSelected(null);setWalletOpen(true)}}>Adicionar saldo</Button>}</>}<Button variant={wallet?.enabled?"outline":"default"} disabled={!ready||sending||paymentAttempt.current==="wallet"} onClick={()=>void submit("pix")} className="gap-2 rounded-xl"><CreditCard size={16}/>{!live?"Pix ainda indisponível":sending?"Processando...":"Pagar via Pix"}</Button></div>}
         </div>
       </Card>
@@ -486,7 +495,7 @@ export default function AppActivationPage() {
         <DialogHeader><DialogTitle className="flex items-center gap-2 text-emerald-400"><CheckCircle2 size={20}/>Aplicativo ativado com sucesso!</DialogTitle><DialogDescription>Copie os dados para enviar ao seu cliente.</DialogDescription></DialogHeader>
         {receipt&&receiptText&&<div className="space-y-3 rounded-xl border border-border border-l-4 border-l-emerald-400 bg-muted/30 p-4 text-sm">
           <p><span className="text-muted-foreground">App ativado:</span> <strong>{receipt.appName}</strong></p>
-          <p className="break-all"><span className="text-muted-foreground">MAC:</span> <span className="font-mono">{receipt.mac}</span></p>
+          <p className="break-all"><span className="text-muted-foreground">{idLabel(receipt.mac)}:</span> <span className="font-mono">{receipt.mac}</span></p>
           <p><span className="text-muted-foreground">Solicitado em:</span> {activationRequestedLabel(receipt.createdAt)}</p>
           <p><span className="text-muted-foreground">Data de expiração:</span> {activationExpiryLabel(receipt.expiresAt)}</p>
         </div>}

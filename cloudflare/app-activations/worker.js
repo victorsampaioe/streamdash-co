@@ -45,6 +45,15 @@ async function userFromRequest(request) {
     ? data.id : null;
 }
 const appIdOk = (s) => typeof s === "string" && /^[a-zA-Z0-9_-]{5,90}$/.test(s);
+// Apps whose license is tied to the customer's Gmail instead of a device MAC.
+// Keep in sync with src/lib/activation-identifier.ts.
+const EMAIL_ID_APPS=new Set(["1704893723251x643314035887587760"]); // CLOUDDY
+function activationEmail(value){
+  if(typeof value!=="string")return null;
+  const v=value.trim().toLowerCase();
+  if(v.length<6||v.length>254||v.includes(".."))return null;
+  return /^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}$/.test(v)?v:null;
+}
 function cleanMac(value) {
   if (typeof value !== "string") return null;
   const raw = value.trim().toUpperCase().replace(/-/g, ":");
@@ -184,7 +193,7 @@ async function processPaidActivation(request,env,origin) {
   const app=await env.APP_DB.prepare(
     "SELECT name FROM app_catalog WHERE app_id=?"
   ).bind(order.app_id).first();
-  const mac=cleanMac(order.mac_normalized);
+  const mac=EMAIL_ID_APPS.has(order.app_id)?activationEmail(order.mac_normalized):cleanMac(order.mac_normalized);
   if(!app||!mac||mac==="00:00:00:00:00:00"||mac==="FF:FF:FF:FF:FF:FF")
     return respond({error:"invalid_activation_details"},400,origin);
   const requestId=order.order_id;
@@ -194,7 +203,7 @@ async function processPaidActivation(request,env,origin) {
     "(request_id,owner_user_id,app_id,app_name,mac,sale_price_cents,idempotency_key,"+
     "status,channel,confirmed_at_ms,created_at_ms,updated_at_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"
   ).bind(requestId,order.owner_user_id,order.app_id,app.name,mac,
-    order.amount_cents,requestId,"submitting","web",now,now,now).run();
+    order.amount_cents,requestId,"submitting","site",now,now,now).run();
   if(!insert.meta?.changes){
     // A supplier call may have reached them before our network timed out.
     // Never send a second activation for the same paid order.
@@ -256,13 +265,15 @@ async function reconcileActivationResults(env) {
       });
       if (!res.ok) throw new Error("history_http_"+res.status);
       const body=await res.json();
-      const rows=Array.isArray(body?.items)?body.items:
-        Array.isArray(body?.data?.items)?body.data.items:
-        Array.isArray(body?.data)?body.data:
-        Array.isArray(body?.historico)?body.historico:
-        Array.isArray(body?.results)?body.results:Array.isArray(body)?body:[];
+      // The vendor wraps its responses in success_case. Do not interpret a
+      // successful API response as an empty history.
+      const root=body?.success_case?.body??body?.success_case?.data??body?.success_case??body;
+      const rows=[root,root?.items,root?.data?.items,root?.data?.historico,root?.data,
+        root?.historico,root?.history,root?.results,root?.lista,root?.ativacoes,root?.solicitacoes,
+        body?.items,body?.data?.items,body?.data,body?.historico,body?.results]
+        .find(Array.isArray)||[];
       for (const item of rows) {
-        const key=String(item?.id??item?.historico_id??"");
+        const key=String([item?.id,item?.historico_id,item?.uuid,item?.activation_id,item?.solicitacao_id,item?.id_solicitacao,item?.id_ativacao].find(v=>v!=null&&byProvider.has(String(v)))??"");
         const target=byProvider.get(key);
         if(!target) continue;
         const state=String(item?.status_transacao??item?.status??"").toLowerCase();
@@ -372,8 +383,8 @@ export default {
       const q = String(url.searchParams.get("q") || "").trim().slice(0, 65).toLowerCase().replace(/[%_]/g, "");
       const limit = 8;
       const rows = await env.APP_DB.prepare(
-        "SELECT app_id AS id,name,module,provider_store_price_cents AS priceCents " +
-        "FROM app_catalog WHERE is_active=1 AND provider_store_price_cents>=100 AND lower(name) LIKE ? ORDER BY name,app_id LIMIT ? OFFSET ?"
+        "SELECT app_id AS id,name,module,sale_price_cents AS priceCents " +
+        "FROM app_catalog WHERE is_active=1 AND sale_price_cents>=100 AND lower(name) LIKE ? ORDER BY name,app_id LIMIT ? OFFSET ?"
       ).bind("%" + q + "%", limit + 1, (page - 1) * limit).all();
       const matches = rows.results || [];
       return respond({ items: matches.slice(0,limit), page, hasMore: matches.length > limit,
@@ -384,8 +395,8 @@ export default {
       const id = url.searchParams.get("id") || "";
       if (!appIdOk(id)) return respond({ error: "invalid_app" }, 400, origin);
       const app = await env.APP_DB.prepare(
-        "SELECT app_id AS id,name,module,provider_store_price_cents AS priceCents FROM app_catalog " +
-        "WHERE app_id=? AND is_active=1 AND provider_store_price_cents>=100"
+        "SELECT app_id AS id,name,module,sale_price_cents AS priceCents FROM app_catalog " +
+        "WHERE app_id=? AND is_active=1 AND sale_price_cents>=100"
       ).bind(id).first();
       return app ? respond({ app, live: await publicCommerceReady(env) }, 200, origin)
         : respond({ error: "not_found" }, 404, origin);
@@ -404,7 +415,7 @@ export default {
         if (request.method === "GET" && url.pathname === "/v1/admin/flow-check") {
           // Readiness dashboard: no payment, activation, supplier or secret write.
           const stats = await env.APP_DB.prepare(
-            "SELECT COUNT(*) AS apps,COUNT(*) FILTER (WHERE is_active=1 AND provider_store_price_cents>=100) AS listed," +
+            "SELECT COUNT(*) AS apps,COUNT(*) FILTER (WHERE is_active=1 AND sale_price_cents>=100) AS listed," +
             "COUNT(logo_url) AS logos FROM app_catalog"
           ).first();
           const activeFlags = await getConfig(env.APP_DB);

@@ -8,6 +8,7 @@
  */
 import { resolveUserByChatId, esc } from "@/lib/telegram-commands.server";
 import { normalizeActivationMac } from "@/lib/activation-mac";
+import { activationIdentifierKind } from "@/lib/activation-identifier";
 
 const EDGE = "https://streammonitor-app-activations.victorsampaio133.workers.dev";
 const SITE = "https://streammonitor.site/app/ativacao-aplicativos";
@@ -120,6 +121,13 @@ export async function activationBotCallback(chatId: string | number, data: strin
   if (select) {
     const a = await appById(select[1]);
     if (!a) return { text: "⚠️ Este aplicativo não está disponível. Envie /ativacaoAplicativo para atualizar a lista." };
+    if (activationIdentifierKind(a.id) === "email") return {
+      text: "📱 <b>" + esc(a.name) + "</b>\n"
+        + "💰 Valor: <b>" + esc(price(a.priceCents)) + "</b>\n\n"
+        + "📧 Este aplicativo é ativado pelo <b>Gmail</b>, não pelo MAC.\n"
+        + "Faça esta ativação pelo site, informando o Gmail cadastrado no aplicativo.\n\n"
+        + '🌐 <a href="' + SITE + '">Ativar pelo site</a>',
+    };
     return {
       text: "📱 <b>" + esc(a.name) + "</b>\n"
         + "💰 Valor: <b>" + esc(price(a.priceCents)) + "</b>\n\n"
@@ -173,6 +181,8 @@ export async function reviewActivationMacReply(
   if (!(await ownerForChat(chatId))) return notLinked;
   const app = await appById(match[1]);
   if (!app) return { text: "⚠️ Aplicativo inválido. Envie /ativacaoAplicativo para escolher novamente." };
+  if (activationIdentifierKind(app.id) === "email")
+    return { text: "📧 O <b>" + esc(app.name) + "</b> é ativado pelo Gmail, não pelo MAC. Faça esta ativação pelo site: " + SITE };
   const mac = cleanMac(macText);
   if (!mac) return { text: "⚠️ <b>MAC inválido.</b>\n\nO MAC aceita apenas números 0-9 e letras A-F (12 caracteres). Envie /ativacaoAplicativo, escolha o aplicativo e responda à mensagem dele. Ex.: <code>24:FC:E5:0B:03:36</code>." };
   const row = app.id.length <= 45 ? [{ text: "✅ Conferi o MAC", callback_data: "aa:confirm:" + app.id }] : [];

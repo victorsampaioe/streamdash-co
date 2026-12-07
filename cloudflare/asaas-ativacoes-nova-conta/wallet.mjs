@@ -102,8 +102,8 @@ async function createTopup(env,owner,input,deps){
 }
 export async function spendWallet(env,owner,input,deps,ctx){
  const db=env.NEW_ASAAS_DB;
- const mac=deps.macAddress(input?.mac),appId=input?.appId;
- if(!uid(input?.requestId)||!mac||typeof appId!=="string"||!/^[A-Za-z0-9_-]{5,90}$/.test(appId)||input.acknowledged!==true||!Number.isSafeInteger(input.expectedCents))return reply({error:"Confira o aplicativo, o MAC e o valor."},400);
+ const appId=input?.appId,mac=typeof appId==="string"&&deps.activationIdentifier?deps.activationIdentifier(appId,input?.mac):deps.macAddress(input?.mac);
+ if(!uid(input?.requestId)||!mac||typeof appId!=="string"||!/^[A-Za-z0-9_-]{5,90}$/.test(appId)||input.acknowledged!==true||!Number.isSafeInteger(input.expectedCents))return reply({error:"Confira o aplicativo, o MAC (ou Gmail) e o valor."},400);
  const existing=await first(db,"SELECT * FROM pix_orders WHERE owner_user_id=? AND idempotency_token=?",owner,input.requestId);
  if(existing){
   const debit=await first(db,"SELECT order_id FROM activation_wallet_spends WHERE order_id=?",existing.order_id);
