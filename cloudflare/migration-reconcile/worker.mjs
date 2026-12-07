@@ -1,3 +1,23 @@
+import {refreshRecoveryQueue} from "./recovery-queue.mjs";
+import {refreshAchievementSnapshot} from "./achievement-sync.mjs";
+import {refreshHelpSettings} from "./help-settings-sync.mjs";
+import {refreshPageSettings} from "./page-settings-sync.mjs";
+import {refreshMcpActivity} from "./mcp-activity-sync.mjs";
+const newSnapshots=[
+ ["auto_shadow_achievements",refreshAchievementSnapshot,r=>r.catalog+r.unlocked,"SELECT (SELECT count(*) FROM migration_achievement_catalog)+(SELECT count(*) FROM migration_achievement_unlocked) AS n"],
+ ["auto_shadow_help_settings",refreshHelpSettings,r=>r.owners,"SELECT count(*) AS n FROM migration_help_settings_private"],
+ ["auto_shadow_page_settings",refreshPageSettings,r=>r.owners,"SELECT count(*) AS n FROM migration_page_settings_private"],
+ ["auto_shadow_mcp_activity",refreshMcpActivity,r=>r.records,"SELECT count(*) AS n FROM migration_mcp_activity_stage"]
+];
+async function refreshNewSnapshots(env){
+ if((await env.MIGRATION_DB.prepare("SELECT enabled FROM migration_cutover_control WHERE id=1").first())?.enabled!==0)return;
+ await Promise.all(newSnapshots.map(async ([name,refresh,count,sql])=>{
+  let status="sync_failed",source=0,edge=0,reason="snapshot_unavailable";
+  try{const r=await refresh(env);source=count(r);edge=(await env.MIGRATION_DB.prepare(sql).first())?.n;if(!Number.isSafeInteger(source)||!Number.isSafeInteger(edge)||source!==edge)throw Error("count_mismatch");status="metadata_synced";reason="Signed private metadata; staging only";}catch(e){const message=String(e?.message||"");reason=/^[a-z_]+(?:[0-9]{3})?$/.test(message)&&message.length<=100?message:"snapshot_unavailable";edge=Number.isSafeInteger(edge)?edge:0;}
+  await env.MIGRATION_DB.prepare("INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) VALUES(?,?,?,?,?,datetime('now')) ON CONFLICT(module) DO UPDATE SET status=excluded.status,source_count=excluded.source_count,edge_count=excluded.edge_count,blocker=excluded.blocker,last_checked_at=excluded.last_checked_at").bind(name,status,source,edge,reason).run();
+ }));
+}
+import {refreshPublicResellerSnapshots} from "./public-snapshots-sync.mjs";
 /**
  * Stream Monitor migration read-only drift monitor.
  * This Worker DOES NOT perform database cutover, authenticate customers,
@@ -269,6 +289,7 @@ async function refreshSignedMetadata(env){
     "jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]
   );
   const path="/api/public/migration/shadow-metadata";
+  const synced=new Set();
   for(const resource of SHADOW_METADATA_RESOURCES){
     const spec=SHADOW_METADATA_SPEC[resource];
     const snapshot="signed-meta-"+resource+"-"+Date.now();
@@ -359,6 +380,7 @@ async function refreshSignedMetadata(env){
         " WHERE ("+spec.id+") NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table=?)"
       ).bind(resource).first();
       const status=Number(count?.n)===identities.size?"metadata_synced":"parity_pending";
+      if(status==="metadata_synced")synced.add(resource);
       await env.MIGRATION_DB.prepare(
         "INSERT INTO migration_module_audit(module,status,source_count,edge_count,last_checked_at,blocker) "+
         "VALUES(?,?,?,?,datetime('now'),?) "+
@@ -376,6 +398,26 @@ async function refreshSignedMetadata(env){
         "ON CONFLICT(module) DO UPDATE SET status=excluded.status,last_checked_at=excluded.last_checked_at,blocker=excluded.blocker"
       ).bind("auto_shadow_"+resource,reason).run().catch(()=>{});
     }
+  }
+  // Only refresh the recovery worklist from a fully synced identity + subscription view.
+  if(synced.has("auth_users")&&synced.has("subscriptions")){
+    let status="queue_refreshed",blocker="Tracking only; no mail sent, no login granted";
+    try{
+      const r=await refreshRecoveryQueue(env.MIGRATION_DB);
+      blocker+=" (queued "+r.queued+", closed "+r.closed+")";
+    }catch(err){
+      status="sync_failed";blocker=String(err?.message||"recovery_queue_error").slice(0,100);
+      console.warn("migration_recovery_queue_failed",blocker);
+    }
+    const n=await env.MIGRATION_DB.prepare(
+      "SELECT count(*) AS n FROM migration_account_recovery_queue WHERE status='awaiting_verified_delivery'"
+    ).first().catch(()=>null);
+    await env.MIGRATION_DB.prepare(
+      "INSERT INTO migration_module_audit(module,status,source_count,edge_count,last_checked_at,blocker) "+
+      "VALUES('auth_recovery_queue',?,?,?,datetime('now'),?) "+
+      "ON CONFLICT(module) DO UPDATE SET status=excluded.status,source_count=excluded.source_count,"+
+      "edge_count=excluded.edge_count,last_checked_at=excluded.last_checked_at,blocker=excluded.blocker"
+    ).bind(status,Number(n?.n)||0,Number(n?.n)||0,blocker).run().catch(()=>{});
   }
 }
 
@@ -528,6 +570,8 @@ async function refreshPublicDnsDirectory(env,fetchImpl=fetch){
 
 export default {
  async scheduled(_event,env,ctx){
+  if(_event.cron==="* * * * *"&&Math.floor(_event.scheduledTime/60000)%5===0&&env.MIGRATION_NEW_SNAPSHOTS_ENABLED==="true")ctx.waitUntil(refreshNewSnapshots(env).catch(()=>console.warn("migration_new_snapshots_failed")));
+  if(_event.cron==="* * * * *"&&Math.floor(_event.scheduledTime/60000)%5===0){ctx.waitUntil(refreshPublicResellerSnapshots(env).then(async r=>{await env.MIGRATION_DB.prepare("INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) VALUES('auto_shadow_public_reseller_snapshots','metadata_synced',?,?,'Published-only staging snapshot',datetime('now')) ON CONFLICT(module) DO UPDATE SET status=excluded.status,source_count=excluded.source_count,edge_count=excluded.edge_count,blocker=excluded.blocker,last_checked_at=excluded.last_checked_at").bind(r.count,r.count).run();}).catch(async e=>{await env.MIGRATION_DB.prepare("INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) VALUES('auto_shadow_public_reseller_snapshots','sync_failed',0,0,?,datetime('now')) ON CONFLICT(module) DO UPDATE SET status=excluded.status,blocker=excluded.blocker,last_checked_at=excluded.last_checked_at").bind(String(e?.message||"unknown").slice(0,100)).run().catch(()=>{});}));}
   if(_event.cron==="* * * * *"){ctx.waitUntil(pullRsaCredentialExport(env));ctx.waitUntil(refreshPublicDnsDirectory(env).then(async()=>{await env.MIGRATION_DB.prepare("INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) SELECT 'auto_shadow_public_dns_directory','metadata_synced',json_array_length(rows_json),json_array_length(rows_json),'Published-only staging snapshot',datetime('now') FROM migration_public_dns_directory WHERE id=1 ON CONFLICT(module) DO UPDATE SET status=excluded.status,source_count=excluded.source_count,edge_count=excluded.edge_count,blocker=excluded.blocker,last_checked_at=excluded.last_checked_at").run()}).catch(async err=>{const reason=String(err?.message||"unknown").slice(0,100);await env.MIGRATION_DB.prepare("INSERT INTO migration_module_audit(module,status,source_count,edge_count,blocker,last_checked_at) VALUES('auto_shadow_public_dns_directory','sync_failed',0,0,?,datetime('now')) ON CONFLICT(module) DO UPDATE SET status=excluded.status,blocker=excluded.blocker,last_checked_at=excluded.last_checked_at").bind(reason).run().catch(()=>{})}));return;}
   ctx.waitUntil(internalGateScan(env).catch(()=>{}));
   if(env.MIGRATION_SHADOW_PROFILES_ENABLED==="true"){
