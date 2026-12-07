@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { getTmdbDetail, toggleTmdbFollow } from "@/lib/tmdb.functions";
@@ -13,6 +13,10 @@ import { DiagnosticDialog } from "@/components/iptv/diagnostic-dialog";
 
 
 export const Route = createFileRoute("/_authenticated/app/inteligencia/$media/$id")({
+  // Content catalog is switched off (see CONTENT_CATALOG_ENABLED); send visitors to the dashboard.
+  beforeLoad: () => {
+    throw redirect({ to: "/app" });
+  },
   component: TitleDetail,
   head: () => ({
     meta: [

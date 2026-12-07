@@ -55,12 +55,8 @@ export const UA_VLC = "VLC/3.0.20 LibVLC/3.0.20";
 
 /** Catálogo completo é pesado: só relemos a lista inteira a cada 6h. */
 const CATALOG_TTL_MS = 6 * 3600_000;
-/**
- * Content catalog (films, series, channels and their history) is switched off
- * to cut database load and hosting cost. Syncs only run the light "counts"
- * probe; stored catalog data is kept but no longer refreshed.
- */
-export const CONTENT_CATALOG_ENABLED = false;
+import { CONTENT_CATALOG_ENABLED } from "./content-catalog-flag";
+export { CONTENT_CATALOG_ENABLED };
 /** Pausa progressiva entre tentativas para não parecer varredura automática. */
 const STEP_BACKOFF_MS = [0, 900, 2200];
 

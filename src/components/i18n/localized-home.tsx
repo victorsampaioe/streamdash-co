@@ -49,7 +49,7 @@ const APPS = [
   },
 ];
 
-const FEATURE_ICONS = [Zap, ShieldCheck, Bell, Activity, Globe, LineChart];
+const FEATURE_ICONS = [Zap, ShieldCheck, Bell, Activity, LineChart];
 const CAPABILITY_ICONS = [Globe, Zap, Activity];
 
 export function LocalizedHome({ locale }: { locale: "es" | "en" }) {

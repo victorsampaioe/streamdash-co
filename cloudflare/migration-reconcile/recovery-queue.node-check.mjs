@@ -1,3 +1,4 @@
+// Run with: node --test cloudflare/migration-reconcile/recovery-queue.node-check.mjs (uses node:sqlite, not vitest).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";

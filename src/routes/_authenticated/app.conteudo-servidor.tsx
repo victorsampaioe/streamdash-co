@@ -1,4 +1,4 @@
-import {createFileRoute} from "@tanstack/react-router";
+import {createFileRoute, redirect} from "@tanstack/react-router";
 import {useServerFn} from "@tanstack/react-start";
 import {useQuery} from "@tanstack/react-query";
 import {useRef,useState} from "react";
@@ -12,6 +12,10 @@ import type {SeriesDetailsResult} from "@/lib/series-episodes.server";
 import {toast} from "sonner";
 
 export const Route=createFileRoute("/_authenticated/app/conteudo-servidor")({
+  // Content catalog is switched off (see CONTENT_CATALOG_ENABLED); send visitors to the dashboard.
+  beforeLoad: () => {
+    throw redirect({ to: "/app" });
+  },
  component:ContentSearchPage,
  head:()=>({meta:[{title:"Conteúdo do Servidor | Stream Monitor"}]})
 });

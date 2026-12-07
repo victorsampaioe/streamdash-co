@@ -164,8 +164,6 @@ function useNavItems() {
     { to: "/app/diagnostico", label: "Diagnóstico", icon: Activity },
 
     { to: "/app/radar", label: "Radar Brasil", icon: Radio },
-    { to: "/app/inteligencia", label: "Inteligência de Conteúdo", icon: Sparkles },
-    { to: "/app/conteudo-servidor", label: "Conteúdo do Servidor", icon: Film },
 
     
     
@@ -230,7 +228,7 @@ const MAIN_NAV=[
 const NAV_GROUPS=[
  {name:"Artes e vitrines",icon:Sparkles,routes:["/vitrine-futebol","/vitrine-basquete","/vitrine-ufc","/vitrine-precos","/vitrine-banner","/vitrine-noticias","/vitrine-ai","/vitrine-video-modelos"]},
  {name:"Monitoramento DNS",icon:Activity,routes:["/app/falhas","/app/radar-bloqueios","/app/diagnostico","/app/performance","/app/ranking","/aplicativos","/app/evidencias"]},
- {name:"Inteligência e conteúdo",icon:Film,routes:["/app/central","/app/radar","/app/inteligencia","/app/conteudo-servidor"]},
+ {name:"Inteligência e conteúdo",icon:Film,routes:["/app/central","/app/radar"]},
  {name:"Minha revenda",icon:ShoppingBag,routes:["/app/reseller","/app/pagina","/app/central-clientes","/app/indique","/app/achievements","/app/parceiro-aplicativo"]},
  {name:"Minha conta",icon:Settings2,routes:["/app/subscription","/app/configuracoes#identidade-visual","/app/ajuda"]},
 ] as const;

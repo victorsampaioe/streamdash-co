@@ -1,3 +1,4 @@
+import {CONTENT_CATALOG_ENABLED} from "@/lib/content-catalog-flag";
 /**
  * Private Telegram bot catalog finder. Searches only cached metadata from
  * servers owned by the uniquely linked Telegram user. No Xtream requests,
@@ -49,7 +50,12 @@ async function chooser(ownerId:string,title:string,sessionId:string,page=0):Prom
    keyboard:{inline_keyboard:rows}
  };
 }
+/** The content catalog is switched off; the bot answers instead of searching stale data. */
+function catalogOff():CatalogBotReply|null{
+ return CONTENT_CATALOG_ENABLED?null:{text:"ℹ️ A pesquisa de conteúdo do catálogo foi desativada.\n\nO monitoramento dos seus servidores e os alertas continuam funcionando normalmente."};
+}
 export async function beginCatalogBotSearch(chatId:string|number,raw:string):Promise<CatalogBotReply>{
+ const off=catalogOff();if(off)return off;
  const who=await identity(chatId);
  if(!who)return fail("🔒 <b>Telegram não vinculado.</b>\n\n"+
   "Conecte este chat à sua conta em https://streammonitor.site/app/alerts para pesquisar seus catálogos.");
@@ -76,6 +82,7 @@ export async function beginCatalogBotSearch(chatId:string|number,raw:string):Pro
 }
 /** Called only for private, non-command message after /conteudo prompt. */
 export async function finishPendingCatalogBotSearch(chatId:string|number,raw:string):Promise<CatalogBotReply|null>{
+ if(!CONTENT_CATALOG_ENABLED)return null;
  const who=await identity(chatId);
  if(!who)return null;
  const {data:session,error}=await supabaseAdmin.from("telegram_catalog_search_sessions" as any)
@@ -92,6 +99,7 @@ export async function finishPendingCatalogBotSearch(chatId:string|number,raw:str
 export async function handleCatalogBotCallback(
  chatId:string|number,callbackData:string
 ):Promise<CatalogBotReply>{
+ const off=catalogOff();if(off)return off;
  const m=/^(cs|cp):([0-9a-f-]{36}):(\d{1,3})$/.exec(callbackData);
  if(!m||!SESSION.test(m[2]))return fail("Menu inválido. Envie /conteudo para pesquisar.");
  const who=await identity(chatId);
@@ -141,6 +149,7 @@ export async function handleCatalogBotCallback(
 export async function handleCatalogSeriesBotCallback(
  chatId:string|number,callbackData:string
 ):Promise<CatalogBotReply>{
+ const off=catalogOff();if(off)return off;
  const m=/^ce:([0-9a-f-]{36}):(\d{1,3}):(\d{1,15})$/.exec(callbackData);
  if(!m||!SESSION.test(m[1]))return fail("Seleção inválida. Envie /conteudo novamente.");
  const who=await identity(chatId);

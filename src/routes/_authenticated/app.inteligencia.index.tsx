@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -18,6 +18,10 @@ import { useSubscription } from "@/hooks/use-subscription";
 
 
 export const Route = createFileRoute("/_authenticated/app/inteligencia/")({
+  // Content catalog is switched off (see CONTENT_CATALOG_ENABLED); send visitors to the dashboard.
+  beforeLoad: () => {
+    throw redirect({ to: "/app" });
+  },
   component: ContentIntelligence,
   head: () => ({
     meta: [

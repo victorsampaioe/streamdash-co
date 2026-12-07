@@ -323,10 +323,6 @@ export const HOME: Record<"es" | "en", HomeCopy> = {
         text: "Monitoreo dedicado de paneles IPTV con Health Score exclusivo y verificación de flujo.",
       },
       {
-        title: "Análisis de contenido",
-        text: "Sigue el contenido reciente y el estado de los servidores IPTV con integración TMDB.",
-      },
-      {
         title: "Sistema para revendedores",
         text: "Estructura completa para administrar subrevendedores con un sistema de créditos independiente.",
       },
@@ -474,10 +470,6 @@ export const HOME: Record<"es" | "en", HomeCopy> = {
       {
         title: "Real IPTV monitoring",
         text: "Dedicated monitoring of IPTV panels with an exclusive Health Score and stream checks.",
-      },
-      {
-        title: "Content analysis",
-        text: "Track recent content and IPTV server status with TMDB integration.",
       },
       {
         title: "Reseller system",
