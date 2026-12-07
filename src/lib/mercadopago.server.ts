@@ -62,6 +62,33 @@ export async function createMpPixCharge(params: {
   return (await res.json()) as MpPixPayment;
 }
 
+export type MpCardPreference = { id: string; init_point?: string };
+
+/** Creates a Checkout Pro preference for card payment (see mercadopago-card.ts). */
+export async function createMpCardPreference(body: Record<string, unknown>, idempotencyKey: string): Promise<MpCardPreference> {
+  const token = getMpToken();
+  if (!token) throw new Error("MERCADOPAGO_ACCESS_TOKEN não configurado");
+  const res = await fetch(`${MP_BASE}/checkout/preferences`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      "X-Idempotency-Key": idempotencyKey,
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Mercado Pago error [${res.status}]: ${text.slice(0, 300)}`);
+  }
+  const preference = (await res.json()) as MpCardPreference;
+  if (typeof preference.init_point !== "string" || !preference.init_point.startsWith("https://")) {
+    throw new Error("Mercado Pago não retornou o link de pagamento");
+  }
+  return preference;
+}
+
 export async function fetchMpPayment(paymentId: string | number): Promise<MpPixPayment> {
   providerPaymentIdSchema.parse(String(paymentId));
   const token = getMpToken();

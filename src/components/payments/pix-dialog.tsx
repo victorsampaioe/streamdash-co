@@ -1,11 +1,12 @@
-import { QrCode, X, Sparkles, Timer, Copy, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { QrCode, X, Sparkles, Timer, Copy, Loader2, RefreshCw, ShieldCheck, CreditCard } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { formatBRL, type PlanId } from "@/lib/payments";
-import { createPixPayment, getPaymentStatus } from "@/lib/mercadopago.functions";
+import { createPixPayment, getPaymentStatus, createCardCheckout } from "@/lib/mercadopago.functions";
+import type { CardReturnPath } from "@/lib/mercadopago-card";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { trackMetaPurchase } from "@/lib/meta-pixel";
@@ -17,10 +18,32 @@ interface PixDialogProps {
   loading: boolean;
   error: string | null;
   onPaid: () => Promise<void>;
+  /** Same item the Pix was generated for; enables the credit card option. */
+  cardInput?: {
+    plan?: string | null;
+    storeProductId?: string | null;
+    apiPlanCode?: "api_pro" | "api_business" | "api_ai" | "enterprise" | null;
+    paymentType?: "subscription" | "store" | "api_subscription" | null;
+    returnPath: CardReturnPath;
+  } | null;
 }
 
-export function PixDialog({ openPlan, onClose, pix, loading, error, onPaid }: PixDialogProps) {
+export function PixDialog({ openPlan, onClose, pix, loading, error, onPaid, cardInput }: PixDialogProps) {
   const getStatus = useServerFn(getPaymentStatus);
+  const startCard = useServerFn(createCardCheckout);
+  const [cardLoading, setCardLoading] = useState(false);
+
+  async function payWithCard() {
+    if (!cardInput) return;
+    setCardLoading(true);
+    try {
+      const res = await startCard({ data: cardInput });
+      window.location.assign(res.checkoutUrl);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível abrir o pagamento com cartão.");
+      setCardLoading(false);
+    }
+  }
   const [remaining, setRemaining] = useState<number>(0);
   const [checking, setChecking] = useState(false);
   const pixCode = typeof pix?.copyPaste === "string" ? pix.copyPaste.trim() : "";
@@ -252,6 +275,23 @@ export function PixDialog({ openPlan, onClose, pix, loading, error, onPaid }: Pi
                     </Button>
                     <Button variant="ghost" onClick={onClose} className="w-full text-muted-foreground hover:text-foreground">
                       Voltar
+                    </Button>
+                  </div>
+                )}
+
+                {cardInput && pix.status !== ("approved" as string) && (
+                  <div className="rounded-xl border bg-muted/30 p-4 space-y-3">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                      <CreditCard className="h-4 w-4 text-primary" />
+                      Prefere pagar com cartão de crédito?
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Você será levado ao Mercado Pago para pagar com cartão, com opção de parcelar.
+                      {pix.discountApplied ? " O crédito de indicação vale só no Pix; no cartão é cobrado o valor cheio." : ""}
+                    </p>
+                    <Button variant="outline" onClick={payWithCard} disabled={cardLoading} className="w-full">
+                      {cardLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CreditCard className="h-4 w-4 mr-2" />}
+                      Pagar com cartão
                     </Button>
                   </div>
                 )}

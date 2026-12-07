@@ -15,6 +15,7 @@ import geminiBanner from "@/assets/gemini-pro-18m.png.asset.json";
 import { createPixPayment } from "@/lib/mercadopago.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { PixDialog } from "@/components/payments/pix-dialog";
+import { CardReturnWatcher } from "@/components/payments/card-return-watcher";
 
 export const Route = createFileRoute("/_authenticated/app/store")({
   beforeLoad: async ({ context }) => {
@@ -113,8 +114,10 @@ function StorePage() {
         </div>
       )}
 
+      <CardReturnWatcher onPaid={handlePaid} />
       <PixDialog
         openPlan={openPlan as any}
+        cardInput={openPlan ? { storeProductId: openPlan, paymentType: "store", returnPath: "/app/store" } : null}
         onClose={() => { setOpenPlan(null); setPix(null); setPaymentError(null); }}
         pix={pix}
         loading={loading}

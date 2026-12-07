@@ -12,6 +12,7 @@ import { createPixPayment } from "@/lib/mercadopago.functions";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { PixDialog } from "@/components/payments/pix-dialog";
+import { CardReturnWatcher } from "@/components/payments/card-return-watcher";
 import { getParentResellerPlans } from "@/lib/reseller.functions";
 import { getAnnualPromo } from "@/lib/annual-promo.functions";
 import { ResellerCreditRules } from "@/components/subscription/reseller-credit-rules";
@@ -386,8 +387,10 @@ export default function SubscriptionPage() {
       )}
 
 
+      <CardReturnWatcher onPaid={handlePaid} />
       <PixDialog
         openPlan={openPlan}
+        cardInput={openPlan ? { plan: openPlan, returnPath: "/app/subscription" } : null}
         onClose={() => { setOpenPlan(null); setPix(null); setPaymentError(null); }}
         pix={pix}
         loading={loading}

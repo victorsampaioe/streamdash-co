@@ -4,15 +4,19 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { PLANS, effectivePriceCents, CHRISTMAS_QUARTERLY_PROMO, isChristmasQuarterlyPromoActive, type PlanId } from "./payments";
 import { getActiveAnnualPromo } from "./annual-promo.server";
 
-export const createPixPayment = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ 
-    plan: z.string().optional().nullable(), 
-    storeProductId: z.string().optional().nullable(),
-    apiPlanCode: z.enum(["api_pro", "api_business", "api_ai", "enterprise"]).optional().nullable(),
-    paymentType: z.enum(["subscription", "store", "api_subscription"]).optional().nullable()
-  }).parse(input))
-  .handler(async ({ data, context }) => {
+const checkoutInputSchema = z.object({
+  plan: z.string().optional().nullable(),
+  storeProductId: z.string().optional().nullable(),
+  apiPlanCode: z.enum(["api_pro", "api_business", "api_ai", "enterprise"]).optional().nullable(),
+  paymentType: z.enum(["subscription", "store", "api_subscription"]).optional().nullable()
+});
+type CheckoutInput = z.infer<typeof checkoutInputSchema>;
+
+/**
+ * Server-side price and item resolution shared by Pix and card checkout.
+ * The amount always comes from here, never from the client or a stored row.
+ */
+async function resolveCheckoutItem(data: CheckoutInput, context: any) {
     let amountCents: number;
     let description: string;
     let planId = (data.plan || undefined) as PlanId | undefined;
@@ -81,6 +85,16 @@ export const createPixPayment = createServerFn({ method: "POST" })
     } else {
       throw new Error("Informe o plano ou produto");
     }
+    return { amountCents, description, planId, storeProductId, apiPlanId, paymentType, annualPromoEndsAt };
+}
+
+export const createPixPayment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => checkoutInputSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const item = await resolveCheckoutItem(data, context);
+    const { description, planId, storeProductId, apiPlanId, paymentType, annualPromoEndsAt } = item;
+    let amountCents = item.amountCents;
 
     const { supabase, userId, claims } = context;
     // Promotional PIX must not stay payable after the campaign finishes.
@@ -270,6 +284,76 @@ export const createPixPayment = createServerFn({ method: "POST" })
     } catch (e) {
       console.error("[mercadopago] createPixPayment internal error:", e);
       throw new Error(e instanceof Error ? `Erro MP: ${e.message}` : "Falha ao gerar cobrança PIX");
+    }
+  });
+
+/**
+ * Card checkout (Mercado Pago Checkout Pro) for the same items as Pix.
+ * The price is resolved on the server exactly like Pix; referral balance is
+ * only used by Pix, so the card charges the full price. Approval goes through
+ * syncMpPayment, which validates reference and amount before activating.
+ */
+export const createCardCheckout = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => checkoutInputSchema.extend({
+    returnPath: z.string().max(64).optional().nullable(),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId, claims } = context;
+    const { buildCardPreference, safeReturnPath, CARD_CHECKOUT_TTL_MS } = await import("./mercadopago-card");
+    const item = await resolveCheckoutItem(data, context);
+    if (!Number.isSafeInteger(item.amountCents) || item.amountCents <= 0) throw new Error("Valor inválido");
+
+    const { getMpToken, createMpCardPreference } = await import("./mercadopago.server");
+    if (!getMpToken()) throw new Error("Pagamento com cartão indisponível no momento");
+
+    // Promotional prices must not stay payable after the campaign finishes.
+    const expiresAt = new Date(Math.min(
+      Date.now() + CARD_CHECKOUT_TTL_MS,
+      item.annualPromoEndsAt ? new Date(item.annualPromoEndsAt).getTime() : Number.POSITIVE_INFINITY,
+    )).toISOString();
+    const { data: payment, error } = await (supabase as any)
+      .from("payments")
+      .insert({
+        user_id: userId,
+        provider: "mercadopago",
+        method: "credit_card",
+        status: "pending",
+        amount_cents: item.amountCents,
+        gross_amount_cents: null,
+        referral_discount_cents: 0,
+        currency: "BRL",
+        plan: !item.storeProductId && item.planId ? item.planId : null,
+        store_product_id: item.storeProductId || null,
+        api_plan_id: item.apiPlanId || null,
+        payment_type: item.paymentType,
+        expires_at: expiresAt,
+      })
+      .select("id")
+      .single();
+    if (error || !payment) throw new Error("Não foi possível iniciar o pagamento com cartão");
+
+    const siteUrl = process.env.SITE_URL || "https://streammonitor.site";
+    const payerEmail = (claims?.email as string | undefined) || `user-${userId}@streammonitor.site`;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    try {
+      const preference = await createMpCardPreference(buildCardPreference({
+        paymentId: payment.id,
+        amountCents: item.amountCents,
+        description: item.description,
+        payerEmail,
+        siteUrl,
+        returnPath: safeReturnPath(data.returnPath),
+        expiresAt,
+      }), payment.id);
+      await supabaseAdmin.from("payments")
+        .update({ raw_payload: { checkout: "card", preference_id: preference.id } as any })
+        .eq("id", payment.id).eq("status", "pending");
+      return { paymentId: payment.id as string, checkoutUrl: preference.init_point as string, amountCents: item.amountCents };
+    } catch (e) {
+      console.error("[mercadopago] card checkout failed:", e instanceof Error ? e.message : "unknown");
+      await supabaseAdmin.from("payments").update({ status: "cancelled" }).eq("id", payment.id).eq("status", "pending");
+      throw new Error("Não foi possível abrir o pagamento com cartão. Tente novamente ou use o Pix.");
     }
   });
 
