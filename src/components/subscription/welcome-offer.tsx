@@ -10,17 +10,24 @@ import {
   CreditCard,
   Globe,
   Loader2,
+  MessageCircle,
   Palette,
   QrCode,
   Radar,
+  Send,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Store,
+  Users,
 } from "lucide-react";
 import { PixDialog } from "@/components/payments/pix-dialog";
 import { CardReturnWatcher } from "@/components/payments/card-return-watcher";
 import { OfficialBrandMark } from "@/components/vitrine/football-model-gallery";
+import {
+  STREAM_MONITOR_COMMUNITY_TELEGRAM,
+  STREAM_MONITOR_SUPPORT_TELEGRAM,
+} from "@/components/subscription/new-user-telegram-support";
 import { createCardCheckout, createPixPayment } from "@/lib/mercadopago.functions";
 import { FIRST_MONTH_OFFER } from "@/lib/first-month-offer";
 import { formatBRL } from "@/lib/payments";
@@ -168,6 +175,49 @@ export function WelcomeOffer() {
             <p className="mt-4 text-center text-xs leading-5 text-slate-400">
               Pagamento processado pelo Mercado Pago. Oferta válida no primeiro mês para quem ainda não assinou.
             </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Telegram community */}
+      <section
+        aria-labelledby="welcome-telegram"
+        className="relative overflow-hidden rounded-3xl border border-sky-400/35 bg-gradient-to-r from-[#0b2a4a] via-[#0a2140] to-[#081a33] p-6 text-white sm:p-8"
+      >
+        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-sky-400/20 blur-3xl" />
+        <div className="relative flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-sky-400/15 text-sky-300">
+              <Users className="h-7 w-7" />
+            </span>
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-[.16em] text-sky-300">Comunidade oficial</p>
+              <h2 id="welcome-telegram" className="mt-1 text-xl font-black tracking-tight sm:text-2xl">
+                Entre no nosso grupo do Telegram
+              </h2>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">
+                Novidades, dicas de uso, promoções e avisos importantes em primeira mão. Lá você também tira dúvidas com a
+                gente e com outros revendedores.
+              </p>
+            </div>
+          </div>
+          <div className="flex w-full flex-col gap-2.5 md:w-auto">
+            <a
+              href={STREAM_MONITOR_COMMUNITY_TELEGRAM}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-sky-500 px-6 font-extrabold text-white shadow-lg shadow-sky-500/25 transition hover:bg-sky-400"
+            >
+              <Send className="h-5 w-5" /> Entrar no grupo do Telegram
+            </a>
+            <a
+              href={STREAM_MONITOR_SUPPORT_TELEGRAM}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-sky-300/30 px-5 text-sm font-semibold text-sky-200 transition hover:bg-sky-400/10"
+            >
+              <MessageCircle className="h-4 w-4" /> Falar com o suporte
+            </a>
           </div>
         </div>
       </section>
