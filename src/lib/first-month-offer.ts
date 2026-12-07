@@ -11,8 +11,23 @@ export const FIRST_MONTH_OFFER = {
   signupsFrom: "2026-12-07T03:00:00.000Z",
 } as const;
 
+/**
+ * Parses Postgres/Supabase timestamps in every browser. Safari (all iOS
+ * browsers) rejects ISO strings with more than 3 fractional digits, such as
+ * "2026-12-07T13:10:07.609872+00:00", and a space instead of "T".
+ */
+export function parseDbTimestamp(value: string | null | undefined): number {
+  if (!value) return Number.NaN;
+  const normalized = value
+    .trim()
+    .replace(" ", "T")
+    .replace(/(\.\d{3})\d+/, "$1")
+    .replace(/([+-]\d{2})$/, "$1:00");
+  return Date.parse(normalized);
+}
+
 export function isNewSignup(createdAt: string | null | undefined): boolean {
-  const created = Date.parse(createdAt ?? "");
+  const created = parseDbTimestamp(createdAt);
   return Number.isFinite(created) && created >= Date.parse(FIRST_MONTH_OFFER.signupsFrom);
 }
 

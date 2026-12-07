@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIRST_MONTH_OFFER, isFirstMonthEligibleFromPayments, isNewSignup } from "./first-month-offer";
+import { FIRST_MONTH_OFFER, isFirstMonthEligibleFromPayments, isNewSignup, parseDbTimestamp } from "./first-month-offer";
 
 describe("first month offer", () => {
   it("costs R$ 15 and returns to R$ 25", () => {
@@ -26,5 +26,14 @@ describe("first month offer", () => {
     expect(isFirstMonthEligibleFromPayments([{ status: "pending", plan: "monthly", payment_type: "subscription" }])).toBe(true);
     expect(isFirstMonthEligibleFromPayments([{ status: "approved", plan: "credits_10", payment_type: "subscription" }])).toBe(true);
     expect(isFirstMonthEligibleFromPayments([{ status: "approved", plan: "monthly", payment_type: "store" }])).toBe(true);
+  });
+
+  it("normalizes database timestamps that Safari cannot parse", () => {
+    const expected = Date.parse("2026-12-07T13:10:07.609Z");
+    expect(parseDbTimestamp("2026-12-07T13:10:07.609872+00:00")).toBe(expected);
+    expect(parseDbTimestamp("2026-12-07 13:10:07.609872+00")).toBe(expected);
+    expect(parseDbTimestamp("2026-12-07T13:10:07.609Z")).toBe(expected);
+    expect(isNewSignup("2026-12-07T13:10:07.609872+00:00")).toBe(true);
+    expect(isNewSignup("2026-12-07 13:10:07.609872+00")).toBe(true);
   });
 });

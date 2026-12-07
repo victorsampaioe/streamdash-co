@@ -6,6 +6,8 @@ import { TelegramBanner } from "@/components/telegram-banner";
 import { UnpaidPreview } from "@/components/subscription/unpaid-preview";
 import { WelcomeOffer } from "@/components/subscription/welcome-offer";
 import { isNewSignup } from "@/lib/first-month-offer";
+import { useServerFn } from "@tanstack/react-start";
+import { getFirstMonthOffer } from "@/lib/mercadopago.functions";
 import {OfficialBrandMark} from "@/components/vitrine/football-model-gallery";
 
 
@@ -101,10 +103,14 @@ function GatedOutlet() {
 /** New signups that never paid see the R$ 15 welcome offer; everyone else sees the read-only preview.
  * Neither screen mounts live server lists, credentials, generation forms or reseller operations. */
 function UnpaidGate({isReseller,newSignupWithoutPlan}:{isReseller:boolean;newSignupWithoutPlan:boolean}){
-  // Display decision uses only this account's own data: created since the launch
-  // and no subscription row (any approved plan payment creates one). The server
+  // Either signal is enough to show the offer: this account's own data (created
+  // since the launch, no subscription row) or the server check. The server
   // still decides the price when the Pix or card charge is created.
-  if(!isReseller&&newSignupWithoutPlan)return <WelcomeOffer/>;
+  const readOffer=useServerFn(getFirstMonthOffer);
+  const {data:offer,isLoading}=useQuery({queryKey:["first-month-offer",newSignupWithoutPlan],queryFn:()=>readOffer(),enabled:!isReseller&&!newSignupWithoutPlan,staleTime:60_000,retry:2});
+  if(isReseller)return <UnpaidPreview/>;
+  if(newSignupWithoutPlan||offer?.eligible===true)return <WelcomeOffer/>;
+  if(isLoading)return <div className="py-12 text-center text-sm text-muted-foreground">Carregando...</div>;
   return <UnpaidPreview/>;
 }
 export function AppOutletShell() {
