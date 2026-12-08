@@ -119,7 +119,7 @@ const ANNUAL_DNS_PRICE_MESSAGE = [
   "💰 De R$ 150,00 por <b>R$ 120,00 por DNS</b>. Esse valor é pago apenas uma vez ao ano!",
   "✅ De R$ 2,00 por <b>R$ 1,90 mensais por cliente ativo</b>.",
   "",
-  "Uma DNS, 14 aplicativos parceiros e o mesmo código de ativação.",
+  "Uma DNS, 16 aplicativos parceiros e o mesmo código de ativação.",
   "Valores para novas contratações, exclusivos para assinantes ativos do Stream Monitor.",
   "",
   "🔗 Confira: https://streammonitor.site/app/ativacao-anual",
