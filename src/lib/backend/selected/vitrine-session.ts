@@ -17,6 +17,11 @@ export async function saveOwnBrandLogo(ownerId:string,logo:string){
  const {error}=await supabase.from("promo_brand_settings" as any).upsert({owner_id:ownerId,logo_url:logo,updated_at:new Date().toISOString()},{onConflict:"owner_id",defaultToNull:false});
  if(error)throw Error("Logo enviada, mas não foi possível salvar o padrão da conta. Tente novamente.");
 }
+export async function saveOwnBrandWhatsapp(ownerId:string,whatsapp:string|null){
+ // Partial update keeps the logo and other identity fields; owner is enforced by RLS.
+ const {error}=await supabase.from("promo_brand_settings" as any).upsert({owner_id:ownerId,whatsapp,updated_at:new Date().toISOString()},{onConflict:"owner_id",defaultToNull:false});
+ if(error)throw Error("Não foi possível salvar o WhatsApp padrão. Tente novamente.");
+}
 export async function uploadVitrineBrandLogo(file:File,ownerId:string):Promise<string>{
  const session=await vitrineSession();if(session.userId!==ownerId)throw Error("Sessão indisponível.");
  const endpoint="https://streammonitor-football-broadcast.victorsampaio133.workers.dev/brand-logo";

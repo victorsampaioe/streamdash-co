@@ -161,7 +161,7 @@ function useNavItems() {
   const isUnpaidPreview = !!subData && !subData.isActive && !isResellerOrAdmin && !isAppPartner;
 
   const canSetBrand=navIsAdmin||!!(subData?.isActive&&!subData.isTrial)||!!(isResellerRole&&Number(subData?.profile?.credits||0)>0);
-  const brandSettingsItem={to:"/app/configuracoes#identidade-visual",label:"Identidade visual · Logo padrão",icon:Settings2};
+  const brandSettingsItem={to:"/app/configuracoes#identidade-visual",label:"Identidade visual · Logo e WhatsApp",icon:Settings2};
   if(isAppPartner&&!isResellerOrAdmin){
     return [
       {to:"/app/parceiro-aplicativo",label:"Portal do Aplicativo",icon:Smartphone},
@@ -268,7 +268,7 @@ const NAV_GROUPS=[
 const SHORT_LABELS:Record<string,string>={
  "/vitrine-futebol":"Futebol","/vitrine-basquete":"Basquete","/vitrine-ufc":"UFC","/vitrine-precos":"Tabela de preços","/vitrine-banner":"Banners de filmes e séries","/vitrine-noticias":"Notícias","/vitrine-ai":"Artes com IA","/vitrine-video-modelos":"Vídeos personalizados",
  "/app/radar-bloqueios":"Radar DNS","/app/central":"Central inteligente","/app/radar":"Radar Brasil","/app/inteligencia":"Inteligência de conteúdo","/app/conteudo-servidor":"Catálogo do servidor",
- "/app/sorteios":"Sorteios","/app/configuracoes#identidade-visual":"Minha logo","/app/ajuda":"Ajuda e suporte","/app/subscription":"Minha assinatura","/app/reseller":"Painel de revenda","/app/pagina":"Minha página",
+ "/app/sorteios":"Sorteios","/app/configuracoes#identidade-visual":"Minha logo e WhatsApp","/app/ajuda":"Ajuda e suporte","/app/subscription":"Minha assinatura","/app/reseller":"Painel de revenda","/app/pagina":"Minha página",
 };
 function NavList({onNavigate}:{onNavigate?:()=>void}){
  const pathname=useRouterState({select:r=>r.location.pathname});
