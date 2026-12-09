@@ -20,7 +20,7 @@ export function ActivationWallet({summary,canRecharge,open,onOpenChange,refresh,
  const current=topup?(summary.topups.find(t=>t.id===topup.id)||topup):null;
  const currentPix=current?.status==="awaiting_payment"?current.pix:null;
  async function submit(){
-  if(!summary.enabled||!canRecharge||summary.held||cents<100||cents>500000||inFlight.current)return;
+  if(!summary.enabled||!canRecharge||summary.held||cents<200||cents>500000||inFlight.current)return;
   if(request.current&&request.current.amount!==cents){toast.error("Confira a recarga anterior antes de mudar o valor.");return}
   inFlight.current=true;setBusy(true);
   try{
@@ -51,7 +51,7 @@ export function ActivationWallet({summary,canRecharge,open,onOpenChange,refresh,
    {current?<div className="space-y-3"><p className="text-xl font-bold">{walletMoney(current.amountCents)}</p><p className="text-sm">{statusLabel(current.status)}</p>
    {currentPix&&<><Input readOnly value={currentPix} aria-label="Pix copia e cola"/>{topup?.qrImage&&<img className="mx-auto h-48 w-48 bg-white p-2" src={"data:image/png;base64,"+topup.qrImage} alt="QR Code Pix de recarga"/>}<Button onClick={()=>void navigator.clipboard.writeText(currentPix).then(()=>toast.success("Pix copiado")).catch(()=>toast.error("Copie o código manualmente."))} className="w-full gap-2"><Copy size={16}/> Copiar Pix</Button><p className="text-xs text-muted-foreground">Aguarde a atualização automática após pagar. Não pague duas vezes.</p></>}
    <Button variant="outline" onClick={()=>void refresh()} className="gap-2"><RefreshCw size={16}/> Consultar status</Button>
-   {["credited","reversed"].includes(current.status)&&<Button variant="outline" onClick={reset}>Nova recarga</Button>}</div>:<div className="space-y-3"><div className="flex flex-wrap gap-2">{[20,50,100,200].map(v=><Button key={v} disabled={busy||!!request.current} variant={amount===String(v)?"default":"outline"} onClick={()=>setAmount(String(v))}>{walletMoney(v*100)}</Button>)}</div><label className="text-sm">Valor em reais<Input inputMode="decimal" disabled={busy||!!request.current} value={amount} onChange={e=>setAmount(e.target.value)} placeholder="50,00"/></label><Button className="w-full" disabled={busy||!canRecharge||!summary.enabled||summary.held||cents<100||cents>500000} onClick={()=>void submit()}>{busy?"Gerando Pix...":"Gerar Pix de recarga"}</Button></div>}
+   {["credited","reversed"].includes(current.status)&&<Button variant="outline" onClick={reset}>Nova recarga</Button>}</div>:<div className="space-y-3"><div className="flex flex-wrap gap-2">{[20,50,100,200].map(v=><Button key={v} disabled={busy||!!request.current} variant={amount===String(v)?"default":"outline"} onClick={()=>setAmount(String(v))}>{walletMoney(v*100)}</Button>)}</div><label className="text-sm">Valor em reais<Input inputMode="decimal" disabled={busy||!!request.current} value={amount} onChange={e=>setAmount(e.target.value)} placeholder="50,00"/></label><Button className="w-full" disabled={busy||!canRecharge||!summary.enabled||summary.held||cents<200||cents>500000} onClick={()=>void submit()}>{busy?"Gerando Pix...":"Gerar Pix de recarga"}</Button></div>}
   </DialogContent></Dialog>
  </>;
 }

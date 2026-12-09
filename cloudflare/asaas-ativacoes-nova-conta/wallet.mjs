@@ -1,6 +1,6 @@
 // Wallet module. Feature remains disabled until financial/supplier/Telegram E2E validation.
 const uid=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
-const validAmount=v=>Number.isSafeInteger(v)&&v>=100&&v<=500000;
+const validAmount=v=>Number.isSafeInteger(v)&&v>=200&&v<=500000;
 const reply=(body,status=200)=>Response.json(body,{status,headers:{"cache-control":"no-store"}});
 const first=(db,sql,...p)=>db.prepare(sql).bind(...p).first();
 const run=(db,sql,...p)=>db.prepare(sql).bind(...p).run();
@@ -70,7 +70,7 @@ export async function handleWalletWebhook(env,event,deps){
 }
 export async function createTopup(env,owner,input,deps){
  const db=env.NEW_ASAAS_DB;
- if(!uid(input?.requestId)||!validAmount(input?.amountCents))return reply({error:"Informe um valor de R$ 1 a R$ 5.000."},400);
+ if(!uid(input?.requestId)||!validAmount(input?.amountCents))return reply({error:"Informe um valor de R$ 2 a R$ 5.000."},400);
  const old=await first(db,"SELECT * FROM activation_wallet_topups WHERE owner_user_id=? AND request_id=?",owner,input.requestId);
  if(old)return old.amount_cents===input.amountCents?reply(topupView(old)):reply({error:"Identificador já utilizado."},409);
  if(!await deps.merchantReady())return reply({error:"Pix temporariamente indisponível."},503);

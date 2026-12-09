@@ -2,7 +2,8 @@ import {cancelStaticPix} from "./cancel-static-pix.mjs";
 import {annualApi,annualScheduled,reconcileAnnual} from "./annual-dns.mjs";
 import {tvplusApi,handleTvplusWebhook,tvplusScheduled,reconcileTvplusPayment} from "./tvplus-express.mjs";
 import {isMpPath,mpEnabled,mpPaymentCall,mpPing,mpBridge,asPayment,MP_QR,MP_PAY} from "./mp-adapter.mjs";
-import {walletApi,walletScheduled,handleWalletWebhook,walletAdminEvents,acknowledgeWalletAdminEvent,walletEnabled,spendWallet,createTopup} from "./wallet.mjs";
+import {isLxPath,lynxLive,lxPaymentCall,lynxPing,lynxSignatureOk,LX_QR} from "./lynx-adapter.mjs";
+import {walletApi,walletScheduled,handleWalletWebhook,walletAdminEvents,acknowledgeWalletAdminEvent,walletEnabled,spendWallet,createTopup,reconcileWalletPayment} from "./wallet.mjs";
 /**
  * Stream Monitor / AtiveAPP: NEW, dedicated Asaas account (payment rail).
  * No reuse of an existing Asaas integration or Stream Monitor subscription Pix.
@@ -102,22 +103,43 @@ async function probeProviderReadOnly(env) {
     ).bind(k,v,now)
   );
   await env.NEW_ASAAS_DB.batch(statements);
-  if(await mpEnabled(env)){
-    // Mercado Pago is the active rail: health flags describe it (ping every 5 min).
-    const cfg=Object.fromEntries(((await env.NEW_ASAAS_DB.prepare("SELECT key,value FROM merchant_config WHERE key IN ('environment','mp_checked_at_ms','mp_ok')").all()).results||[]).map(r=>[r.key,r.value]));
+  const provider=await activeProvider(env);
+  if(provider!=="asaas"){
+    // Mercado Pago / LynxPix is the active rail: health flags describe it (ping every 5 min).
+    const cfg=Object.fromEntries(((await env.NEW_ASAAS_DB.prepare("SELECT key,value FROM merchant_config WHERE key IN ('environment','mp_checked_at_ms','mp_ok','mp_provider_checked')").all()).results||[]).map(r=>[r.key,r.value]));
+    const stale=now-Number(cfg.mp_checked_at_ms||0)>300000||cfg.mp_provider_checked!==provider;
     let ok=cfg.mp_ok==="true";
-    if(now-Number(cfg.mp_checked_at_ms||0)>300000){ok=await mpPing(env);}
+    if(stale)ok=provider==="lynxpix"?await lynxPing(env):await mpPing(env);
     const mp={"provider_key_env_detected":cfg.environment||"production","provider_account_http_status":ok?"200":"0",
-      "provider_webhook_url_present":"true","provider_webhook_enabled":"true","provider_probe_result":ok?"mercadopago_ok":"mercadopago_unreachable",
-      "mp_ok":String(ok),"mp_checked_at_ms":now-Number(cfg.mp_checked_at_ms||0)>300000?String(now):String(cfg.mp_checked_at_ms)};
+      "provider_webhook_url_present":"true","provider_webhook_enabled":"true","provider_probe_result":ok?provider+"_ok":provider+"_unreachable",
+      "mp_ok":String(ok),"mp_provider_checked":provider,"mp_checked_at_ms":stale?String(now):String(cfg.mp_checked_at_ms)};
     await env.NEW_ASAAS_DB.batch(Object.entries(mp).map(([k,v])=>env.NEW_ASAAS_DB.prepare(
       "INSERT INTO merchant_config(key,value,updated_at_ms) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at_ms=excluded.updated_at_ms").bind(k,v,now)));
   }
 }
-/** Mercado Pago charges have no Asaas webhook: poll unpaid activation orders. */
+/** Re-checks whichever order owns this provider QR id (activation, wallet, TV+ or annual). */
+async function reconcileByQrId(env,qrId){
+  const db=env.NEW_ASAAS_DB;
+  const o=await db.prepare("SELECT * FROM pix_orders WHERE static_qr_id=?").bind(qrId).first();
+  if(o){await locateStaticPayment(env,o);await reconcilePaidPayment(env,o.order_id);return;}
+  const w=await db.prepare("SELECT id,qr_id FROM activation_wallet_topups WHERE qr_id=? AND status='awaiting_payment'").bind(qrId).first();
+  if(w){
+    const list=await paymentCall(env,"/payments?pixQrCodeId="+encodeURIComponent(qrId)+"&limit=10");
+    const p=(list?.data||[]).find(x=>x.pixQrCodeId===qrId&&x.status==="RECEIVED");
+    if(p)await reconcileWalletPayment(env,w.id,p.id,walletDependencies(env));
+    return;
+  }
+  if(env.TVPLUS_DB){
+    const t=await env.TVPLUS_DB.prepare("SELECT order_id FROM tvplus_orders WHERE static_qr_id=?").bind(qrId).first();
+    if(t){await reconcileTvplusPayment(env,t.order_id,tvplusDependencies(env));return;}
+  }
+  const a=await db.prepare("SELECT order_id FROM annual_dns_orders WHERE static_qr_id=?").bind(qrId).first().catch(()=>null);
+  if(a)await reconcileAnnual(env,a.order_id,annualDependencies(env));
+}
+/** Mercado Pago / LynxPix charges have no Asaas webhook: poll unpaid activation orders. */
 async function reconcileMpActivations(env){
   const db=env.NEW_ASAAS_DB,now=Date.now();
-  const rows=(await db.prepare("SELECT * FROM pix_orders WHERE status='awaiting_payment' AND static_qr_id LIKE 'mpqr_%' AND created_at_ms>? AND coalesce(last_payment_check_at_ms,0)<? ORDER BY coalesce(last_payment_check_at_ms,0) LIMIT 8").bind(now-2*86400000,now-60000).all()).results||[];
+  const rows=(await db.prepare("SELECT * FROM pix_orders WHERE status='awaiting_payment' AND (static_qr_id LIKE 'mpqr_%' OR static_qr_id LIKE 'lxqr_%') AND created_at_ms>? AND coalesce(last_payment_check_at_ms,0)<? ORDER BY coalesce(last_payment_check_at_ms,0) LIMIT 8").bind(now-2*86400000,now-60000).all()).results||[];
   for(const o of rows){
     const c=await db.prepare("UPDATE pix_orders SET last_payment_check_at_ms=? WHERE order_id=? AND coalesce(last_payment_check_at_ms,0)<?").bind(now,o.order_id,now-60000).run();
     if(!c.meta?.changes)continue;
@@ -183,11 +205,21 @@ function asaasHost(env){
  * carry "mpqr_"/"pay_mp" ids and are always answered by Mercado Pago; everything
  * else (including older Asaas orders still being reconciled) goes to Asaas.
  */
+/** New charges: LynxPix when its LIVE key is configured, else Mercado Pago when enabled, else Asaas. */
+async function activeProvider(env){
+  if(lynxLive(env))return "lynxpix";
+  return await mpEnabled(env)?"mercadopago":"asaas";
+}
 async function paymentCall(env, path, options={}){
   if(isMpPath(path))return mpPaymentCall(env,path,options);
+  if(isLxPath(path))return lxPaymentCall(env,path,options);
   const method=options.method||"GET";
   const creating=(method==="GET"&&path.startsWith("/pix/addressKeys"))||(method==="POST"&&path==="/pix/qrCodes/static");
-  if(creating&&await mpEnabled(env))return mpPaymentCall(env,path,options);
+  if(creating){
+    const provider=await activeProvider(env);
+    if(provider==="lynxpix")return lxPaymentCall(env,path,options);
+    if(provider==="mercadopago")return mpPaymentCall(env,path,options);
+  }
   if(method==="GET"&&path.startsWith("/payments?externalReference=")&&await mpEnabled(env)){
     // Look in both providers (used by the "cancel unpaid Pix" safety check).
     const [a,b]=await Promise.all([asaasCall(env,path,options).catch(()=>null),mpPaymentCall(env,path,options)]);
@@ -806,6 +838,20 @@ export default {
     if(url.pathname==="/health"&&request.method==="GET"){
       // Public probe must not reveal provider, credential status, environment or merchant data.
       return json({status:"ok"});
+    }
+    if(url.pathname==="/webhooks/lynxpix"){
+      if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+      const raw=await request.text().catch(()=>"");
+      if(raw.length>16000)return json({error:"payload_too_large"},413);
+      // Signed when LYNXPIX_WEBHOOK_SECRET is set. Either way the hook is only a trigger:
+      // the charge is re-read from LynxPix before anything changes.
+      const sig=await lynxSignatureOk(env,raw,request.headers.get("x-lynx-signature"));
+      if(sig===false)return json({error:"invalid_signature"},401);
+      let body=null;try{body=JSON.parse(raw)}catch{return json({error:"invalid_json"},400)}
+      const id=String(body?.data?.id||"");
+      if(!/^[A-Za-z0-9_-]{3,80}$/.test(id)||!String(body?.event||"").startsWith("pixQrCode."))return json({received:true});
+      try{await reconcileByQrId(env,LX_QR+id);return json({received:true});}
+      catch{return json({error:"temporary_unavailable"},503);}
     }
     if(url.pathname==="/webhooks/mercadopago"){
       if(request.method!=="POST")return json({error:"method_not_allowed"},405);

@@ -13,6 +13,7 @@ export async function cancelStaticPix(env,owner,input,deps,now=Date.now()){
  if(!o)return fail(404,"Pedido não encontrado.");
  if(o.status==="cancelled"&&o.last_error_code==="pix_cancelled_by_user")return reply(200,{cancelled:true});
  if(o.status!=="awaiting_payment"||o.supplier_state!=="not_submitted"||o.paid_at_ms!=null||o.asaas_payment_id!=null||!o.static_qr_id||o.external_reference!==id)return fail(409,"Pedido não pode ser cancelado automaticamente. Confira o pagamento.");
+ if(String(o.static_qr_id).startsWith("lxqr_"))return fail(409,"Este Pix não pode ser cancelado: ele expira sozinho em cerca de 30 minutos. Se já pagou, aguarde a confirmação.");
  if(!await deps.merchantReady())return fail(503,"Gateway indisponível para conferir o Pix.");
  const m=await first("SELECT value FROM merchant_config WHERE key='merchant_fingerprint'");
  if(m?.value!==o.merchant_fingerprint||deps.environment()!==o.asaas_environment)return fail(503,"Recebedor não confirmado.");
