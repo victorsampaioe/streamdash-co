@@ -26,7 +26,9 @@ export const LIMITS = {
   perPhoneHour: 12,
   perPhoneDay: 25,
   perPhoneGapMs: 5 * 60_000, // no mínimo 5 min entre duas mensagens ao mesmo número
-  artGapMs: 90_000, // artes do dia: uma imagem a cada 1min30 (o pacote chega em poucos minutos)
+  artGapMs: 120_000, // artes do dia: uma imagem a cada ~2 min (com variação aleatória)
+  gapJitter: 0.35,      // +0–35% aleatório em todo intervalo por número (não parece robô)
+  artSpreadMin: 120,    // artes do dia: cada cliente começa num minuto diferente entre 7h e 9h
   recipientsPerRun: 5,
   minGapMs: 6000,        // intervalo aleatório entre duas mensagens
   maxGapMs: 10000,
@@ -67,6 +69,7 @@ const brTime = (ms) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao
 const brDate = (ms) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(ms));
 const brDay = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
 const brHour = (ms) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }).format(new Date(ms)));
+const brMinute = (ms) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", minute: "2-digit" }).format(new Date(ms)));
 function duration(ms) {
   const m = Math.max(1, Math.round(ms / 60000));
   if (m < 60) return m + " min";
@@ -115,7 +118,7 @@ export async function enqueue(db, { owner, phone, kind, text, key, notBefore }) 
 /* ---------------- messages ---------------- */
 export const msg = {
   welcome: () =>
-    "✅ *Avisos do Stream Monitor ativados!*\n\nEste número vai receber:\n• quedas e retornos dos seus servidores\n• lembretes da sua assinatura\n• o andamento das ativações de aplicativos\n\nPara parar, desligue em *Alertas → WhatsApp* no painel.\nSalve este número nos seus contatos para receber tudo certinho. 💙",
+    "✅ *Avisos do Stream Monitor ativados!*\n\nEste número vai receber:\n• quedas e retornos dos seus servidores\n• lembretes da sua assinatura\n• o andamento das ativações de aplicativos\n\nSalve este número nos seus contatos para receber tudo certinho. 💙\n\n_Para parar de receber, responda *PARAR* a qualquer momento._",
   test: () => "🔔 *Teste do Stream Monitor*\n\nTudo certo! Os avisos do painel vão chegar neste número.",
   down: (i) => `🔴 *Servidor fora do ar*\n\n*${esc(i.server_name)}* (${esc(i.host)})\nParou de responder às ${brTime(i.startedMs)}.\n\nVocê recebe outro aviso quando ele voltar.`,
   up: (i) => `🟢 *Servidor voltou*\n\n*${esc(i.server_name)}* (${esc(i.host)})\nNormalizou às ${brTime(i.endedMs)} — ficou fora por ${duration(i.endedMs - i.startedMs)}.`,
@@ -168,10 +171,25 @@ export function spotlightCaption(sp) {
   return `🔥 *Destaque da Rodada*\n\n⚽ *${esc(sp.title, 90)}*\n🏆 ${esc(sp.league, 90)}${when}\n\nArte individual pronta para o status ou para enviar aos clientes. 📲`;
 }
 
+const ART_LINES = [
+  "Arte pronta com a sua marca: é só repassar aos seus clientes ou postar no status! 📲",
+  "Sua arte do dia já está pronta, com a sua logo. Bom para o status e para os grupos! 📲",
+  "Arte com a sua marca pronta para divulgar hoje. Boas vendas! 🚀",
+  "Pronta para postar: arte do dia com a sua logo e o seu WhatsApp. 📲",
+];
 export function artCaption(sport, day, i, n) {
   const [y, m, d] = day.split("-");
   const head = sport === "football" ? "⚽ *Jogos de hoje*" : sport === "basketball" ? "🏀 *Basquete hoje*" : "🥊 *UFC hoje*";
-  return `${head} — ${d}/${m}${n > 1 ? ` (${i + 1}/${n})` : ""}\n\nArte pronta com a sua marca: é só repassar aos seus clientes ou postar no status! 📲`;
+  // Vary the wording so the same text is not sent to many numbers at once.
+  const line = ART_LINES[Math.floor(Math.random() * ART_LINES.length)];
+  const stop = i === 0 ? "\n\n_Não quer mais receber? Responda *PARAR*._" : "";
+  return `${head} — ${d}/${m}${n > 1 ? ` (${i + 1}/${n})` : ""}\n\n${line}${stop}`;
+}
+/** Minutes after the art window opens when this owner's arts may start (spreads the morning sends). */
+export function artStartOffset(owner) {
+  let h = 0;
+  for (const c of String(owner)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h % LIMITS.artSpreadMin;
 }
 
 /* ---------------- signed feed from the site ---------------- */
@@ -420,7 +438,8 @@ async function dispatchLocked(env, now) {
     if (budget <= 0 || Date.now() - now > LIMITS.runBudgetMs - LIMITS.maxGapMs) break;
     const isAdmin = phone === adminPhone;
     const next = await db.prepare("SELECT media_key FROM wa_outbox WHERE phone=? AND status='queued' ORDER BY not_before_ms,created_ms LIMIT 1").bind(phone).first();
-    const gapMs = isAdmin ? LIMITS.adminGapMs : next?.media_key ? LIMITS.artGapMs : LIMITS.perPhoneGapMs;
+    const baseGap = isAdmin ? LIMITS.adminGapMs : next?.media_key ? LIMITS.artGapMs : LIMITS.perPhoneGapMs;
+    const gapMs = Math.round(baseGap * (1 + Math.random() * LIMITS.gapJitter));
     if (!isAdmin && (await countSent(db, now - 3600_000, phone) >= LIMITS.perPhoneHour ||
         await countSent(db, now - 86400_000, phone) >= LIMITS.perPhoneDay)) {
       await db.prepare("UPDATE wa_outbox SET not_before_ms=? WHERE phone=? AND status='queued'").bind(now + 30 * 60_000, phone).run();
@@ -552,6 +571,7 @@ async function seedArtJobs(env, now) {
   let n = 0;
   for (const r of rows) {
     if (!active.has(r.owner_id)) continue;
+    if ((h - LIMITS.artFromHour) * 60 + brMinute(now) < artStartOffset(r.owner_id)) continue; // not this owner's turn yet
     for (const [sport, on] of [["football", r.art_football], ["basketball", r.art_basketball], ["ufc", r.art_ufc]]) {
       if (!on) continue;
       // A finished test job for the same day must not block the real daily job.

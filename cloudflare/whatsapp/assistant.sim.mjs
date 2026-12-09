@@ -8,10 +8,10 @@ function d1(db) {
     async run() { const r = db.prepare(sql).run(...params); return { meta: { changes: Number(r.changes) } }; } }; return st; } };
 }
 const wa = new DatabaseSync(":memory:");
-wa.exec("CREATE TABLE wa_state(key TEXT PRIMARY KEY,value TEXT,updated_ms INTEGER); CREATE TABLE wa_settings(owner_id TEXT PRIMARY KEY, phone TEXT); CREATE TABLE wa_contacts(phone TEXT PRIMARY KEY, wa_id TEXT, status TEXT, checked_ms INTEGER);");
+wa.exec("CREATE TABLE wa_state(key TEXT PRIMARY KEY,value TEXT,updated_ms INTEGER); CREATE TABLE wa_settings(owner_id TEXT PRIMARY KEY, phone TEXT, enabled INTEGER DEFAULT 1, updated_ms INTEGER); CREATE TABLE wa_outbox(id TEXT, phone TEXT, kind TEXT, status TEXT, last_error TEXT); CREATE TABLE wa_contacts(phone TEXT PRIMARY KEY, wa_id TEXT, status TEXT, checked_ms INTEGER);");
 for (const s of A.SCHEMA) wa.exec(s);
 const OWNER = "ce0adb32-7f35-42cb-9605-539d0ef2e2dd";
-if (!process.env.UNLINKED) wa.prepare("INSERT INTO wa_settings VALUES(?,?)").run(OWNER, "5585998545009");
+if (!process.env.UNLINKED) wa.prepare("INSERT INTO wa_settings(owner_id,phone) VALUES(?,?)").run(OWNER, "5585998545009");
 wa.prepare("INSERT INTO wa_state VALUES('ai_config',?,0)").run(JSON.stringify({ enabled: false, testNumbers: ["558598545009"] }));
 const app = new DatabaseSync(":memory:");
 app.exec("CREATE TABLE app_catalog(app_id TEXT, name TEXT, sale_price_cents INTEGER, logo_url TEXT, custom_logo_url TEXT, is_active INTEGER)");
@@ -51,5 +51,6 @@ async function say(text) {
 }
 for (const t of process.argv.slice(2).join(" ").split("|")) await say(t.trim());
 console.log("\nSITE CALLS:", JSON.stringify(siteCalls.filter(c => !["account","activation_access"].includes(c.action))));
+console.log("SETTINGS:", JSON.stringify(wa.prepare("SELECT phone,enabled FROM wa_settings").all()));
 console.log("EVENTS:", JSON.stringify(wa.prepare("SELECT kind,detail FROM wa_ai_events").all()));
 if (tg.length) console.log("ADMIN NOTICE:\n" + tg.join("\n---\n"));

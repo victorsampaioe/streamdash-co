@@ -39,6 +39,11 @@ const MENU = [
 const MENU_INTENTS = { 1: "prices", 2: "wallet", 3: "subscription", 4: "renew", 5: "activations", 6: "raffles", 7: "dns", 8: "human", 9: "activate" };
 const INTENTS = ["menu", "prices", "activate", "wallet", "topup", "subscription", "renew", "activations", "raffles", "dns", "human", "faq", "thanks"];
 const PENDING_MS = 15 * 60_000;
+// Anti-spam: the assistant only answers people who wrote first, and still keeps a global pace.
+const REPLY_PER_MINUTE = 25;
+const REPLY_PER_DAY = 2000;
+const STOP = /^(parar|pare|stop|sair da lista|descadastrar|nao quero (mais )?receber|para de mandar|parar avisos|parar mensagens|cancelar avisos)[!.]*$/;
+const RESUME = /^(ativar avisos|voltar avisos|quero receber|receber avisos)[!.]*$/;
 const EMAIL_ID_APPS = new Set(["1704893723251x643314035887587760"]); // CLOUDDY (Gmail)
 
 const FAQ = `Stream Monitor (streammonitor.site) é uma plataforma brasileira para revendedores e donos de servidores IPTV.
@@ -144,8 +149,30 @@ async function whapi(env, path, init = {}) {
   const data = await res.json().catch(() => null);
   return { ok: res.ok, status: res.status, data };
 }
+async function sendAllowed(db) {
+  const paused = await db.prepare("SELECT value FROM wa_state WHERE key='paused_until_ms'").first().catch(() => null);
+  if (Number(paused?.value) > Date.now()) return "paused";
+  const m = await db.prepare("SELECT count(*) n FROM wa_ai_messages WHERE dir='out' AND created_ms>?").bind(Date.now() - 60_000).first();
+  if ((m?.n || 0) >= REPLY_PER_MINUTE) return "minute_cap";
+  const d = await db.prepare("SELECT msgs_out FROM wa_ai_usage WHERE day=?").bind(today()).first();
+  if ((d?.msgs_out || 0) >= REPLY_PER_DAY) return "day_cap";
+  return null;
+}
+async function breaker(db, status) {
+  // Same circuit breaker as the notification dispatcher: back off the whole number on 429/blocked.
+  const ms = status === 429 ? 10 * 60_000 : [401, 402, 403].includes(status) ? 30 * 60_000 : 0;
+  if (!ms) return;
+  await db.prepare("INSERT INTO wa_state(key,value,updated_ms) VALUES('paused_until_ms',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_ms=excluded.updated_ms").bind(String(Date.now() + ms), Date.now()).run().catch(() => {});
+  await db.prepare("INSERT INTO wa_state(key,value,updated_ms) VALUES('last_error',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_ms=excluded.updated_ms").bind("assistant_" + status, Date.now()).run().catch(() => {});
+}
 async function reply(env, chat, text, intent) {
-  const r = await whapi(env, "/messages/text", { method: "POST", body: { to: chat.chat_id, body: String(text).slice(0, 4000), typing_time: 1, no_link_preview: true } });
+  const db0 = env.WA_DB;
+  const block = await sendAllowed(db0);
+  if (block) { await logEvent(db0, "reply_held", `${block} ${chat.wa_id}`); return false; }
+  // Human-like typing: 2–5 s depending on the length.
+  const typing = Math.min(5, Math.max(2, Math.round(String(text).length / 150)));
+  const r = await whapi(env, "/messages/text", { method: "POST", body: { to: chat.chat_id, body: String(text).slice(0, 4000), typing_time: typing, no_link_preview: true } });
+  if (!r.ok) await breaker(db0, r.status);
   const db = env.WA_DB, now = Date.now();
   await db.prepare("INSERT INTO wa_ai_messages(id,wa_id,dir,text,intent,created_ms) VALUES(?,?,?,?,?,?)").bind(uuid(), chat.wa_id, "out", String(text).slice(0, 4000), intent || null, now).run().catch(() => {});
   await db.prepare("UPDATE wa_ai_chats SET last_out_ms=?,out_count=out_count+1 WHERE wa_id=?").bind(now, chat.wa_id).run().catch(() => {});
@@ -154,9 +181,11 @@ async function reply(env, chat, text, intent) {
   return r.ok;
 }
 async function replyImage(env, chat, media, caption) {
+  if (await sendAllowed(env.WA_DB)) return false;
   const body = { to: chat.chat_id, media, caption: String(caption || "").slice(0, 1000) };
   if (media.startsWith("data:")) body.mime_type = media.slice(5, media.indexOf(";"));
   const r = await whapi(env, "/messages/image", { method: "POST", body, timeout: 40000 });
+  if (!r.ok) await breaker(env.WA_DB, r.status);
   if (!r.ok) await logEvent(env.WA_DB, "image_failed", `${r.status} ${chat.wa_id}`);
   return r.ok;
 }
@@ -296,6 +325,19 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
     try { account = await site(env, deps, { action: "account", owner }); } catch (e) { await logEvent(db, "site_error", String(e?.message || e)); }
     return account;
   };
+
+  // 0) opt-out / opt-in of automatic notices (respected immediately).
+  if (STOP.test(t) || RESUME.test(t)) {
+    const phones = [...new Set([...phoneVariants(chat.wa_id), ...((await db.prepare("SELECT phone FROM wa_contacts WHERE wa_id=?").bind(chat.wa_id).all()).results || []).map((r) => String(r.phone))])];
+    const on = RESUME.test(t) ? 1 : 0;
+    const r = await db.prepare(`UPDATE wa_settings SET enabled=?,updated_ms=? WHERE phone IN (${phones.map(() => "?").join(",")})`).bind(on, Date.now(), ...phones).run();
+    if (!on) await db.prepare(`UPDATE wa_outbox SET status='skipped',last_error='opted_out' WHERE status='queued' AND kind NOT IN('admin') AND phone IN (${phones.map(() => "?").join(",")})`).bind(...phones).run();
+    await setPending(db, chat.wa_id, null);
+    await logEvent(db, on ? "opt_in" : "opt_out", chat.wa_id);
+    return reply(env, chat, on
+      ? (r.meta?.changes ? "✅ Pronto! Os avisos automáticos foram *reativados* neste número." : `Este número não está cadastrado para avisos. Cadastre em ${LINK.whatsapp}`)
+      : "✅ Pronto! Você *não vai mais receber* avisos automáticos neste número.\n\nSe quiser voltar, responda *ATIVAR AVISOS*. O atendimento continua disponível: é só mandar *menu*.", on ? "opt_in" : "opt_out");
+  }
 
   // 1) pending multi-step flow
   let pending = null;
@@ -780,6 +822,8 @@ async function processInbound(env, deps, cfg, msgId, chatId) {
   const m = v.data?.message || v.data;
   if (!v.ok || !m || m.from_me === true || String(m.chat_id) !== chatId) { await logEvent(db, "verify_failed", `${v.status} ${msgId}`); return; }
   const waId = chatId.split("@")[0];
+  // Mark as read like a person would (blue ticks); failures are irrelevant.
+  whapi(env, "/messages/" + encodeURIComponent(msgId), { method: "PUT", body: {} }).catch(() => {});
   const text = extractText(m);
   const name = clean(m.from_name || "", 60) || null;
   await db.prepare("INSERT INTO wa_ai_chats(wa_id,chat_id,name,created_ms) VALUES(?,?,?,?) ON CONFLICT(wa_id) DO UPDATE SET name=coalesce(excluded.name,wa_ai_chats.name)").bind(waId, chatId, name, now).run();
