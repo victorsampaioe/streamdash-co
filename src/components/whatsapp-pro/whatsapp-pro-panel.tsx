@@ -52,6 +52,112 @@ const dt = (ms?: number | null) => (ms ? new Date(ms).toLocaleDateString("pt-BR"
 const hm = (ms: number) =>
   new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
+/* ---------------- demonstration (static, no data) ---------------- */
+const DEMO_CHAT: ["in" | "out" | "agent", string][] = [
+  ["in", "Oi, boa noite! Quanto tá o plano?"],
+  [
+    "out",
+    "Boa noite! 😊 Aqui é a Bia, da Sua Revenda TV.\n\n📺 Mensal: R$ 35,00\n📺 Trimestral: R$ 90,00\n\nQuer fazer um teste grátis de 4 horas?",
+  ],
+  ["in", '🎤 Áudio: "quero sim, uso numa TV LG"'],
+  [
+    "out",
+    "Perfeito! Na TV LG é só instalar o app pela loja da TV. Te passo o passo a passo e já peço o seu teste para a equipe. ✅",
+  ],
+  ["in", "Quero falar com uma pessoa"],
+  [
+    "out",
+    "Certo! Já chamei alguém da equipe. Enquanto isso, as respostas automáticas ficam pausadas. 🙋",
+  ],
+  ["agent", "Oi! Aqui é o João, já liberei o seu teste 👍"],
+];
+const DEMO_INBOX: [string, string, string, number][] = [
+  ["Maria · TV LG", "🙋 Aguardando você", "interessado", 2],
+  ["Carlos", "🤖 Plano trimestral, quanto fica?", "novo", 0],
+  ["Ana Paula", "🤖 Renovado, obrigado!", "cliente", 0],
+];
+const DEMO_STEPS: [typeof Bot, string, string][] = [
+  [QrCode, "1. Conecte", "Leia o QR Code com o WhatsApp da sua revenda, igual ao WhatsApp Web."],
+  [Settings2, "2. Ensine", "Cadastre seus planos, preços, horários, apps e tutoriais."],
+  [Bot, "3. Atenda 24h", "A IA responde na hora e chama você quando precisar."],
+];
+function Demo() {
+  return (
+    <div className="space-y-3">
+      <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">Demonstração</p>
+      <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
+        <div className="mx-auto w-full max-w-[300px] overflow-hidden rounded-[2rem] border-4 border-slate-700 bg-[#0b141a] shadow-2xl">
+          <div className="flex items-center gap-2 bg-[#202c33] px-3 py-2 text-[#e9edef]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-xs font-black">
+              SR
+            </span>
+            <div>
+              <p className="text-sm font-semibold">Sua Revenda TV</p>
+              <p className="text-[10px] text-emerald-300">online · responde na hora</p>
+            </div>
+          </div>
+          <div className="space-y-1.5 p-3">
+            {DEMO_CHAT.map(([d, t], i) => (
+              <div key={i} className={`flex ${d === "in" ? "justify-end" : "justify-start"}`}>
+                <div
+                  className={`max-w-[85%] whitespace-pre-wrap rounded-lg px-2.5 py-1.5 text-[12px] text-[#e9edef] ${d === "in" ? "bg-[#005c4b]" : "bg-[#202c33]"}`}
+                >
+                  {d === "agent" && (
+                    <span className="block text-[9px] text-amber-300">Atendente</span>
+                  )}
+                  {d === "out" && (
+                    <span className="block text-[9px] text-emerald-300">Assistente IA</span>
+                  )}
+                  {t}
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="bg-[#202c33] p-2 text-center text-[10px] text-white/50">
+            Como o seu cliente vê no WhatsApp
+          </p>
+        </div>
+        <div className="space-y-3">
+          <div className="overflow-hidden rounded-xl border border-white/10 bg-[#111b21] text-[#e9edef]">
+            <p className="bg-[#202c33] px-3 py-2 text-xs font-semibold">
+              Sua central de atendimento
+            </p>
+            {DEMO_INBOX.map(([n, t, tag, u]) => (
+              <div key={n} className="flex items-center gap-3 border-t border-white/5 px-3 py-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#6a7175]">
+                  <UserRound className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">{n}</span>
+                  <span className="block truncate text-xs text-white/60">{t}</span>
+                </span>
+                <span className="rounded-full bg-emerald-900 px-2 py-0.5 text-[10px]">#{tag}</span>
+                {u > 0 && (
+                  <span className="rounded-full bg-emerald-500 px-1.5 text-[11px] text-black">
+                    {u}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {DEMO_STEPS.map(([Icon, t, d]) => (
+              <div key={t} className="rounded-xl border border-white/10 bg-black/20 p-3">
+                <Icon className="mb-1 h-5 w-5 text-emerald-400" />
+                <p className="text-sm font-bold">{t}</p>
+                <p className="text-xs text-white/70">{d}</p>
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-white/50">
+            Exemplo ilustrativo. O nome, as mensagens e os preços são os que você cadastrar.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ---------------- checkout (new or renewal) ---------------- */
 function Checkout({ renewal }: { renewal: boolean }) {
   const cache = useQueryClient();
@@ -139,6 +245,7 @@ function Checkout({ renewal }: { renewal: boolean }) {
           </ul>
         </div>
       )}
+      {!renewal && <Demo />}
       {renewal && <p className="font-bold">Renovar por mais 30 dias</p>}
       {ready.isLoading ? (
         <p className="text-sm">Consultando disponibilidade…</p>
@@ -152,9 +259,18 @@ function Checkout({ renewal }: { renewal: boolean }) {
           avisado quando abrir.
         </div>
       ) : !r.entitled ? (
-        <p className="text-sm text-amber-200">
-          Exclusivo para assinantes e revendedores ativos do Stream Monitor.
-        </p>
+        <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm">
+          <p>
+            <b className="text-amber-200">Exclusivo para assinantes ativos.</b> Assine o Stream
+            Monitor para contratar o WhatsApp IA PRO.
+          </p>
+          <a
+            href="/app/subscription"
+            className="mt-3 inline-block rounded-lg bg-emerald-600 px-4 py-2 font-bold text-white"
+          >
+            Ver planos de assinatura
+          </a>
+        </div>
       ) : (
         <div className="space-y-3">
           {r.adminPreview && (
