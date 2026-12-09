@@ -205,7 +205,7 @@ async function aiAnswer(env, cfg, text) {
     { role: "system", content: "Você é o assistente do Stream Monitor no WhatsApp. Responda em português do Brasil, educado e objetivo, em no máximo 4 frases curtas. Use SOMENTE as informações abaixo. Nunca invente preços, datas, saldos ou status. Se a resposta não estiver nas informações, responda exatamente: NAO_SEI\n\n" + FAQ },
     { role: "user", content: String(text).slice(0, 600) },
   ], 220);
-  if (!out || /NAO_SEI/i.test(out)) return null;
+  if (!out || /NAO_SEI/i.test(out) || /^\s*[{[]/.test(out)) return null;
   return clean(out, 900).replace(/\s?\*\s?/g, " ");
 }
 
@@ -385,11 +385,11 @@ async function intentActivate(env, deps, cfg, chat, ident, query, getAccount) {
 }
 async function startActivation(env, deps, chat, owner, ident, app) {
   if (ident.ambiguous) return reply(env, chat, "⚠️ Este número está ligado a mais de uma conta. Deixe-o em apenas uma conta em " + LINK.whatsapp + ".", "activate");
-  if (!owner) return reply(env, chat, `📱 *${clean(app.name, 60)}* — ${brl(app.cents)}\n\n` + NEED_LINK, "activate");
+  if (!owner) { await setPending(env.WA_DB, chat.wa_id, null); return reply(env, chat, `📱 *${clean(app.name, 60)}* — ${brl(app.cents)}\n\n` + NEED_LINK, "activate"); }
   let access = null;
   try { access = await site(env, deps, { action: "activation_access", owner }); } catch { /* below */ }
-  if (!access) return reply(env, chat, "Não consegui verificar sua assinatura agora. Nenhuma cobrança foi criada. Tente de novo em alguns minutos.", "activate");
-  if (!access.allowed) return reply(env, chat, `A ativação de aplicativos é exclusiva para *assinantes ativos* e *revendas com créditos*.\n\nRenove sua assinatura respondendo *4* ou em ${LINK.subscription}`, "activate");
+  if (!access) { await setPending(env.WA_DB, chat.wa_id, null); return reply(env, chat, "Não consegui verificar sua assinatura agora. Nenhuma cobrança foi criada. Tente de novo em alguns minutos.", "activate"); }
+  if (!access.allowed) { await setPending(env.WA_DB, chat.wa_id, null); return reply(env, chat, `A ativação de aplicativos é exclusiva para *assinantes ativos* e *revendas com créditos*.\n\nRenove sua assinatura respondendo *4* ou em ${LINK.subscription}`, "activate"); }
   await setPending(env.WA_DB, chat.wa_id, { type: "activate_confirm_app", appId: app.id });
   const caption = `Encontrei o *${clean(app.name, 60)}* (${brl(app.cents)}).\n\nÉ este o aplicativo instalado na sua TV? Responda *SIM* ou *NÃO*.`;
   if (app.logo && await replyImage(env, chat, app.logo, caption)) {
@@ -553,7 +553,7 @@ async function createActivation(env, deps, chat, owner, app, p, method) {
   const idLabel = EMAIL_ID_APPS.has(app.id) ? "Gmail" : "MAC";
   if (method === "wallet") {
     const w = await wallet(env, owner);
-    await reply(env, chat, `✅ *Pagamento com saldo confirmado!*\n\n📱 ${clean(app.name, 60)}\n📺 ${idLabel}: *${p.identifier}*\n💳 Valor: *${brl(o.amountCents)}*\n💰 Saldo restante: *${w ? brl(w.balance) : "—"}*\n\n📨 A ativação foi enviada ao fornecedor. Eu aviso o resultado — ou responda *5* para acompanhar.`, "activate");
+    await reply(env, chat, `✅ *Pagamento com saldo confirmado!*\n\n📱 ${clean(app.name, 60)}\n📺 ${idLabel}: *${p.identifier}*\n💳 Valor: *${brl(o.amountCents)}*\n💰 Saldo restante: *${w ? brl(w.balance) : "—"}*\n\n📨 A ativação foi enviada ao fornecedor. A confirmação só aparece depois do retorno dele — responda *5* para acompanhar.`, "activate");
     return true;
   }
   if (typeof o.pix !== "string" || o.pix.length < 40) {
