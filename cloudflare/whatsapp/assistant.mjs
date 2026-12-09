@@ -74,7 +74,7 @@ const ACK = /^(ok+|okay|sim|s|blz|beleza|certo|ta|ta bom|ta certo|tudo bem|enten
 const DECLINE = /^(nao|n|nao obrigado|deixa|deixa pra la|esquece|depois)$/;
 
 export function normalizeMac(v) {
-  const hex = String(v || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+  const hex = String(v || "").replace(/^\s*(endere[cç]o\s+)?mac\s*[:=-]?\s*/i, "").toUpperCase().replace(/[^0-9A-F]/g, "");
   if (hex.length !== 12 || /^0{12}$|^F{12}$/.test(hex)) return null;
   return hex.match(/.{2}/g).join(":");
 }
@@ -118,7 +118,7 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS wa_ai_tickets(id TEXT PRIMARY KEY, wa_id TEXT NOT NULL, owner_id TEXT, subject TEXT, summary TEXT, status TEXT NOT NULL DEFAULT 'open', created_ms INTEGER NOT NULL, closed_ms INTEGER)",
   "CREATE TABLE IF NOT EXISTS wa_ai_events(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, detail TEXT, created_ms INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS wa_ai_usage(day TEXT PRIMARY KEY, ai_calls INTEGER NOT NULL DEFAULT 0, ai_tokens INTEGER NOT NULL DEFAULT 0, msgs_in INTEGER NOT NULL DEFAULT 0, msgs_out INTEGER NOT NULL DEFAULT 0)",
-  "CREATE TABLE IF NOT EXISTS wa_ai_orders(id TEXT PRIMARY KEY, wa_id TEXT NOT NULL, owner_id TEXT NOT NULL, kind TEXT NOT NULL, method TEXT, ref_id TEXT, app_name TEXT, amount_cents INTEGER, status TEXT, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS wa_ai_orders(id TEXT PRIMARY KEY, wa_id TEXT NOT NULL, owner_id TEXT NOT NULL, kind TEXT NOT NULL, method TEXT, ref_id TEXT, app_name TEXT, amount_cents INTEGER, status TEXT, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL, pix_msgs TEXT)",
 ];
 const today = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 async function usage(db, field, n = 1) {
@@ -176,6 +176,7 @@ async function reply(env, chat, text, intent) {
   // Human-like typing: 2–5 s depending on the length.
   const typing = Math.min(5, Math.max(2, Math.round(String(text).length / 150)));
   const r = await whapi(env, "/messages/text", { method: "POST", body: { to: chat.chat_id, body: String(text).slice(0, 4000), typing_time: typing, no_link_preview: true } });
+  chat.lastSentId = r.ok ? (r.data?.message?.id || r.data?.id || null) : null;
   if (!r.ok) await breaker(db0, r.status);
   const db = env.WA_DB, now = Date.now();
   await db.prepare("INSERT INTO wa_ai_messages(id,wa_id,dir,text,intent,created_ms) VALUES(?,?,?,?,?,?)").bind(uuid(), chat.wa_id, "out", String(text).slice(0, 4000), intent || null, now).run().catch(() => {});
@@ -189,6 +190,7 @@ async function replyImage(env, chat, media, caption) {
   const body = { to: chat.chat_id, media, caption: String(caption || "").slice(0, 1000) };
   if (media.startsWith("data:")) body.mime_type = media.slice(5, media.indexOf(";"));
   const r = await whapi(env, "/messages/image", { method: "POST", body, timeout: 40000 });
+  chat.lastSentId = r.ok ? (r.data?.message?.id || r.data?.id || null) : null;
   if (!r.ok) await breaker(env.WA_DB, r.status);
   if (!r.ok) await logEvent(env.WA_DB, "image_failed", `${r.status} ${chat.wa_id}`);
   return r.ok;
@@ -623,10 +625,62 @@ async function createActivation(env, deps, chat, owner, app, p, method) {
     await reply(env, chat, `📺 Pedido localizado (${ORDER_STATUS[o.status] || "em processamento"}). Não gere outra cobrança para o mesmo ${idLabel}; responda *5* para acompanhar.`, "activate");
     return true;
   }
-  await reply(env, chat, `💠 *Pix de ativação — Stream Monitor*\n\n📱 ${clean(app.name, 60)}\n📺 ${idLabel}: *${p.identifier}*\n💰 Valor: *${brl(o.amountCents)}*\n\nCopie o código da próxima mensagem e pague no app do seu banco. ✅ O pagamento é confirmado automaticamente pela Asaas e a ativação segue para o fornecedor. Não envie comprovante.`, "activate");
-  await reply(env, chat, o.pix, "activate_pix");
-  if (typeof o.qrImage === "string" && o.qrImage.length > 100) await replyImage(env, chat, "data:image/png;base64," + o.qrImage.replace(/^data:image\/\w+;base64,/, ""), "QR Code do Pix");
+  await reply(env, chat, `💠 *Pix de ativação — Stream Monitor*\n\n📱 ${clean(app.name, 60)}\n📺 ${idLabel}: *${p.identifier}*\n💰 Valor: *${brl(o.amountCents)}*\n\nCopie o código da próxima mensagem e pague no app do seu banco. ✅ O pagamento é confirmado automaticamente e a ativação segue para o fornecedor. Não envie comprovante.\n\n🔒 Assim que o pagamento for confirmado, o código Pix é apagado desta conversa.`, "activate");
+  const ids = [];
+  await reply(env, chat, o.pix, "activate_pix"); ids.push(chat.lastSentId);
+  if (typeof o.qrImage === "string" && o.qrImage.length > 100) { await replyImage(env, chat, "data:image/png;base64," + o.qrImage.replace(/^data:image\/\w+;base64,/, ""), "QR Code do Pix"); ids.push(chat.lastSentId); }
+  await trackPixMessages(db, o.orderId, ids, Date.parse(o.expiresAt || "") || now + 30 * 60_000);
   return true;
+}
+
+/* ---------------- Pix messages: deleted once paid (or expired) ---------------- */
+async function trackPixMessages(db, orderId, ids, expMs) {
+  const list = ids.filter((x) => typeof x === "string" && /^[A-Za-z0-9._-]{6,128}$/.test(x));
+  if (!list.length) return;
+  await db.prepare("UPDATE wa_ai_orders SET pix_msgs=? WHERE id=?").bind(JSON.stringify({ ids: list, exp: expMs }), orderId).run().catch(() => {});
+}
+async function pixOutcome(env, deps, o, info, now) {
+  if (o.kind === "activation") {
+    const p = await env.ASAAS_DB?.prepare("SELECT status,paid_at_ms,pix_expires_at FROM pix_orders WHERE order_id=?").bind(o.id).first();
+    if (p?.paid_at_ms) return "paid";
+    if (p && ["cancelled", "canceled", "expired"].includes(p.status)) return "expired";
+  } else if (o.kind === "topup") {
+    const t = await env.ASAAS_DB?.prepare("SELECT status,credited_at_ms FROM activation_wallet_topups WHERE id=?").bind(o.id).first();
+    if (t?.credited_at_ms || t?.status === "credited") return "paid";
+    if (t && ["cancelled", "canceled", "expired"].includes(t.status)) return "expired";
+  } else if (o.kind === "renewal") {
+    let a = null;
+    try { a = await site(env, deps, { action: "account", owner: o.owner_id }); } catch { return null; }
+    if (a?.found) {
+      const stillPending = a.pendingPix && (!o.ref_id || a.pendingPix.expiresAt === o.ref_id);
+      if (!stillPending) return now < info.exp ? "paid" : "expired";
+    }
+  }
+  return now > info.exp + 5 * 60_000 ? "expired" : null;
+}
+export async function sweepPixMessages(env, deps) {
+  const db = env.WA_DB, now = Date.now();
+  const rows = (await db.prepare("SELECT * FROM wa_ai_orders WHERE pix_msgs IS NOT NULL ORDER BY created_ms LIMIT 25").all().catch(() => ({ results: [] }))).results || [];
+  let cleared = 0;
+  for (const o of rows) {
+    let info = null;
+    try { info = JSON.parse(o.pix_msgs); } catch { /* broken row */ }
+    const outcome = info?.ids?.length ? await pixOutcome(env, deps, o, info, now).catch(() => null) : "expired";
+    if (!outcome) continue;
+    // Claim first so two runs never act twice on the same order.
+    const claim = await db.prepare("UPDATE wa_ai_orders SET pix_msgs=NULL,status=?,updated_ms=? WHERE id=? AND pix_msgs IS NOT NULL").bind(outcome === "paid" ? "paid" : "pix_expired", now, o.id).run();
+    if (!claim.meta?.changes) continue;
+    for (const id of info?.ids || []) {
+      const r = await whapi(env, "/messages/" + encodeURIComponent(id), { method: "DELETE" }).catch(() => null);
+      if (!r?.ok) await logEvent(db, "pix_delete_failed", `${r?.status} ${o.id}`);
+    }
+    cleared++;
+    const chat = await db.prepare("SELECT * FROM wa_ai_chats WHERE wa_id=?").bind(o.wa_id).first();
+    if (!chat) continue;
+    if (outcome === "paid") await reply(env, chat, `✅ *Pagamento confirmado!*\n\n💰 ${brl(o.amount_cents)}${o.app_name ? " — " + clean(o.app_name, 60) : ""}\n\n🔒 O código Pix foi apagado desta conversa por segurança.`, "pix_paid");
+    else if (info?.ids?.length) await reply(env, chat, "⌛ O Pix anterior expirou e foi removido desta conversa. Se ainda quiser, é só pedir de novo.", "pix_expired");
+  }
+  return { checked: rows.length, cleared };
 }
 
 async function intentWallet(env, chat, owner) {
@@ -659,9 +713,11 @@ async function createTopup(env, deps, chat, owner, p) {
   const now = Date.now();
   await db.prepare("INSERT OR IGNORE INTO wa_ai_orders(id,wa_id,owner_id,kind,method,ref_id,amount_cents,status,created_ms,updated_ms) VALUES(?,?,?,?,?,?,?,?,?,?)")
     .bind(String(r.data.id || p.requestId), chat.wa_id, owner, "topup", "pix", String(r.data.id || ""), p.cents, String(r.data.status || ""), now, now).run().catch(() => {});
-  await reply(env, chat, `💠 *Pix de recarga da carteira*\n\n💰 Valor: *${brl(p.cents)}*\n⏱️ Válido por 30 minutos.\n\nCopie o código da próxima mensagem e pague no app do seu banco. O saldo entra *automaticamente* assim que a Asaas confirmar o pagamento.`, "topup");
-  await reply(env, chat, r.data.pix, "topup_pix");
-  if (typeof r.data.qrImage === "string" && r.data.qrImage.length > 100) await replyImage(env, chat, "data:image/png;base64," + r.data.qrImage, "QR Code do Pix");
+  await reply(env, chat, `💠 *Pix de recarga da carteira*\n\n💰 Valor: *${brl(p.cents)}*\n⏱️ Válido por 30 minutos.\n\nCopie o código da próxima mensagem e pague no app do seu banco. O saldo entra *automaticamente* assim que o pagamento for confirmado.\n\n🔒 Depois da confirmação, o código Pix é apagado desta conversa.`, "topup");
+  const ids = [];
+  await reply(env, chat, r.data.pix, "topup_pix"); ids.push(chat.lastSentId);
+  if (typeof r.data.qrImage === "string" && r.data.qrImage.length > 100) { await replyImage(env, chat, "data:image/png;base64," + r.data.qrImage, "QR Code do Pix"); ids.push(chat.lastSentId); }
+  await trackPixMessages(db, String(r.data.id || p.requestId), ids, now + 30 * 60_000);
   return true;
 }
 
@@ -716,12 +772,14 @@ async function createRenewPix(env, deps, chat, owner, opt) {
     await logEvent(db, "renew_failed", clean(r?.message || r?.type || "sem resposta", 150));
     return reply(env, chat, `⚠️ ${clean(r?.message || "Não foi possível gerar o Pix agora.", 160)}\n\nVocê pode renovar pelo painel: ${LINK.subscription}`, "renew");
   }
-  const now = Date.now();
+  const now = Date.now(), renewId = uuid();
   await db.prepare("INSERT OR IGNORE INTO wa_ai_orders(id,wa_id,owner_id,kind,method,ref_id,app_name,amount_cents,status,created_ms,updated_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
-    .bind(uuid(), chat.wa_id, owner, "renewal", "pix", null, clean(r.planName, 60), Number(r.amountCents) || 0, "pix_issued", now, now).run().catch(() => {});
-  await reply(env, chat, `💠 *Pix Stream Monitor — ${clean(r.planName, 40)}*\n\n💰 Valor: *${brl(r.amountCents)}*${r.discountCents ? `\n🎁 Indicações: -${brl(r.discountCents)}` : ""}\n⏱️ Válido até: ${brDateTime(Date.parse(r.expiresAt))}\n\nCopie o código da próxima mensagem e pague no app do seu banco. ✅ A renovação é confirmada automaticamente pelo Mercado Pago. Não envie comprovante.`, "renew");
-  await reply(env, chat, r.code, "renew_pix");
-  if (typeof r.qrBase64 === "string") await replyImage(env, chat, "data:image/png;base64," + r.qrBase64, "QR Code do Pix");
+    .bind(renewId, chat.wa_id, owner, "renewal", "pix", String(r.expiresAt || ""), clean(r.planName, 60), Number(r.amountCents) || 0, "pix_issued", now, now).run().catch(() => {});
+  await reply(env, chat, `💠 *Pix Stream Monitor — ${clean(r.planName, 40)}*\n\n💰 Valor: *${brl(r.amountCents)}*${r.discountCents ? `\n🎁 Indicações: -${brl(r.discountCents)}` : ""}\n⏱️ Válido até: ${brDateTime(Date.parse(r.expiresAt))}\n\nCopie o código da próxima mensagem e pague no app do seu banco. ✅ A renovação é confirmada automaticamente. Não envie comprovante.\n\n🔒 Assim que o pagamento for confirmado, o código Pix é apagado desta conversa.`, "renew");
+  const ids = [];
+  await reply(env, chat, r.code, "renew_pix"); ids.push(chat.lastSentId);
+  if (typeof r.qrBase64 === "string") { await replyImage(env, chat, "data:image/png;base64," + r.qrBase64, "QR Code do Pix"); ids.push(chat.lastSentId); }
+  await trackPixMessages(db, renewId, ids, Date.parse(r.expiresAt || "") || now + 30 * 60_000);
   return true;
 }
 

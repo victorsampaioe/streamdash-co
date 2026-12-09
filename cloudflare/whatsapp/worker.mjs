@@ -1,4 +1,4 @@
-import { handleWebhook, handleAdminApi } from "./assistant.mjs";
+import { handleWebhook, handleAdminApi, sweepPixMessages } from "./assistant.mjs";
 /**
  * Stream Monitor — avisos pelo WhatsApp (Whapi.Cloud)
  *
@@ -773,6 +773,8 @@ export default {
       try { c = await collect(env); } catch (e) { await setState(env.WA_DB, "collect_error", String(e?.message || e).slice(0, 120)).catch(() => {}); }
       try { d = await dispatch(env); } catch (e) { await setState(env.WA_DB, "dispatch_error", String(e?.message || e).slice(0, 120)).catch(() => {}); }
       await setState(env.WA_DB, "last_run", JSON.stringify({ at: new Date().toISOString(), c, d })).catch(() => {});
+      try { await sweepPixMessages(env, assistantDeps(env)); }
+      catch (e) { await setState(env.WA_DB, "pix_sweep_error", String(e?.message || e).slice(0, 160)).catch(() => {}); }
       try { const a = await runArtJobs(env); await setState(env.WA_DB, "last_art_run", JSON.stringify({ at: new Date().toISOString(), ...a })); }
       catch (e) { await setState(env.WA_DB, "art_error", String(e?.message || e).slice(0, 160)).catch(() => {}); }
     })());
