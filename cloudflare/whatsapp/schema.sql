@@ -32,3 +32,9 @@ CREATE TABLE IF NOT EXISTS wa_state(
   value TEXT NOT NULL,
   updated_ms INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS wa_contacts(
+  phone TEXT PRIMARY KEY,
+  wa_id TEXT,
+  status TEXT NOT NULL,
+  checked_ms INTEGER NOT NULL
+);

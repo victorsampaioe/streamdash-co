@@ -19,6 +19,7 @@ export const LIMITS = {
   perDayDefault: 300,    // pode subir aos poucos via wa_state.daily_cap
   perPhoneHour: 6,
   perPhoneDay: 25,
+  perPhoneGapMs: 5 * 60_000, // no mínimo 5 min entre duas mensagens ao mesmo número
   recipientsPerRun: 5,
   minGapMs: 6000,        // intervalo aleatório entre duas mensagens
   maxGapMs: 10000,
@@ -136,7 +137,7 @@ async function signedFeed(env, payload) {
     method: "POST", headers: { "content-type": "application/json", "x-wa-signature": hex }, body,
     signal: AbortSignal.timeout(20000), cf: { cacheTtl: 0, cacheEverything: false },
   });
-  if (!res.ok) throw new Error("feed_http_" + res.status);
+  if (!res.ok) throw new Error("feed_http_" + res.status + " " + (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 90));
   return res.json();
 }
 
@@ -222,6 +223,34 @@ export function mergeTexts(rows) {
   return `📬 *Stream Monitor — ${rows.length} avisos*\n\n` + rows.map((r) => r.text).join("\n\n— — —\n\n");
 }
 
+/**
+ * WhatsApp ID of a phone number. Older Brazilian numbers are registered
+ * without the extra 9 (5585991675044 -> 558591675044); sending to the typed
+ * number leaves the message "pending" forever. Cached for 7 days.
+ */
+async function resolveWaId(env, phone) {
+  const db = env.WA_DB;
+  const row = await db.prepare("SELECT wa_id,status,checked_ms FROM wa_contacts WHERE phone=?").bind(phone).first();
+  if (row && Date.now() - row.checked_ms < 7 * 86400_000) return row.status === "valid" ? row.wa_id : null;
+  let data = null;
+  try {
+    const res = await fetch(WHAPI + "/contacts", {
+      method: "POST",
+      headers: { authorization: "Bearer " + env.WHAPI_TOKEN, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ blocking: "wait", force_check: false, contacts: [phone] }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) return { retry: true };
+    data = await res.json().catch(() => null);
+  } catch { return { retry: true }; }
+  const c = data?.contacts?.[0];
+  const status = c?.status === "valid" ? "valid" : "invalid";
+  const waId = status === "valid" ? String(c.wa_id || phone).replace(/@.*$/, "") : null;
+  await db.prepare("INSERT INTO wa_contacts(phone,wa_id,status,checked_ms) VALUES(?,?,?,?) ON CONFLICT(phone) DO UPDATE SET wa_id=excluded.wa_id,status=excluded.status,checked_ms=excluded.checked_ms")
+    .bind(phone, waId, status, Date.now()).run();
+  return waId;
+}
+
 async function sendText(env, phone, body) {
   const res = await fetch(WHAPI + "/messages/text", {
     method: "POST",
@@ -278,13 +307,24 @@ async function dispatchLocked(env, now) {
       await db.prepare("UPDATE wa_outbox SET not_before_ms=? WHERE phone=? AND status='queued'").bind(now + 30 * 60_000, phone).run();
       continue;
     }
+    const last = (await db.prepare("SELECT MAX(sent_ms) t FROM wa_outbox WHERE phone=? AND status='sent'").bind(phone).first())?.t;
+    if (last && Date.now() - last < LIMITS.perPhoneGapMs) {
+      await db.prepare("UPDATE wa_outbox SET not_before_ms=? WHERE phone=? AND status='queued' AND not_before_ms<?").bind(last + LIMITS.perPhoneGapMs, phone, last + LIMITS.perPhoneGapMs).run();
+      continue;
+    }
     const rows = (await db.prepare(
       "SELECT id,text,attempts FROM wa_outbox WHERE phone=? AND status='queued' AND not_before_ms<=? ORDER BY created_ms LIMIT ?"
     ).bind(phone, Date.now(), LIMITS.mergeMax).all()).results || [];
     if (!rows.length) continue;
+    const to = await resolveWaId(env, phone);
+    if (to && typeof to === "object") break; // contact check unavailable: try next minute
+    if (!to) {
+      await db.prepare(`UPDATE wa_outbox SET status='dead',last_error='not_on_whatsapp' WHERE id IN (${rows.map(() => "?").join(",")})`).bind(...rows.map((x) => x.id)).run();
+      continue;
+    }
     if (sent > 0) await sleep(LIMITS.minGapMs + Math.floor(Math.random() * (LIMITS.maxGapMs - LIMITS.minGapMs)));
     let r;
-    try { r = await sendText(env, phone, mergeTexts(rows)); }
+    try { r = await sendText(env, to, mergeTexts(rows)); }
     catch (e) { r = { status: 0, ok: false }; }
     const ids = rows.map((x) => x.id);
     const marks = ids.map(() => "?").join(",");
@@ -334,6 +374,10 @@ async function handleApi(request, env, origin, url) {
     const now = Date.now();
     const finalPhone = phone || prev?.phone;
     if (!finalPhone) return respond({ error: "Informe o WhatsApp com DDD." }, 400, origin);
+    if (enabled && env.WHAPI_TOKEN && finalPhone !== prev?.phone) {
+      const wa = await resolveWaId(env, finalPhone);
+      if (wa === null) return respond({ error: "Esse número não tem WhatsApp. Confira o DDD e os dígitos." }, 400, origin);
+    }
     await db.prepare(
       "INSERT INTO wa_settings(owner_id,phone,enabled,alerts,reminders,activations,created_ms,updated_ms) VALUES(?,?,?,?,?,?,?,?) " +
       "ON CONFLICT(owner_id) DO UPDATE SET phone=excluded.phone,enabled=excluded.enabled,alerts=excluded.alerts,reminders=excluded.reminders,activations=excluded.activations,updated_ms=excluded.updated_ms"
