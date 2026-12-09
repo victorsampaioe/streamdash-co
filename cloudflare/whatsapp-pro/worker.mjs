@@ -323,6 +323,22 @@ async function checkTiers(env) {
   }
 }
 
+/** Read-only partner check (no cost): validates the token and records the spare-days balance. */
+async function partnerCheck(env) {
+  const db = env.WAPRO_DB, now = Date.now();
+  if (!env.WHAPI_PARTNER_TOKEN) return "no_token";
+  let prev = {};
+  try { prev = JSON.parse(await cfg(db, "partner_status", "{}")); } catch { /* none */ }
+  if (now - (Number(prev.at) || 0) < 30 * 60_000) return "cached";
+  const r = await partner(env, "GET", "/partners");
+  const d = r.data && typeof r.data === "object" ? r.data : {};
+  const numeric = Object.fromEntries(Object.entries(d).filter(([, v]) => typeof v === "number").slice(0, 12));
+  const status = { at: now, ok: r.ok, http: r.status, pwr: Number.isFinite(Number(d.pwr)) ? Number(d.pwr) : null, keys: Object.keys(d).slice(0, 20), numeric };
+  await setCfg(db, "partner_status", JSON.stringify(status));
+  if (!r.ok && prev.ok !== false) await notifyAdmin(env, "partner-fail:" + Math.floor(now / 3600_000), `⚠️ Token de parceiro da Whapi recusado (HTTP ${r.status}). Confira o secret WHAPI_PARTNER_TOKEN na Cloudflare.`);
+  return status.ok ? "ok" : "http_" + r.status;
+}
+
 /* ---------------- health, expiry and reminders (cron) ---------------- */
 async function healthChecks(env) {
   const db = env.WAPRO_DB, now = Date.now();
@@ -732,7 +748,7 @@ export default {
     ctx.waitUntil((async () => {
       const db = env.WAPRO_DB;
       const out = {};
-      for (const [k, f] of [["pulled", pullPaidOrders], ["prov", runProvisions], ["health", healthChecks], ["expiry", expiryAndReminders]]) {
+      for (const [k, f] of [["partner", partnerCheck], ["pulled", pullPaidOrders], ["prov", runProvisions], ["health", healthChecks], ["expiry", expiryAndReminders]]) {
         try { out[k] = await f(env); } catch (e) { out[k] = "err:" + String(e?.message || e).slice(0, 80); await audit(db, null, "cron_" + k, String(e?.message || e)); }
       }
       await setCfg(db, "last_cron", JSON.stringify({ at: new Date().toISOString(), ...out })).catch(() => {});
