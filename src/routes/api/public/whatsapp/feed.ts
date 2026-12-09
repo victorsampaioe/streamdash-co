@@ -12,9 +12,9 @@ export const Route = createFileRoute("/api/public/whatsapp/feed")({
       POST: async ({ request }) => {
         const raw = await request.text();
         if (raw.length > 200_000) return new Response("Payload too large", { status: 413 });
-        const { verifyWhatsappBridgeSignature } = await import("@/lib/whatsapp-bridge-auth.server");
-        if (!(await verifyWhatsappBridgeSignature(raw, request.headers.get("x-wa-signature"))))
-          return new Response("Forbidden", { status: 403 });
+        const { checkWhatsappBridgeSignature } = await import("@/lib/whatsapp-bridge-auth.server");
+        const auth = await checkWhatsappBridgeSignature(raw, request.headers.get("x-wa-signature"));
+        if (auth !== "ok") return new Response("wa_feed_forbidden:" + auth, { status: 403 });
         const { parseFeedRequest, expiringReminders } = await import("@/lib/whatsapp-feed");
         const now = Date.now();
         const req = parseFeedRequest(raw, now);
