@@ -198,10 +198,36 @@ async function tick(env) {
   return reportHttpTargets(env, targets);
 }
 
+// Owner-requested per-server tolerance: these origins intermittently close
+// connections coming from Cloudflare's network (HTTP 52x) while serving real
+// users normally. A 52x is not counted as a failure while the same server
+// answered 2xx in the last 10 minutes; ten minutes with no 2xx is still an
+// outage. Raw samples (with the real status) are mirrored before this step.
+const FLAP_TOLERANT=new Set([
+ "9d76c4b8-9c7c-446c-a37c-f394ea712747", // PULSE (top.log.br) — pedido do administrador, 09/12
+]);
+async function tolerateEdgeFlaps(env,reports){
+ const hit=reports.filter(r=>FLAP_TOLERANT.has(r.server_id));
+ if(!hit.length||!env.DNS_DB)return reports;
+ let ok;
+ try{
+  const q=await env.DNS_DB.prepare("SELECT DISTINCT server_id FROM edge_http_samples WHERE server_id IN (SELECT value FROM json_each(?)) AND region_code=? AND http_status>=200 AND http_status<300 AND checked_at_ms>=?").bind(JSON.stringify(hit.map(r=>r.server_id)),env.REGION_CODE,Date.now()-10*60000).all();
+  ok=new Set((q.results||[]).map(r=>r.server_id));
+ }catch{return reports;}
+ return reports.map(r=>{
+  if(!FLAP_TOLERANT.has(r.server_id))return r;
+  const good=r.http_status>=200&&r.http_status<300;
+  if(good)return {...r,status:"up",error:null};
+  if(ok.has(r.server_id)&&r.http_status>=520&&r.http_status<=527)
+   return {...r,status:"up",http_status:200,error:null,details:{...(r.details||{}),flap_tolerated:true,raw_http_status:r.http_status}};
+  return r;
+ });
+}
+
 async function stabilizeHttpRecovery(env,reports){
  // Raw samples are stored first. Only confirmation sent to the reconciler is gated.
  // Six consecutive minute buckets, spanning at least five minutes, qualify as stable.
- const ups=reports.filter(r=>r.status==="up");
+ const ups=reports.filter(r=>r.status==="up"&&!FLAP_TOLERANT.has(r.server_id));
  if(!ups.length||!env.DNS_DB)return reports;
  const now=Date.now(),ids=ups.map(r=>r.server_id);
  let rows;
@@ -212,7 +238,7 @@ async function stabilizeHttpRecovery(env,reports){
  const byId=new Map();
  for(const row of rows){if(!byId.has(row.server_id))byId.set(row.server_id,[]);byId.get(row.server_id).push(row);}
  return reports.map(r=>{
-  if(r.status!=="up")return r;
+  if(r.status!=="up"||FLAP_TOLERANT.has(r.server_id))return r;
   const latest=(byId.get(r.server_id)||[]).slice(0,7);
   let good=[];
   for(const s of latest){
@@ -257,7 +283,7 @@ async function reportHttpTargets(env, targets, localOnly=false) {
         verdict: report.status === "up" ? "ok" : report.status === "down" ? "down" : "unknown" }]
     });
   }
-  const confirmedReports = await stabilizeHttpRecovery(env,reports);
+  const confirmedReports = await stabilizeHttpRecovery(env,await tolerateEdgeFlaps(env,reports));
   const body = JSON.stringify({ reports:confirmedReports });
   const authHeaders = await signatureHeaders(env, body);
   const reply = await jsonOrFail(await fetch(`${env.ENDPOINT_BASE}/api/public/regions/report`, {
