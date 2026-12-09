@@ -16,6 +16,14 @@ function priority(m:FootballMatch){
  const league=m.league.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  return (/libertadores|champions league|copa do mundo/.test(league)?100:/brasileirao serie a|copa do brasil|premier league|la liga/.test(league)?80:/sul-americana|bundesliga|serie a italiana|ligue 1/.test(league)?60:20)+(m.broadcasts?.length?5:0)+(/final|classico/.test(league)?20:0);
 }
+/** Same selection as the studio gallery: most important games first, no duplicates or cancelled games, 4–6 arts. */
+export function pickSpotlightMatches(matches:FootballMatch[]):FootballMatch[]{
+ const ordered=[...matches].sort((a,b)=>priority(b)-priority(a)||a.time.localeCompare(b.time));
+ const seen=new Set<string>();
+ const valid=ordered.filter(m=>{const key=[teamKey(m.home),teamKey(m.away)].sort().join(":");if(seen.has(key)||/cancel|postpon|adiad/i.test(m.status||""))return false;seen.add(key);return true;});
+ return valid.slice(0,Math.min(valid.length,Math.max(4,Math.min(6,valid.filter(m=>priority(m)>=80).length))));
+}
+export const SPOTLIGHT_BACKGROUND_ENDPOINT="https://streammonitor-spotlight-backgrounds-lab.victorsampaio133.workers.dev/";
 async function headers(){return (await vitrineSession()).headers;}
 function dataUrl(blob:Blob):Promise<string>{return new Promise((res,rej)=>{const reader=new FileReader();reader.onload=()=>res(String(reader.result));reader.onerror=()=>rej(Error("Imagem inválida."));reader.readAsDataURL(blob);});}
 function decode(src:string):Promise<HTMLImageElement>{
@@ -185,7 +193,7 @@ export function FootballPlayerSpotlightLab({matches,day,logo,contact,crestImages
  const [gallery,setGallery]=useState<GalleryArt[]>([]),[autoStatus,setAutoStatus]=useState("");
  const [galleryRefresh,setGalleryRefresh]=useState(0);
  const ordered=useMemo(()=>[...matches].sort((a,b)=>priority(b)-priority(a)||a.time.localeCompare(b.time)),[matches]);
- const featured=useMemo(()=>{const seen=new Set<string>();const valid=ordered.filter(m=>{const key=[teamKey(m.home),teamKey(m.away)].sort().join(":");if(seen.has(key)||/cancel|postpon|adiad/i.test(m.status||""))return false;seen.add(key);return true;});return valid.slice(0,Math.min(valid.length,Math.max(4,Math.min(6,valid.filter(m=>priority(m)>=80).length))));},[ordered]);
+ const featured=useMemo(()=>pickSpotlightMatches(ordered),[ordered]);
  const background=backgrounds[theme]||"";
  const chooseTheme=(next:Theme)=>{setError("");setTheme(next);};
  useEffect(()=>{let stopped=false;setLoadingBackground(true);

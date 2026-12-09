@@ -129,3 +129,35 @@ const ANNUAL_DNS_PRICE_MESSAGE = [
 export async function enqueueAnnualDnsPriceUpdateOnce() {
   return enqueueAnnouncementOnce(ANNUAL_DNS_PRICE_EVENT, Date.parse("2026-12-09T03:00:00Z"), ANNUAL_DNS_PRICE_MESSAGE);
 }
+
+const WHATSAPP_LAUNCH_EVENT = "whatsapp_launch_20261209";
+const WHATSAPP_LAUNCH_MESSAGE = [
+  "📲 <b>NOVIDADE NO STREAM MONITOR: AVISOS NO WHATSAPP!</b>",
+  "",
+  "Agora, além do Telegram, você recebe tudo direto no seu WhatsApp:",
+  "",
+  "🔴 <b>Servidor fora do ar</b> e 🟢 <b>servidor voltou</b>",
+  "⏰ <b>Lembretes</b> antes da assinatura vencer",
+  "✅ <b>Ativação de aplicativos</b>: enviada, confirmada ou com problema",
+  "",
+  "⚽ <b>Artes do dia prontas no WhatsApp</b>, com a sua logo e o seu número:",
+  "• Jogos de futebol do dia",
+  "• 🔥 <b>Destaque da Rodada</b>: artes individuais dos principais jogos",
+  "• Basquete e UFC, quando tiver",
+  "🎨 Você escolhe o tema da arte: roxo, azul ou vermelho.",
+  "",
+  "⚙️ Você escolhe o que quer receber. Ative em:",
+  "https://streammonitor.site/app/whatsapp",
+  "",
+  "💡 Os avisos e as artes são para assinantes ativos. Se a sua assinatura venceu, renove no painel e ative o WhatsApp:",
+  "https://streammonitor.site/app/subscription",
+  "",
+  "💙 Stream Monitor — Sempre inovando!",
+  "",
+  "Para deixar de receber comunicados pelo bot, desative o canal Telegram nas configurações de alertas.",
+].join("\n");
+/** Sent to every enabled Telegram channel (active and expired accounts), from 09:00 Brasília on 09/12. */
+export async function enqueueWhatsappLaunchOnce() {
+  if (Date.now() < Date.parse("2026-12-09T12:00:00Z")) return { skipped: "not_started" };
+  return enqueueAnnouncementOnce(WHATSAPP_LAUNCH_EVENT, Date.parse("2026-12-11T03:00:00Z"), WHATSAPP_LAUNCH_MESSAGE);
+}

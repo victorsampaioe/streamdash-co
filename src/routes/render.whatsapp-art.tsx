@@ -7,6 +7,8 @@ import { prepareTransparentLogo } from "@/lib/vitrine-image";
 import { resolveMatchesWithAvailableBadges } from "@/lib/vitrine-football-verified-badges";
 import { drawBasketballPng, drawUfcPng, drawFootballArenaPng } from "@/lib/vitrine-football-canvas-fallback";
 import type { FootballMatch } from "@/lib/vitrine-football.functions";
+import { pickSpotlightMatches, renderFootballSpotlightPoster, SPOTLIGHT_BACKGROUND_ENDPOINT } from "@/components/vitrine/football-player-spotlight-lab";
+import { footballTeamNamePtBR } from "@/lib/vitrine-football-ptbr";
 
 /**
  * Headless renderer for the daily WhatsApp arts. Opened only by the
@@ -20,7 +22,8 @@ export const Route = createFileRoute("/render/whatsapp-art")({
   component: WhatsappArtRender,
 });
 
-type ArtResult = { status: "ok"; images: string[]; games: number } | { status: "empty" } | { status: "error"; message: string };
+type Spotlight = { title: string; league: string; time: string; image: string };
+type ArtResult = { status: "ok"; images: string[]; games: number; spotlights?: Spotlight[] } | { status: "empty" } | { status: "error"; message: string };
 declare global { interface Window { __WA_ART?: ArtResult } }
 
 const BG = "https://streammonitor-football-broadcast.victorsampaio133.workers.dev/";
@@ -44,7 +47,11 @@ async function toPngDataUrl(src: string, max = 1200): Promise<string> {
   return c.toDataURL("image/png");
 }
 async function compactCrest(src: string) { try { return await toPngDataUrl(src, 192); } catch { return ""; } }
-async function toJpeg(file: File, size = 1440): Promise<string> {
+const SPOTLIGHT_MAX = 3;
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(Error("blob")); r.readAsDataURL(blob); });
+}
+async function toJpeg(file: Blob, size = 1440): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await loadImg(url, false);
@@ -105,7 +112,30 @@ function WhatsappArtRender() {
         });
         images.push(await toJpeg(file));
       }
-      done({ status: "ok", images, games: matches.length });
+      // "Destaque da Rodada": one art per main game (same model as the studio), football only.
+      const spotlights: Spotlight[] = [];
+      if (b.sport === "football") {
+        try {
+          const res = await fetch(SPOTLIGHT_BACKGROUND_ENDPOINT + b.theme, { cache: "no-store", headers: { authorization: "WA " + t } });
+          if (res.ok) {
+            const spotBg = await blobToDataUrl(await res.blob());
+            let rawLogo = "";
+            for (const src of [b.brand.logo, b.brand.logoUrl]) {
+              if (!src) continue;
+              try { rawLogo = await toPngDataUrl(src); break; } catch { /* try next */ }
+            }
+            const crests: Record<string, string> = {};
+            await Promise.all(Object.entries(b.images).map(async ([url, data]) => { try { crests[url] = await toPngDataUrl(data, 600); } catch { /* names instead */ } }));
+            for (const m of pickSpotlightMatches(matches).slice(0, SPOTLIGHT_MAX)) {
+              try {
+                const blob = await renderFootballSpotlightPoster(m, { background: spotBg, theme: b.theme as "blue" | "purple" | "red", day: b.day, logo: rawLogo, contact: b.brand.whatsapp || "", crestImages: crests }, 1);
+                spotlights.push({ title: footballTeamNamePtBR(m.home) + " × " + footballTeamNamePtBR(m.away), league: m.league, time: m.time || "", image: await toJpeg(blob) });
+              } catch { /* one failed game must not stop the others */ }
+            }
+          }
+        } catch { /* the daily arts still go out without the highlights */ }
+      }
+      done({ status: "ok", images, games: matches.length, spotlights });
     })().catch((e) => done({ status: "error", message: e instanceof Error ? e.message.slice(0, 160) : "error" }));
     return () => { cancelled = true; };
   }, [t]);

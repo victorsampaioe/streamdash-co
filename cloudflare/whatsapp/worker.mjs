@@ -161,6 +161,11 @@ export const adminMsg = {
   enabled: () => "✅ *Avisos de admin ativados no WhatsApp!*\n\nSó este número recebe:\n• 🆕 novos assinantes do painel\n• 🔁 renovações de assinatura\n• 💰 compras pagas (ativações, ativação anual, TV+)\n• 💳 recargas na carteira\n• ⚠️ compras que precisam de conferência\n\nAvisos próximos chegam juntos numa mensagem, a cada 2 minutos no máximo.",
 };
 
+export function spotlightCaption(sp) {
+  const when = sp.time ? ` · ${esc(sp.time, 10)}` : "";
+  return `🔥 *Destaque da Rodada*\n\n⚽ *${esc(sp.title, 90)}*\n🏆 ${esc(sp.league, 90)}${when}\n\nArte individual pronta para o status ou para enviar aos clientes. 📲`;
+}
+
 export function artCaption(sport, day, i, n) {
   const [y, m, d] = day.split("-");
   const head = sport === "football" ? "⚽ *Jogos de hoje*" : sport === "basketball" ? "🏀 *Basquete hoje*" : "🥊 *UFC hoje*";
@@ -503,7 +508,7 @@ async function renderArt(cdp, url) {
     while (Date.now() - started < 150_000) {
       await sleep(3000);
       const r = await cdp.send("Runtime.evaluate", { returnByValue: true, expression:
-        "window.__WA_ART?JSON.stringify({status:window.__WA_ART.status,n:(window.__WA_ART.images||[]).length,games:window.__WA_ART.games,message:window.__WA_ART.message}):''" }, sessionId);
+        "window.__WA_ART?JSON.stringify({status:window.__WA_ART.status,n:(window.__WA_ART.images||[]).length,games:window.__WA_ART.games,message:window.__WA_ART.message,spots:(window.__WA_ART.spotlights||[]).map(x=>({title:x.title,league:x.league,time:x.time}))}):''" }, sessionId);
       const v = r?.result?.value;
       if (!v) continue;
       const meta = JSON.parse(v);
@@ -513,7 +518,12 @@ async function renderArt(cdp, url) {
         const x = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `window.__WA_ART.images[${i}]` }, sessionId);
         images.push(x?.result?.value || "");
       }
-      return { ...meta, images };
+      const spotlights = [];
+      for (const [i, sp] of (meta.spots || []).slice(0, 6).entries()) {
+        const x = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `window.__WA_ART.spotlights[${i}].image` }, sessionId);
+        spotlights.push({ ...sp, image: x?.result?.value || "" });
+      }
+      return { ...meta, images, spotlights };
     }
     return { status: "error", message: "render_timeout" };
   } finally {
@@ -588,6 +598,17 @@ async function runArtJobs(env) {
               "INSERT OR IGNORE INTO wa_outbox(id,dedupe_key,owner_id,phone,kind,text,status,attempts,not_before_ms,created_ms,media_key) VALUES(?,?,?,?,?,?,'queued',0,?,?,?)"
             ).bind(crypto.randomUUID(), `art:${job.owner_id}:${job.sport}:${job.day}:${i + 1}${job.test ? ":t" + Date.now() : ""}`,
               job.owner_id, phone, job.test ? "test" : "art", artCaption(job.sport, job.day, i, n), Date.now(), Date.now() + i, mediaKey).run();
+          }
+          // Destaque da Rodada: one image per main game, after the daily list.
+          for (const [i, sp] of (r.spotlights || []).entries()) {
+            const bytes = dataUrlBytes(sp.image);
+            if (!bytes) continue;
+            const mediaKey = `art/${job.day}/${job.owner_id}/spotlight-${i + 1}-${Date.now()}.jpg`;
+            await env.WA_MEDIA.put(mediaKey, bytes, { httpMetadata: { contentType: "image/jpeg" } });
+            await db.prepare(
+              "INSERT OR IGNORE INTO wa_outbox(id,dedupe_key,owner_id,phone,kind,text,status,attempts,not_before_ms,created_ms,media_key) VALUES(?,?,?,?,?,?,'queued',0,?,?,?)"
+            ).bind(crypto.randomUUID(), `art:${job.owner_id}:spotlight:${job.day}:${i + 1}${job.test ? ":t" + Date.now() : ""}`,
+              job.owner_id, phone, job.test ? "test" : "art", spotlightCaption(sp), Date.now(), Date.now() + 10 + i, mediaKey).run();
           }
           status = "done"; rendered++;
         } else if (r.status === "empty") status = "empty";

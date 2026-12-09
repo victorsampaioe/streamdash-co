@@ -40,6 +40,12 @@ export async function runTelegramDeliveryCycle():Promise<TelegramDispatchResult|
     }).catch(e => {
       console.error("[telegram-core] annual DNS price announcement", e instanceof Error ? e.name : "error");
     });
+    await Promise.resolve().then(async () => {
+      const { enqueueWhatsappLaunchOnce } = await import("./app-activation-launch-announcement.server");
+      return enqueueWhatsappLaunchOnce();
+    }).catch(e => {
+      console.error("[telegram-core] whatsapp launch announcement", e instanceof Error ? e.name : "error");
+    });
     const offline=await Promise.resolve().then(()=>retryConfirmedDnsAlerts(5))
       .catch(e=>{console.error("[telegram-core] dns_offline",e instanceof Error?e.name:"error");return {attempted:0,failed:1};});
     const online=await Promise.resolve().then(()=>retryRecoveredDnsAlerts(5))
