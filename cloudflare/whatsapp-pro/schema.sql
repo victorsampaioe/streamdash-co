@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS pro_tenants(
 -- One row per PAID order: the idempotency guard for every partner call that costs days.
 CREATE TABLE IF NOT EXISTS pro_provisions(
  order_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, kind TEXT NOT NULL, amount_cents INTEGER NOT NULL, paid_at_ms INTEGER,
- status TEXT NOT NULL CHECK(status IN('pending','creating','extending','waiting_balance','waiting_config','done','error')),
+ status TEXT NOT NULL CHECK(status IN('awaiting_release','pending','creating','extending','waiting_balance','waiting_config','done','error')),
  attempts INTEGER NOT NULL DEFAULT 0, next_try_ms INTEGER NOT NULL DEFAULT 0, detail TEXT,
  created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL
 );
@@ -43,3 +43,4 @@ INSERT OR IGNORE INTO pro_config(key,value,updated_ms) VALUES('sales_enabled','f
 INSERT OR IGNORE INTO pro_config(key,value,updated_ms) VALUES('price_cents','9990',0);
 INSERT OR IGNORE INTO pro_config(key,value,updated_ms) VALUES('promo_cents','8990',0);
 INSERT OR IGNORE INTO pro_config(key,value,updated_ms) VALUES('promo_slots','10',0);
+INSERT OR IGNORE INTO pro_config(key,value,updated_ms) VALUES('manual_release','true',0);

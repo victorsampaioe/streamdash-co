@@ -137,12 +137,15 @@ async function pullPaidOrders(env) {
     if (!isUuid(o.order_id) || !isUuid(o.owner_user_id)) continue;
     const t = await tenantOf(db, o.owner_user_id);
     const kind = t?.channel_id ? "renewal" : "new";
-    const ins = await db.prepare("INSERT OR IGNORE INTO pro_provisions(order_id,owner_id,kind,amount_cents,paid_at_ms,status,attempts,next_try_ms,created_ms,updated_ms) VALUES(?,?,?,?,?,'pending',0,0,?,?)")
-      .bind(o.order_id, o.owner_user_id, kind, Number(o.amount_cents), Number(o.paid_at_ms), now, now).run();
+    // Manual release (default): nothing is bought until the admin clicks "Liberar".
+    const manual = (await cfg(db, "manual_release", "true")) !== "false";
+    const ins = await db.prepare("INSERT OR IGNORE INTO pro_provisions(order_id,owner_id,kind,amount_cents,paid_at_ms,status,attempts,next_try_ms,created_ms,updated_ms) VALUES(?,?,?,?,?,?,0,0,?,?)")
+      .bind(o.order_id, o.owner_user_id, kind, Number(o.amount_cents), Number(o.paid_at_ms), manual ? "awaiting_release" : "pending", now, now).run();
     if (ins.meta?.changes) {
       n++;
       await audit(db, o.owner_user_id, "payment_confirmed", { order: o.order_id, cents: o.amount_cents, promo: !!o.promo });
-      await notifyAdmin(env, "paid:" + o.order_id, `✅ Pagamento confirmado (${kind === "renewal" ? "renovação" : "nova contratação"})\n💵 ${brl(o.amount_cents)}${o.promo ? " (promoção)" : ""}\n👤 ${o.owner_user_id}\nPedido: ${o.order_id}`);
+      await notifyAdmin(env, "paid:" + o.order_id, `✅ Pagamento confirmado (${kind === "renewal" ? "renovação" : "nova contratação"})\n💵 ${brl(o.amount_cents)}${o.promo ? " (promoção)" : ""}\n👤 ${o.owner_user_id}\nPedido: ${o.order_id}${manual ? "\n\n👉 Compre os dias na Whapi e clique em LIBERAR no Admin · WhatsApp IA PRO." : ""}`);
+      if (manual) await notifyReseller(env, o.owner_user_id, "paidwait:" + o.order_id, "✅ Recebemos o pagamento do *WhatsApp IA PRO*! Seu número está sendo liberado; você será avisado assim que estiver pronto para conectar.");
     }
   }
   return n;
@@ -387,7 +390,7 @@ const HUMAN = /(atendente|humano|falar com (alguem|uma pessoa|o dono|o suporte)|
 function systemPrompt(p) {
   const tone = { amigavel: "amigável e acolhedor", profissional: "profissional e objetivo", descontraido: "descontraído e simpático" }[p.tone] || "amigável e acolhedor";
   const parts = [
-    `Você é ${p.assistant || "o assistente virtual"} da empresa ${p.company || "do revendedor"}, atendendo clientes pelo WhatsApp em português do Brasil, com tom ${tone}.`,
+    `Você é ${p.assistant || "o assistente virtual"} da empresa ${p.company || "do assinante"}, atendendo clientes pelo WhatsApp em português do Brasil, com tom ${tone}.`,
     "Responda em no máximo 5 frases curtas. Use *negrito* do WhatsApp com moderação.",
     "Use SOMENTE as informações abaixo. Nunca invente preços, prazos, condições, links ou dados. Se a resposta não estiver nas informações, responda exatamente: NAO_SEI",
     "Nunca peça senha, CPF completo ou dados de cartão. Não confirme pagamentos: diga que a equipe confirma.",
@@ -801,6 +804,7 @@ async function adminApi(env, path, method, body) {
     for (const [k, f] of [["price_cents", "priceCents"], ["promo_cents", "promoCents"]]) if (Number.isInteger(body[f]) && body[f] >= 100 && body[f] <= 1_000_000) await put(k, body[f]);
     if (Number.isInteger(body.promoSlots) && body.promoSlots >= 0 && body.promoSlots <= 1000) await put("promo_slots", body.promoSlots);
     if (typeof body.dryRun === "boolean") await setCfg(db, "dry_run", body.dryRun ? "true" : "false");
+    if (typeof body.manualRelease === "boolean") await setCfg(db, "manual_release", body.manualRelease ? "true" : "false");
     if (typeof body.goalStart === "string" && Number.isFinite(Date.parse(body.goalStart))) await setCfg(db, "goal_start_ms", Date.parse(body.goalStart));
     await audit(db, null, "admin_config", body);
     return { ok: true };
@@ -809,6 +813,11 @@ async function adminApi(env, path, method, body) {
     if (!isUuid(body.owner)) return { error: "invalid" };
     if (body.action === "suspend") await db.prepare("UPDATE pro_tenants SET status='suspended',updated_ms=? WHERE owner_id=?").bind(now, body.owner).run();
     if (body.action === "resume") await db.prepare("UPDATE pro_tenants SET status='active',updated_ms=? WHERE owner_id=? AND paid_until_ms>?").bind(now, body.owner, now).run();
+    if (body.action === "release" && isUuid(body.order)) {
+      const r = await db.prepare("UPDATE pro_provisions SET status='pending',next_try_ms=0,updated_ms=? WHERE order_id=? AND owner_id=? AND status='awaiting_release'").bind(now, body.order, body.owner).run();
+      await audit(db, body.owner, "admin_release", body.order);
+      return { ok: !!r.meta?.changes };
+    }
     if (body.action === "retry") await db.prepare("UPDATE pro_provisions SET status=CASE WHEN status='error' THEN 'pending' ELSE status END,next_try_ms=0,attempts=0 WHERE owner_id=? AND status IN('error','waiting_balance','waiting_config','pending','creating','extending')").bind(body.owner).run();
     await audit(db, body.owner, "admin_" + body.action, "");
     return { ok: true };
@@ -833,7 +842,7 @@ async function adminApi(env, path, method, body) {
   const costMonth = real.length * tier[2];
   const aiCostCents = Math.round(((Number(usage?.t) || 0) / 1_000_000) * 0.30 * 550); // rough: ~US$0.30 per 1M tokens, US$1≈R$5,50
   return {
-    config: { salesEnabled: sales.salesEnabled, priceCents: sales.priceCents, promoCents: sales.promoCents, promoSlots: sales.promoSlots, dryRun: (await cfg(db, "dry_run", "true")) !== "false", goalStart },
+    config: { salesEnabled: sales.salesEnabled, priceCents: sales.priceCents, promoCents: sales.promoCents, promoSlots: sales.promoSlots, dryRun: (await cfg(db, "dry_run", "true")) !== "false", manualRelease: (await cfg(db, "manual_release", "true")) !== "false", goalStart },
     partner: { tokenConfigured: !!env.WHAPI_PARTNER_TOKEN, encKey: !!env.WAPRO_ENC_KEY, spareDays: spare, error: partnerError },
     counts: {
       subscribers: Number(paidCount?.n) || 0,

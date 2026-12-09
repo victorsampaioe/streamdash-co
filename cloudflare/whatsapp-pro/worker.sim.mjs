@@ -19,6 +19,7 @@ tg.prepare("INSERT INTO service_meta VALUES('admin_purchase_alerts_v1',?)").run(
 const wa = new DatabaseSync(":memory:");
 wa.exec("CREATE TABLE wa_state(key TEXT PRIMARY KEY,value TEXT,updated_ms INTEGER); CREATE TABLE wa_settings(owner_id TEXT PRIMARY KEY,phone TEXT,enabled INTEGER); CREATE TABLE wa_outbox(id TEXT,dedupe_key TEXT UNIQUE,owner_id TEXT,phone TEXT,kind TEXT,text TEXT,status TEXT,attempts INTEGER,not_before_ms INTEGER,created_ms INTEGER)");
 
+pro.exec("INSERT OR REPLACE INTO pro_config VALUES('manual_release','false',0)");
 const A = "aaaaaaaa-1111-4111-8111-111111111111", B = "bbbbbbbb-2222-4222-8222-222222222222", C = "cccccccc-3333-4333-8333-333333333333";
 wa.prepare("INSERT INTO wa_settings VALUES(?,?,1)").run(A, "5585999990000");
 const now = Date.now();
@@ -129,7 +130,20 @@ await cron(); await cron();
 ok("Pix aprovado e validado vira pago e cria o canal", () => { assert.equal(pro.prepare("SELECT status FROM pro_orders WHERE owner_id=?").get(B).status, "paid"); assert.equal(tenant(B).status, "active"); assert.equal(costly().length, callsBefore + 2); });
 ok("Pix divergente vai para conferência e não cria canal", () => { assert.equal(pro.prepare("SELECT status FROM pro_orders WHERE owner_id=?").get(C).status, "needs_review"); assert.equal(tenant(C), null); });
 
-// 9) Webhook with a wrong secret is rejected; suspended tenant gets no AI.
+// 9) Manual release (default in production): paid order waits; nothing is bought until "Liberar".
+const D = "dddddddd-4444-4444-8444-444444444444";
+pro.exec("UPDATE pro_config SET value='true' WHERE key='manual_release'");
+order("10000000-0000-4000-8000-000000000005", D, "paid", Date.now(), "555");
+const beforeManual = costly().length;
+await cron(); await cron();
+ok("liberação manual: pago fica aguardando e nada é comprado", () => { assert.equal(prov(D)[0].status, "awaiting_release"); assert.equal(costly().length, beforeManual); assert.equal(tenant(D), null); });
+ok("liberação manual: admin e assinante avisados", () => { assert.ok(tg.prepare("SELECT count(*) n FROM direct_telegram_outbox WHERE body LIKE '%LIBERAR%'").get().n >= 1); });
+partner.pwr += 30; // admin comprou os dias na Whapi
+pro.prepare("UPDATE pro_provisions SET status='pending',next_try_ms=0 WHERE owner_id=? AND status='awaiting_release'").run(D); // = botão Liberar
+await cron();
+ok("após Liberar: cria o número uma única vez", () => { assert.equal(tenant(D).status, "active"); assert.equal(costly().length, beforeManual + 2); });
+
+// 10) Webhook with a wrong secret is rejected; suspended tenant gets no AI.
 const bad = await W.fetch(new Request(`https://x/v1/pro/hook/${A}/${"0".repeat(48)}`, { method: "POST", body: "{}" }), env, { waitUntil() {} });
 ok("webhook com segredo errado é recusado", () => assert.equal(bad.status, 404));
 

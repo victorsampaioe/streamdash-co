@@ -14,6 +14,7 @@ type Overview = {
     promoCents: number;
     promoSlots: number;
     dryRun: boolean;
+    manualRelease: boolean;
     goalStart: number | null;
   };
   partner: {
@@ -113,9 +114,18 @@ export default function WhatsAppProAdmin() {
       setMsg(e instanceof Error ? e.message : "Erro");
     }
   }
-  async function tenant(owner: string, action: string) {
-    await waPro("admin/tenant", { owner, action }).catch(() => null);
+  async function tenant(owner: string, action: string, order?: string) {
+    await waPro("admin/tenant", { owner, action, order }).catch(() => null);
     void q.refetch();
+  }
+  async function release(owner: string, order: string) {
+    if (
+      !confirm(
+        "Já comprou/garantiu os dias desse canal na Whapi? Ao liberar, o sistema cria (ou renova) o número deste assinante agora.",
+      )
+    )
+      return;
+    await tenant(owner, "release", order);
   }
   if (q.isLoading) return <p className="p-6">Carregando…</p>;
   if (!d)
@@ -133,9 +143,36 @@ export default function WhatsAppProAdmin() {
       <div>
         <h1 className="text-2xl font-black">WhatsApp IA PRO — White Label</h1>
         <p className="text-sm text-muted-foreground">
-          Canais só são criados ou renovados depois do pagamento confirmado pelo Asaas.
+          Pix pelo Mercado Pago. Canais só são criados ou renovados depois do pagamento confirmado e
+          da sua liberação.
         </p>
       </div>
+
+      {d.provisions.some((p) => p.status === "awaiting_release") && (
+        <Card className="space-y-2 border-amber-400/50 bg-amber-500/10 p-4">
+          <p className="font-bold">💰 Pagamentos confirmados aguardando sua liberação</p>
+          <p className="text-xs text-muted-foreground">
+            Compre os dias na Whapi e depois clique em Liberar. O assinante já foi avisado de que o
+            pagamento chegou.
+          </p>
+          {d.provisions
+            .filter((p) => p.status === "awaiting_release")
+            .map((p) => (
+              <div
+                key={p.order_id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background/60 p-2 text-sm"
+              >
+                <span>
+                  {p.kind === "renewal" ? "Renovação" : "Novo número"} · usuário{" "}
+                  {p.owner_id.slice(0, 8)} · pago em {dt(p.created_ms)}
+                </span>
+                <Button size="sm" onClick={() => void release(p.owner_id, p.order_id)}>
+                  Liberar
+                </Button>
+              </div>
+            ))}
+        </Card>
+      )}
 
       <Card className="grid gap-4 p-5 md:grid-cols-2">
         <div className="space-y-3">
@@ -153,6 +190,25 @@ export default function WhatsAppProAdmin() {
                 void save(
                   { salesEnabled: v },
                   v ? "Liberar a venda do WhatsApp IA PRO para todos os assinantes?" : undefined,
+                )
+              }
+            />
+          </div>
+          <div className="flex items-center justify-between rounded-lg border p-3">
+            <div>
+              <p className="font-medium">Liberação manual</p>
+              <p className="text-xs text-muted-foreground">
+                Ligado: depois do pagamento, o número só é criado quando você clicar em Liberar.
+              </p>
+            </div>
+            <Switch
+              checked={d.config.manualRelease}
+              onCheckedChange={(v) =>
+                void save(
+                  { manualRelease: v },
+                  v
+                    ? undefined
+                    : "Desligar a liberação manual? Os números passam a ser criados sozinhos logo após o pagamento, usando o saldo de dias da Whapi.",
                 )
               }
             />
@@ -273,7 +329,7 @@ export default function WhatsAppProAdmin() {
       </p>
 
       <Card className="overflow-x-auto p-4">
-        <p className="mb-2 font-bold">Revendedores</p>
+        <p className="mb-2 font-bold">Assinantes do PRO</p>
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="text-muted-foreground">
@@ -326,7 +382,7 @@ export default function WhatsAppProAdmin() {
             {!d.tenants.length && (
               <tr>
                 <td colSpan={7} className="py-3 text-muted-foreground">
-                  Nenhum revendedor ainda.
+                  Nenhum assinante ainda.
                 </td>
               </tr>
             )}
@@ -342,6 +398,15 @@ export default function WhatsAppProAdmin() {
               <b>{p.status}</b> · {p.kind} · {p.owner_id.slice(0, 8)} · {dt(p.created_ms)} · tent.{" "}
               {p.attempts}
               {p.detail ? ` · ${p.detail.slice(0, 120)}` : ""}
+              {p.status === "awaiting_release" && (
+                <Button
+                  size="sm"
+                  className="ml-2 h-6 px-2 text-xs"
+                  onClick={() => void release(p.owner_id, p.order_id)}
+                >
+                  Liberar
+                </Button>
+              )}
             </p>
           ))}
           {!d.provisions.length && <p className="text-muted-foreground">Nenhum.</p>}

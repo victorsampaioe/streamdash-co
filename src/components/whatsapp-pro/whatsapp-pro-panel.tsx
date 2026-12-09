@@ -40,6 +40,7 @@ const ORDER_LABEL: Record<string, string> = {
   needs_review: "Em conferência",
 };
 const PROV_LABEL: Record<string, string> = {
+  awaiting_release: "Pagamento confirmado · seu número está sendo liberado",
   pending: "Pagamento confirmado · preparando seu número",
   creating: "Criando seu número",
   extending: "Renovando",
@@ -57,7 +58,7 @@ const DEMO_CHAT: ["in" | "out" | "agent", string][] = [
   ["in", "Oi, boa noite! Quanto tá o plano?"],
   [
     "out",
-    "Boa noite! 😊 Aqui é a Bia, da Sua Revenda TV.\n\n📺 Mensal: R$ 35,00\n📺 Trimestral: R$ 90,00\n\nQuer fazer um teste grátis de 4 horas?",
+    "Boa noite! 😊 Aqui é a Bia, da Sua Empresa.\n\n📺 Mensal: R$ 35,00\n📺 Trimestral: R$ 90,00\n\nQuer fazer um teste grátis de 4 horas?",
   ],
   ["in", '🎤 Áudio: "quero sim, uso numa TV LG"'],
   [
@@ -77,7 +78,11 @@ const DEMO_INBOX: [string, string, string, number][] = [
   ["Ana Paula", "🤖 Renovado, obrigado!", "cliente", 0],
 ];
 const DEMO_STEPS: [typeof Bot, string, string][] = [
-  [QrCode, "1. Conecte", "Leia o QR Code com o WhatsApp da sua revenda, igual ao WhatsApp Web."],
+  [
+    QrCode,
+    "1. Conecte",
+    "Leia o QR Code com o WhatsApp do seu atendimento, igual ao WhatsApp Web.",
+  ],
   [Settings2, "2. Ensine", "Cadastre seus planos, preços, horários, apps e tutoriais."],
   [Bot, "3. Atenda 24h", "A IA responde na hora e chama você quando precisar."],
 ];
@@ -89,10 +94,10 @@ function Demo() {
         <div className="mx-auto w-full max-w-[300px] overflow-hidden rounded-[2rem] border-4 border-slate-700 bg-[#0b141a] shadow-2xl">
           <div className="flex items-center gap-2 bg-[#202c33] px-3 py-2 text-[#e9edef]">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-xs font-black">
-              SR
+              SE
             </span>
             <div>
-              <p className="text-sm font-semibold">Sua Revenda TV</p>
+              <p className="text-sm font-semibold">Sua Empresa</p>
               <p className="text-[10px] text-emerald-300">online · responde na hora</p>
             </div>
           </div>
@@ -226,7 +231,8 @@ function Checkout({ renewal }: { renewal: boolean }) {
           <h2 className="mt-1 text-2xl font-black">Stream Monitor WhatsApp IA PRO</h2>
           <p className="mt-2 text-sm text-emerald-50/80">
             Seu próprio número de WhatsApp com assistente de IA 24h, com o nome e as informações da{" "}
-            <b>sua</b> revenda, e uma central para acompanhar e responder as conversas.
+            <b>sua</b> empresa, para atender os <b>seus</b> clientes, e uma central para acompanhar
+            e responder as conversas.
           </p>
           <ul className="mt-3 grid gap-1 text-sm text-emerald-50/90 sm:grid-cols-2">
             {[
@@ -524,7 +530,7 @@ function Connection({ me }: { me: ProMe }) {
 
 /* ---------------- assistant settings ---------------- */
 const FIELDS: [keyof ProProfile, string, string, boolean][] = [
-  ["company", "Nome da empresa", "Ex.: Mega TV Revendas", false],
+  ["company", "Nome da empresa", "Ex.: Mega TV", false],
   ["assistant", "Nome do assistente", "Ex.: Bia", false],
   ["logo", "Link da logo (https://…)", "https://…", false],
   ["hours", "Horário do atendimento humano", "Seg a sáb, 9h às 21h", false],
@@ -891,6 +897,16 @@ export function WhatsAppProPanel() {
     );
   const d = me.data!;
   const t = d.tenant;
+  if (!t && d.provisioning && d.provisioning !== "done")
+    return (
+      <Card className="space-y-2 border-emerald-500/30 p-5">
+        <p className="text-lg font-black">✅ Pagamento confirmado!</p>
+        <p className="text-sm text-muted-foreground">
+          {PROV_LABEL[d.provisioning] || "Seu número está sendo preparado."} Você será avisado assim
+          que estiver pronto para conectar. Não é preciso pagar de novo.
+        </p>
+      </Card>
+    );
   if (!t) return <Checkout renewal={false} />;
   const days = t.paidUntil ? Math.ceil((t.paidUntil - Date.now()) / 86400000) : null;
   return (
