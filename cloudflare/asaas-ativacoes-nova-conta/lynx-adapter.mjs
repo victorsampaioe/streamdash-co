@@ -16,14 +16,24 @@ const ID = /^[A-Za-z0-9_-]{3,80}$/;
 export function isLxPath(path) {
   return /(?:lxqr_|pay_lx)[A-Za-z0-9_-]/.test(String(path || ""));
 }
+const lynxKey = (env) => String(env.LYNXPIX_API_KEY || "").trim();
 export function lynxLive(env) {
-  return typeof env.LYNXPIX_API_KEY === "string" && /^lynx_live_[A-Za-z0-9_-]{8,}$/.test(env.LYNXPIX_API_KEY);
+  return /^lynx_live_\S{8,}$/.test(lynxKey(env));
+}
+/** Safe description of the configured key (never the key itself). */
+export function lynxKeyKind(env) {
+  const raw = String(env.LYNXPIX_API_KEY || ""), k = raw.trim();
+  if (!k) return "missing";
+  if (k.startsWith("lynx_test_")) return "test";
+  if (/^lynx_live_\S{8,}$/.test(k)) return raw === k ? "live" : "live_trimmed";
+  if (k.startsWith("lynx_live_")) return "live_bad_format";
+  return "unknown_prefix_len" + k.length;
 }
 export async function lynxRequest(env, method, path, body) {
-  if (typeof env.LYNXPIX_API_KEY !== "string" || !env.LYNXPIX_API_KEY) throw new Error("lynx_not_configured");
+  if (!lynxKey(env)) throw new Error("lynx_not_configured");
   const res = await fetch(API + path, {
     method,
-    headers: { authorization: "Bearer " + env.LYNXPIX_API_KEY, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) },
+    headers: { authorization: "Bearer " + lynxKey(env), accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(15000),
     cf: { cacheTtl: 0, cacheEverything: false },

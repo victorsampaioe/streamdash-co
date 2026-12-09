@@ -2,7 +2,7 @@ import {cancelStaticPix} from "./cancel-static-pix.mjs";
 import {annualApi,annualScheduled,reconcileAnnual} from "./annual-dns.mjs";
 import {tvplusApi,handleTvplusWebhook,tvplusScheduled,reconcileTvplusPayment} from "./tvplus-express.mjs";
 import {isMpPath,mpEnabled,mpPaymentCall,mpPing,mpBridge,asPayment,MP_QR,MP_PAY} from "./mp-adapter.mjs";
-import {isLxPath,lynxLive,lxPaymentCall,lynxPing,lynxSignatureOk,LX_QR} from "./lynx-adapter.mjs";
+import {isLxPath,lynxLive,lynxKeyKind,lxPaymentCall,lynxPing,lynxSignatureOk,LX_QR} from "./lynx-adapter.mjs";
 import {walletApi,walletScheduled,handleWalletWebhook,walletAdminEvents,acknowledgeWalletAdminEvent,walletEnabled,spendWallet,createTopup,reconcileWalletPayment} from "./wallet.mjs";
 /**
  * Stream Monitor / AtiveAPP: NEW, dedicated Asaas account (payment rail).
@@ -112,7 +112,7 @@ async function probeProviderReadOnly(env) {
     if(stale)ok=provider==="lynxpix"?await lynxPing(env):await mpPing(env);
     const mp={"provider_key_env_detected":cfg.environment||"production","provider_account_http_status":ok?"200":"0",
       "provider_webhook_url_present":"true","provider_webhook_enabled":"true","provider_probe_result":ok?provider+"_ok":provider+"_unreachable",
-      "mp_ok":String(ok),"mp_provider_checked":provider,"mp_checked_at_ms":stale?String(now):String(cfg.mp_checked_at_ms)};
+      "mp_ok":String(ok),"mp_provider_checked":provider,"lynx_key_kind":lynxKeyKind(env),"mp_checked_at_ms":stale?String(now):String(cfg.mp_checked_at_ms)};
     await env.NEW_ASAAS_DB.batch(Object.entries(mp).map(([k,v])=>env.NEW_ASAAS_DB.prepare(
       "INSERT INTO merchant_config(key,value,updated_at_ms) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at_ms=excluded.updated_at_ms").bind(k,v,now)));
   }
