@@ -79,7 +79,7 @@ export const Route = createFileRoute("/api/public/regions/report")({
         // failures and no incident/alert is opened (Aura outage, 08/12).
         // Servers that never answer the edge stay "unknown". If a large share
         // of the batch times out at once, the probe itself is suspect.
-        if (cfEdge) {
+        if (cfEdge || codes.every((c) => c === "cf-edge")) {
           const { promoteEdgeTimeouts } = await import("@/lib/edge-timeout-verdict");
           const ids = [...new Set(items.filter((i) => i.status === "unknown").map((i) => i.server_id))];
           if (ids.length) {

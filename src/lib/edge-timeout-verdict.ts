@@ -10,11 +10,15 @@ import { parseDbTimestamp } from "./first-month-offer";
 export const EDGE_TIMEOUT_ERRORS = new Set(["Timeout de conexão", "Falha de conexão HTTP"]);
 /** A success this recent means the server is reachable from the edge. */
 export const RECENT_SUCCESS_MS = 24 * 60 * 60 * 1000;
-/** Above this many timeouts in one batch, and this share of it, distrust the probe. */
-export const MASS_TIMEOUT_MIN = 20;
-export const MASS_TIMEOUT_SHARE = 0.4;
+/**
+ * If most of a batch of servers that were healthy all time out together, the
+ * probe's own network is suspect: keep them "unknown". Counted only among
+ * recently healthy servers, so servers that never answer do not trip it.
+ */
+export const MASS_TIMEOUT_MIN = 10;
+export const MASS_TIMEOUT_SHARE = 0.6;
 
-type Item = { server_id: string; status: string; error?: string | null };
+type Item = { server_id: string; status: string; error?: string | null; details?: Record<string, unknown> };
 
 export function promoteEdgeTimeouts<T extends Item>(
   items: T[],
@@ -22,11 +26,13 @@ export function promoteEdgeTimeouts<T extends Item>(
   now: number,
 ): T[] {
   const isTimeout = (i: T) => i.status === "unknown" && !!i.error && EDGE_TIMEOUT_ERRORS.has(i.error);
-  const timeouts = items.filter(isTimeout).length;
-  if (timeouts >= MASS_TIMEOUT_MIN && timeouts / items.length > MASS_TIMEOUT_SHARE) return items;
-  return items.map((i) => {
-    if (!isTimeout(i)) return i;
+  const wasHealthy = (i: T) => {
     const at = parseDbTimestamp(lastSuccess.get(i.server_id) ?? null);
-    return Number.isFinite(at) && now - at <= RECENT_SUCCESS_MS ? { ...i, status: "down" } : i;
-  });
+    return Number.isFinite(at) && now - at <= RECENT_SUCCESS_MS;
+  };
+  const eligible = items.filter((i) => isTimeout(i) && wasHealthy(i)).length;
+  if (eligible >= MASS_TIMEOUT_MIN && eligible / items.length > MASS_TIMEOUT_SHARE) return items;
+  return items.map((i) => isTimeout(i) && wasHealthy(i)
+    ? { ...i, status: "down", details: { ...(i.details ?? {}), timeout_promoted: true } }
+    : i);
 }
