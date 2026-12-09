@@ -48,6 +48,8 @@ async function toPngDataUrl(src: string, max = 1200): Promise<string> {
 }
 async function compactCrest(src: string) { try { return await toPngDataUrl(src, 192); } catch { return ""; } }
 const SPOTLIGHT_MAX = 3;
+/** Provider sometimes sends club names in lowercase ("como"): capitalise for the caption. */
+const niceName = (v: string) => (v && v === v.toLowerCase() ? v.replace(/(^|[\s-])(\p{L})/gu, (_m, a: string, c: string) => a + c.toUpperCase()) : v);
 async function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(Error("blob")); r.readAsDataURL(blob); });
 }
@@ -129,7 +131,7 @@ function WhatsappArtRender() {
             for (const m of pickSpotlightMatches(matches).slice(0, SPOTLIGHT_MAX)) {
               try {
                 const blob = await renderFootballSpotlightPoster(m, { background: spotBg, theme: b.theme as "blue" | "purple" | "red", day: b.day, logo: rawLogo, contact: b.brand.whatsapp || "", crestImages: crests }, 1);
-                spotlights.push({ title: footballTeamNamePtBR(m.home) + " × " + footballTeamNamePtBR(m.away), league: m.league, time: m.time || "", image: await toJpeg(blob) });
+                spotlights.push({ title: niceName(footballTeamNamePtBR(m.home)) + " × " + niceName(footballTeamNamePtBR(m.away)), league: m.league, time: m.time || "", image: await toJpeg(blob) });
               } catch { /* one failed game must not stop the others */ }
             }
           }

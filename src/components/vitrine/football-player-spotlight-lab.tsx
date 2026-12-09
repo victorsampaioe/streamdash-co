@@ -14,7 +14,7 @@ function teamKey(t:string){return t.normalize("NFD").replace(/[\u0300-\u036f]/g,
 const TEMPLATE_ENDPOINT="https://streammonitor-spotlight-backgrounds-lab.victorsampaio133.workers.dev/";
 function priority(m:FootballMatch){
  const league=m.league.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
- return (/libertadores|champions league|copa do mundo/.test(league)?100:/brasileirao serie a|copa do brasil|premier league|la liga/.test(league)?80:/sul-americana|bundesliga|serie a italiana|ligue 1/.test(league)?60:20)+(m.broadcasts?.length?5:0)+(/final|classico/.test(league)?20:0);
+ return (/libertadores|champions league|copa do mundo|intercontinental|mundial de clubes/.test(league)?100:/brasileirao serie a|copa do brasil|premier league|la liga/.test(league)?80:/sul-americana|bundesliga|serie a italiana|ligue 1/.test(league)?60:20)+(m.broadcasts?.length?5:0)+(/final|classico/.test(league)?20:0);
 }
 /** Same selection as the studio gallery: most important games first, no duplicates or cancelled games, 4–6 arts. */
 export function pickSpotlightMatches(matches:FootballMatch[]):FootballMatch[]{

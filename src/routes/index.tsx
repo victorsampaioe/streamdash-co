@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useState, useRef } from "react";
-import { Activity, ArrowRight, ServerIcon, Bell, Globe, Zap, ShieldCheck, LineChart, Send, BookOpen, UserCheck, TrendingUp, Search, Film, Tv, CheckCircle2, Cpu, PlayCircle, Play, Pause, Volume2, VolumeX } from "lucide-react";
+import { Activity, ArrowRight, ServerIcon, Bell, Globe, Zap, ShieldCheck, LineChart, Send, BookOpen, UserCheck, TrendingUp, Search, Film, Tv, CheckCircle2, Cpu, PlayCircle, Play, Pause, Volume2, VolumeX, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isChristmasQuarterlyPromoActive } from "@/lib/payments";
 import {RxPurplePartnership} from "@/components/landing/rx-purple-partnership";
@@ -74,6 +74,21 @@ function Landing() {
         </div>
       </header>
 
+      {/* Novidade: avisos e artes do dia no WhatsApp. */}
+      <section id="novidade-whatsapp" aria-labelledby="novidade-whatsapp-titulo" className="relative isolate overflow-hidden border-b border-emerald-400/30 bg-gradient-to-r from-[#032b1f] via-[#06261f] to-[#0b1d33] px-4 py-7 text-white sm:py-9">
+        <div aria-hidden="true" className="pointer-events-none absolute -left-20 -top-24 h-72 w-72 rounded-full bg-emerald-400/20 blur-[100px]" />
+        <div className="relative mx-auto flex max-w-6xl flex-col items-center justify-between gap-5 text-center lg:flex-row lg:text-left">
+          <div className="flex flex-col items-center gap-4 lg:flex-row lg:items-start">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#25d366] text-white shadow-[0_10px_30px_rgba(37,211,102,.35)]"><MessageCircle className="h-8 w-8" /></span>
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-widest text-emerald-300">📲 Novidade · Agora no WhatsApp</p>
+              <h2 id="novidade-whatsapp-titulo" className="mt-1 text-2xl font-black leading-tight sm:text-3xl">Avisos e artes do dia direto no seu WhatsApp</h2>
+              <p className="mt-2 max-w-2xl text-sm text-slate-200">🔴 Servidor caiu e 🟢 voltou · ⏰ lembrete da assinatura · ✅ ativação de aplicativos · ⚽ jogos do dia e 🔥 <b>Destaque da Rodada</b> com a sua logo e o seu número. Você escolhe o que receber e o tema da arte.</p>
+            </div>
+          </div>
+          <Link to="/app/whatsapp" className="shrink-0 rounded-xl bg-[#25d366] px-6 py-3 font-extrabold text-slate-950 hover:bg-emerald-400">Ativar no WhatsApp</Link>
+        </div>
+      </section>
       {isChristmasQuarterlyPromoActive() && (
         <section aria-label="Promoção de Natal" className="border-y border-emerald-400/30 bg-gradient-to-r from-red-950 via-slate-950 to-emerald-950 px-4 py-7 text-white sm:py-10">
           <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-5 text-center sm:flex-row sm:text-left">
