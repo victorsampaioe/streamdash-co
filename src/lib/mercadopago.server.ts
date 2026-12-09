@@ -125,10 +125,11 @@ export function mapMpStatus(status: string): "pending" | "approved" | "rejected"
 export async function syncMpPayment(paymentId: string | number, expectedPaymentId?: string) {
   const mp = await fetchMpPayment(paymentId);
   const status = mapMpStatus(mp.status);
-  // WhatsApp IA PRO charges are confirmed by that product's worker (order in
+  // WhatsApp IA PRO ("wapro:") and payments-worker products ("smpay:": app activations,
+  // wallet top-ups, TV+ Express, annual DNS) are confirmed by their own workers (order in
   // its own D1, validated through /api/public/whatsapp/pro-pix). Never apply
   // them to a subscription; acknowledge so the provider stops retrying.
-  if (typeof mp.external_reference === "string" && mp.external_reference.startsWith("wapro:")) {
+  if (typeof mp.external_reference === "string" && (mp.external_reference.startsWith("wapro:") || mp.external_reference.startsWith("smpay:"))) {
     if (expectedPaymentId) throw new Error("Pagamento pertence a outra cobrança; nenhuma ativação foi realizada");
     return { paymentId: "", status, paidAt: null, subscriptionExpiresAt: null, newlyApproved: false };
   }
@@ -361,4 +362,40 @@ export async function repairApprovedSubscriptionMismatches(limit = 50, userId?: 
     }
   }
   return { checked: rows?.length ?? 0, repaired, failed, review };
+}
+
+/** All charges with this exact external_reference (newest first). Server-only. */
+export async function searchMpPaymentsByReference(reference: string): Promise<MpPixPayment[]> {
+  const token = getMpToken();
+  if (!token) throw new Error("Integração PIX indisponível");
+  const query = new URLSearchParams({ external_reference: reference, sort: "date_created", criteria: "desc", limit: "20" });
+  const response = await fetch(`${MP_BASE}/v1/payments/search?${query}`, {
+    headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error("mp_search_" + response.status);
+  const result = await response.json() as { results?: MpPixPayment[] };
+  return (result.results ?? []).filter(item => item.external_reference === reference);
+}
+
+/** Cancels an UNPAID Pix charge so it can no longer be paid. */
+export async function cancelMpPayment(paymentId: string): Promise<MpPixPayment> {
+  const token = getMpToken();
+  if (!token) throw new Error("Integração PIX indisponível");
+  providerPaymentIdSchema.parse(paymentId);
+  const res = await fetch(`${MP_BASE}/v1/payments/${paymentId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ status: "cancelled" }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) throw new Error("mp_cancel_" + res.status);
+  return (await res.json()) as MpPixPayment;
+}
+
+/** Read-only credential check (no charge). */
+export async function pingMp(): Promise<boolean> {
+  const token = getMpToken();
+  if (!token) return false;
+  const res = await fetch(`${MP_BASE}/users/me`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) });
+  return res.ok;
 }

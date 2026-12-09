@@ -72,7 +72,7 @@ function PixLiveProgress({order, refreshing, hasError}: {
   const phase = activated ? 3 : supplierAccepted ? 2 : paid ? 1 : 0;
   const steps = [
     { title: order.paymentMethod==="wallet"?"Pagamento com saldo":"Pix gerado", detail: "Pedido registrado com segurança" },
-    { title: paid ? "Pagamento confirmado" : "Aguardando pagamento", detail: order.paymentMethod==="wallet"?"Débito confirmado no extrato da carteira":paid ? "A Asaas reconheceu o pagamento" : "Reconhecimento automático da Asaas" },
+    { title: paid ? "Pagamento confirmado" : "Aguardando pagamento", detail: order.paymentMethod==="wallet"?"Débito confirmado no extrato da carteira":paid ? "O Mercado Pago confirmou o pagamento" : "Confirmação automática do Mercado Pago" },
     { title: supplierAccepted ? "Solicitação enviada" : "Aguardando envio para ativação", detail: supplierAccepted ? "Fornecedor recebeu seu pedido" : "Enviado somente após confirmar o pagamento" },
     { title: activated ? "Aplicativo ativado!" : "Aguardando ativação", detail: activated ? "Licença confirmada pelo fornecedor" : "Consultando o resultado da licença" },
   ];
@@ -284,7 +284,7 @@ export default function AppActivationPage() {
   }
   async function cancelUnpaidPix(){
     if(!pixOrder||sending||checkoutInFlight.current||pixOrder.status!=="awaiting_payment"||pixOrder.paymentMethod!=="pix")return;
-    if(!pixOrder.cancelPending&&!window.confirm("Cancelar este Pix na Asaas? Só poderá pagar com saldo após confirmar que o Pix não foi pago. Nenhuma cobrança será feita agora."))return;
+    if(!pixOrder.cancelPending&&!window.confirm("Cancelar este Pix? Só poderá pagar com saldo após confirmar que o Pix não foi pago. Nenhuma cobrança será feita agora."))return;
     checkoutInFlight.current=true;setSending(true);
     try{const result=await edge<{cancelled:boolean;checking?:boolean;retryAfterSeconds?:number}>("/v1/pix/cancel-unpaid",{method:"POST",body:JSON.stringify({orderId:pixOrder.orderId,confirmed:true})},PAYMENTS_API);
       if(result.cancelled){setPixOrder(null);setPurchaseId("");paymentAttempt.current=null;setCancelMessage("");setReviewing(true);toast.success("Pix cancelado. Confira os dados e escolha pagar com saldo.");}

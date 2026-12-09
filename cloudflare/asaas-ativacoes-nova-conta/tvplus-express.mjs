@@ -162,7 +162,7 @@ async function createCheckout(env,userId,input,deps){
   try{const me=await omc(env,"/me"),d=me?.data; supplierReady=Array.isArray(d?.key?.scopes)&&d.key.scopes.includes("write")&&Number.isFinite(d.balance)&&d.balance>=1&&Number.isFinite(d.usageToday?.creditsRemaining)&&d.usageToday.creditsRemaining>=1&&Number.isFinite(d.usageToday?.operationsRemaining)&&d.usageToday.operationsRemaining>=1;}catch{}
   if(!supplierReady)return {status:503,data:{error:"Geração de código temporariamente indisponível. Nenhum Pix foi emitido.",charged:false}};
   const merchant=await currentMerchant(env);
-  if(!merchant)return {status:503,data:{error:"Recebedor Asaas não validado."}};
+  if(!merchant)return {status:503,data:{error:"Recebedor não validado."}};
   let activePixKey;
   try{const keys=await deps.paymentCall("/pix/addressKeys?status=ACTIVE&limit=100");const selected=(Array.isArray(keys?.data)?keys.data:[]).find(x=>x?.status==="ACTIVE"&&typeof(x.key||x.addressKey)==="string"&&String(x.key||x.addressKey).length>=5);activePixKey=selected?.key||selected?.addressKey;}catch{}
   if(!activePixKey)return {status:503,data:{error:"Chave Pix indisponível. Nenhuma cobrança foi criada.",charged:false}};
@@ -227,6 +227,7 @@ export async function reconcileTvplusPayment(env,orderId,deps){
   const merchant=await currentMerchant(env);
   if(merchant!==order.asaas_merchant_fingerprint||
      payment?.id!==order.asaas_payment_id||
+     (payment?.externalReference&&payment.externalReference!==order.external_reference)||
      (order.static_qr_id?payment?.pixQrCodeId!==order.static_qr_id:(payment?.externalReference!==order.external_reference||payment?.customer!==order.asaas_customer_id))||
      payment?.billingType!=="PIX"||
      Math.round(Number(payment?.value)*100)!==order.amount_cents){

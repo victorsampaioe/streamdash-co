@@ -24,7 +24,7 @@ export async function cancelStaticPix(env,owner,input,deps,now=Date.now()){
  try{
   let c=await first("SELECT phase,deleted_at_ms FROM activation_pix_cancellations WHERE order_id=?",id);
   if(!c){
-   if(!await noPayment())return fail(409,"Já existe registro de pagamento na Asaas. Confira o pedido.");
+   if(!await noPayment())return fail(409,"Já existe registro de pagamento no sistema de pagamento. Confira o pedido.");
    const lock=await run("INSERT OR IGNORE INTO activation_pix_cancellations(order_id,phase,created_at_ms) VALUES(?,'deleting',?)",id,now);
    if(lock.meta?.changes!==1)return fail(409,"Cancelamento em andamento. Consulte o pedido novamente.");
    const mark=await run("UPDATE pix_orders SET last_error_code='pix_cancel_requested',updated_at_ms=? WHERE order_id=? AND owner_user_id=? AND status='awaiting_payment' AND asaas_payment_id IS NULL AND paid_at_ms IS NULL AND supplier_state='not_submitted'",now,id,owner);
@@ -40,9 +40,9 @@ export async function cancelStaticPix(env,owner,input,deps,now=Date.now()){
   if(c.phase!=="deleted"||!Number.isFinite(c.deleted_at_ms))return fail(409,"Cancelamento em verificação. Se persistir, fale com o suporte.");
   const left=c.deleted_at_ms+GRACE_MS-now;
   if(left>0)return reply(202,{cancelled:false,checking:true,retryAfterSeconds:Math.ceil(left/1000)});
-  if(!await noPayment())return fail(409,"Pagamento encontrado na Asaas. Não tente pagar novamente.");
+  if(!await noPayment())return fail(409,"Pagamento encontrado no sistema de pagamento. Não tente pagar novamente.");
   const result=await run("UPDATE pix_orders SET status='cancelled',last_error_code='pix_cancelled_by_user',pix_payload=NULL,updated_at_ms=? WHERE order_id=? AND owner_user_id=? AND status='awaiting_payment' AND supplier_state='not_submitted' AND paid_at_ms IS NULL AND asaas_payment_id IS NULL AND last_error_code='pix_cancel_requested'",Date.now(),id,owner);
   if(result.meta?.changes!==1)return fail(409,"O pedido mudou de situação. Confira o histórico.");
   return reply(200,{cancelled:true});
- }catch{return fail(503,"Não foi possível validar o cancelamento com a Asaas. Não pague novamente.");}
+ }catch{return fail(503,"Não foi possível validar o cancelamento com o sistema de pagamento. Não pague novamente.");}
 }

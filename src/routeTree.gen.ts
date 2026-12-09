@@ -170,6 +170,7 @@ import { Route as ApiPublicMigrationIncrementalExportRouteImport } from './route
 import { Route as ApiPublicMigrationShadowMetadataRouteImport } from './routes/api/public/migration/shadow-metadata'
 import { Route as ApiPublicMigrationShadowProfilesRouteImport } from './routes/api/public/migration/shadow-profiles'
 import { Route as ApiPublicMigrationSnapshotRouteImport } from './routes/api/public/migration/snapshot'
+import { Route as ApiPublicPaymentsMpRouteImport } from './routes/api/public/payments/mp'
 import { Route as ApiPublicRegionsHeartbeatRouteImport } from './routes/api/public/regions/heartbeat'
 import { Route as ApiPublicRegionsReportRouteImport } from './routes/api/public/regions/report'
 import { Route as ApiPublicRegionsTargetsRouteImport } from './routes/api/public/regions/targets'
@@ -1059,6 +1060,11 @@ const ApiPublicMigrationSnapshotRoute =
     path: '/api/public/migration/snapshot',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicPaymentsMpRoute = ApiPublicPaymentsMpRouteImport.update({
+  id: '/api/public/payments/mp',
+  path: '/api/public/payments/mp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicRegionsHeartbeatRoute =
   ApiPublicRegionsHeartbeatRouteImport.update({
     id: '/api/public/regions/heartbeat',
@@ -1284,6 +1290,7 @@ export interface FileRoutesByFullPath {
   '/api/public/migration/shadow-metadata': typeof ApiPublicMigrationShadowMetadataRoute
   '/api/public/migration/shadow-profiles': typeof ApiPublicMigrationShadowProfilesRoute
   '/api/public/migration/snapshot': typeof ApiPublicMigrationSnapshotRoute
+  '/api/public/payments/mp': typeof ApiPublicPaymentsMpRoute
   '/api/public/regions/heartbeat': typeof ApiPublicRegionsHeartbeatRoute
   '/api/public/regions/report': typeof ApiPublicRegionsReportRoute
   '/api/public/regions/targets': typeof ApiPublicRegionsTargetsRoute
@@ -1457,6 +1464,7 @@ export interface FileRoutesByTo {
   '/api/public/migration/shadow-metadata': typeof ApiPublicMigrationShadowMetadataRoute
   '/api/public/migration/shadow-profiles': typeof ApiPublicMigrationShadowProfilesRoute
   '/api/public/migration/snapshot': typeof ApiPublicMigrationSnapshotRoute
+  '/api/public/payments/mp': typeof ApiPublicPaymentsMpRoute
   '/api/public/regions/heartbeat': typeof ApiPublicRegionsHeartbeatRoute
   '/api/public/regions/report': typeof ApiPublicRegionsReportRoute
   '/api/public/regions/targets': typeof ApiPublicRegionsTargetsRoute
@@ -1633,6 +1641,7 @@ export interface FileRoutesById {
   '/api/public/migration/shadow-metadata': typeof ApiPublicMigrationShadowMetadataRoute
   '/api/public/migration/shadow-profiles': typeof ApiPublicMigrationShadowProfilesRoute
   '/api/public/migration/snapshot': typeof ApiPublicMigrationSnapshotRoute
+  '/api/public/payments/mp': typeof ApiPublicPaymentsMpRoute
   '/api/public/regions/heartbeat': typeof ApiPublicRegionsHeartbeatRoute
   '/api/public/regions/report': typeof ApiPublicRegionsReportRoute
   '/api/public/regions/targets': typeof ApiPublicRegionsTargetsRoute
@@ -1809,6 +1818,7 @@ export interface FileRouteTypes {
     | '/api/public/migration/shadow-metadata'
     | '/api/public/migration/shadow-profiles'
     | '/api/public/migration/snapshot'
+    | '/api/public/payments/mp'
     | '/api/public/regions/heartbeat'
     | '/api/public/regions/report'
     | '/api/public/regions/targets'
@@ -1982,6 +1992,7 @@ export interface FileRouteTypes {
     | '/api/public/migration/shadow-metadata'
     | '/api/public/migration/shadow-profiles'
     | '/api/public/migration/snapshot'
+    | '/api/public/payments/mp'
     | '/api/public/regions/heartbeat'
     | '/api/public/regions/report'
     | '/api/public/regions/targets'
@@ -2157,6 +2168,7 @@ export interface FileRouteTypes {
     | '/api/public/migration/shadow-metadata'
     | '/api/public/migration/shadow-profiles'
     | '/api/public/migration/snapshot'
+    | '/api/public/payments/mp'
     | '/api/public/regions/heartbeat'
     | '/api/public/regions/report'
     | '/api/public/regions/targets'
@@ -2271,6 +2283,7 @@ export interface RootRouteChildren {
   ApiPublicMigrationShadowMetadataRoute: typeof ApiPublicMigrationShadowMetadataRoute
   ApiPublicMigrationShadowProfilesRoute: typeof ApiPublicMigrationShadowProfilesRoute
   ApiPublicMigrationSnapshotRoute: typeof ApiPublicMigrationSnapshotRoute
+  ApiPublicPaymentsMpRoute: typeof ApiPublicPaymentsMpRoute
   ApiPublicRegionsHeartbeatRoute: typeof ApiPublicRegionsHeartbeatRoute
   ApiPublicRegionsReportRoute: typeof ApiPublicRegionsReportRoute
   ApiPublicRegionsTargetsRoute: typeof ApiPublicRegionsTargetsRoute
@@ -3413,6 +3426,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMigrationSnapshotRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/payments/mp': {
+      id: '/api/public/payments/mp'
+      path: '/api/public/payments/mp'
+      fullPath: '/api/public/payments/mp'
+      preLoaderRoute: typeof ApiPublicPaymentsMpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/regions/heartbeat': {
       id: '/api/public/regions/heartbeat'
       path: '/api/public/regions/heartbeat'
@@ -3798,6 +3818,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicMigrationShadowMetadataRoute: ApiPublicMigrationShadowMetadataRoute,
   ApiPublicMigrationShadowProfilesRoute: ApiPublicMigrationShadowProfilesRoute,
   ApiPublicMigrationSnapshotRoute: ApiPublicMigrationSnapshotRoute,
+  ApiPublicPaymentsMpRoute: ApiPublicPaymentsMpRoute,
   ApiPublicRegionsHeartbeatRoute: ApiPublicRegionsHeartbeatRoute,
   ApiPublicRegionsReportRoute: ApiPublicRegionsReportRoute,
   ApiPublicRegionsTargetsRoute: ApiPublicRegionsTargetsRoute,

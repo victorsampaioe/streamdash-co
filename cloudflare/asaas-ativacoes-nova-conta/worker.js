@@ -1,6 +1,7 @@
 import {cancelStaticPix} from "./cancel-static-pix.mjs";
-import {annualApi,annualScheduled} from "./annual-dns.mjs";
-import {tvplusApi,handleTvplusWebhook,tvplusScheduled} from "./tvplus-express.mjs";
+import {annualApi,annualScheduled,reconcileAnnual} from "./annual-dns.mjs";
+import {tvplusApi,handleTvplusWebhook,tvplusScheduled,reconcileTvplusPayment} from "./tvplus-express.mjs";
+import {isMpPath,mpEnabled,mpPaymentCall,mpPing,mpBridge,asPayment,MP_QR,MP_PAY} from "./mp-adapter.mjs";
 import {walletApi,walletScheduled,handleWalletWebhook,walletAdminEvents,acknowledgeWalletAdminEvent,walletEnabled,spendWallet,createTopup} from "./wallet.mjs";
 /**
  * Stream Monitor / AtiveAPP: NEW, dedicated Asaas account (payment rail).
@@ -101,6 +102,27 @@ async function probeProviderReadOnly(env) {
     ).bind(k,v,now)
   );
   await env.NEW_ASAAS_DB.batch(statements);
+  if(await mpEnabled(env)){
+    // Mercado Pago is the active rail: health flags describe it (ping every 5 min).
+    const cfg=Object.fromEntries(((await env.NEW_ASAAS_DB.prepare("SELECT key,value FROM merchant_config WHERE key IN ('environment','mp_checked_at_ms','mp_ok')").all()).results||[]).map(r=>[r.key,r.value]));
+    let ok=cfg.mp_ok==="true";
+    if(now-Number(cfg.mp_checked_at_ms||0)>300000){ok=await mpPing(env);}
+    const mp={"provider_key_env_detected":cfg.environment||"production","provider_account_http_status":ok?"200":"0",
+      "provider_webhook_url_present":"true","provider_webhook_enabled":"true","provider_probe_result":ok?"mercadopago_ok":"mercadopago_unreachable",
+      "mp_ok":String(ok),"mp_checked_at_ms":now-Number(cfg.mp_checked_at_ms||0)>300000?String(now):String(cfg.mp_checked_at_ms)};
+    await env.NEW_ASAAS_DB.batch(Object.entries(mp).map(([k,v])=>env.NEW_ASAAS_DB.prepare(
+      "INSERT INTO merchant_config(key,value,updated_at_ms) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at_ms=excluded.updated_at_ms").bind(k,v,now)));
+  }
+}
+/** Mercado Pago charges have no Asaas webhook: poll unpaid activation orders. */
+async function reconcileMpActivations(env){
+  const db=env.NEW_ASAAS_DB,now=Date.now();
+  const rows=(await db.prepare("SELECT * FROM pix_orders WHERE status='awaiting_payment' AND static_qr_id LIKE 'mpqr_%' AND created_at_ms>? AND coalesce(last_payment_check_at_ms,0)<? ORDER BY coalesce(last_payment_check_at_ms,0) LIMIT 8").bind(now-2*86400000,now-60000).all()).results||[];
+  for(const o of rows){
+    const c=await db.prepare("UPDATE pix_orders SET last_payment_check_at_ms=? WHERE order_id=? AND coalesce(last_payment_check_at_ms,0)<?").bind(now,o.order_id,now-60000).run();
+    if(!c.meta?.changes)continue;
+    try{await locateStaticPayment(env,o);await reconcilePaidPayment(env,o.order_id);}catch{}
+  }
 }
 
 const AUTH_URL="https://yiwyfiaqehhmngqngxvx.supabase.co/auth/v1/user";
@@ -156,7 +178,26 @@ function asaasHost(env){
     typeof key==="string"&&key.startsWith("$aact_hmlg_")?
     "https://api-sandbox.asaas.com/v3":null;
 }
+/**
+ * Provider router. Charges created while merchant_config.pix_provider='mercadopago'
+ * carry "mpqr_"/"pay_mp" ids and are always answered by Mercado Pago; everything
+ * else (including older Asaas orders still being reconciled) goes to Asaas.
+ */
 async function paymentCall(env, path, options={}){
+  if(isMpPath(path))return mpPaymentCall(env,path,options);
+  const method=options.method||"GET";
+  const creating=(method==="GET"&&path.startsWith("/pix/addressKeys"))||(method==="POST"&&path==="/pix/qrCodes/static");
+  if(creating&&await mpEnabled(env))return mpPaymentCall(env,path,options);
+  if(method==="GET"&&path.startsWith("/payments?externalReference=")&&await mpEnabled(env)){
+    // Look in both providers (used by the "cancel unpaid Pix" safety check).
+    const [a,b]=await Promise.all([asaasCall(env,path,options).catch(()=>null),mpPaymentCall(env,path,options)]);
+    if(!a&&asaasHost(env))throw new Error("gateway_http_503");
+    const data=[...(Array.isArray(a?.data)?a.data:[]),...b.data];
+    return {data,hasMore:!!a?.hasMore,totalCount:data.length};
+  }
+  return asaasCall(env,path,options);
+}
+async function asaasCall(env, path, options={}){
   const base=asaasHost(env);
   if(!base)throw new Error("no_gateway");
   const res=await fetch(base+path,{
@@ -366,7 +407,7 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null,gift
     const selected=items.find(x=>x?.status==="ACTIVE"&&typeof(x.key||x.addressKey)==="string"&&String(x.key||x.addressKey).length>=5);
     activePixKey=selected?.key||selected?.addressKey;
   }catch{return {status:503,body:{error:"Não foi possível consultar a chave Pix da conta recebedora. Tente novamente.",charged:false}};}
-  if(!activePixKey)return {status:503,body:{error:"A conta Asaas ainda não possui chave Pix ativa para emitir o QR Code. Nenhuma cobrança foi criada.",charged:false}};
+  if(!activePixKey)return {status:503,body:{error:"O recebedor ainda não está pronto para emitir o QR Code. Nenhuma cobrança foi criada.",charged:false}};
   const orderId=crypto.randomUUID(),now=Date.now();
   const environment=asaasHost(env).includes("sandbox")?"sandbox":"production";
   const baseInsert="INSERT OR IGNORE INTO pix_orders(order_id,activation_request_id,owner_user_id,app_id,"+
@@ -464,7 +505,8 @@ async function reconcilePaidPayment(env,orderId){
     "SELECT value FROM merchant_config WHERE key='merchant_fingerprint'"
   ).first();
   const matchedSource=o.static_qr_id
-    ? p?.pixQrCodeId===o.static_qr_id && (!o.asaas_customer_id||p?.customer===o.asaas_customer_id)
+    ? p?.pixQrCodeId===o.static_qr_id && (!o.asaas_customer_id||p?.customer===o.asaas_customer_id) &&
+      (!p?.externalReference||p.externalReference===o.external_reference)
     : p?.externalReference===o.external_reference&&p?.customer===o.asaas_customer_id;
   if(currentMerchant?.value!==o.merchant_fingerprint||
     p?.id!==o.asaas_payment_id||!matchedSource||p?.billingType!=="PIX"||
@@ -572,6 +614,7 @@ export default {
       ctx.waitUntil(resumeVerifiedPendingActivations(env).catch(()=>{}));
       ctx.waitUntil(annualScheduled(env,ctx,annualDependencies(env)).catch(()=>{}));
       ctx.waitUntil(walletScheduled(env,ctx,walletDependencies(env)).catch(()=>{}));
+      ctx.waitUntil(reconcileMpActivations(env).catch(()=>{}));
     }
     else ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
     if(env.TVPLUS_DB)ctx.waitUntil(tvplusScheduled(env,ctx,tvplusDependencies(env)).catch(()=>{}));
@@ -763,6 +806,35 @@ export default {
     if(url.pathname==="/health"&&request.method==="GET"){
       // Public probe must not reveal provider, credential status, environment or merchant data.
       return json({status:"ok"});
+    }
+    if(url.pathname==="/webhooks/mercadopago"){
+      if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+      const raw=await request.text().catch(()=>"");
+      if(raw.length>8000)return json({error:"payload_too_large"},413);
+      let body=null;try{body=JSON.parse(raw)}catch{}
+      const id=String(body?.data?.id??url.searchParams.get("data.id")??url.searchParams.get("id")??"");
+      const type=String(body?.type??url.searchParams.get("type")??url.searchParams.get("topic")??"");
+      if(!/^\d{1,30}$/.test(id)||(type&&type!=="payment"))return json({received:true});
+      try{
+        const c=await mpBridge(env,{action:"get",id});
+        const pay=asPayment(c);
+        if(!pay||!c.reference)return json({received:true});
+        const qrId=MP_QR+id,ref=c.reference;
+        if(ref.startsWith("tvplus-")&&env.TVPLUS_DB){
+          const o=await env.TVPLUS_DB.prepare("SELECT order_id FROM tvplus_orders WHERE static_qr_id=? AND external_reference=?").bind(qrId,ref).first();
+          if(o)await reconcileTvplusPayment(env,o.order_id,tvplusDependencies(env));
+        }else if(ref.startsWith("wallet-")){
+          await handleWalletWebhook(env,{eventId:"mp-"+id,eventType:"PAYMENT_UPDATED",paymentId:pay.id,reference:ref,qrId,status:pay.status},walletDependencies(env));
+        }else{
+          const o=await env.NEW_ASAAS_DB.prepare("SELECT * FROM pix_orders WHERE static_qr_id=? AND external_reference=?").bind(qrId,ref).first();
+          if(o){await locateStaticPayment(env,o);await reconcilePaidPayment(env,o.order_id);}
+          else{
+            const a=await env.NEW_ASAAS_DB.prepare("SELECT order_id FROM annual_dns_orders WHERE static_qr_id=? AND order_id=?").bind(qrId,ref).first().catch(()=>null);
+            if(a)await reconcileAnnual(env,a.order_id,annualDependencies(env));
+          }
+        }
+        return json({received:true});
+      }catch{return json({error:"temporary_unavailable"},503);}
     }
     const isWebhook=url.pathname==="/webhooks/asaas/ativacoes" ||
       url.pathname==="/eventos/pagamentos";

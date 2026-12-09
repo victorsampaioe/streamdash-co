@@ -15,7 +15,7 @@ async function create(env,userId,input,deps){
  const fp=await merchant(db);if(!fp)return reply({error:"Recebedor não verificado."},503);
  let keyData;
  try{keyData=await deps.paymentCall("/pix/addressKeys?status=ACTIVE&limit=100");}
- catch(e){const code=/^gateway_http_\d{3}$/.test(String(e?.message))?String(e.message):"gateway_unavailable";console.warn("[annual] Pix key lookup",code);return reply({error:"Não foi possível consultar a chave Pix no Asaas. Nenhuma cobrança foi criada. Tente novamente.",code,charged:false},503);}
+ catch(e){const code=/^gateway_http_\d{3}$/.test(String(e?.message))?String(e.message):"gateway_unavailable";console.warn("[annual] Pix key lookup",code);return reply({error:"Não foi possível consultar o sistema de pagamento. Nenhuma cobrança foi criada. Tente novamente.",code,charged:false},503);}
  const key=(Array.isArray(keyData?.data)?keyData.data:[]).find(k=>k?.status==="ACTIVE"&&typeof(k.key||k.addressKey)==="string"&&String(k.key||k.addressKey).length>=5);
  if(!key)return reply({error:"Chave Pix indisponível."},503);
  const id=crypto.randomUUID(),now=Date.now();
