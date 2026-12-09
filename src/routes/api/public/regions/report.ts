@@ -74,6 +74,21 @@ export const Route = createFileRoute("/api/public/regions/report")({
           }
         }
 
+        // A server that answered recently and now times out is down, not
+        // "inconclusive": otherwise reconcile_cf_http() never sees three
+        // failures and no incident/alert is opened (Aura outage, 08/12).
+        // Servers that never answer the edge stay "unknown". If a large share
+        // of the batch times out at once, the probe itself is suspect.
+        if (cfEdge) {
+          const { promoteEdgeTimeouts } = await import("@/lib/edge-timeout-verdict");
+          const ids = [...new Set(items.filter((i) => i.status === "unknown").map((i) => i.server_id))];
+          if (ids.length) {
+            const { data: recent } = await supabaseAdmin
+              .from("servers").select("id, last_success_at").in("id", ids);
+            items = promoteEdgeTimeouts(items, new Map((recent ?? []).map((r) => [r.id, r.last_success_at])), Date.now());
+          }
+        }
+
         // Previous status per (server, region) to detect transitions.
         const serverIds = [...new Set(items.map((i) => i.server_id))];
         const { data: prevRows } = await supabaseAdmin
