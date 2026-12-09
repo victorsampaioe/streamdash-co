@@ -11,7 +11,7 @@ describe("promoteEdgeTimeouts", () => {
       [{ server_id: "a", status: "unknown", error: "Timeout de conexão" }],
       new Map([["a", recent]]), now);
     expect(out[0].status).toBe("down");
-    expect(out[0].details).toEqual({ timeout_promoted: true });
+    expect((out[0] as { details?: unknown }).details).toEqual({ timeout_promoted: true });
   });
 
   it("keeps servers that never answer the edge as unknown", () => {
