@@ -16,7 +16,7 @@ console.log(msg.up({ server_name: "Aura", host: "auratv.top", startedMs: Date.pa
 console.log(msg.activation({ app_name: "CLOUDDY", mac: "x@gmail.com", status: "activated", expires_at: "2027-12-09" }));
 console.log(msg.sub(3, Date.parse("2026-12-12T03:00:00Z")));
 const ap = adminMsg.payment({ id: "x", plan: "monthly", amount_cents: 1500, paid_at: "2026-12-09T02:05:03Z", name: "Ana", email: "a@b.com", expires_at: "2027-01-09T02:05:03Z", renewal: true });
-assert(ap.includes("Renovação") && ap.includes("R$ 15,00") && ap.includes("08/01/2027") || ap.includes("09/01/2027"), "admin payment");
+assert(ap.includes("Renovação") && /R\$\s15,00/.test(ap) && /0[89]\/01\/2027/.test(ap), "admin payment");
 assert(adminMsg.payment({ plan: "monthly", amount_cents: 1500, paid_at: "2026-12-09T02:05:03Z", renewal: false }).includes("Novo assinante"), "new sub");
 assert(adminMsg.purchase("💰 NOVA COMPRA\n\nx").startsWith("*💰 NOVA COMPRA*"), "purchase bold");
 console.log("ok");
