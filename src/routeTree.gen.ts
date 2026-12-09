@@ -105,6 +105,7 @@ import { Route as AuthenticatedAppStreamDoctorRouteImport } from './routes/_auth
 import { Route as AuthenticatedAppSubscriptionRouteImport } from './routes/_authenticated/app.subscription'
 import { Route as AuthenticatedAppTvplusExpressRouteImport } from './routes/_authenticated/app.tvplus-express'
 import { Route as AuthenticatedAppWhatsappRouteImport } from './routes/_authenticated/app.whatsapp'
+import { Route as AuthenticatedAppWhatsappProRouteImport } from './routes/_authenticated/app.whatsapp-pro'
 import { Route as ApiPublicAccountAvailabilityRouteImport } from './routes/api/public/account-availability'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicLoginRouteImport } from './routes/api/public/login'
@@ -125,6 +126,7 @@ import { Route as AuthenticatedAppAdminObservabilidadeRouteImport } from './rout
 import { Route as AuthenticatedAppAdminRadarBloqueiosRouteImport } from './routes/_authenticated/app.admin_.radar-bloqueios'
 import { Route as AuthenticatedAppAdminVitrineFutebolRouteImport } from './routes/_authenticated/app.admin_.vitrine-futebol'
 import { Route as AuthenticatedAppAdminWhatsappIaRouteImport } from './routes/_authenticated/app.admin_.whatsapp-ia'
+import { Route as AuthenticatedAppAdminWhatsappProRouteImport } from './routes/_authenticated/app.admin_.whatsapp-pro'
 import { Route as AuthenticatedAppDiagnosticoIndexRouteImport } from './routes/_authenticated/app.diagnostico.index'
 import { Route as AuthenticatedAppInteligenciaIndexRouteImport } from './routes/_authenticated/app.inteligencia.index'
 import { Route as AuthenticatedAppServersIndexRouteImport } from './routes/_authenticated/app.servers.index'
@@ -692,6 +694,12 @@ const AuthenticatedAppWhatsappRoute =
     path: '/whatsapp',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
+const AuthenticatedAppWhatsappProRoute =
+  AuthenticatedAppWhatsappProRouteImport.update({
+    id: '/whatsapp-pro',
+    path: '/whatsapp-pro',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
 const ApiPublicAccountAvailabilityRoute =
   ApiPublicAccountAvailabilityRouteImport.update({
     id: '/api/public/account-availability',
@@ -804,6 +812,12 @@ const AuthenticatedAppAdminWhatsappIaRoute =
   AuthenticatedAppAdminWhatsappIaRouteImport.update({
     id: '/admin_/whatsapp-ia',
     path: '/admin/whatsapp-ia',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
+const AuthenticatedAppAdminWhatsappProRoute =
+  AuthenticatedAppAdminWhatsappProRouteImport.update({
+    id: '/admin_/whatsapp-pro',
+    path: '/admin/whatsapp-pro',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
 const AuthenticatedAppDiagnosticoIndexRoute =
@@ -1201,6 +1215,7 @@ export interface FileRoutesByFullPath {
   '/app/subscription': typeof AuthenticatedAppSubscriptionRoute
   '/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
   '/app/whatsapp': typeof AuthenticatedAppWhatsappRoute
+  '/app/whatsapp-pro': typeof AuthenticatedAppWhatsappProRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1222,6 +1237,7 @@ export interface FileRoutesByFullPath {
   '/app/admin/radar-bloqueios': typeof AuthenticatedAppAdminRadarBloqueiosRoute
   '/app/admin/vitrine-futebol': typeof AuthenticatedAppAdminVitrineFutebolRoute
   '/app/admin/whatsapp-ia': typeof AuthenticatedAppAdminWhatsappIaRoute
+  '/app/admin/whatsapp-pro': typeof AuthenticatedAppAdminWhatsappProRoute
   '/app/servers/$id': typeof AuthenticatedAppServersIdRoute
   '/app/servers/new': typeof AuthenticatedAppServersNewRoute
   '/api/public/acquisition/visit': typeof ApiPublicAcquisitionVisitRoute
@@ -1371,6 +1387,7 @@ export interface FileRoutesByTo {
   '/app/subscription': typeof AuthenticatedAppSubscriptionRoute
   '/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
   '/app/whatsapp': typeof AuthenticatedAppWhatsappRoute
+  '/app/whatsapp-pro': typeof AuthenticatedAppWhatsappProRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1392,6 +1409,7 @@ export interface FileRoutesByTo {
   '/app/admin/radar-bloqueios': typeof AuthenticatedAppAdminRadarBloqueiosRoute
   '/app/admin/vitrine-futebol': typeof AuthenticatedAppAdminVitrineFutebolRoute
   '/app/admin/whatsapp-ia': typeof AuthenticatedAppAdminWhatsappIaRoute
+  '/app/admin/whatsapp-pro': typeof AuthenticatedAppAdminWhatsappProRoute
   '/app/servers/$id': typeof AuthenticatedAppServersIdRoute
   '/app/servers/new': typeof AuthenticatedAppServersNewRoute
   '/api/public/acquisition/visit': typeof ApiPublicAcquisitionVisitRoute
@@ -1544,6 +1562,7 @@ export interface FileRoutesById {
   '/_authenticated/app/subscription': typeof AuthenticatedAppSubscriptionRoute
   '/_authenticated/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
   '/_authenticated/app/whatsapp': typeof AuthenticatedAppWhatsappRoute
+  '/_authenticated/app/whatsapp-pro': typeof AuthenticatedAppWhatsappProRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1565,6 +1584,7 @@ export interface FileRoutesById {
   '/_authenticated/app/admin_/radar-bloqueios': typeof AuthenticatedAppAdminRadarBloqueiosRoute
   '/_authenticated/app/admin_/vitrine-futebol': typeof AuthenticatedAppAdminVitrineFutebolRoute
   '/_authenticated/app/admin_/whatsapp-ia': typeof AuthenticatedAppAdminWhatsappIaRoute
+  '/_authenticated/app/admin_/whatsapp-pro': typeof AuthenticatedAppAdminWhatsappProRoute
   '/_authenticated/app/servers/$id': typeof AuthenticatedAppServersIdRoute
   '/_authenticated/app/servers/new': typeof AuthenticatedAppServersNewRoute
   '/api/public/acquisition/visit': typeof ApiPublicAcquisitionVisitRoute
@@ -1717,6 +1737,7 @@ export interface FileRouteTypes {
     | '/app/subscription'
     | '/app/tvplus-express'
     | '/app/whatsapp'
+    | '/app/whatsapp-pro'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -1738,6 +1759,7 @@ export interface FileRouteTypes {
     | '/app/admin/radar-bloqueios'
     | '/app/admin/vitrine-futebol'
     | '/app/admin/whatsapp-ia'
+    | '/app/admin/whatsapp-pro'
     | '/app/servers/$id'
     | '/app/servers/new'
     | '/api/public/acquisition/visit'
@@ -1887,6 +1909,7 @@ export interface FileRouteTypes {
     | '/app/subscription'
     | '/app/tvplus-express'
     | '/app/whatsapp'
+    | '/app/whatsapp-pro'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -1908,6 +1931,7 @@ export interface FileRouteTypes {
     | '/app/admin/radar-bloqueios'
     | '/app/admin/vitrine-futebol'
     | '/app/admin/whatsapp-ia'
+    | '/app/admin/whatsapp-pro'
     | '/app/servers/$id'
     | '/app/servers/new'
     | '/api/public/acquisition/visit'
@@ -2059,6 +2083,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/subscription'
     | '/_authenticated/app/tvplus-express'
     | '/_authenticated/app/whatsapp'
+    | '/_authenticated/app/whatsapp-pro'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -2080,6 +2105,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/admin_/radar-bloqueios'
     | '/_authenticated/app/admin_/vitrine-futebol'
     | '/_authenticated/app/admin_/whatsapp-ia'
+    | '/_authenticated/app/admin_/whatsapp-pro'
     | '/_authenticated/app/servers/$id'
     | '/_authenticated/app/servers/new'
     | '/api/public/acquisition/visit'
@@ -2919,6 +2945,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppWhatsappRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/whatsapp-pro': {
+      id: '/_authenticated/app/whatsapp-pro'
+      path: '/whatsapp-pro'
+      fullPath: '/app/whatsapp-pro'
+      preLoaderRoute: typeof AuthenticatedAppWhatsappProRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/api/public/account-availability': {
       id: '/api/public/account-availability'
       path: '/api/public/account-availability'
@@ -3057,6 +3090,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/whatsapp-ia'
       fullPath: '/app/admin/whatsapp-ia'
       preLoaderRoute: typeof AuthenticatedAppAdminWhatsappIaRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
+    '/_authenticated/app/admin_/whatsapp-pro': {
+      id: '/_authenticated/app/admin_/whatsapp-pro'
+      path: '/admin/whatsapp-pro'
+      fullPath: '/app/admin/whatsapp-pro'
+      preLoaderRoute: typeof AuthenticatedAppAdminWhatsappProRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
     '/_authenticated/app/diagnostico/': {
@@ -3491,6 +3531,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppSubscriptionRoute: typeof AuthenticatedAppSubscriptionRoute
   AuthenticatedAppTvplusExpressRoute: typeof AuthenticatedAppTvplusExpressRoute
   AuthenticatedAppWhatsappRoute: typeof AuthenticatedAppWhatsappRoute
+  AuthenticatedAppWhatsappProRoute: typeof AuthenticatedAppWhatsappProRoute
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
   AuthenticatedAppAdminAplicativosParceirosRoute: typeof AuthenticatedAppAdminAplicativosParceirosRoute
   AuthenticatedAppAdminAtivacoesRoute: typeof AuthenticatedAppAdminAtivacoesRoute
@@ -3500,6 +3541,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppAdminRadarBloqueiosRoute: typeof AuthenticatedAppAdminRadarBloqueiosRoute
   AuthenticatedAppAdminVitrineFutebolRoute: typeof AuthenticatedAppAdminVitrineFutebolRoute
   AuthenticatedAppAdminWhatsappIaRoute: typeof AuthenticatedAppAdminWhatsappIaRoute
+  AuthenticatedAppAdminWhatsappProRoute: typeof AuthenticatedAppAdminWhatsappProRoute
   AuthenticatedAppServersIdRoute: typeof AuthenticatedAppServersIdRoute
   AuthenticatedAppServersNewRoute: typeof AuthenticatedAppServersNewRoute
   AuthenticatedAppDiagnosticoIndexRoute: typeof AuthenticatedAppDiagnosticoIndexRoute
@@ -3542,6 +3584,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppSubscriptionRoute: AuthenticatedAppSubscriptionRoute,
   AuthenticatedAppTvplusExpressRoute: AuthenticatedAppTvplusExpressRoute,
   AuthenticatedAppWhatsappRoute: AuthenticatedAppWhatsappRoute,
+  AuthenticatedAppWhatsappProRoute: AuthenticatedAppWhatsappProRoute,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,
   AuthenticatedAppAdminAplicativosParceirosRoute:
     AuthenticatedAppAdminAplicativosParceirosRoute,
@@ -3556,6 +3599,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppAdminVitrineFutebolRoute:
     AuthenticatedAppAdminVitrineFutebolRoute,
   AuthenticatedAppAdminWhatsappIaRoute: AuthenticatedAppAdminWhatsappIaRoute,
+  AuthenticatedAppAdminWhatsappProRoute: AuthenticatedAppAdminWhatsappProRoute,
   AuthenticatedAppServersIdRoute: AuthenticatedAppServersIdRoute,
   AuthenticatedAppServersNewRoute: AuthenticatedAppServersNewRoute,
   AuthenticatedAppDiagnosticoIndexRoute: AuthenticatedAppDiagnosticoIndexRoute,
