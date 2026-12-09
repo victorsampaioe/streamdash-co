@@ -33,7 +33,8 @@ const MESSAGE = [
 
 type Channel = { id: string; owner_id: string; target: string };
 
-async function enqueueAnnouncementOnce(EVENT:string, ENQUEUE_DEADLINE:number, MESSAGE:string) {
+/** staggerMs > 0 spreads the deliveries (one chat every staggerMs) so it does not arrive as a burst. */
+async function enqueueAnnouncementOnce(EVENT:string, ENQUEUE_DEADLINE:number, MESSAGE:string, staggerMs=0) {
   if (Date.now() >= ENQUEUE_DEADLINE) return { skipped: "deadline" };
   const { data: existingCampaign, error: campaignCheckError } = await supabaseAdmin.from("app_settings")
     .select("key").eq("key", EVENT).maybeSingle();
@@ -68,7 +69,7 @@ async function enqueueAnnouncementOnce(EVENT:string, ENQUEUE_DEADLINE:number, ME
         status: "pending",
         attempts: 0,
         max_attempts: 7,
-        next_attempt_at: new Date().toISOString(),
+        next_attempt_at: new Date(Date.now() + attempted * staggerMs).toISOString(),
         channel_id: ch.id,
         alert_event: EVENT,
         server_id: null,
@@ -156,8 +157,9 @@ const WHATSAPP_LAUNCH_MESSAGE = [
   "",
   "Para deixar de receber comunicados pelo bot, desative o canal Telegram nas configurações de alertas.",
 ].join("\n");
-/** Sent to every enabled Telegram channel (active and expired accounts), from 09:00 Brasília on 09/12. */
+/** Sent to every enabled Telegram channel (active and expired accounts), from 03:00 Brasília on 09/12,
+ * one chat every 90 seconds so it never goes out as a burst. */
 export async function enqueueWhatsappLaunchOnce() {
-  if (Date.now() < Date.parse("2026-12-09T12:00:00Z")) return { skipped: "not_started" };
-  return enqueueAnnouncementOnce(WHATSAPP_LAUNCH_EVENT, Date.parse("2026-12-11T03:00:00Z"), WHATSAPP_LAUNCH_MESSAGE);
+  if (Date.now() < Date.parse("2026-12-09T06:00:00Z")) return { skipped: "not_started" };
+  return enqueueAnnouncementOnce(WHATSAPP_LAUNCH_EVENT, Date.parse("2026-12-11T03:00:00Z"), WHATSAPP_LAUNCH_MESSAGE, 90_000);
 }
