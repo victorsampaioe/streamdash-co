@@ -22,9 +22,10 @@ export const LIMITS = {
   perMinute: 6,          // envios (mensagens) por minuto, no total
   perHour: 90,
   perDayDefault: 300,    // pode subir aos poucos via wa_state.daily_cap
-  perPhoneHour: 6,
+  perPhoneHour: 12,
   perPhoneDay: 25,
   perPhoneGapMs: 5 * 60_000, // no mínimo 5 min entre duas mensagens ao mesmo número
+  artGapMs: 90_000, // artes do dia: uma imagem a cada 1min30 (o pacote chega em poucos minutos)
   recipientsPerRun: 5,
   minGapMs: 6000,        // intervalo aleatório entre duas mensagens
   maxGapMs: 10000,
@@ -417,7 +418,8 @@ async function dispatchLocked(env, now) {
   for (const { phone } of phones) {
     if (budget <= 0 || Date.now() - now > LIMITS.runBudgetMs - LIMITS.maxGapMs) break;
     const isAdmin = phone === adminPhone;
-    const gapMs = isAdmin ? LIMITS.adminGapMs : LIMITS.perPhoneGapMs;
+    const next = await db.prepare("SELECT media_key FROM wa_outbox WHERE phone=? AND status='queued' ORDER BY not_before_ms,created_ms LIMIT 1").bind(phone).first();
+    const gapMs = isAdmin ? LIMITS.adminGapMs : next?.media_key ? LIMITS.artGapMs : LIMITS.perPhoneGapMs;
     if (!isAdmin && (await countSent(db, now - 3600_000, phone) >= LIMITS.perPhoneHour ||
         await countSent(db, now - 86400_000, phone) >= LIMITS.perPhoneDay)) {
       await db.prepare("UPDATE wa_outbox SET not_before_ms=? WHERE phone=? AND status='queued'").bind(now + 30 * 60_000, phone).run();
@@ -551,8 +553,12 @@ async function seedArtJobs(env, now) {
     if (!active.has(r.owner_id)) continue;
     for (const [sport, on] of [["football", r.art_football], ["basketball", r.art_basketball], ["ufc", r.art_ufc]]) {
       if (!on) continue;
-      const x = await db.prepare("INSERT OR IGNORE INTO wa_art_jobs(owner_id,sport,day,status,attempts,test,created_ms,updated_ms) VALUES(?,?,?,'pending',0,0,?,?)")
-        .bind(r.owner_id, sport, day, now, now).run();
+      // A finished test job for the same day must not block the real daily job.
+      const x = await db.prepare(
+        "INSERT INTO wa_art_jobs(owner_id,sport,day,status,attempts,test,created_ms,updated_ms) VALUES(?,?,?,'pending',0,0,?,?) " +
+        "ON CONFLICT(owner_id,sport,day) DO UPDATE SET status='pending',attempts=0,test=0,theme=NULL,phone=NULL,error=NULL,updated_ms=excluded.updated_ms " +
+        "WHERE wa_art_jobs.test=1 AND wa_art_jobs.status NOT IN('pending','running')"
+      ).bind(r.owner_id, sport, day, now, now).run();
       n += x.meta?.changes || 0;
     }
   }
