@@ -36,7 +36,9 @@ export const LIMITS = {
   artJobsPerRun: 3,
   artFromHour: 7,        // artes do dia: geradas a partir das 7h (Brasília)
   artUntilHour: 11,
+  adminGapMs: 2 * 60_000, // número do admin: avisos de compra a cada 2 min (agrupados)
 };
+const ADMIN_OWNER = "admin";
 
 const cors = (origin) => ({
   "access-control-allow-origin": ORIGINS.has(origin) ? origin : "https://streammonitor.site",
@@ -130,6 +132,35 @@ export const msg = {
   },
 };
 
+const money = (cents) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format((Number(cents) || 0) / 100);
+const brDateTime = (ms) => brDate(ms) + " às " + brTime(ms);
+const PLAN_LABEL = { monthly: "Mensal", quarterly: "Trimestral", semiannual: "Semestral", annual: "Anual", yearly: "Anual" };
+export const adminMsg = {
+  payment: (p) => {
+    const paidMs = Date.parse(p.paid_at), expMs = p.expires_at ? Date.parse(p.expires_at) : null;
+    const plan = PLAN_LABEL[p.plan] || (String(p.plan || "").startsWith("credits_") ? "Créditos (" + esc(String(p.plan).slice(8), 10) + ")" : esc(p.plan || "Assinatura", 30));
+    const who = esc(p.name || p.username || "Cliente", 60);
+    return [
+      p.renewal ? "🔁 *Renovação confirmada!*" : "🆕 *Novo assinante no painel!* 🎉",
+      "",
+      "👤 Cliente: *" + who + "*" + (p.username && p.username !== p.name ? " (" + esc(p.username, 40) + ")" : ""),
+      ...(p.email ? ["📧 " + esc(p.email, 80)] : []),
+      "💳 Plano: *" + plan + "*",
+      "💵 Valor: *" + money(p.amount_cents) + "*",
+      "🕘 Pago em: " + brDateTime(paidMs),
+      ...(expMs ? ["📅 Assinatura válida até: " + brDate(expMs)] : []),
+      "",
+      p.renewal ? "✅ Pagamento aprovado — o cliente continua assinante." : "✅ Pagamento aprovado — assinatura do painel ativada.",
+    ].join("\n");
+  },
+  // Telegram admin receipts from the purchases lane (plain text, first line is the title).
+  purchase: (body) => {
+    const lines = String(body ?? "").split("\n");
+    return ("*" + lines[0].replace(/[*_~`]/g, "").trim() + "*\n" + lines.slice(1).join("\n")).slice(0, 3000);
+  },
+  enabled: () => "✅ *Avisos de admin ativados no WhatsApp!*\n\nSó este número recebe:\n• 🆕 novos assinantes do painel\n• 🔁 renovações de assinatura\n• 💰 compras pagas (ativações, ativação anual, TV+)\n• 💳 recargas na carteira\n• ⚠️ compras que precisam de conferência\n\nAvisos próximos chegam juntos numa mensagem, a cada 2 minutos no máximo.",
+};
+
 export function artCaption(sport, day, i, n) {
   const [y, m, d] = day.split("-");
   const head = sport === "football" ? "⚽ *Jogos de hoje*" : sport === "basketball" ? "🏀 *Basquete hoje*" : "🥊 *UFC hoje*";
@@ -167,7 +198,9 @@ async function signedFeed(env, payload) {
 async function collect(env) {
   const db = env.WA_DB, now = Date.now();
   const subs = (await db.prepare("SELECT owner_id,phone,alerts,reminders,activations,art_football,art_basketball,art_ufc FROM wa_settings WHERE enabled=1").all()).results || [];
-  if (!subs.length) return { owners: 0 };
+  const adminPhone = normalizePhone(await getState(db, "admin_phone"));
+  const admin = adminPhone ? await collectAdminPurchases(env, adminPhone, now) : 0;
+  if (!subs.length && !adminPhone) return { owners: 0 };
   const byOwner = new Map(subs.map((s) => [s.owner_id, s]));
 
   // 1) Server incidents + subscription reminders (from the site, signed).
@@ -175,10 +208,21 @@ async function collect(env) {
   const reminderOwners = subs.filter((s) => s.reminders).map((s) => s.owner_id);
   const artOwners = subs.filter((s) => s.art_football || s.art_basketball || s.art_ufc).map((s) => s.owner_id);
   let feedInfo = "skipped";
-  if (alertOwners.length || reminderOwners.length || artOwners.length) {
+  if (alertOwners.length || reminderOwners.length || artOwners.length || adminPhone) {
     const cursor = Number(await getState(db, "feed_since_ms")) || now - 120_000;
     try {
-      const feed = await signedFeed(env, { ts: now, since: new Date(cursor - 120_000).toISOString(), alertOwners, reminderOwners, artOwners });
+      const feed = await signedFeed(env, { ts: now, since: new Date(cursor - 120_000).toISOString(), alertOwners, reminderOwners, artOwners, admin: !!adminPhone });
+      if (adminPhone) {
+        const adminSince = Number(await getState(db, "admin_since_ms")) || 0;
+        for (const p of feed.adminPayments || []) {
+          if (!uuidOk(p?.id) || !(Date.parse(p.paid_at) > adminSince)) continue;
+          await enqueue(db, { owner: ADMIN_OWNER, phone: adminPhone, kind: "admin", key: `adm:pay:${p.id}`, text: adminMsg.payment(p) });
+        }
+        for (const w of feed.adminWallet || []) {
+          if (typeof w?.key !== "string" || typeof w.text !== "string") continue;
+          await enqueue(db, { owner: ADMIN_OWNER, phone: adminPhone, kind: "admin", key: `adm:${w.key.slice(0, 120)}`, text: w.text });
+        }
+      }
       if (Array.isArray(feed.activeArtOwners)) await setState(db, "art_active_owners", JSON.stringify(feed.activeArtOwners));
       for (const i of feed.incidents || []) {
         const s = byOwner.get(i.owner_id);
@@ -231,7 +275,25 @@ async function collect(env) {
     }
     if (maxSeen > cursor) await setState(db, "act_since_ms", maxSeen);
   }
-  return { owners: subs.length, feed: feedInfo, acts };
+  return { owners: subs.length, feed: feedInfo, acts, admin };
+}
+
+/** Purchases lane (Cloudflare D1): the same receipts the admin gets on Telegram. */
+async function collectAdminPurchases(env, phone, now) {
+  if (!env.TELEGRAM_DB) return 0;
+  const db = env.WA_DB;
+  let cursor = Number(await getState(db, "admin_tg_since_ms"));
+  if (!cursor) { cursor = Number(await getState(db, "admin_since_ms")) || now; await setState(db, "admin_tg_since_ms", cursor); }
+  const rows = (await env.TELEGRAM_DB.prepare(
+    "SELECT idempotency_key k,body,created_at_ms t FROM direct_telegram_outbox WHERE idempotency_key LIKE 'admin-pilot-purchase-v1:%' AND created_at_ms>? ORDER BY created_at_ms LIMIT 50"
+  ).bind(cursor).all()).results || [];
+  let n = 0, max = cursor;
+  for (const r of rows) {
+    max = Math.max(max, Number(r.t) || 0);
+    if (await enqueue(db, { owner: ADMIN_OWNER, phone, kind: "admin", key: "adm:" + String(r.k).slice(0, 150), text: adminMsg.purchase(r.body) })) n++;
+  }
+  if (max > cursor) await setState(db, "admin_tg_since_ms", max);
+  return n;
 }
 
 /* ---------------- dispatch with limits ---------------- */
@@ -315,9 +377,12 @@ async function dispatch(env) {
     .bind(now - LIMITS.staleAlertMs).run();
   // Owners that switched off (or changed number) never receive queued items.
   await db.prepare(
-    "UPDATE wa_outbox SET status='skipped',last_error='opted_out' WHERE status='queued' AND kind NOT IN('test') AND NOT EXISTS(" +
+    "UPDATE wa_outbox SET status='skipped',last_error='opted_out' WHERE status='queued' AND kind NOT IN('test','admin') AND NOT EXISTS(" +
     "SELECT 1 FROM wa_settings s WHERE s.owner_id=wa_outbox.owner_id AND s.enabled=1 AND s.phone=wa_outbox.phone)"
   ).run();
+
+  // Admin receipts only go to the current admin number.
+  await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='admin_changed' WHERE status='queued' AND kind='admin' AND phone IS NOT (SELECT value FROM wa_state WHERE key='admin_phone')").run();
 
   // Only one dispatcher at a time (the cron fires every minute).
   await db.prepare("INSERT OR IGNORE INTO wa_state(key,value,updated_ms) VALUES('dispatch_lock','0',?)").bind(now).run();
@@ -343,16 +408,19 @@ async function dispatchLocked(env, now) {
     "SELECT phone,MIN(created_ms) first FROM wa_outbox WHERE status='queued' AND not_before_ms<=? GROUP BY phone ORDER BY first LIMIT 20"
   ).bind(now).all()).results || [];
   let sent = 0;
+  const adminPhone = normalizePhone(await getState(db, "admin_phone"));
   for (const { phone } of phones) {
     if (budget <= 0 || Date.now() - now > LIMITS.runBudgetMs - LIMITS.maxGapMs) break;
-    if (await countSent(db, now - 3600_000, phone) >= LIMITS.perPhoneHour ||
-        await countSent(db, now - 86400_000, phone) >= LIMITS.perPhoneDay) {
+    const isAdmin = phone === adminPhone;
+    const gapMs = isAdmin ? LIMITS.adminGapMs : LIMITS.perPhoneGapMs;
+    if (!isAdmin && (await countSent(db, now - 3600_000, phone) >= LIMITS.perPhoneHour ||
+        await countSent(db, now - 86400_000, phone) >= LIMITS.perPhoneDay)) {
       await db.prepare("UPDATE wa_outbox SET not_before_ms=? WHERE phone=? AND status='queued'").bind(now + 30 * 60_000, phone).run();
       continue;
     }
     const last = (await db.prepare("SELECT MAX(sent_ms) t FROM wa_outbox WHERE phone=? AND status='sent'").bind(phone).first())?.t;
-    if (last && Date.now() - last < LIMITS.perPhoneGapMs) {
-      await db.prepare("UPDATE wa_outbox SET not_before_ms=? WHERE phone=? AND status='queued' AND not_before_ms<?").bind(last + LIMITS.perPhoneGapMs, phone, last + LIMITS.perPhoneGapMs).run();
+    if (last && Date.now() - last < gapMs) {
+      await db.prepare("UPDATE wa_outbox SET not_before_ms=? WHERE phone=? AND status='queued' AND not_before_ms<?").bind(last + gapMs, phone, last + gapMs).run();
       continue;
     }
     let rows = (await db.prepare(

@@ -42,5 +42,25 @@ export function parseFeedRequest(raw: string, nowMs: number) {
   const since = Date.parse(String(body?.since ?? ""));
   if (!Number.isFinite(since) || nowMs - since > 7 * 86400_000) return null;
   const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && UUID.test(x)).slice(0, 2000) : []) as string[];
-  return { since: new Date(since).toISOString(), alertOwners: ids(body.alertOwners), reminderOwners: ids(body.reminderOwners), artOwners: ids(body.artOwners) };
+  return { since: new Date(since).toISOString(), alertOwners: ids(body.alertOwners), reminderOwners: ids(body.reminderOwners), artOwners: ids(body.artOwners), admin: body.admin === true };
+}
+
+/** Telegram HTML receipt -> WhatsApp formatting (bold with *, no tags). */
+export function telegramHtmlToWhatsapp(html: string): string {
+  return String(html ?? "")
+    .replace(/<\/?b>/g, "*")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+    .slice(0, 3000);
+}
+
+type PaidRow = { id: string; user_id: string; paid_at: string };
+/** A payment is a renewal when the same user already had an approved payment before it. */
+export function markRenewals(recent: PaidRow[], history: PaidRow[]): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  for (const p of recent) {
+    const t = Date.parse(p.paid_at);
+    out.set(p.id, history.some((h) => h.user_id === p.user_id && h.id !== p.id && Date.parse(h.paid_at) < t));
+  }
+  return out;
 }

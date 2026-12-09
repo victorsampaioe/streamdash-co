@@ -65,7 +65,42 @@ export const Route = createFileRoute("/api/public/whatsapp/feed")({
           activeArtOwners = [...(await getActiveOwnerIds(req.artOwners))];
         }
 
-        return Response.json({ now: new Date(now).toISOString(), incidents, expiring, activeArtOwners },
+        // Admin-only receipts (the worker sends them to the admin's own number).
+        const adminPayments: unknown[] = [];
+        const adminWallet: unknown[] = [];
+        if (req.admin) {
+          const { markRenewals, telegramHtmlToWhatsapp } = await import("@/lib/whatsapp-feed");
+          const { data: paid, error } = await db.from("payments")
+            .select("id,user_id,plan,amount_cents,paid_at")
+            .eq("status", "approved").gt("paid_at", req.since)
+            .order("paid_at", { ascending: true }).limit(30);
+          if (error) return new Response("DB error", { status: 500 });
+          if (paid?.length) {
+            const users = [...new Set(paid.map((p: any) => p.user_id))];
+            const [{ data: history }, { data: profiles }, { data: subs }] = await Promise.all([
+              db.from("payments").select("id,user_id,paid_at").eq("status", "approved").in("user_id", users).limit(2000),
+              db.from("profiles").select("id,full_name,username,email").in("id", users),
+              db.from("subscriptions").select("user_id,status,expires_at").in("user_id", users),
+            ]);
+            const renewal = markRenewals(paid, history ?? []);
+            const prof = new Map((profiles ?? []).map((p: any) => [p.id, p]));
+            const sub = new Map((subs ?? []).map((s: any) => [s.user_id, s]));
+            for (const p of paid as any[]) {
+              const u: any = prof.get(p.user_id) ?? {};
+              const s: any = sub.get(p.user_id);
+              adminPayments.push({ id: p.id, plan: p.plan, amount_cents: p.amount_cents, paid_at: p.paid_at,
+                name: u.full_name || u.username || null, username: u.username || null, email: u.email || null,
+                expires_at: s?.status === "active" ? s.expires_at : null, renewal: renewal.get(p.id) === true });
+            }
+          }
+          const { data: wallet, error: walletError } = await db.from("telegram_outbox")
+            .select("idempotency_key,text").eq("source", "admin_wallet_topup").gt("created_at", req.since)
+            .order("created_at", { ascending: true }).limit(20);
+          if (walletError) return new Response("DB error", { status: 500 });
+          for (const w of wallet ?? []) adminWallet.push({ key: w.idempotency_key, text: telegramHtmlToWhatsapp(w.text) });
+        }
+
+        return Response.json({ now: new Date(now).toISOString(), incidents, expiring, activeArtOwners, adminPayments, adminWallet },
           { headers: { "cache-control": "no-store" } });
       },
     },

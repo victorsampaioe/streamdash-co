@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysUntilBr, expiringReminders, parseFeedRequest } from "./whatsapp-feed";
+import { daysUntilBr, expiringReminders, markRenewals, parseFeedRequest, telegramHtmlToWhatsapp } from "./whatsapp-feed";
 
 const now = Date.parse("2026-12-09T13:00:00Z"); // 10:00 em Brasília
 
@@ -26,5 +26,23 @@ describe("whatsapp feed helpers", () => {
     expect(parseFeedRequest(ok, now)?.alertOwners).toEqual(["0354498b-567c-4267-9793-0608711c86bc"]);
     expect(parseFeedRequest(JSON.stringify({ ts: now - 10 * 60_000, since: "2026-12-09T12:58:00Z" }), now)).toBeNull();
     expect(parseFeedRequest("{", now)).toBeNull();
+  });
+
+  it("labels first payment as new subscriber and later ones as renewal", () => {
+    const recent = [
+      { id: "p1", user_id: "u1", paid_at: "2026-12-08T10:00:00Z" },
+      { id: "p2", user_id: "u2", paid_at: "2026-12-08T11:00:00Z" },
+    ];
+    const history = [...recent, { id: "old", user_id: "u2", paid_at: "2026-11-08T11:00:00Z" }];
+    const r = markRenewals(recent, history);
+    expect(r.get("p1")).toBe(false);
+    expect(r.get("p2")).toBe(true);
+  });
+
+  it("converts Telegram receipts to WhatsApp text and parses the admin flag", () => {
+    expect(telegramHtmlToWhatsapp("💰 <b>Recarga</b> <code>x</code> &amp; y")).toBe("💰 *Recarga* x & y");
+    const raw = JSON.stringify({ ts: now, since: new Date(now - 60_000).toISOString(), admin: true });
+    expect(parseFeedRequest(raw, now)?.admin).toBe(true);
+    expect(parseFeedRequest(JSON.stringify({ ts: now, since: new Date(now).toISOString() }), now)?.admin).toBe(false);
   });
 });
