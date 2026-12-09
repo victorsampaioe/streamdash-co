@@ -367,8 +367,8 @@ export default function AppActivationPage() {
     {live&&giftPromo.data?.active&&!giftPromo.data.gift&&<Card className="border-emerald-400/40 bg-emerald-500/10 p-5 space-y-2"><p className="text-xs font-bold uppercase text-emerald-400">Promoção limitada · {giftPromo.data.remaining} de 5 brindes restantes</p><h2 className="text-xl font-black">SmartOne IPTV + TV+ Express grátis!</h2><p className="text-sm">As cinco primeiras contas elegíveis com Pix confirmado de uma nova ativação SmartOne IPTV ganham um código TV+ Express de 30 dias. Um por conta, sem cobrança adicional.</p><p className="text-xs text-muted-foreground">A disponibilidade é confirmada no pagamento, não ao gerar o Pix.</p></Card>}
     {giftPromo.data?.gift&&<Card className="border-emerald-400/30 p-4"><p className="font-semibold">Você garantiu um brinde TV+ Express!</p><Link to="/app/tvplus-express" className="text-sm font-bold text-primary">Acompanhar meu código em TV+ Express</Link></Card>}
     {!isLoading && !live && <div role="status" className="flex flex-col gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div><p className="text-sm font-bold">🔧 Pagamentos em manutenção — voltamos já!</p>
-        <p className="mt-1 text-xs text-muted-foreground">A emissão de novos Pix está temporariamente indisponível. Consulte os aplicativos, preços e pedidos anteriores. As compras serão liberadas automaticamente quando o serviço normalizar.</p>
+      <div><p className="text-sm font-bold">🔧 Ativação de aplicativos em manutenção — voltamos já!</p>
+        <p className="mt-1 text-xs text-muted-foreground">Novas ativações estão pausadas por alguns instantes. Você pode consultar os aplicativos, os preços e as suas ativações anteriores. Pedidos já pagos continuam sendo entregues normalmente.</p>
       </div><Badge variant="outline" className="w-fit border-blue-400/30 text-blue-400">Sem cobranças</Badge>
     </div>}
     <div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-3">

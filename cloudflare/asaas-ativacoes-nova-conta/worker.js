@@ -280,6 +280,12 @@ async function activationEntitlement(request,env,account,admin=false){
  return claim&&claim.identity_hash===identity&&Number(claim.expires_at_ms)===expires?{allowed:true,kind:"trial",expiresAt:new Date(expires).toISOString()}:{allowed:false,kind:"verification_required",expiresAt:null};
 }
 
+const ACTIVATION_MAINTENANCE="🔧 Ativação de aplicativos em manutenção — voltamos já! Nenhuma cobrança foi criada.";
+/** Activation-only kill switch (APP_DB activation_config.live_activations_enabled), shared with the catalog worker. */
+async function activationsPaused(env){
+  const r=await env.APP_DB?.prepare("SELECT value FROM activation_config WHERE key='live_activations_enabled'").first().catch(()=>null);
+  return r?.value!=="true";
+}
 async function merchantReady(env,adminCanary=false){
   if(!env.NEW_ASAAS_DB||!env.APP_DB||!env.ASAAS_ATIVACOES_NOVA_API_KEY||
      !env.ACTIVATION_SERVICE)return false;
@@ -312,6 +318,7 @@ function dueDate(){
 }
 async function createCheckout(env,userId,input,adminCanary=false,trial=null,giftExpiresAt=0){
   if(!await merchantReady(env,adminCanary))return{status:503,body:{error:"checkout_indisponivel",charged:false}};
+  if(!adminCanary&&await activationsPaused(env))return{status:503,body:{error:ACTIVATION_MAINTENANCE,charged:false}};
   const appId=typeof input?.appId==="string"&&/^[A-Za-z0-9_-]{5,90}$/.test(input.appId)?
     input.appId:null;
   const mac=appId?activationIdentifier(appId,input?.mac):null;
@@ -551,7 +558,7 @@ async function submitWalletOrder(env,orderId){
  await db.prepare("UPDATE pix_orders SET status='needs_review',supplier_state='needs_review',last_error_code='wallet_supplier_unconfirmed',updated_at_ms=? WHERE order_id=? AND supplier_state='submitting' AND fulfill_nonce=?").bind(Date.now(),orderId,nonce).run();
 }
 function walletDependencies(env){
- return {authenticatedOwner,hasPaidEntitlement:async(request,owner)=>await isAuthorizedAdmin(request,owner)||await hasPaidAppEntitlement(request,owner),merchantReady:()=>merchantReady(env,false),asaasEnvironment:()=>{const host=asaasHost(env);return host?host.includes("sandbox")?"sandbox":"production":null},paymentCall:(path,options)=>paymentCall(env,path,options),macAddress,activationIdentifier,summarizeOrder:(order,withQr)=>summarizeOrder(env,order,withQr),submitWalletOrder:id=>submitWalletOrder(env,id)};
+ return {activationsPaused:()=>activationsPaused(env),authenticatedOwner,hasPaidEntitlement:async(request,owner)=>await isAuthorizedAdmin(request,owner)||await hasPaidAppEntitlement(request,owner),merchantReady:()=>merchantReady(env,false),asaasEnvironment:()=>{const host=asaasHost(env);return host?host.includes("sandbox")?"sandbox":"production":null},paymentCall:(path,options)=>paymentCall(env,path,options),macAddress,activationIdentifier,summarizeOrder:(order,withQr)=>summarizeOrder(env,order,withQr),submitWalletOrder:id=>submitWalletOrder(env,id)};
 }
 function annualDependencies(env){return {authenticatedOwner,hasPaidAppEntitlement,isAuthorizedAdmin,merchantReady,asaasHost,paymentCall:(path,opts)=>paymentCall(env,path,opts)};}
 function tvplusDependencies(env) {

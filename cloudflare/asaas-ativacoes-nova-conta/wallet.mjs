@@ -110,6 +110,7 @@ export async function spendWallet(env,owner,input,deps,ctx){
   if(!debit||existing.app_id!==appId||existing.mac_normalized!==mac||existing.amount_cents!==input.expectedCents)return reply({error:!debit&&existing.app_id===appId&&existing.mac_normalized===mac?"Já existe um pedido Pix para este aplicativo e MAC. Confira Minhas ativações antes de pagar com saldo.":"Pedido já existente. Consulte o histórico."},409);
   return reply(await deps.summarizeOrder(existing,false));
  }
+ if(deps.activationsPaused&&await deps.activationsPaused())return reply({error:"🔧 Ativação de aplicativos em manutenção — voltamos já! Nenhum saldo foi debitado."},503);
  if(!await deps.merchantReady())return reply({error:"Ativações temporariamente indisponíveis."},503);
  const app=await first(env.APP_DB,"SELECT app_id,sale_price_cents AS cents FROM app_catalog WHERE app_id=? AND is_active=1 AND sale_price_cents>=100",appId);
  if(!app||app.cents!==input.expectedCents)return reply({error:"O preço mudou. Atualize o catálogo antes de confirmar."},409);
