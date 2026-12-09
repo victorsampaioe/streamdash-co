@@ -79,7 +79,7 @@ function WhatsappArtRender() {
           return "";
         })(),
         (async () => {
-          const res = await fetch(BG + arenaSport + "-background-v2?image=1", { cache: "no-store" });
+          const res = await fetch(BG + arenaSport + "-background-v2?image=1", { cache: "no-store", headers: { authorization: "WA " + t } });
           if (!res.ok) throw Error("background");
           return URL.createObjectURL(await res.blob());
         })(),
