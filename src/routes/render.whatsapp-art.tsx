@@ -62,12 +62,14 @@ function WhatsappArtRender() {
   const { t } = Route.useSearch();
   const load = useServerFn(getWhatsappArtBundle);
   const [state, setState] = useState("Preparando arte…");
+  const [fixtures, setFixtures] = useState("");
   useEffect(() => {
     let cancelled = false;
     const done = (r: ArtResult) => { if (!cancelled) { window.__WA_ART = r; setState(r.status); } };
     (async () => {
       if (!t) return done({ status: "error", message: "missing_token" });
       const b = await load({ data: { token: t } });
+      if (!cancelled) setFixtures(JSON.stringify({ provider: b.providerRecords, fixtures: b.allFixtures }));
       const ufc = b.sport === "ufc";
       const arenaSport = b.sport === "football" ? "football-arena" : b.sport;
       const [logo, background] = await Promise.all([
@@ -107,5 +109,5 @@ function WhatsappArtRender() {
     })().catch((e) => done({ status: "error", message: e instanceof Error ? e.message.slice(0, 160) : "error" }));
     return () => { cancelled = true; };
   }, [t]);
-  return <div style={{ padding: 24, fontFamily: "sans-serif" }}>{state}</div>;
+  return <div style={{ padding: 24, fontFamily: "sans-serif" }}>{state}<pre id="wa-fixtures" style={{ display: "none" }}>{fixtures}</pre></div>;
 }

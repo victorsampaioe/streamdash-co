@@ -524,7 +524,8 @@ export const getWhatsappArtBundle = createServerFn({ method: "POST" })
     ]);
     const brand = brandResult.brands[0];
     // Two artworks at most per sport: football arena holds 8, the others 3.
-    const matches = feed.matches.slice(0, p.s === "football" ? 16 : 6);
+    const { pickFixturesForArt } = await import("@/lib/whatsapp-art-rank");
+    const matches = p.s === "football" ? pickFixturesForArt(feed.matches, 16) : feed.matches.slice(0, 6);
     const crestUrls = p.s === "ufc" ? [] : [...new Set(matches.flatMap((m) =>
       [m.homeBadge, m.awayBadge, m.homeBadgeFallback, m.awayBadgeFallback]))]
       .filter((u): u is string => typeof u === "string" && u.startsWith("https://"));
@@ -537,5 +538,8 @@ export const getWhatsappArtBundle = createServerFn({ method: "POST" })
       brand: { name: brand.name, whatsapp: brand.whatsapp, color: brand.color, logo,
         logoUrl: /^https:\/\//i.test(brand.logo_url) ? brand.logo_url : "" },
       matches, images,
+      // Light list of every fixture of the day, for checking what the provider sent.
+      allFixtures: feed.matches.map((m) => ({ home: m.home, away: m.away, league: m.league, time: m.time })),
+      providerRecords: feed.providerRecords,
     };
   });
