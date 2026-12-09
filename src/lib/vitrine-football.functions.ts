@@ -272,6 +272,13 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({data, context}) => {
     await requirePaidFeature(context);
+    const bearer=getRequest()?.headers.get("authorization")||"";
+    const publicKey=process.env.SUPABASE_PUBLISHABLE_KEY||"";
+    return loadVitrineSportMatches(data,{fixtureHeaders:bearer.startsWith("Bearer ")&&publicKey?{authorization:bearer,apikey:publicKey}:null});
+  });
+
+/** Shared fixture loader: the panel (user session) and the WhatsApp art renderer (signed token). */
+async function loadVitrineSportMatches(data:{date:string;leagues?:string[];refreshTransmissions?:boolean;sport:"football"|"basketball"|"ufc"},auth:{fixtureHeaders:Record<string,string>|null}){
     // Separate providers by sport; never mix fixture lists or research broadcasters.
     const dayInFortaleza=(delta=0)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));
     if(data.sport==="basketball"&&data.date!==dayInFortaleza())throw new Error("Os eventos desta modalidade estão disponíveis para hoje.");
@@ -316,13 +323,11 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
         throw Error("Não foi possível confirmar os eventos de basquete. Atualize novamente.");
       }
     }else{
-    const bearer=getRequest()?.headers.get("authorization")||"";
-    const publicKey=process.env.SUPABASE_PUBLISHABLE_KEY||"";
-    if(!bearer.startsWith("Bearer ")||!publicKey)throw new Error("Sessão indisponível. Entre novamente.");
+    if(!auth.fixtureHeaders)throw new Error("Sessão indisponível. Entre novamente.");
     let response:Response;
     try{
       response=await fetch("https://streammonitor-football-broadcast.victorsampaio133.workers.dev/fixtures",{
-        method:"POST",headers:{authorization:bearer,apikey:publicKey,"content-type":"application/json"},
+        method:"POST",headers:{...auth.fixtureHeaders,"content-type":"application/json"},
         body:JSON.stringify({date:data.date,sport:data.sport}),cache:"no-store",signal:AbortSignal.timeout(22000)
       });
     }catch{throw new Error("Não foi possível consultar os eventos agora. Tente atualizar novamente.");}
@@ -383,7 +388,7 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
       withoutBroadcast:matches.filter(m=>!m.broadcasts?.length).length,
       missingBadges:matches.filter(m=>!m.homeBadge||!m.awayBadge).length,
       missingKickoff:matches.filter(m=>!/^\d{2}:\d{2}$/.test(m.time)).length};
-  });
+}
 
 /** Resolve only known public image hosts. Do not turn the feature into a URL proxy. */
 function playerImageUrl(raw:unknown):string{
@@ -499,3 +504,38 @@ export const getVitrineSpotlightRoster=createServerFn({method:"POST"})
   }));
   return {configured:true,players:result};
  });
+
+/**
+ * Data for one automatic WhatsApp art (render page). Only a valid, unexpired
+ * token signed by the WhatsApp worker unlocks it; the token names the owner,
+ * sport, theme and day, so nothing here is chosen by the browser.
+ */
+export const getWhatsappArtBundle = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({ token: z.string().min(20).max(1200) }).parse(input))
+  .handler(async ({ data }) => {
+    const { verifyArtToken } = await import("@/lib/whatsapp-art-token.server");
+    const p = await verifyArtToken(data.token);
+    if (!p) throw new Error("invalid_token");
+    const { resolveCinematicBannerBrand } = await import("@/lib/vitrine-cinematic.functions");
+    const { inlineVettedImages, isAllowedPosterImageUrl } = await import("@/lib/vitrine-football-export.functions");
+    const [brandResult, feed] = await Promise.all([
+      resolveCinematicBannerBrand(p.o),
+      loadVitrineSportMatches({ date: p.d, sport: p.s }, { fixtureHeaders: { "x-wa-auth": data.token } }),
+    ]);
+    const brand = brandResult.brands[0];
+    // Two artworks at most per sport: football arena holds 8, the others 3.
+    const matches = feed.matches.slice(0, p.s === "football" ? 16 : 6);
+    const crestUrls = p.s === "ufc" ? [] : [...new Set(matches.flatMap((m) =>
+      [m.homeBadge, m.awayBadge, m.homeBadgeFallback, m.awayBadgeFallback]))]
+      .filter((u): u is string => typeof u === "string" && u.startsWith("https://"));
+    const logoUrl = /^https:\/\//i.test(brand.logo_url) && isAllowedPosterImageUrl(brand.logo_url) ? brand.logo_url : "";
+    const images = await inlineVettedImages(logoUrl ? [...crestUrls, logoUrl] : crestUrls, p.d, feed.crestProofs);
+    const logo = logoUrl ? images[logoUrl] ?? "" : "";
+    if (logoUrl) delete images[logoUrl];
+    return {
+      sport: p.s, theme: p.th, day: p.d,
+      brand: { name: brand.name, whatsapp: brand.whatsapp, color: brand.color, logo,
+        logoUrl: /^https:\/\//i.test(brand.logo_url) ? brand.logo_url : "" },
+      matches, images,
+    };
+  });

@@ -42,5 +42,5 @@ export function parseFeedRequest(raw: string, nowMs: number) {
   const since = Date.parse(String(body?.since ?? ""));
   if (!Number.isFinite(since) || nowMs - since > 7 * 86400_000) return null;
   const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && UUID.test(x)).slice(0, 2000) : []) as string[];
-  return { since: new Date(since).toISOString(), alertOwners: ids(body.alertOwners), reminderOwners: ids(body.reminderOwners) };
+  return { since: new Date(since).toISOString(), alertOwners: ids(body.alertOwners), reminderOwners: ids(body.reminderOwners), artOwners: ids(body.artOwners) };
 }

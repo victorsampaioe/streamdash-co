@@ -13,7 +13,7 @@ import { PremiumGate } from "@/components/subscription/premium-gate";
 import { useServerFn } from "@tanstack/react-start";
 import { sendMyDigestNow } from "@/lib/digest.functions";
 import { testTelegramChat } from "@/lib/telegram-verify.functions";
-import { WhatsAppAlertsCard } from "@/components/alerts/whatsapp-alerts-card";
+import { Link } from "@tanstack/react-router";
 
 
 
@@ -117,9 +117,12 @@ export default function AlertsPage() {
         </div>
       )}
 
-      <PremiumGate title="Avisos no WhatsApp bloqueados">
-        <WhatsAppAlertsCard />
-      </PremiumGate>
+      <Link to="/app/whatsapp" className="flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 hover:bg-emerald-500/15">
+        <span className="text-2xl">📲</span>
+        <span className="flex-1 text-sm"><span className="font-semibold">Novo: avisos e artes no WhatsApp</span>
+          <span className="block text-muted-foreground">Quedas, lembretes, ativações e a arte dos jogos do dia com a sua marca.</span></span>
+        <span className="text-sm font-semibold text-emerald-500">Configurar →</span>
+      </Link>
 
       <PremiumGate title="Cadastro do Telegram bloqueado">
         <Card className="p-4 sm:p-6 space-y-4">

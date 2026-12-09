@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Activity, LayoutDashboard, ServerIcon, Bell, Users, LogOut, Sun, Moon, Search, Plus, CreditCard, Gift, Radio, ShieldAlert, Trophy, Lock, Menu, Send, Bot, Sparkles, BookOpen, Globe, ShoppingBag, Zap, Gauge, Braces, Smartphone, Wallet, KeyRound, Film, ChevronDown, ChevronRight, Settings2 } from "lucide-react";
+import { Activity, MessageCircle, LayoutDashboard, ServerIcon, Bell, Users, LogOut, Sun, Moon, Search, Plus, CreditCard, Gift, Radio, ShieldAlert, Trophy, Lock, Menu, Send, Bot, Sparkles, BookOpen, Globe, ShoppingBag, Zap, Gauge, Braces, Smartphone, Wallet, KeyRound, Film, ChevronDown, ChevronRight, Settings2 } from "lucide-react";
 import { SubscriptionBanner } from "@/components/subscription/subscription-banner";
 import { ConversionReminders } from "@/components/subscription/conversion-reminders";
 import { TelegramBanner } from "@/components/telegram-banner";
@@ -194,6 +194,7 @@ function useNavItems() {
     { to: "/app/falhas", label: "Radar de Falhas", icon: Gauge },
     { to: "/app/radar-bloqueios", label: "Radar Inteligente DNS", icon: ShieldAlert },
     { to: "/app/alerts", label: "Alertas", icon: Bell },
+    { to: "/app/whatsapp", label: "WhatsApp · Novidade", icon: MessageCircle },
     { to: "/app/diagnostico", label: "Diagnóstico", icon: Activity },
 
     { to: "/app/radar", label: "Radar Brasil", icon: Radio },
@@ -257,6 +258,7 @@ const MAIN_NAV=[
  {to:"/app/ativacao-anual",label:"Ativação anual"},
  {to:"/app/sorteios",label:"Sorteios"},
  {to:"/app/servers",label:"Meus servidores"},
+ {to:"/app/whatsapp",label:"WhatsApp · Novidade"},
 ] as const;
 const NAV_GROUPS=[
  {name:"Artes e vitrines",icon:Sparkles,routes:["/vitrine-futebol","/vitrine-basquete","/vitrine-ufc","/vitrine-precos","/vitrine-banner","/vitrine-noticias","/vitrine-ai","/vitrine-video-modelos"]},

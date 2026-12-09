@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageCircle, Send, CheckCircle2 } from "lucide-react";
+import { MessageCircle, Send, CheckCircle2, Image as ImageIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,16 @@ import { vitrineSession } from "@/lib/backend/selected/vitrine-session";
 
 export const WHATSAPP_API = "https://streammonitor-whatsapp.victorsampaio133.workers.dev";
 
-type Settings = { phone: string; enabled: boolean; alerts: boolean; reminders: boolean; activations: boolean };
+type ArtTheme = "blue" | "purple" | "red";
+type Settings = {
+  phone: string; enabled: boolean; alerts: boolean; reminders: boolean; activations: boolean;
+  artFootball: boolean; artBasketball: boolean; artUfc: boolean; artTheme: ArtTheme;
+};
+const THEMES: { id: ArtTheme; label: string; swatch: string }[] = [
+  { id: "purple", label: "Arena Roxa", swatch: "linear-gradient(135deg,#3b0764,#d65bff)" },
+  { id: "blue", label: "Arena Azul", swatch: "linear-gradient(135deg,#0b1f4d,#146df2)" },
+  { id: "red", label: "Arena Vermelha", swatch: "linear-gradient(135deg,#450a0a,#ff404c)" },
+];
 
 async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const s = await vitrineSession();
@@ -42,7 +51,8 @@ export function WhatsAppAlertsCard() {
     queryFn: () => call<{ settings: Settings | null; serviceReady: boolean }>("/v1/settings"),
     staleTime: 30_000,
   });
-  const [form, setForm] = useState<Settings>({ phone: "", enabled: true, alerts: true, reminders: true, activations: true });
+  const [form, setForm] = useState<Settings>({ phone: "", enabled: true, alerts: true, reminders: true, activations: true,
+    artFootball: true, artBasketball: false, artUfc: false, artTheme: "purple" });
   useEffect(() => {
     if (q.data?.settings) setForm({ ...q.data.settings, phone: pretty(q.data.settings.phone) });
   }, [q.data?.settings]);
@@ -63,7 +73,8 @@ export function WhatsAppAlertsCard() {
 
   const saved = q.data?.settings;
   const dirty = !saved || digits(saved.phone) !== digits(form.phone).replace(/^(?=\d{10,11}$)/, "55") ||
-    saved.enabled !== form.enabled || saved.alerts !== form.alerts || saved.reminders !== form.reminders || saved.activations !== form.activations;
+    saved.enabled !== form.enabled || saved.alerts !== form.alerts || saved.reminders !== form.reminders || saved.activations !== form.activations ||
+    saved.artFootball !== form.artFootball || saved.artBasketball !== form.artBasketball || saved.artUfc !== form.artUfc || saved.artTheme !== form.artTheme;
   const set = (k: keyof Settings) => (v: boolean) => setForm((f) => ({ ...f, [k]: v }));
 
   return (
@@ -103,6 +114,41 @@ export function WhatsAppAlertsCard() {
                 <span className="text-sm"><span className="font-medium">{title}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
               </label>
             ))}
+          </div>
+
+          <div className={`space-y-3 rounded-xl border border-violet-500/30 bg-violet-500/5 p-4 ${form.enabled ? "" : "opacity-50"}`}>
+            <div className="flex items-start gap-2">
+              <ImageIcon className="mt-0.5 h-5 w-5 text-violet-400" />
+              <div>
+                <p className="font-semibold">Artes do dia no WhatsApp</p>
+                <p className="text-xs text-muted-foreground">Todo dia, a partir das 7h, a arte dos jogos chega pronta com a sua logo e o seu WhatsApp (cadastre em Minha conta → Minha logo e WhatsApp). Só chega quando houver jogos.</p>
+              </div>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {([
+                ["artFootball", "⚽ Futebol", "Até 16 jogos, em 2 artes"],
+                ["artBasketball", "🏀 Basquete", "Principais jogos do dia"],
+                ["artUfc", "🥊 UFC", "Só em dia de evento"],
+              ] as const).map(([k, title, hint]) => (
+                <label key={k} className="flex items-start gap-3 rounded-lg border p-3">
+                  <Switch checked={form[k]} disabled={!form.enabled} onCheckedChange={set(k)} />
+                  <span className="text-sm"><span className="font-medium">{title}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
+                </label>
+              ))}
+            </div>
+            <div>
+              <p className="mb-2 text-sm font-medium">Tema da arte de futebol</p>
+              <div className="flex flex-wrap gap-2">
+                {THEMES.map((t) => (
+                  <button key={t.id} type="button" disabled={!form.enabled} aria-pressed={form.artTheme === t.id}
+                    onClick={() => setForm((f) => ({ ...f, artTheme: t.id }))}
+                    className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${form.artTheme === t.id ? "border-violet-400 ring-2 ring-violet-400/50" : "border-border"}`}>
+                    <span className="h-5 w-5 rounded-full border border-white/30" style={{ background: t.swatch }} />{t.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">Basquete e UFC usam o fundo oficial de cada modalidade.</p>
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2">

@@ -107,6 +107,21 @@ async function inlineUrl(url:string):Promise<string|null>{
     return data;
   }catch{return null;}
 }
+/** Server-side use (WhatsApp art renderer): same allowlist and crest proofs. */
+export async function inlineVettedImages(urls:string[],date?:string,crestProofs?:Record<string,string>){
+  const {verifyFootballCrestUrl}=await import("@/lib/vitrine-football-crest-proof.server");
+  const proofKey=process.env.FOOTBALL_CREST_PROOF_SECRET||process.env.FTWB_API_KEY||"";
+  const unique=[...new Set(urls)].filter(url=>
+    isAllowedPosterImageUrl(url) ||
+    (!!date&&!!crestProofs?.[url]&&verifyFootballCrestUrl(url,date,crestProofs[url],proofKey))
+  );
+  const images:Record<string,string>={};
+  for(let i=0;i<unique.length;i+=8){
+    const pairs=await Promise.all(unique.slice(i,i+8).map(async url=>[url,await inlineUrl(url)] as const));
+    for(const [url,inline] of pairs)if(inline)images[url]=inline;
+  }
+  return images;
+}
 export const getVitrineFootballExportImages=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
   .inputValidator((input:unknown)=>z.object({

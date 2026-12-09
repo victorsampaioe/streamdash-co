@@ -38,3 +38,23 @@ CREATE TABLE IF NOT EXISTS wa_contacts(
   status TEXT NOT NULL,
   checked_ms INTEGER NOT NULL
 );
+-- artes do dia
+ALTER TABLE wa_settings ADD COLUMN art_football INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE wa_settings ADD COLUMN art_basketball INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE wa_settings ADD COLUMN art_ufc INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE wa_settings ADD COLUMN art_theme TEXT NOT NULL DEFAULT 'purple';
+ALTER TABLE wa_outbox ADD COLUMN media_key TEXT;
+CREATE TABLE IF NOT EXISTS wa_art_jobs(
+  owner_id TEXT NOT NULL,
+  sport TEXT NOT NULL CHECK(sport IN('football','basketball','ufc')),
+  day TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN('pending','running','done','empty','error')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  test INTEGER NOT NULL DEFAULT 0,
+  theme TEXT,
+  phone TEXT,
+  error TEXT,
+  created_ms INTEGER NOT NULL,
+  updated_ms INTEGER NOT NULL,
+  PRIMARY KEY(owner_id,sport,day)
+);

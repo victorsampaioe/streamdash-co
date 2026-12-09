@@ -218,7 +218,7 @@ export const getCinematicBannerDetail=createServerFn({method:"POST"})
  * The service client runs only server-side, with an explicit owner_id
  * predicate on EVERY read, regardless of RLS availability.
  */
-async function resolveCinematicBannerBrand(ownerId:string){
+export async function resolveCinematicBannerBrand(ownerId:string){
     const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
     const db=supabaseAdmin as any;
     // Many resellers already uploaded their logo in the player, help

@@ -7,10 +7,15 @@
  *   globais e por número, intervalo aleatório entre mensagens e avisos do
  *   mesmo cliente agrupados numa única mensagem.
  * - Sem WHAPI_TOKEN configurado nada é enviado (a fila só acumula).
+ * - Artes do dia: um navegador da Cloudflare abre /render/whatsapp-art com
+ *   um token assinado e devolve a mesma arte do estúdio (JPEG), guardada no
+ *   R2 até o envio.
  */
 const AUTH_BASE = "https://yiwyfiaqehhmngqngxvx.supabase.co";
 const SITE = "https://streammonitor.site";
 const WHAPI = "https://gate.whapi.cloud";
+const SPORTS = ["football", "basketball", "ufc"];
+const THEMES = ["blue", "purple", "red"];
 const ORIGINS = new Set(["https://streammonitor.site", "https://www.streammonitor.site"]);
 
 export const LIMITS = {
@@ -28,6 +33,9 @@ export const LIMITS = {
   staleAlertMs: 3 * 3600_000,
   ownerQueueMax: 40,
   testsPerDay: 3,
+  artJobsPerRun: 3,
+  artFromHour: 7,        // artes do dia: geradas a partir das 7h (Brasília)
+  artUntilHour: 11,
 };
 
 const cors = (origin) => ({
@@ -53,6 +61,7 @@ const bool = (v, d) => (typeof v === "boolean" ? (v ? 1 : 0) : d);
 const esc = (s, n = 120) => String(s ?? "").replace(/[*_~`]/g, "").slice(0, n);
 const brTime = (ms) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
 const brDate = (ms) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(ms));
+const brDay = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
 const brHour = (ms) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }).format(new Date(ms)));
 function duration(ms) {
   const m = Math.max(1, Math.round(ms / 60000));
@@ -116,16 +125,29 @@ export const msg = {
     const label = id.includes("@") ? "Gmail" : "MAC";
     const head = `*${esc(a.app_name, 60)}*\n${label}: ${esc(id, 80)}`;
     if (a.status === "submitted") return `📲 *Ativação enviada*\n\n${head}\n\nO pedido foi enviado ao fornecedor. Avisamos aqui quando ativar.`;
-    if (a.status === "activated") return `✅ *Aplicativo ativado!*\n\n${head}${a.expires_at ? `\nVálido até: ${esc(a.expires_at, 30)}` : ""}\n\nJá pode abrir o aplicativo e usar.`;
+    if (a.status === "activated") return `🎉 *Ativação confirmada!*\n\n✅ *${esc(a.app_name, 60)}* está ativo e pronto para usar.\n\n📱 ${label}: ${esc(id, 80)}${a.expires_at ? `\n📅 Válido até: ${esc(a.expires_at, 30)}` : ""}\n\n👉 Feche e abra o aplicativo de novo para carregar a ativação.\n\nObrigado por ativar com o *Stream Monitor*! 💙`;
     return `⚠️ *Problema na ativação*\n\n${head}\n\nO fornecedor não confirmou a ativação. Nossa equipe vai verificar — se precisar, fale com o suporte pelo painel.`;
   },
 };
+
+export function artCaption(sport, day, i, n) {
+  const [y, m, d] = day.split("-");
+  const head = sport === "football" ? "⚽ *Jogos de hoje*" : sport === "basketball" ? "🏀 *Basquete hoje*" : "🥊 *UFC hoje*";
+  return `${head} — ${d}/${m}${n > 1 ? ` (${i + 1}/${n})` : ""}\n\nArte pronta com a sua marca: é só repassar aos seus clientes ou postar no status! 📲`;
+}
 
 /* ---------------- signed feed from the site ---------------- */
 async function signingKey(db) {
   const raw = await getState(db, "signing_private_jwk");
   if (!raw) return null;
   return crypto.subtle.importKey("jwk", JSON.parse(raw), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+}
+const hexOf = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+async function artToken(env, payload) {
+  const key = await signingKey(env.WA_DB);
+  if (!key) throw new Error("no_signing_key");
+  const b64 = btoa(JSON.stringify(payload)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return b64 + "." + hexOf(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(b64)));
 }
 async function signedFeed(env, payload) {
   const key = await signingKey(env.WA_DB);
@@ -144,18 +166,20 @@ async function signedFeed(env, payload) {
 /* ---------------- collect events ---------------- */
 async function collect(env) {
   const db = env.WA_DB, now = Date.now();
-  const subs = (await db.prepare("SELECT owner_id,phone,alerts,reminders,activations FROM wa_settings WHERE enabled=1").all()).results || [];
+  const subs = (await db.prepare("SELECT owner_id,phone,alerts,reminders,activations,art_football,art_basketball,art_ufc FROM wa_settings WHERE enabled=1").all()).results || [];
   if (!subs.length) return { owners: 0 };
   const byOwner = new Map(subs.map((s) => [s.owner_id, s]));
 
   // 1) Server incidents + subscription reminders (from the site, signed).
   const alertOwners = subs.filter((s) => s.alerts).map((s) => s.owner_id);
   const reminderOwners = subs.filter((s) => s.reminders).map((s) => s.owner_id);
+  const artOwners = subs.filter((s) => s.art_football || s.art_basketball || s.art_ufc).map((s) => s.owner_id);
   let feedInfo = "skipped";
-  if (alertOwners.length || reminderOwners.length) {
+  if (alertOwners.length || reminderOwners.length || artOwners.length) {
     const cursor = Number(await getState(db, "feed_since_ms")) || now - 120_000;
     try {
-      const feed = await signedFeed(env, { ts: now, since: new Date(cursor - 120_000).toISOString(), alertOwners, reminderOwners });
+      const feed = await signedFeed(env, { ts: now, since: new Date(cursor - 120_000).toISOString(), alertOwners, reminderOwners, artOwners });
+      if (Array.isArray(feed.activeArtOwners)) await setState(db, "art_active_owners", JSON.stringify(feed.activeArtOwners));
       for (const i of feed.incidents || []) {
         const s = byOwner.get(i.owner_id);
         if (!s?.alerts) continue;
@@ -262,6 +286,25 @@ async function sendText(env, phone, body) {
   return { status: res.status, ok: res.ok && data?.sent !== false, id: data?.message?.id || data?.id || null };
 }
 
+function toBase64(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+async function sendImage(env, to, key, caption) {
+  const obj = await env.WA_MEDIA?.get(key);
+  if (!obj) return { status: 404, ok: false };
+  const bytes = new Uint8Array(await obj.arrayBuffer());
+  const res = await fetch(WHAPI + "/messages/image", {
+    method: "POST",
+    headers: { authorization: "Bearer " + env.WHAPI_TOKEN, "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ to, media: "data:image/jpeg;base64," + toBase64(bytes), mime_type: "image/jpeg", caption }),
+    signal: AbortSignal.timeout(60000),
+  });
+  const data = await res.json().catch(() => null);
+  return { status: res.status, ok: res.ok && data?.sent !== false, id: data?.message?.id || data?.id || null };
+}
+
 async function dispatch(env) {
   const db = env.WA_DB, now = Date.now();
   if (!env.WHAPI_TOKEN) return { sent: 0, reason: "no_token" };
@@ -312,10 +355,12 @@ async function dispatchLocked(env, now) {
       await db.prepare("UPDATE wa_outbox SET not_before_ms=? WHERE phone=? AND status='queued' AND not_before_ms<?").bind(last + LIMITS.perPhoneGapMs, phone, last + LIMITS.perPhoneGapMs).run();
       continue;
     }
-    const rows = (await db.prepare(
-      "SELECT id,text,attempts FROM wa_outbox WHERE phone=? AND status='queued' AND not_before_ms<=? ORDER BY created_ms LIMIT ?"
+    let rows = (await db.prepare(
+      "SELECT id,text,attempts,media_key FROM wa_outbox WHERE phone=? AND status='queued' AND not_before_ms<=? ORDER BY created_ms LIMIT ?"
     ).bind(phone, Date.now(), LIMITS.mergeMax).all()).results || [];
     if (!rows.length) continue;
+    // An image always goes alone; texts after it wait for the next slot.
+    rows = rows[0].media_key ? [rows[0]] : rows.filter((x) => !x.media_key);
     const to = await resolveWaId(env, phone);
     if (to && typeof to === "object") break; // contact check unavailable: try next minute
     if (!to) {
@@ -324,7 +369,7 @@ async function dispatchLocked(env, now) {
     }
     if (sent > 0) await sleep(LIMITS.minGapMs + Math.floor(Math.random() * (LIMITS.maxGapMs - LIMITS.minGapMs)));
     let r;
-    try { r = await sendText(env, to, mergeTexts(rows)); }
+    try { r = rows[0].media_key ? await sendImage(env, to, rows[0].media_key, rows[0].text) : await sendText(env, to, mergeTexts(rows)); }
     catch (e) { r = { status: 0, ok: false }; }
     const ids = rows.map((x) => x.id);
     const marks = ids.map(() => "?").join(",");
@@ -334,6 +379,7 @@ async function dispatchLocked(env, now) {
         db.prepare("UPDATE wa_outbox SET status='sent',sent_ms=?,provider_id=?,attempts=attempts+1 WHERE id=?").bind(t, r.id, ids[0]),
         ...(ids.length > 1 ? [db.prepare(`UPDATE wa_outbox SET status='merged',sent_ms=?,provider_id=? WHERE id IN (${ids.slice(1).map(() => "?").join(",")})`).bind(t, r.id, ...ids.slice(1))] : []),
       ]);
+      if (rows[0].media_key) await env.WA_MEDIA?.delete(rows[0].media_key).catch(() => {});
       sent++; budget--;
       continue;
     }
@@ -350,6 +396,148 @@ async function dispatchLocked(env, now) {
   return { sent };
 }
 
+/* ---------------- daily arts (Cloudflare Browser Rendering, raw CDP) ---------------- */
+async function browserSession(env) {
+  const acq = await env.BROWSER.fetch("https://fake.host/v1/devtools/browser?keep_alive=180000", { method: "POST" });
+  const text = await acq.text();
+  if (acq.status !== 200) throw new Error("browser_acquire_" + acq.status + " " + text.slice(0, 80));
+  const { sessionId } = JSON.parse(text);
+  const res = await env.BROWSER.fetch(`https://fake.host/v1/devtools/browser/${sessionId}`, { headers: { Upgrade: "websocket" } });
+  const ws = res.webSocket;
+  if (!ws) throw new Error("browser_ws_" + res.status);
+  ws.accept();
+  let seq = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (ev) => {
+    let m;
+    try { m = JSON.parse(typeof ev.data === "string" ? ev.data : new TextDecoder().decode(ev.data)); } catch { return; }
+    const p = m.id && pending.get(m.id);
+    if (!p) return;
+    pending.delete(m.id);
+    m.error ? p.reject(new Error(m.error.message || "cdp_error")) : p.resolve(m.result);
+  });
+  ws.addEventListener("close", () => { for (const p of pending.values()) p.reject(new Error("browser_closed")); pending.clear(); });
+  const send = (method, params = {}, session) => new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params, ...(session ? { sessionId: session } : {}) }));
+    setTimeout(() => { if (pending.delete(id)) reject(new Error("cdp_timeout " + method)); }, 90_000);
+  });
+  return { send, close: async () => { await send("Browser.close").catch(() => {}); try { ws.close(); } catch {} } };
+}
+
+async function renderArt(cdp, url) {
+  const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+  try {
+    await cdp.send("Page.navigate", { url }, sessionId);
+    const started = Date.now();
+    while (Date.now() - started < 150_000) {
+      await sleep(3000);
+      const r = await cdp.send("Runtime.evaluate", { returnByValue: true, expression:
+        "window.__WA_ART?JSON.stringify({status:window.__WA_ART.status,n:(window.__WA_ART.images||[]).length,games:window.__WA_ART.games,message:window.__WA_ART.message}):''" }, sessionId);
+      const v = r?.result?.value;
+      if (!v) continue;
+      const meta = JSON.parse(v);
+      if (meta.status !== "ok") return meta;
+      const images = [];
+      for (let i = 0; i < meta.n; i++) {
+        const x = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `window.__WA_ART.images[${i}]` }, sessionId);
+        images.push(x?.result?.value || "");
+      }
+      return { ...meta, images };
+    }
+    return { status: "error", message: "render_timeout" };
+  } finally {
+    await cdp.send("Target.closeTarget", { targetId }).catch(() => {});
+  }
+}
+
+function dataUrlBytes(dataUrl) {
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl || "");
+  if (!m) return null;
+  const bin = atob(m[1]);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Create today's jobs (07h–11h) for active subscribers that chose arts. */
+async function seedArtJobs(env, now) {
+  const db = env.WA_DB, day = brDay(now), h = brHour(now);
+  if (h < LIMITS.artFromHour || h >= LIMITS.artUntilHour) return 0;
+  const active = new Set(JSON.parse((await getState(db, "art_active_owners")) || "[]"));
+  const rows = (await db.prepare("SELECT owner_id,art_football,art_basketball,art_ufc FROM wa_settings WHERE enabled=1 AND (art_football=1 OR art_basketball=1 OR art_ufc=1)").all()).results || [];
+  let n = 0;
+  for (const r of rows) {
+    if (!active.has(r.owner_id)) continue;
+    for (const [sport, on] of [["football", r.art_football], ["basketball", r.art_basketball], ["ufc", r.art_ufc]]) {
+      if (!on) continue;
+      const x = await db.prepare("INSERT OR IGNORE INTO wa_art_jobs(owner_id,sport,day,status,attempts,test,created_ms,updated_ms) VALUES(?,?,?,'pending',0,0,?,?)")
+        .bind(r.owner_id, sport, day, now, now).run();
+      n += x.meta?.changes || 0;
+    }
+  }
+  return n;
+}
+
+async function runArtJobs(env) {
+  const db = env.WA_DB, now = Date.now();
+  if (!env.BROWSER || !env.WA_MEDIA) return { arts: "unavailable" };
+  const seeded = await seedArtJobs(env, now);
+  // Daily jobs only inside the morning window; test jobs any time.
+  const inWindow = brHour(now) >= LIMITS.artFromHour && brHour(now) < LIMITS.artUntilHour;
+  const jobs = (await db.prepare(
+    "SELECT owner_id,sport,day,attempts,test,theme,phone FROM wa_art_jobs WHERE status='pending' AND (test=1 OR (day=? AND ?=1)) ORDER BY test DESC,created_ms LIMIT ?"
+  ).bind(brDay(now), inWindow ? 1 : 0, LIMITS.artJobsPerRun).all()).results || [];
+  if (!jobs.length) return { seeded, rendered: 0 };
+  await db.prepare("INSERT OR IGNORE INTO wa_state(key,value,updated_ms) VALUES('art_lock','0',?)").bind(now).run();
+  const lock = await db.prepare("UPDATE wa_state SET value=?,updated_ms=? WHERE key='art_lock' AND CAST(value AS INTEGER)<?")
+    .bind(String(now + 8 * 60_000), now, now).run();
+  if (!lock.meta?.changes) return { seeded, rendered: 0, reason: "locked" };
+  let cdp = null, rendered = 0;
+  try {
+    cdp = await browserSession(env);
+    for (const job of jobs) {
+      const key = [job.owner_id, job.sport, job.day];
+      await db.prepare("UPDATE wa_art_jobs SET status='running',attempts=attempts+1,updated_ms=? WHERE owner_id=? AND sport=? AND day=?").bind(Date.now(), ...key).run();
+      let status = "error", error = null;
+      try {
+        const s = await db.prepare("SELECT phone,art_theme FROM wa_settings WHERE owner_id=?").bind(job.owner_id).first();
+        const phone = job.phone || s?.phone;
+        if (!phone) throw new Error("no_phone");
+        const theme = THEMES.includes(job.theme) ? job.theme : THEMES.includes(s?.art_theme) ? s.art_theme : "purple";
+        const token = await artToken(env, { o: job.owner_id, s: job.sport, th: theme, d: job.day, exp: Date.now() + 15 * 60_000 });
+        const r = await renderArt(cdp, `${SITE}/render/whatsapp-art?t=${encodeURIComponent(token)}`);
+        if (r.status === "ok" && r.images.length) {
+          const n = r.images.length;
+          for (const [i, img] of r.images.entries()) {
+            const bytes = dataUrlBytes(img);
+            if (!bytes) continue;
+            const mediaKey = `art/${job.day}/${job.owner_id}/${job.sport}-${i + 1}-${Date.now()}.jpg`;
+            await env.WA_MEDIA.put(mediaKey, bytes, { httpMetadata: { contentType: "image/jpeg" } });
+            await db.prepare(
+              "INSERT OR IGNORE INTO wa_outbox(id,dedupe_key,owner_id,phone,kind,text,status,attempts,not_before_ms,created_ms,media_key) VALUES(?,?,?,?,?,?,'queued',0,?,?,?)"
+            ).bind(crypto.randomUUID(), `art:${job.owner_id}:${job.sport}:${job.day}:${i + 1}${job.test ? ":t" + Date.now() : ""}`,
+              job.owner_id, phone, job.test ? "test" : "art", artCaption(job.sport, job.day, i, n), Date.now(), Date.now() + i, mediaKey).run();
+          }
+          status = "done"; rendered++;
+        } else if (r.status === "empty") status = "empty";
+        else error = String(r.message || r.status).slice(0, 120);
+      } catch (e) { error = String(e?.message || e).slice(0, 120); }
+      const final = status === "error" && job.attempts + 1 < 3 ? "pending" : status;
+      await db.prepare("UPDATE wa_art_jobs SET status=?,error=?,updated_ms=? WHERE owner_id=? AND sport=? AND day=?").bind(final, error, Date.now(), ...key).run();
+    }
+  } catch (e) {
+    await setState(db, "art_error", String(e?.message || e).slice(0, 160));
+    await db.prepare("UPDATE wa_art_jobs SET status='pending',updated_ms=? WHERE status='running'").bind(Date.now()).run();
+  } finally {
+    if (cdp) await cdp.close();
+    await db.prepare("UPDATE wa_state SET value='0',updated_ms=? WHERE key='art_lock'").bind(Date.now()).run();
+  }
+  return { seeded, rendered };
+}
+
 /* ---------------- HTTP API for the panel ---------------- */
 async function handleApi(request, env, origin, url) {
   if (url.pathname === "/health") return respond({ ok: true, configured: !!env.WHAPI_TOKEN }, 200, origin);
@@ -361,8 +549,9 @@ async function handleApi(request, env, origin, url) {
   const db = env.WA_DB;
 
   if (request.method === "GET" && url.pathname === "/v1/settings") {
-    const row = await db.prepare("SELECT phone,enabled,alerts,reminders,activations FROM wa_settings WHERE owner_id=?").bind(owner).first();
-    return respond({ settings: row ? { phone: row.phone, enabled: !!row.enabled, alerts: !!row.alerts, reminders: !!row.reminders, activations: !!row.activations } : null,
+    const row = await db.prepare("SELECT phone,enabled,alerts,reminders,activations,art_football,art_basketball,art_ufc,art_theme FROM wa_settings WHERE owner_id=?").bind(owner).first();
+    return respond({ settings: row ? { phone: row.phone, enabled: !!row.enabled, alerts: !!row.alerts, reminders: !!row.reminders, activations: !!row.activations,
+      artFootball: !!row.art_football, artBasketball: !!row.art_basketball, artUfc: !!row.art_ufc, artTheme: THEMES.includes(row.art_theme) ? row.art_theme : "purple" } : null,
       serviceReady: !!env.WHAPI_TOKEN }, 200, origin);
   }
   if (request.method === "POST" && url.pathname === "/v1/settings") {
@@ -379,9 +568,12 @@ async function handleApi(request, env, origin, url) {
       if (wa === null) return respond({ error: "Esse número não tem WhatsApp. Confira o DDD e os dígitos." }, 400, origin);
     }
     await db.prepare(
-      "INSERT INTO wa_settings(owner_id,phone,enabled,alerts,reminders,activations,created_ms,updated_ms) VALUES(?,?,?,?,?,?,?,?) " +
-      "ON CONFLICT(owner_id) DO UPDATE SET phone=excluded.phone,enabled=excluded.enabled,alerts=excluded.alerts,reminders=excluded.reminders,activations=excluded.activations,updated_ms=excluded.updated_ms"
-    ).bind(owner, finalPhone, enabled, bool(input?.alerts, 1), bool(input?.reminders, 1), bool(input?.activations, 1), now, now).run();
+      "INSERT INTO wa_settings(owner_id,phone,enabled,alerts,reminders,activations,art_football,art_basketball,art_ufc,art_theme,created_ms,updated_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) " +
+      "ON CONFLICT(owner_id) DO UPDATE SET phone=excluded.phone,enabled=excluded.enabled,alerts=excluded.alerts,reminders=excluded.reminders,activations=excluded.activations," +
+      "art_football=excluded.art_football,art_basketball=excluded.art_basketball,art_ufc=excluded.art_ufc,art_theme=excluded.art_theme,updated_ms=excluded.updated_ms"
+    ).bind(owner, finalPhone, enabled, bool(input?.alerts, 1), bool(input?.reminders, 1), bool(input?.activations, 1),
+      bool(input?.artFootball, 0), bool(input?.artBasketball, 0), bool(input?.artUfc, 0),
+      THEMES.includes(input?.artTheme) ? input.artTheme : "purple", now, now).run();
     if (enabled && (!prev || !prev.enabled || prev.phone !== finalPhone))
       await enqueue(db, { owner, phone: finalPhone, kind: "welcome", key: `welcome:${owner}:${finalPhone}:${brDate(now)}`, text: msg.welcome() });
     return respond({ ok: true, phone: finalPhone }, 200, origin);
@@ -416,6 +608,8 @@ export default {
       try { c = await collect(env); } catch (e) { await setState(env.WA_DB, "collect_error", String(e?.message || e).slice(0, 120)).catch(() => {}); }
       try { d = await dispatch(env); } catch (e) { await setState(env.WA_DB, "dispatch_error", String(e?.message || e).slice(0, 120)).catch(() => {}); }
       await setState(env.WA_DB, "last_run", JSON.stringify({ at: new Date().toISOString(), c, d })).catch(() => {});
+      try { const a = await runArtJobs(env); await setState(env.WA_DB, "last_art_run", JSON.stringify({ at: new Date().toISOString(), ...a })); }
+      catch (e) { await setState(env.WA_DB, "art_error", String(e?.message || e).slice(0, 160)).catch(() => {}); }
     })());
   },
 };

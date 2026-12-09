@@ -1,0 +1,111 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { z } from "zod";
+import { useServerFn } from "@tanstack/react-start";
+import { getWhatsappArtBundle } from "@/lib/vitrine-football.functions";
+import { prepareTransparentLogo } from "@/lib/vitrine-image";
+import { resolveMatchesWithAvailableBadges } from "@/lib/vitrine-football-verified-badges";
+import { drawBasketballPng, drawUfcPng, drawFootballArenaPng } from "@/lib/vitrine-football-canvas-fallback";
+import type { FootballMatch } from "@/lib/vitrine-football.functions";
+
+/**
+ * Headless renderer for the daily WhatsApp arts. Opened only by the
+ * WhatsApp worker's browser with a short-lived signed token. Produces the
+ * same canvas artwork as the Vitrine studio and exposes it as JPEG data
+ * URLs on window.__WA_ART. Not linked anywhere and not indexed.
+ */
+export const Route = createFileRoute("/render/whatsapp-art")({
+  validateSearch: (s: Record<string, unknown>) => z.object({ t: z.string().max(1200).optional() }).parse(s),
+  head: () => ({ meta: [{ title: "Arte" }, { name: "robots", content: "noindex,nofollow" }] }),
+  component: WhatsappArtRender,
+});
+
+type ArtResult = { status: "ok"; images: string[]; games: number } | { status: "empty" } | { status: "error"; message: string };
+declare global { interface Window { __WA_ART?: ArtResult } }
+
+const BG = "https://streammonitor-football-broadcast.victorsampaio133.workers.dev/";
+
+function loadImg(src: string, cors: boolean): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    if (cors) img.crossOrigin = "anonymous";
+    const t = setTimeout(() => reject(Error("timeout")), 15000);
+    img.onload = () => { clearTimeout(t); resolve(img); };
+    img.onerror = () => { clearTimeout(t); reject(Error("image")); };
+    img.src = src;
+  });
+}
+async function toPngDataUrl(src: string, max = 1200): Promise<string> {
+  const img = await loadImg(src, /^https?:/i.test(src));
+  const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(img.naturalWidth * scale)); c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/png");
+}
+async function compactCrest(src: string) { try { return await toPngDataUrl(src, 192); } catch { return ""; } }
+async function toJpeg(file: File, size = 1440): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loadImg(url, false);
+    const scale = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.86);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function WhatsappArtRender() {
+  const { t } = Route.useSearch();
+  const load = useServerFn(getWhatsappArtBundle);
+  const [state, setState] = useState("Preparando arte…");
+  useEffect(() => {
+    let cancelled = false;
+    const done = (r: ArtResult) => { if (!cancelled) { window.__WA_ART = r; setState(r.status); } };
+    (async () => {
+      if (!t) return done({ status: "error", message: "missing_token" });
+      const b = await load({ data: { token: t } });
+      const ufc = b.sport === "ufc";
+      const arenaSport = b.sport === "football" ? "football-arena" : b.sport;
+      const [logo, background] = await Promise.all([
+        (async () => {
+          for (const src of [b.brand.logo, b.brand.logoUrl]) {
+            if (!src) continue;
+            try { return await prepareTransparentLogo(await toPngDataUrl(src), true, ufc); } catch { /* try next */ }
+          }
+          return "";
+        })(),
+        (async () => {
+          const res = await fetch(BG + arenaSport + "-background-v2?image=1", { cache: "no-store" });
+          if (!res.ok) throw Error("background");
+          return URL.createObjectURL(await res.blob());
+        })(),
+      ]);
+      const crest: Record<string, string> = {};
+      await Promise.all(Object.entries(b.images).map(async ([url, data]) => { crest[url] = await compactCrest(data); }));
+      const matches = ufc ? (b.matches as FootballMatch[]) : resolveMatchesWithAvailableBadges(b.matches as FootballMatch[], crest).visible;
+      if (!matches.length) return done({ status: "empty" });
+      const size = b.sport === "football" ? 8 : 3;
+      const groups: FootballMatch[][] = [];
+      for (let i = 0; i < matches.length && groups.length < 2; i += size) groups.push(matches.slice(i, i + size));
+      const accent = b.sport !== "football" ? "#ff8500" : b.theme === "purple" ? "#d65bff" : b.theme === "red" ? "#ff404c"
+        : /^#[0-9a-f]{6}$/i.test(b.brand.color || "") ? b.brand.color : "#146df2";
+      const draw = ufc ? drawUfcPng : b.sport === "basketball" ? drawBasketballPng : drawFootballArenaPng;
+      const images: string[] = [];
+      for (const [i, group] of groups.entries()) {
+        const file = await draw({
+          matches: group, day: b.day, accent, logo, contact: b.brand.whatsapp || "", name: b.brand.name || "",
+          filename: `whatsapp-${b.sport}-${b.day}-${i + 1}.png`, playerPhoto: "", basketballBackground: background,
+          kind: "today", arenaTheme: b.theme,
+        });
+        images.push(await toJpeg(file));
+      }
+      done({ status: "ok", images, games: matches.length });
+    })().catch((e) => done({ status: "error", message: e instanceof Error ? e.message.slice(0, 160) : "error" }));
+    return () => { cancelled = true; };
+  }, [t]);
+  return <div style={{ padding: 24, fontFamily: "sans-serif" }}>{state}</div>;
+}

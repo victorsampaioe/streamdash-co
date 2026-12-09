@@ -69,6 +69,7 @@ import { Route as EsActivacionDeAplicacionesRouteImport } from './routes/es.acti
 import { Route as EsMonitoreoDnsRouteImport } from './routes/es.monitoreo-dns'
 import { Route as EsMonitoreoIptvRouteImport } from './routes/es.monitoreo-iptv'
 import { Route as EsRevendedoresRouteImport } from './routes/es.revendedores'
+import { Route as RenderWhatsappArtRouteImport } from './routes/render.whatsapp-art'
 import { Route as StatusSlugRouteImport } from './routes/status.$slug'
 import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
 import { Route as Char91DotmcpChar93InvokeToolToolRouteImport } from './routes/[.mcp]/invoke-tool/$tool'
@@ -103,6 +104,7 @@ import { Route as AuthenticatedAppStoreRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedAppStreamDoctorRouteImport } from './routes/_authenticated/app.stream-doctor'
 import { Route as AuthenticatedAppSubscriptionRouteImport } from './routes/_authenticated/app.subscription'
 import { Route as AuthenticatedAppTvplusExpressRouteImport } from './routes/_authenticated/app.tvplus-express'
+import { Route as AuthenticatedAppWhatsappRouteImport } from './routes/_authenticated/app.whatsapp'
 import { Route as ApiPublicAccountAvailabilityRouteImport } from './routes/api/public/account-availability'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicLoginRouteImport } from './routes/api/public/login'
@@ -487,6 +489,11 @@ const EsRevendedoresRoute = EsRevendedoresRouteImport.update({
   path: '/es/revendedores',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RenderWhatsappArtRoute = RenderWhatsappArtRouteImport.update({
+  id: '/render/whatsapp-art',
+  path: '/render/whatsapp-art',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StatusSlugRoute = StatusSlugRouteImport.update({
   id: '/status/$slug',
   path: '/status/$slug',
@@ -675,6 +682,12 @@ const AuthenticatedAppTvplusExpressRoute =
   AuthenticatedAppTvplusExpressRouteImport.update({
     id: '/tvplus-express',
     path: '/tvplus-express',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
+const AuthenticatedAppWhatsappRoute =
+  AuthenticatedAppWhatsappRouteImport.update({
+    id: '/whatsapp',
+    path: '/whatsapp',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
 const ApiPublicAccountAvailabilityRoute =
@@ -1137,6 +1150,7 @@ export interface FileRoutesByFullPath {
   '/es/monitoreo-dns': typeof EsMonitoreoDnsRoute
   '/es/monitoreo-iptv': typeof EsMonitoreoIptvRoute
   '/es/revendedores': typeof EsRevendedoresRoute
+  '/render/whatsapp-art': typeof RenderWhatsappArtRoute
   '/status/$slug': typeof StatusSlugRoute
   '/en/': typeof EnIndexRoute
   '/es/': typeof EsIndexRoute
@@ -1172,6 +1186,7 @@ export interface FileRoutesByFullPath {
   '/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/app/subscription': typeof AuthenticatedAppSubscriptionRoute
   '/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
+  '/app/whatsapp': typeof AuthenticatedAppWhatsappRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1303,6 +1318,7 @@ export interface FileRoutesByTo {
   '/es/monitoreo-dns': typeof EsMonitoreoDnsRoute
   '/es/monitoreo-iptv': typeof EsMonitoreoIptvRoute
   '/es/revendedores': typeof EsRevendedoresRoute
+  '/render/whatsapp-art': typeof RenderWhatsappArtRoute
   '/status/$slug': typeof StatusSlugRoute
   '/en': typeof EnIndexRoute
   '/es': typeof EsIndexRoute
@@ -1338,6 +1354,7 @@ export interface FileRoutesByTo {
   '/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/app/subscription': typeof AuthenticatedAppSubscriptionRoute
   '/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
+  '/app/whatsapp': typeof AuthenticatedAppWhatsappRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1472,6 +1489,7 @@ export interface FileRoutesById {
   '/es/monitoreo-dns': typeof EsMonitoreoDnsRoute
   '/es/monitoreo-iptv': typeof EsMonitoreoIptvRoute
   '/es/revendedores': typeof EsRevendedoresRoute
+  '/render/whatsapp-art': typeof RenderWhatsappArtRoute
   '/status/$slug': typeof StatusSlugRoute
   '/en/': typeof EnIndexRoute
   '/es/': typeof EsIndexRoute
@@ -1507,6 +1525,7 @@ export interface FileRoutesById {
   '/_authenticated/app/stream-doctor': typeof AuthenticatedAppStreamDoctorRoute
   '/_authenticated/app/subscription': typeof AuthenticatedAppSubscriptionRoute
   '/_authenticated/app/tvplus-express': typeof AuthenticatedAppTvplusExpressRoute
+  '/_authenticated/app/whatsapp': typeof AuthenticatedAppWhatsappRoute
   '/api/public/account-availability': typeof ApiPublicAccountAvailabilityRoute
   '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/login': typeof ApiPublicLoginRoute
@@ -1641,6 +1660,7 @@ export interface FileRouteTypes {
     | '/es/monitoreo-dns'
     | '/es/monitoreo-iptv'
     | '/es/revendedores'
+    | '/render/whatsapp-art'
     | '/status/$slug'
     | '/en/'
     | '/es/'
@@ -1676,6 +1696,7 @@ export interface FileRouteTypes {
     | '/app/stream-doctor'
     | '/app/subscription'
     | '/app/tvplus-express'
+    | '/app/whatsapp'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -1807,6 +1828,7 @@ export interface FileRouteTypes {
     | '/es/monitoreo-dns'
     | '/es/monitoreo-iptv'
     | '/es/revendedores'
+    | '/render/whatsapp-art'
     | '/status/$slug'
     | '/en'
     | '/es'
@@ -1842,6 +1864,7 @@ export interface FileRouteTypes {
     | '/app/stream-doctor'
     | '/app/subscription'
     | '/app/tvplus-express'
+    | '/app/whatsapp'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -1975,6 +1998,7 @@ export interface FileRouteTypes {
     | '/es/monitoreo-dns'
     | '/es/monitoreo-iptv'
     | '/es/revendedores'
+    | '/render/whatsapp-art'
     | '/status/$slug'
     | '/en/'
     | '/es/'
@@ -2010,6 +2034,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/stream-doctor'
     | '/_authenticated/app/subscription'
     | '/_authenticated/app/tvplus-express'
+    | '/_authenticated/app/whatsapp'
     | '/api/public/account-availability'
     | '/api/public/health'
     | '/api/public/login'
@@ -2130,6 +2155,7 @@ export interface RootRouteChildren {
   EsMonitoreoDnsRoute: typeof EsMonitoreoDnsRoute
   EsMonitoreoIptvRoute: typeof EsMonitoreoIptvRoute
   EsRevendedoresRoute: typeof EsRevendedoresRoute
+  RenderWhatsappArtRoute: typeof RenderWhatsappArtRoute
   StatusSlugRoute: typeof StatusSlugRoute
   EnIndexRoute: typeof EnIndexRoute
   EsIndexRoute: typeof EsIndexRoute
@@ -2614,6 +2640,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EsRevendedoresRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/render/whatsapp-art': {
+      id: '/render/whatsapp-art'
+      path: '/render/whatsapp-art'
+      fullPath: '/render/whatsapp-art'
+      preLoaderRoute: typeof RenderWhatsappArtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/status/$slug': {
       id: '/status/$slug'
       path: '/status/$slug'
@@ -2850,6 +2883,13 @@ declare module '@tanstack/react-router' {
       path: '/tvplus-express'
       fullPath: '/app/tvplus-express'
       preLoaderRoute: typeof AuthenticatedAppTvplusExpressRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
+    '/_authenticated/app/whatsapp': {
+      id: '/_authenticated/app/whatsapp'
+      path: '/whatsapp'
+      fullPath: '/app/whatsapp'
+      preLoaderRoute: typeof AuthenticatedAppWhatsappRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
     '/api/public/account-availability': {
@@ -3409,6 +3449,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppStreamDoctorRoute: typeof AuthenticatedAppStreamDoctorRoute
   AuthenticatedAppSubscriptionRoute: typeof AuthenticatedAppSubscriptionRoute
   AuthenticatedAppTvplusExpressRoute: typeof AuthenticatedAppTvplusExpressRoute
+  AuthenticatedAppWhatsappRoute: typeof AuthenticatedAppWhatsappRoute
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
   AuthenticatedAppAdminAplicativosParceirosRoute: typeof AuthenticatedAppAdminAplicativosParceirosRoute
   AuthenticatedAppAdminAtivacoesRoute: typeof AuthenticatedAppAdminAtivacoesRoute
@@ -3458,6 +3499,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppStreamDoctorRoute: AuthenticatedAppStreamDoctorRoute,
   AuthenticatedAppSubscriptionRoute: AuthenticatedAppSubscriptionRoute,
   AuthenticatedAppTvplusExpressRoute: AuthenticatedAppTvplusExpressRoute,
+  AuthenticatedAppWhatsappRoute: AuthenticatedAppWhatsappRoute,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,
   AuthenticatedAppAdminAplicativosParceirosRoute:
     AuthenticatedAppAdminAplicativosParceirosRoute,
@@ -3595,6 +3637,7 @@ const rootRouteChildren: RootRouteChildren = {
   EsMonitoreoDnsRoute: EsMonitoreoDnsRoute,
   EsMonitoreoIptvRoute: EsMonitoreoIptvRoute,
   EsRevendedoresRoute: EsRevendedoresRoute,
+  RenderWhatsappArtRoute: RenderWhatsappArtRoute,
   StatusSlugRoute: StatusSlugRoute,
   EnIndexRoute: EnIndexRoute,
   EsIndexRoute: EsIndexRoute,

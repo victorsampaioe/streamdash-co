@@ -58,7 +58,14 @@ export const Route = createFileRoute("/api/public/whatsapp/feed")({
           expiring = expiringReminders(subs, now);
         }
 
-        return Response.json({ now: new Date(now).toISOString(), incidents, expiring },
+        // Arts are a subscriber feature: the worker only renders for these.
+        let activeArtOwners: string[] = [];
+        if (req.artOwners.length) {
+          const { getActiveOwnerIds } = await import("@/lib/service-status.server");
+          activeArtOwners = [...(await getActiveOwnerIds(req.artOwners))];
+        }
+
+        return Response.json({ now: new Date(now).toISOString(), incidents, expiring, activeArtOwners },
           { headers: { "cache-control": "no-store" } });
       },
     },
