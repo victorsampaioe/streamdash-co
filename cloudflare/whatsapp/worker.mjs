@@ -1,0 +1,377 @@
+/**
+ * Stream Monitor — avisos pelo WhatsApp (Whapi.Cloud)
+ *
+ * - Clientes ativam o número no painel (opt-in explícito, por tipo de aviso).
+ * - Eventos entram numa fila (D1) com chave única: nunca duplica.
+ * - O envio é lento de propósito para não derrubar o número: limites
+ *   globais e por número, intervalo aleatório entre mensagens e avisos do
+ *   mesmo cliente agrupados numa única mensagem.
+ * - Sem WHAPI_TOKEN configurado nada é enviado (a fila só acumula).
+ */
+const AUTH_BASE = "https://yiwyfiaqehhmngqngxvx.supabase.co";
+const SITE = "https://streammonitor.site";
+const WHAPI = "https://gate.whapi.cloud";
+const ORIGINS = new Set(["https://streammonitor.site", "https://www.streammonitor.site"]);
+
+export const LIMITS = {
+  perMinute: 6,          // envios (mensagens) por minuto, no total
+  perHour: 90,
+  perDayDefault: 300,    // pode subir aos poucos via wa_state.daily_cap
+  perPhoneHour: 6,
+  perPhoneDay: 25,
+  recipientsPerRun: 5,
+  minGapMs: 6000,        // intervalo aleatório entre duas mensagens
+  maxGapMs: 10000,
+  runBudgetMs: 48000,    // cada execução (1/min) para antes disso
+  mergeMax: 6,           // avisos do mesmo cliente juntados numa mensagem
+  staleAlertMs: 3 * 3600_000,
+  ownerQueueMax: 40,
+  testsPerDay: 3,
+};
+
+const cors = (origin) => ({
+  "access-control-allow-origin": ORIGINS.has(origin) ? origin : "https://streammonitor.site",
+  "access-control-allow-methods": "GET,POST,OPTIONS",
+  "access-control-allow-headers": "authorization,content-type,x-sm-public-key,apikey",
+  "access-control-max-age": "600",
+  "cache-control": "no-store",
+  vary: "Origin",
+});
+const respond = (body, status = 200, origin = "") =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", ...cors(origin) } });
+
+/* ---------------- helpers ---------------- */
+export function normalizePhone(value) {
+  const d = String(value ?? "").replace(/\D/g, "");
+  if (d.length === 10 || d.length === 11) return "55" + d;
+  if (d.length >= 12 && d.length <= 15) return d;
+  return null;
+}
+const uuidOk = (s) => typeof s === "string" && /^[0-9a-f-]{36}$/i.test(s);
+const bool = (v, d) => (typeof v === "boolean" ? (v ? 1 : 0) : d);
+const esc = (s, n = 120) => String(s ?? "").replace(/[*_~`]/g, "").slice(0, n);
+const brTime = (ms) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
+const brDate = (ms) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(ms));
+const brHour = (ms) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }).format(new Date(ms)));
+function duration(ms) {
+  const m = Math.max(1, Math.round(ms / 60000));
+  if (m < 60) return m + " min";
+  const h = Math.floor(m / 60), r = m % 60;
+  return h + "h" + (r ? String(r).padStart(2, "0") : "");
+}
+/** Next moment inside 09:00–20:59 (Brasília) for non-urgent reminders. */
+export function businessHours(ms) {
+  const h = brHour(ms);
+  if (h >= 9 && h < 21) return ms;
+  const add = h < 9 ? (9 - h) : (24 - h + 9);
+  return Math.floor(ms / 3600_000) * 3600_000 + add * 3600_000;
+}
+
+async function getState(db, key) {
+  return (await db.prepare("SELECT value FROM wa_state WHERE key=?").bind(key).first())?.value ?? null;
+}
+async function setState(db, key, value) {
+  await db.prepare("INSERT INTO wa_state(key,value,updated_ms) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_ms=excluded.updated_ms")
+    .bind(key, String(value), Date.now()).run();
+}
+
+async function userFromRequest(request) {
+  const bearer = request.headers.get("authorization") || "";
+  const key = request.headers.get("x-sm-public-key") || request.headers.get("apikey") || "";
+  if (!/^Bearer [A-Za-z0-9._-]{30,8192}$/.test(bearer) || !/^[A-Za-z0-9._-]{15,4096}$/.test(key)) return null;
+  const res = await fetch(AUTH_BASE + "/auth/v1/user", {
+    headers: { authorization: bearer, apikey: key }, signal: AbortSignal.timeout(7000),
+    cf: { cacheTtl: 0, cacheEverything: false },
+  });
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  return uuidOk(data?.id) ? data.id : null;
+}
+
+export async function enqueue(db, { owner, phone, kind, text, key, notBefore }) {
+  const now = Date.now();
+  const queued = await db.prepare("SELECT COUNT(*) n FROM wa_outbox WHERE owner_id=? AND status='queued'").bind(owner).first();
+  if ((queued?.n ?? 0) >= LIMITS.ownerQueueMax) return false;
+  const r = await db.prepare(
+    "INSERT OR IGNORE INTO wa_outbox(id,dedupe_key,owner_id,phone,kind,text,status,attempts,not_before_ms,created_ms) VALUES(?,?,?,?,?,?,'queued',0,?,?)"
+  ).bind(crypto.randomUUID(), key, owner, phone, kind, text.slice(0, 3500), notBefore ?? now, now).run();
+  return !!r.meta?.changes;
+}
+
+/* ---------------- messages ---------------- */
+export const msg = {
+  welcome: () =>
+    "✅ *Avisos do Stream Monitor ativados!*\n\nEste número vai receber:\n• quedas e retornos dos seus servidores\n• lembretes da sua assinatura\n• o andamento das ativações de aplicativos\n\nPara parar, desligue em *Alertas → WhatsApp* no painel.\nSalve este número nos seus contatos para receber tudo certinho. 💙",
+  test: () => "🔔 *Teste do Stream Monitor*\n\nTudo certo! Os avisos do painel vão chegar neste número.",
+  down: (i) => `🔴 *Servidor fora do ar*\n\n*${esc(i.server_name)}* (${esc(i.host)})\nParou de responder às ${brTime(i.startedMs)}.\n\nVocê recebe outro aviso quando ele voltar.`,
+  up: (i) => `🟢 *Servidor voltou*\n\n*${esc(i.server_name)}* (${esc(i.host)})\nNormalizou às ${brTime(i.endedMs)} — ficou fora por ${duration(i.endedMs - i.startedMs)}.`,
+  sub: (days, expiresMs) =>
+    days > 1 ? `⏰ *Sua assinatura vence em ${days} dias* (${brDate(expiresMs)}).\n\nRenove em ${SITE}/app/subscription para não parar o monitoramento.`
+    : days === 1 ? `⏰ *Sua assinatura vence amanhã* (${brDate(expiresMs)}).\n\nRenove em ${SITE}/app/subscription para não parar o monitoramento.`
+    : days === 0 ? `⚠️ *Sua assinatura vence hoje.*\n\nRenove em ${SITE}/app/subscription para manter monitoramento, alertas e ativações.`
+    : `🔕 *Sua assinatura venceu.*\n\nO monitoramento e os alertas foram pausados. Renove em ${SITE}/app/subscription para voltar.`,
+  activation: (a) => {
+    const id = String(a.mac ?? "");
+    const label = id.includes("@") ? "Gmail" : "MAC";
+    const head = `*${esc(a.app_name, 60)}*\n${label}: ${esc(id, 80)}`;
+    if (a.status === "submitted") return `📲 *Ativação enviada*\n\n${head}\n\nO pedido foi enviado ao fornecedor. Avisamos aqui quando ativar.`;
+    if (a.status === "activated") return `✅ *Aplicativo ativado!*\n\n${head}${a.expires_at ? `\nVálido até: ${esc(a.expires_at, 30)}` : ""}\n\nJá pode abrir o aplicativo e usar.`;
+    return `⚠️ *Problema na ativação*\n\n${head}\n\nO fornecedor não confirmou a ativação. Nossa equipe vai verificar — se precisar, fale com o suporte pelo painel.`;
+  },
+};
+
+/* ---------------- signed feed from the site ---------------- */
+async function signingKey(db) {
+  const raw = await getState(db, "signing_private_jwk");
+  if (!raw) return null;
+  return crypto.subtle.importKey("jwk", JSON.parse(raw), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+}
+async function signedFeed(env, payload) {
+  const key = await signingKey(env.WA_DB);
+  if (!key) throw new Error("no_signing_key");
+  const body = JSON.stringify(payload);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(body)));
+  const hex = [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const res = await fetch((env.FEED_URL || SITE + "/api/public/whatsapp/feed"), {
+    method: "POST", headers: { "content-type": "application/json", "x-wa-signature": hex }, body,
+    signal: AbortSignal.timeout(20000), cf: { cacheTtl: 0, cacheEverything: false },
+  });
+  if (!res.ok) throw new Error("feed_http_" + res.status);
+  return res.json();
+}
+
+/* ---------------- collect events ---------------- */
+async function collect(env) {
+  const db = env.WA_DB, now = Date.now();
+  const subs = (await db.prepare("SELECT owner_id,phone,alerts,reminders,activations FROM wa_settings WHERE enabled=1").all()).results || [];
+  if (!subs.length) return { owners: 0 };
+  const byOwner = new Map(subs.map((s) => [s.owner_id, s]));
+
+  // 1) Server incidents + subscription reminders (from the site, signed).
+  const alertOwners = subs.filter((s) => s.alerts).map((s) => s.owner_id);
+  const reminderOwners = subs.filter((s) => s.reminders).map((s) => s.owner_id);
+  let feedInfo = "skipped";
+  if (alertOwners.length || reminderOwners.length) {
+    const cursor = Number(await getState(db, "feed_since_ms")) || now - 120_000;
+    try {
+      const feed = await signedFeed(env, { ts: now, since: new Date(cursor - 120_000).toISOString(), alertOwners, reminderOwners });
+      for (const i of feed.incidents || []) {
+        const s = byOwner.get(i.owner_id);
+        if (!s?.alerts) continue;
+        const startedMs = Date.parse(i.started_at), endedMs = i.ended_at ? Date.parse(i.ended_at) : null;
+        const ev = { ...i, startedMs, endedMs };
+        if (!endedMs && now - startedMs < LIMITS.staleAlertMs)
+          await enqueue(db, { owner: i.owner_id, phone: s.phone, kind: "alert", key: `inc:${i.id}:down`, text: msg.down(ev) });
+        if (endedMs && now - endedMs < LIMITS.staleAlertMs)
+          await enqueue(db, { owner: i.owner_id, phone: s.phone, kind: "alert", key: `inc:${i.id}:up`, text: msg.up(ev) });
+      }
+      for (const e of feed.expiring || []) {
+        const s = byOwner.get(e.owner_id);
+        if (!s?.reminders || ![3, 1, 0, -1].includes(e.days)) continue;
+        const expiresMs = Date.parse(e.expires_at);
+        await enqueue(db, { owner: e.owner_id, phone: s.phone, kind: "reminder",
+          key: `sub:${e.subscription_id}:${e.expires_at.slice(0, 10)}:${e.days}`,
+          text: msg.sub(e.days, expiresMs), notBefore: businessHours(now) });
+      }
+      await setState(db, "feed_since_ms", Date.parse(feed.now) || now);
+      feedInfo = `${(feed.incidents || []).length}i/${(feed.expiring || []).length}s`;
+      await setState(db, "feed_error", "none");
+    } catch (e) {
+      feedInfo = "error";
+      await setState(db, "feed_error", String(e?.message || e).slice(0, 120));
+    }
+  }
+
+  // 2) App activations (Cloudflare D1, same account).
+  let acts = 0;
+  const actOwners = subs.filter((s) => s.activations).map((s) => s.owner_id);
+  if (env.APP_DB && actOwners.length) {
+    let cursor = Number(await getState(db, "act_since_ms"));
+    if (!cursor) { cursor = now; await setState(db, "act_since_ms", now); }
+    let maxSeen = cursor;
+    for (let k = 0; k < actOwners.length; k += 90) {
+      const chunk = actOwners.slice(k, k + 90);
+      const rows = (await env.APP_DB.prepare(
+        `SELECT request_id,owner_user_id,app_name,mac,status,updated_at_ms,expires_at FROM activation_requests WHERE updated_at_ms>? AND owner_user_id IN (${chunk.map(() => "?").join(",")}) ORDER BY updated_at_ms LIMIT 200`
+      ).bind(cursor, ...chunk).all()).results || [];
+      for (const a of rows) {
+        maxSeen = Math.max(maxSeen, Number(a.updated_at_ms) || 0);
+        const status = a.status === "submitted" || a.status === "activated" ? a.status
+          : ["incorrect", "needs_review", "failed"].includes(a.status) ? "problem" : null;
+        if (!status) continue;
+        const s = byOwner.get(a.owner_user_id);
+        if (await enqueue(db, { owner: a.owner_user_id, phone: s.phone, kind: "activation",
+          key: `act:${a.request_id}:${status}`, text: msg.activation({ ...a, status: status === "problem" ? "problem" : status }) })) acts++;
+      }
+    }
+    if (maxSeen > cursor) await setState(db, "act_since_ms", maxSeen);
+  }
+  return { owners: subs.length, feed: feedInfo, acts };
+}
+
+/* ---------------- dispatch with limits ---------------- */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function countSent(db, sinceMs, phone) {
+  const q = phone
+    ? db.prepare("SELECT COUNT(*) n FROM wa_outbox WHERE phone=? AND status='sent' AND sent_ms>?").bind(phone, sinceMs)
+    : db.prepare("SELECT COUNT(*) n FROM wa_outbox WHERE status='sent' AND sent_ms>?").bind(sinceMs);
+  return (await q.first())?.n ?? 0;
+}
+export function mergeTexts(rows) {
+  if (rows.length === 1) return rows[0].text;
+  return `📬 *Stream Monitor — ${rows.length} avisos*\n\n` + rows.map((r) => r.text).join("\n\n— — —\n\n");
+}
+
+async function sendText(env, phone, body) {
+  const res = await fetch(WHAPI + "/messages/text", {
+    method: "POST",
+    headers: { authorization: "Bearer " + env.WHAPI_TOKEN, "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ to: phone, body, typing_time: 2, no_link_preview: true }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const data = await res.json().catch(() => null);
+  return { status: res.status, ok: res.ok && data?.sent !== false, id: data?.message?.id || data?.id || null };
+}
+
+async function dispatch(env) {
+  const db = env.WA_DB, now = Date.now();
+  if (!env.WHAPI_TOKEN) return { sent: 0, reason: "no_token" };
+  if ((await getState(db, "sending_enabled")) === "false") return { sent: 0, reason: "disabled" };
+  if (Number(await getState(db, "paused_until_ms")) > now) return { sent: 0, reason: "paused" };
+
+  await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='stale' WHERE status='queued' AND kind='alert' AND created_ms<?")
+    .bind(now - LIMITS.staleAlertMs).run();
+  // Owners that switched off (or changed number) never receive queued items.
+  await db.prepare(
+    "UPDATE wa_outbox SET status='skipped',last_error='opted_out' WHERE status='queued' AND kind NOT IN('test') AND NOT EXISTS(" +
+    "SELECT 1 FROM wa_settings s WHERE s.owner_id=wa_outbox.owner_id AND s.enabled=1 AND s.phone=wa_outbox.phone)"
+  ).run();
+
+  // Only one dispatcher at a time (the cron fires every minute).
+  await db.prepare("INSERT OR IGNORE INTO wa_state(key,value,updated_ms) VALUES('dispatch_lock','0',?)").bind(now).run();
+  const lock = await db.prepare("UPDATE wa_state SET value=?,updated_ms=? WHERE key='dispatch_lock' AND CAST(value AS INTEGER)<?")
+    .bind(String(now + 58_000), now, now).run();
+  if (!lock.meta?.changes) return { sent: 0, reason: "locked" };
+  try { return await dispatchLocked(env, now); }
+  finally { await db.prepare("UPDATE wa_state SET value='0',updated_ms=? WHERE key='dispatch_lock'").bind(Date.now()).run(); }
+}
+
+async function dispatchLocked(env, now) {
+  const db = env.WA_DB;
+  const dayCap = Number(await getState(db, "daily_cap")) || LIMITS.perDayDefault;
+  let budget = Math.min(
+    LIMITS.recipientsPerRun,
+    LIMITS.perMinute - await countSent(db, now - 60_000),
+    LIMITS.perHour - await countSent(db, now - 3600_000),
+    dayCap - await countSent(db, now - 86400_000),
+  );
+  if (budget <= 0) return { sent: 0, reason: "rate_limit" };
+
+  const phones = (await db.prepare(
+    "SELECT phone,MIN(created_ms) first FROM wa_outbox WHERE status='queued' AND not_before_ms<=? GROUP BY phone ORDER BY first LIMIT 20"
+  ).bind(now).all()).results || [];
+  let sent = 0;
+  for (const { phone } of phones) {
+    if (budget <= 0 || Date.now() - now > LIMITS.runBudgetMs - LIMITS.maxGapMs) break;
+    if (await countSent(db, now - 3600_000, phone) >= LIMITS.perPhoneHour ||
+        await countSent(db, now - 86400_000, phone) >= LIMITS.perPhoneDay) {
+      await db.prepare("UPDATE wa_outbox SET not_before_ms=? WHERE phone=? AND status='queued'").bind(now + 30 * 60_000, phone).run();
+      continue;
+    }
+    const rows = (await db.prepare(
+      "SELECT id,text,attempts FROM wa_outbox WHERE phone=? AND status='queued' AND not_before_ms<=? ORDER BY created_ms LIMIT ?"
+    ).bind(phone, Date.now(), LIMITS.mergeMax).all()).results || [];
+    if (!rows.length) continue;
+    if (sent > 0) await sleep(LIMITS.minGapMs + Math.floor(Math.random() * (LIMITS.maxGapMs - LIMITS.minGapMs)));
+    let r;
+    try { r = await sendText(env, phone, mergeTexts(rows)); }
+    catch (e) { r = { status: 0, ok: false }; }
+    const ids = rows.map((x) => x.id);
+    const marks = ids.map(() => "?").join(",");
+    if (r.ok) {
+      const t = Date.now();
+      await db.batch([
+        db.prepare("UPDATE wa_outbox SET status='sent',sent_ms=?,provider_id=?,attempts=attempts+1 WHERE id=?").bind(t, r.id, ids[0]),
+        ...(ids.length > 1 ? [db.prepare(`UPDATE wa_outbox SET status='merged',sent_ms=?,provider_id=? WHERE id IN (${ids.slice(1).map(() => "?").join(",")})`).bind(t, r.id, ...ids.slice(1))] : []),
+      ]);
+      sent++; budget--;
+      continue;
+    }
+    if (r.status === 429) { await setState(db, "paused_until_ms", Date.now() + 10 * 60_000); await setState(db, "last_error", "429"); break; }
+    if ([401, 402, 403].includes(r.status)) { await setState(db, "paused_until_ms", Date.now() + 30 * 60_000); await setState(db, "last_error", "channel_" + r.status); break; }
+    if (r.status === 400 || r.status === 404) {
+      await db.prepare(`UPDATE wa_outbox SET status='dead',last_error=? WHERE id IN (${marks})`).bind("http_" + r.status, ...ids).run();
+      continue;
+    }
+    const attempts = Math.max(...rows.map((x) => x.attempts)) + 1;
+    await db.prepare(`UPDATE wa_outbox SET attempts=attempts+1,last_error=?,status=CASE WHEN attempts+1>=5 THEN 'dead' ELSE 'queued' END,not_before_ms=? WHERE id IN (${marks})`)
+      .bind("http_" + r.status, Date.now() + 2 ** attempts * 60_000, ...ids).run();
+  }
+  return { sent };
+}
+
+/* ---------------- HTTP API for the panel ---------------- */
+async function handleApi(request, env, origin, url) {
+  if (url.pathname === "/health") return respond({ ok: true, configured: !!env.WHAPI_TOKEN }, 200, origin);
+  if (!url.pathname.startsWith("/v1/")) return respond({ error: "not_found" }, 404, origin);
+  if (!env.WA_DB) return respond({ error: "unavailable" }, 503, origin);
+  let owner;
+  try { owner = await userFromRequest(request); } catch { return respond({ error: "auth_unavailable" }, 503, origin); }
+  if (!owner) return respond({ error: "Sessão expirada. Entre novamente." }, 401, origin);
+  const db = env.WA_DB;
+
+  if (request.method === "GET" && url.pathname === "/v1/settings") {
+    const row = await db.prepare("SELECT phone,enabled,alerts,reminders,activations FROM wa_settings WHERE owner_id=?").bind(owner).first();
+    return respond({ settings: row ? { phone: row.phone, enabled: !!row.enabled, alerts: !!row.alerts, reminders: !!row.reminders, activations: !!row.activations } : null,
+      serviceReady: !!env.WHAPI_TOKEN }, 200, origin);
+  }
+  if (request.method === "POST" && url.pathname === "/v1/settings") {
+    const input = await request.json().catch(() => null);
+    const phone = normalizePhone(input?.phone);
+    const enabled = bool(input?.enabled, 1);
+    if (enabled && !phone) return respond({ error: "Informe o WhatsApp com DDD, por exemplo: 85 99999-9999." }, 400, origin);
+    const prev = await db.prepare("SELECT phone,enabled FROM wa_settings WHERE owner_id=?").bind(owner).first();
+    const now = Date.now();
+    const finalPhone = phone || prev?.phone;
+    if (!finalPhone) return respond({ error: "Informe o WhatsApp com DDD." }, 400, origin);
+    await db.prepare(
+      "INSERT INTO wa_settings(owner_id,phone,enabled,alerts,reminders,activations,created_ms,updated_ms) VALUES(?,?,?,?,?,?,?,?) " +
+      "ON CONFLICT(owner_id) DO UPDATE SET phone=excluded.phone,enabled=excluded.enabled,alerts=excluded.alerts,reminders=excluded.reminders,activations=excluded.activations,updated_ms=excluded.updated_ms"
+    ).bind(owner, finalPhone, enabled, bool(input?.alerts, 1), bool(input?.reminders, 1), bool(input?.activations, 1), now, now).run();
+    if (enabled && (!prev || !prev.enabled || prev.phone !== finalPhone))
+      await enqueue(db, { owner, phone: finalPhone, kind: "welcome", key: `welcome:${owner}:${finalPhone}:${brDate(now)}`, text: msg.welcome() });
+    return respond({ ok: true, phone: finalPhone }, 200, origin);
+  }
+  if (request.method === "POST" && url.pathname === "/v1/test") {
+    const row = await db.prepare("SELECT phone,enabled FROM wa_settings WHERE owner_id=?").bind(owner).first();
+    if (!row?.enabled) return respond({ error: "Ative os avisos no WhatsApp primeiro." }, 400, origin);
+    const n = (await db.prepare("SELECT COUNT(*) n FROM wa_outbox WHERE owner_id=? AND kind='test' AND created_ms>?").bind(owner, Date.now() - 86400_000).first())?.n ?? 0;
+    if (n >= LIMITS.testsPerDay) return respond({ error: "Limite de testes de hoje atingido. Tente amanhã." }, 429, origin);
+    await enqueue(db, { owner, phone: row.phone, kind: "test", key: `test:${owner}:${Date.now()}`, text: msg.test() });
+    return respond({ ok: true, queued: true, serviceReady: !!env.WHAPI_TOKEN }, 200, origin);
+  }
+  return respond({ error: "not_found" }, 404, origin);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const origin = request.headers.get("origin") || "";
+    if (request.method === "OPTIONS") {
+      if (!ORIGINS.has(origin)) return new Response(null, { status: 403 });
+      return new Response(null, { status: 204, headers: cors(origin) });
+    }
+    if (origin && !ORIGINS.has(origin)) return respond({ error: "forbidden_origin" }, 403, origin);
+    try { return await handleApi(request, env, origin, url); }
+    catch { return respond({ error: "Não foi possível processar. Tente novamente." }, 503, origin); }
+  },
+  async scheduled(event, env, ctx) {
+    if (!env.WA_DB) return;
+    ctx.waitUntil((async () => {
+      let c = null, d = null;
+      try { c = await collect(env); } catch (e) { await setState(env.WA_DB, "collect_error", String(e?.message || e).slice(0, 120)).catch(() => {}); }
+      try { d = await dispatch(env); } catch (e) { await setState(env.WA_DB, "dispatch_error", String(e?.message || e).slice(0, 120)).catch(() => {}); }
+      await setState(env.WA_DB, "last_run", JSON.stringify({ at: new Date().toISOString(), c, d })).catch(() => {});
+    })());
+  },
+};

@@ -173,6 +173,7 @@ import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/publi
 import { Route as ApiPublicTmdbCatalogRouteImport } from './routes/api/public/tmdb/catalog'
 import { Route as ApiPublicVitrineExemplosSlugRouteImport } from './routes/api/public/vitrine-exemplos/$slug'
 import { Route as ApiPublicWebhooksMercadopagoRouteImport } from './routes/api/public/webhooks/mercadopago'
+import { Route as ApiPublicWhatsappFeedRouteImport } from './routes/api/public/whatsapp/feed'
 import { Route as AuthenticatedAppInteligenciaMediaIdRouteImport } from './routes/_authenticated/app.inteligencia.$media.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -1066,6 +1067,11 @@ const ApiPublicWebhooksMercadopagoRoute =
     path: '/api/public/webhooks/mercadopago',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicWhatsappFeedRoute = ApiPublicWhatsappFeedRouteImport.update({
+  id: '/api/public/whatsapp/feed',
+  path: '/api/public/whatsapp/feed',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedAppInteligenciaMediaIdRoute =
   AuthenticatedAppInteligenciaMediaIdRouteImport.update({
     id: '/inteligencia/$media/$id',
@@ -1234,6 +1240,7 @@ export interface FileRoutesByFullPath {
   '/api/public/tmdb/catalog': typeof ApiPublicTmdbCatalogRoute
   '/api/public/vitrine-exemplos/$slug': typeof ApiPublicVitrineExemplosSlugRoute
   '/api/public/webhooks/mercadopago': typeof ApiPublicWebhooksMercadopagoRoute
+  '/api/public/whatsapp/feed': typeof ApiPublicWhatsappFeedRoute
   '/app/diagnostico/': typeof AuthenticatedAppDiagnosticoIndexRoute
   '/app/inteligencia/': typeof AuthenticatedAppInteligenciaIndexRoute
   '/app/servers/': typeof AuthenticatedAppServersIndexRoute
@@ -1399,6 +1406,7 @@ export interface FileRoutesByTo {
   '/api/public/tmdb/catalog': typeof ApiPublicTmdbCatalogRoute
   '/api/public/vitrine-exemplos/$slug': typeof ApiPublicVitrineExemplosSlugRoute
   '/api/public/webhooks/mercadopago': typeof ApiPublicWebhooksMercadopagoRoute
+  '/api/public/whatsapp/feed': typeof ApiPublicWhatsappFeedRoute
   '/app/diagnostico': typeof AuthenticatedAppDiagnosticoIndexRoute
   '/app/inteligencia': typeof AuthenticatedAppInteligenciaIndexRoute
   '/app/servers': typeof AuthenticatedAppServersIndexRoute
@@ -1567,6 +1575,7 @@ export interface FileRoutesById {
   '/api/public/tmdb/catalog': typeof ApiPublicTmdbCatalogRoute
   '/api/public/vitrine-exemplos/$slug': typeof ApiPublicVitrineExemplosSlugRoute
   '/api/public/webhooks/mercadopago': typeof ApiPublicWebhooksMercadopagoRoute
+  '/api/public/whatsapp/feed': typeof ApiPublicWhatsappFeedRoute
   '/_authenticated/app/diagnostico/': typeof AuthenticatedAppDiagnosticoIndexRoute
   '/_authenticated/app/inteligencia/': typeof AuthenticatedAppInteligenciaIndexRoute
   '/_authenticated/app/servers/': typeof AuthenticatedAppServersIndexRoute
@@ -1735,6 +1744,7 @@ export interface FileRouteTypes {
     | '/api/public/tmdb/catalog'
     | '/api/public/vitrine-exemplos/$slug'
     | '/api/public/webhooks/mercadopago'
+    | '/api/public/whatsapp/feed'
     | '/app/diagnostico/'
     | '/app/inteligencia/'
     | '/app/servers/'
@@ -1900,6 +1910,7 @@ export interface FileRouteTypes {
     | '/api/public/tmdb/catalog'
     | '/api/public/vitrine-exemplos/$slug'
     | '/api/public/webhooks/mercadopago'
+    | '/api/public/whatsapp/feed'
     | '/app/diagnostico'
     | '/app/inteligencia'
     | '/app/servers'
@@ -2067,6 +2078,7 @@ export interface FileRouteTypes {
     | '/api/public/tmdb/catalog'
     | '/api/public/vitrine-exemplos/$slug'
     | '/api/public/webhooks/mercadopago'
+    | '/api/public/whatsapp/feed'
     | '/_authenticated/app/diagnostico/'
     | '/_authenticated/app/inteligencia/'
     | '/_authenticated/app/servers/'
@@ -2177,6 +2189,7 @@ export interface RootRouteChildren {
   ApiPublicTmdbCatalogRoute: typeof ApiPublicTmdbCatalogRoute
   ApiPublicVitrineExemplosSlugRoute: typeof ApiPublicVitrineExemplosSlugRoute
   ApiPublicWebhooksMercadopagoRoute: typeof ApiPublicWebhooksMercadopagoRoute
+  ApiPublicWhatsappFeedRoute: typeof ApiPublicWhatsappFeedRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -3329,6 +3342,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWebhooksMercadopagoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/whatsapp/feed': {
+      id: '/api/public/whatsapp/feed'
+      path: '/api/public/whatsapp/feed'
+      fullPath: '/api/public/whatsapp/feed'
+      preLoaderRoute: typeof ApiPublicWhatsappFeedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/app/inteligencia/$media/$id': {
       id: '/_authenticated/app/inteligencia/$media/$id'
       path: '/inteligencia/$media/$id'
@@ -3636,6 +3656,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicTmdbCatalogRoute: ApiPublicTmdbCatalogRoute,
   ApiPublicVitrineExemplosSlugRoute: ApiPublicVitrineExemplosSlugRoute,
   ApiPublicWebhooksMercadopagoRoute: ApiPublicWebhooksMercadopagoRoute,
+  ApiPublicWhatsappFeedRoute: ApiPublicWhatsappFeedRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,0 +1,127 @@
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MessageCircle, Send, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { vitrineSession } from "@/lib/backend/selected/vitrine-session";
+
+export const WHATSAPP_API = "https://streammonitor-whatsapp.victorsampaio133.workers.dev";
+
+type Settings = { phone: string; enabled: boolean; alerts: boolean; reminders: boolean; activations: boolean };
+
+async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const s = await vitrineSession();
+  const res = await fetch(WHATSAPP_API + path, {
+    method: init?.method ?? "GET",
+    headers: { ...s.headers, "content-type": "application/json" },
+    body: init?.body ? JSON.stringify(init.body) : undefined,
+    signal: AbortSignal.timeout(15000),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error || "Não foi possível falar com o serviço de WhatsApp.");
+  return data as T;
+}
+
+const digits = (v: string) => v.replace(/\D/g, "");
+const phoneOk = (v: string) => { const d = digits(v); return d.length >= 10 && d.length <= 15; };
+function pretty(phone: string) {
+  const d = digits(phone).replace(/^55(?=\d{10,11}$)/, "");
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return phone;
+}
+
+export function WhatsAppAlertsCard() {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["whatsapp-alerts"],
+    queryFn: () => call<{ settings: Settings | null; serviceReady: boolean }>("/v1/settings"),
+    staleTime: 30_000,
+  });
+  const [form, setForm] = useState<Settings>({ phone: "", enabled: true, alerts: true, reminders: true, activations: true });
+  useEffect(() => {
+    if (q.data?.settings) setForm({ ...q.data.settings, phone: pretty(q.data.settings.phone) });
+  }, [q.data?.settings]);
+
+  const save = useMutation({
+    mutationFn: (next: Settings) => call<{ ok: boolean }>("/v1/settings", { method: "POST", body: next }),
+    onSuccess: (_r, next) => {
+      void qc.invalidateQueries({ queryKey: ["whatsapp-alerts"] });
+      toast.success(next.enabled ? "WhatsApp salvo! Você vai receber uma mensagem de confirmação." : "Avisos no WhatsApp desligados.");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const test = useMutation({
+    mutationFn: () => call<{ ok: boolean }>("/v1/test", { method: "POST", body: {} }),
+    onSuccess: () => toast.success("Teste na fila! Chega no seu WhatsApp em até 2 minutos."),
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const saved = q.data?.settings;
+  const dirty = !saved || digits(saved.phone) !== digits(form.phone).replace(/^(?=\d{10,11}$)/, "55") ||
+    saved.enabled !== form.enabled || saved.alerts !== form.alerts || saved.reminders !== form.reminders || saved.activations !== form.activations;
+  const set = (k: keyof Settings) => (v: boolean) => setForm((f) => ({ ...f, [k]: v }));
+
+  return (
+    <Card className="p-4 sm:p-6 space-y-5 border-emerald-500/30">
+      <div className="flex items-start gap-3">
+        <div className="rounded-xl bg-emerald-500/15 p-2.5"><MessageCircle className="h-6 w-6 text-emerald-500" /></div>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-bold">Avisos no WhatsApp <span className="ml-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-500">Novo</span></h2>
+          <p className="text-sm text-muted-foreground">Receba as quedas dos seus servidores, os lembretes da assinatura e o andamento das ativações direto no WhatsApp. Você liga e desliga quando quiser.</p>
+        </div>
+      </div>
+
+      {q.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p> : q.isError ? (
+        <div className="flex items-center gap-3 text-sm"><p className="text-destructive">{(q.error as Error).message}</p><Button variant="outline" size="sm" onClick={() => void q.refetch()}>Tentar de novo</Button></div>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
+            <div className="space-y-2">
+              <Label htmlFor="wa-phone">Seu WhatsApp (com DDD)</Label>
+              <Input id="wa-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="(85) 99999-9999" maxLength={20}
+                value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value.replace(/[^\d\s()+-]/g, "") }))} className="h-11" />
+            </div>
+            <div className="flex items-center gap-3 rounded-lg border px-3 h-11">
+              <Switch id="wa-enabled" checked={form.enabled} onCheckedChange={set("enabled")} />
+              <Label htmlFor="wa-enabled" className="cursor-pointer">{form.enabled ? "Ligado" : "Desligado"}</Label>
+            </div>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-3">
+            {([
+              ["alerts", "Quedas e retornos", "Servidor caiu ou voltou"],
+              ["reminders", "Lembretes da assinatura", "3 dias, 1 dia e no vencimento"],
+              ["activations", "Ativações de apps", "Enviada, ativada ou com erro"],
+            ] as const).map(([k, title, hint]) => (
+              <label key={k} className={`flex items-start gap-3 rounded-lg border p-3 ${form.enabled ? "" : "opacity-50"}`}>
+                <Switch checked={form[k]} disabled={!form.enabled} onCheckedChange={set(k)} />
+                <span className="text-sm"><span className="font-medium">{title}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
+              </label>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Button className="bg-emerald-600 hover:bg-emerald-500 text-white" disabled={save.isPending || !dirty || (form.enabled && !phoneOk(form.phone))}
+              onClick={() => save.mutate(form)}>
+              {save.isPending ? "Salvando…" : saved ? "Salvar alterações" : "Ativar avisos no WhatsApp"}
+            </Button>
+            {saved?.enabled && (
+              <Button variant="outline" disabled={test.isPending || dirty} onClick={() => test.mutate()}>
+                <Send className="mr-2 h-4 w-4" /> Enviar teste
+              </Button>
+            )}
+          </div>
+          {form.enabled && form.phone && !phoneOk(form.phone) && <p className="text-xs text-amber-500">Informe o número com DDD, por exemplo: (85) 99999-9999.</p>}
+          {saved?.enabled && !dirty && <p className="flex items-center gap-2 text-sm text-emerald-500"><CheckCircle2 className="h-4 w-4" /> Avisos ativos para {pretty(saved.phone)}.</p>}
+          {q.data && !q.data.serviceReady && <p className="text-xs text-muted-foreground">O envio pelo WhatsApp está em fase final de liberação. Deixe seu número salvo: os avisos começam a chegar assim que for ativado.</p>}
+          <p className="text-xs text-muted-foreground">Para proteger o número, os avisos saem com intervalo e, se acontecerem vários ao mesmo tempo, chegam juntos numa única mensagem. Salve o número que mandar a confirmação nos seus contatos.</p>
+        </>
+      )}
+    </Card>
+  );
+}

@@ -13,6 +13,7 @@ import { PremiumGate } from "@/components/subscription/premium-gate";
 import { useServerFn } from "@tanstack/react-start";
 import { sendMyDigestNow } from "@/lib/digest.functions";
 import { testTelegramChat } from "@/lib/telegram-verify.functions";
+import { WhatsAppAlertsCard } from "@/components/alerts/whatsapp-alerts-card";
 
 
 
@@ -96,9 +97,9 @@ export default function AlertsPage() {
   return (
     <div className="space-y-6 sm:space-y-8 max-w-5xl w-full">
       <div data-section="Comunicação" className="sm-section-hero">
-        <h1 className="text-3xl font-bold tracking-tight">Cadastrar Telegram</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Alertas: Telegram e WhatsApp</h1>
         <p className="text-sm text-muted-foreground">
-          Conecte seu Telegram para receber alertas de queda, normalização e novidades dos seus servidores.
+          Conecte seu Telegram e o seu WhatsApp para receber alertas de queda, normalização e novidades dos seus servidores.
         </p>
       </div>
 
@@ -115,6 +116,10 @@ export default function AlertsPage() {
           </div>
         </div>
       )}
+
+      <PremiumGate title="Avisos no WhatsApp bloqueados">
+        <WhatsAppAlertsCard />
+      </PremiumGate>
 
       <PremiumGate title="Cadastro do Telegram bloqueado">
         <Card className="p-4 sm:p-6 space-y-4">
