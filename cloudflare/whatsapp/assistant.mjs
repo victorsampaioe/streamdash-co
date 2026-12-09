@@ -23,6 +23,7 @@ export const AI_DEFAULTS = {
   welcome: "👋 Olá! Seja bem-vindo ao *Stream Monitor*!\n\nSou seu assistente virtual, disponível 24 horas por dia.",
   perChatHour: 40,
   aiPerDay: 3000,
+  humanIdleMin: 10, // after the admin's last manual reply, the assistant comes back (from the menu)
   model: "@cf/meta/llama-3.1-8b-instruct-fast",
 };
 const MENU = [
@@ -68,6 +69,9 @@ const uuid = () => crypto.randomUUID();
 const isUuid = (v) => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const YES = /^(sim|s|isso|confirmo|confirmar|pode|ok|okay|beleza|certo|claro|quero|1)\b/;
 const NO = /^(nao|n|cancela|cancelar|negativo|errado|outro|2)\b/;
+// Bare acknowledgements: never treated as an app name or a new request.
+const ACK = /^(ok+|okay|sim|s|blz|beleza|certo|ta|ta bom|ta certo|tudo bem|entendi|entendido|show|top|joia|massa|aham|uhum|ata|tendi|ok obrigado|blz obrigado|beleza obrigado)$/;
+const DECLINE = /^(nao|n|nao obrigado|deixa|deixa pra la|esquece|depois)$/;
 
 export function normalizeMac(v) {
   const hex = String(v || "").toUpperCase().replace(/[^0-9A-F]/g, "");
@@ -346,9 +350,16 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
     await setPending(db, chat.wa_id, null);
     return reply(env, chat, "Tudo bem, cancelei. 👍\n\n" + menuText(cfg, null), "cancel");
   }
+  let leftSearch = false;
   if (pending) {
     const done = await continueFlow(env, deps, cfg, chat, owner, pending, text, t, getAccount);
-    if (done) return;
+    if (done === "left_search") leftSearch = true;
+    else if (done) return;
+  }
+  // A bare "ok"/"blz" right after a conversation needs no answer (avoids loops and noise).
+  if (ACK.test(t) && Date.now() - (Number(chat.last_out_ms) || 0) < 3600_000) {
+    await db.prepare("UPDATE wa_ai_messages SET intent='ack' WHERE id=?").bind(raw.logId).run().catch(() => {});
+    return;
   }
 
   // 2) intent
@@ -373,7 +384,7 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
 
   switch (intent) {
     case "prices": return intentPrices(env, cfg, chat, app);
-    case "activate": return intentActivate(env, deps, cfg, chat, ident, app, getAccount);
+    case "activate": return intentActivate(env, deps, cfg, chat, ident, app, getAccount, leftSearch);
     case "wallet": return intentWallet(env, chat, owner);
     case "topup": return intentTopup(env, deps, chat, owner);
     case "subscription": return intentSubscription(env, chat, await getAccount());
@@ -410,13 +421,19 @@ async function intentPrices(env, cfg, chat, query) {
   return reply(env, chat, `📲 *Ativação de aplicativos IPTV*\n\nTemos *${apps.length} aplicativos* disponíveis. Os mais pedidos:\n\n${popular.map((a) => `• ${clean(a.name, 50)} — *${brl(a.cents)}*`).join("\n")}\n\n🔎 Escreva o *nome do aplicativo* para ver o preço dele.\n🗓️ *Ativação anual:* 16 reprodutores com o mesmo código — veja em ${LINK.annual}\n\n👉 Ativar agora: ${LINK.activation}`, "prices");
 }
 
-async function intentActivate(env, deps, cfg, chat, ident, query, getAccount) {
+async function intentActivate(env, deps, cfg, chat, ident, query, getAccount, noAsk = false) {
   const owner = ident.owner;
   const apps = await catalog(env);
   const found = query ? findApps(apps, query) : [];
   if (!found.length || found[0].s < 30) {
+    // Never ask "qual aplicativo?" twice in a row: the customer has moved on.
+    const last = await env.WA_DB.prepare("SELECT text FROM wa_ai_messages WHERE wa_id=? AND dir='out' AND created_ms>? ORDER BY created_ms DESC LIMIT 1").bind(chat.wa_id, Date.now() - 30 * 60_000).first().catch(() => null);
+    if (noAsk || String(last?.text || "").startsWith(ASK_APP)) {
+      await setPending(env.WA_DB, chat.wa_id, null);
+      return reply(env, chat, `Não encontrei um aplicativo com esse nome. 🤔\n\nVeja a lista completa em ${LINK.activation} ou digite *menu* para ver as opções.`, "activate");
+    }
     await setPending(env.WA_DB, chat.wa_id, { type: "activate_search" });
-    return reply(env, chat, "Claro! 😊 Qual aplicativo você quer ativar? Escreva o *nome* (ex.: SmartOne, IBO Player, Bob Player).", "activate");
+    return reply(env, chat, ASK_APP + " Escreva o *nome* (ex.: SmartOne, IBO Player, Bob Player).", "activate");
   }
   const best = found.filter((a) => a.s >= found[0].s - 5).slice(0, 4);
   if (best.length > 1 && found[0].s < 100) {
@@ -425,6 +442,7 @@ async function intentActivate(env, deps, cfg, chat, ident, query, getAccount) {
   }
   return startActivation(env, deps, chat, owner, ident, best[0]);
 }
+const ASK_APP = "Claro! 😊 Qual aplicativo você quer ativar?";
 async function startActivation(env, deps, chat, owner, ident, app) {
   if (ident.ambiguous) return reply(env, chat, "⚠️ Este número está ligado a mais de uma conta. Deixe-o em apenas uma conta em " + LINK.whatsapp + ".", "activate");
   if (!owner) { await setPending(env.WA_DB, chat.wa_id, null); return reply(env, chat, `📱 *${clean(app.name, 60)}* — ${brl(app.cents)}\n\n` + NEED_LINK, "activate"); }
@@ -447,8 +465,11 @@ async function continueFlow(env, deps, cfg, chat, owner, p, text, t, getAccount)
   if (p.type === "activate_search") {
     await setPending(db, chat.wa_id, null);
     if (ruleIntent(text) && ruleIntent(text) !== "activate") return false;
-    await intentActivate(env, deps, cfg, chat, { owner }, text, getAccount);
-    return true;
+    if (ACK.test(t)) return true; // "ok", "blz", "sim": not an app name, stay quiet
+    if (DECLINE.test(t)) { await reply(env, chat, "Tudo bem! 👍 Se precisar de algo, é só digitar *menu*.", "cancel"); return true; }
+    const found = findApps(await apps(), text);
+    if (found.length && found[0].s >= 30) { await intentActivate(env, deps, cfg, chat, { owner }, text, getAccount); return true; }
+    return "left_search"; // a different subject: answer it normally, without asking for the app again
   }
   if (p.type === "activate_choose") {
     const n = Number(t);
@@ -799,7 +820,7 @@ export async function handleWebhook(request, env, ctx, deps) {
   if (!msgs.length) return Response.json({ ok: true });
   const cfg = await loadConfig(env.WA_DB);
   for (const m of msgs) {
-    if (!m || m.from_me === true) continue;
+    if (!m) continue;
     const chatId = String(m.chat_id || "");
     if (!/^\d{8,15}@s\.whatsapp\.net$/.test(chatId)) continue; // no groups, broadcasts, newsletters
     const id = String(m.id || "");
@@ -807,12 +828,38 @@ export async function handleWebhook(request, env, ctx, deps) {
     const ts = Number(m.timestamp) * 1000;
     if (!Number.isFinite(ts) || Date.now() - ts > 10 * 60_000) continue; // never answer a backlog
     const waId = chatId.split("@")[0];
+    if (m.from_me === true) {
+      // The admin typed in this chat on the phone / WhatsApp Web: the assistant steps aside.
+      if (!MANUAL_SOURCES.has(String(m.source || ""))) continue; // API sends (this bot, notices) are ignored
+      const mi = await env.WA_DB.prepare("INSERT OR IGNORE INTO wa_ai_inbox(msg_id,wa_id,created_ms) VALUES(?,?,?)").bind(id, waId, Date.now()).run();
+      if (mi.meta?.changes) ctx.waitUntil(processManual(env, id, chatId).catch((e) => logEvent(env.WA_DB, "manual_error", String(e?.message || e).slice(0, 280))));
+      continue;
+    }
     if (!cfg.enabled && !(cfg.testNumbers || []).includes(waId)) continue;
     const ins = await env.WA_DB.prepare("INSERT OR IGNORE INTO wa_ai_inbox(msg_id,wa_id,created_ms) VALUES(?,?,?)").bind(id, waId, Date.now()).run();
     if (!ins.meta?.changes) continue; // duplicate delivery
     ctx.waitUntil(processInbound(env, deps, cfg, id, chatId).catch((e) => logEvent(env.WA_DB, "process_error", String(e?.stack || e).slice(0, 280))));
   }
   return Response.json({ ok: true });
+}
+
+const MANUAL_SOURCES = new Set(["mobile", "web"]);
+async function processManual(env, msgId, chatId) {
+  const db = env.WA_DB, now = Date.now();
+  const v = await whapi(env, "/messages/" + encodeURIComponent(msgId));
+  const m = v.data?.message || v.data;
+  if (!v.ok || !m || m.from_me !== true || String(m.chat_id) !== chatId) { await logEvent(db, "manual_verify_failed", `${v.status} ${msgId}`); return; }
+  if (m.source && !MANUAL_SOURCES.has(String(m.source))) return; // confirmed as an API send
+  const waId = chatId.split("@")[0];
+  const text = extractText(m);
+  const body = text === null ? `[${clean(m.type, 20)}]` : text.slice(0, 4000);
+  // Safety net: never mistake one of our own replies for the admin.
+  const own = await db.prepare("SELECT 1 FROM wa_ai_messages WHERE wa_id=? AND dir='out' AND text=? AND created_ms>?").bind(waId, body, now - 5 * 60_000).first();
+  if (own) return;
+  await db.prepare("INSERT INTO wa_ai_chats(wa_id,chat_id,created_ms) VALUES(?,?,?) ON CONFLICT(wa_id) DO NOTHING").bind(waId, chatId, now).run();
+  await db.prepare("INSERT INTO wa_ai_messages(id,wa_id,dir,text,intent,created_ms) VALUES(?,?,?,?,?,?)").bind(uuid(), waId, "admin", body, "phone", now).run();
+  await saveChat(db, waId, { mode: "human", human_since_ms: now, pending: null, pending_exp_ms: null });
+  await logEvent(db, "human_phone", waId);
 }
 
 async function processInbound(env, deps, cfg, msgId, chatId) {
@@ -833,12 +880,19 @@ async function processInbound(env, deps, cfg, msgId, chatId) {
   await usage(db, "msgs_in");
   const chat = await db.prepare("SELECT * FROM wa_ai_chats WHERE wa_id=?").bind(waId).first();
 
-  // Human attendance: stay silent while an admin owns the conversation (auto-release after 24h idle).
+  // Human attendance: stay silent while an admin owns the conversation.
+  // Once the admin has replied, the assistant comes back after humanIdleMin without admin
+  // messages and restarts from the menu; a request still waiting for an admin lasts up to 24h.
+  let restart = false;
   if (chat.mode === "human") {
     const lastAdmin = await db.prepare("SELECT max(created_ms) t FROM wa_ai_messages WHERE wa_id=? AND dir='admin'").bind(waId).first();
-    if (now - Math.max(Number(chat.human_since_ms) || 0, Number(lastAdmin?.t) || 0) < 24 * 3600_000) return;
-    await saveChat(db, waId, { mode: "bot", human_since_ms: null });
+    const la = Number(lastAdmin?.t) || 0, since = Number(chat.human_since_ms) || 0;
+    const idle = Math.max(3, Number(cfg.humanIdleMin) || 10) * 60_000;
+    const answered = la > 0 && la >= since - 2000;
+    if (answered ? now - la < idle : now - since < 24 * 3600_000) return;
+    await saveChat(db, waId, { mode: "bot", human_since_ms: null, pending: null, pending_exp_ms: null });
     await db.prepare("UPDATE wa_ai_tickets SET status='closed',closed_ms=? WHERE wa_id=? AND status='open'").bind(now, waId).run();
+    restart = answered;
   }
   // Flood control per conversation.
   const recent = await db.prepare("SELECT count(*) n FROM wa_ai_messages WHERE wa_id=? AND dir='in' AND created_ms>?").bind(waId, now - 3600_000).first();
@@ -856,6 +910,7 @@ async function processInbound(env, deps, cfg, msgId, chatId) {
     }
     return;
   }
+  if (restart) return reply(env, chat, menuText(cfg, null), "menu");
   const ident = await identify(db, waId);
   if (ident.owner && chat.owner_id !== ident.owner) await saveChat(db, waId, { owner_id: ident.owner });
   await handle(env, deps, cfg, chat, ident, text, { logId });
@@ -922,6 +977,7 @@ export async function handleAdminApi(request, env, url, deps) {
     if (typeof body.welcome === "string" && body.welcome.trim().length >= 5) next.welcome = body.welcome.trim().slice(0, 600);
     if (Number.isInteger(body.perChatHour) && body.perChatHour >= 5 && body.perChatHour <= 200) next.perChatHour = body.perChatHour;
     if (Number.isInteger(body.aiPerDay) && body.aiPerDay >= 50 && body.aiPerDay <= 50000) next.aiPerDay = body.aiPerDay;
+    if (Number.isInteger(body.humanIdleMin) && body.humanIdleMin >= 3 && body.humanIdleMin <= 240) next.humanIdleMin = body.humanIdleMin;
     if (Array.isArray(body.testNumbers)) next.testNumbers = body.testNumbers.map((x) => String(x).replace(/\D/g, "")).filter((x) => /^\d{10,15}$/.test(x)).slice(0, 10);
     await db.prepare("INSERT INTO wa_state(key,value,updated_ms) VALUES('ai_config',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_ms=excluded.updated_ms").bind(JSON.stringify(next), Date.now()).run();
     return Response.json({ ok: true, config: next });
