@@ -32,3 +32,18 @@ export function verifiedUfcCardSchedule(date:string,league:string,home:string,aw
  if(/principal/i.test(league)||/adesanya/i.test(home+" "+away)&&/kopylov/i.test(home+" "+away))return {cardStartTime:"15:00",broadcasts:["Paramount+"]};
  return null;
 }
+/**
+ * Headline games the fixture provider did not list, confirmed by the clubs.
+ * Added only on their own date and only if the provider has not sent them.
+ * Palmeiras x Toluca, Copa Intercontinental da FIFA 2026 (Dérbi das Américas):
+ * https://palmeiras.com.br/calendario/ — 09/12/2026 14h (Brasília), Doha.
+ */
+const extraFootball:Record<string,{home:string;away:string;homeBadge:string;awayBadge:string;league:string;time:string;iso:string;broadcasts:string[]}[]>={
+ "2026-12-09":[{home:"Palmeiras",away:"Toluca",
+  homeBadge:"https://a.espncdn.com/i/teamlogos/soccer/500/2029.png",awayBadge:"https://a.espncdn.com/i/teamlogos/soccer/500/223.png",
+  league:"Copa Intercontinental da FIFA · Dérbi das Américas",time:"14:00",iso:"2026-12-09T17:00:00Z",
+  broadcasts:["TV Globo","SporTV","Globoplay","CazéTV"]}],
+};
+export function verifiedFootballExtraFixtures(date:string){
+ return (extraFootball[date]??[]).map((m,i)=>({id:`verified:${date}:${i}:${comp(m.home)}-${comp(m.away)}`,homeId:"",awayId:"",day:date,status:"",...m,broadcasts:[...m.broadcasts]}));
+}

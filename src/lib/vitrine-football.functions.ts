@@ -8,7 +8,7 @@ import { cleanVerifiedBroadcasts } from "@/lib/vitrine-football-broadcast-cache"
 import { isFinishedFootballStatus,matchFinalScore,preferFootballFixture } from "@/lib/vitrine-football-results";
 import { ftwbTeamCrest } from "@/lib/vitrine-ftwb-crests";
 import { basketballTeamBadge } from "@/lib/vitrine-basketball-team-badges";
-import { verifiedBasketballChannels,verifiedUfcCardSchedule } from "@/lib/vitrine-verified-daily-sports";
+import { verifiedBasketballChannels,verifiedUfcCardSchedule,verifiedFootballExtraFixtures } from "@/lib/vitrine-verified-daily-sports";
 
 /**
  * FTWB is the primary fixture provider for subscribed users.
@@ -365,6 +365,13 @@ async function loadVitrineSportMatches(data:{date:string;leagues?:string[];refre
       const id=[simplify(m.home),simplify(m.away),m.day].join("|");
       const previous=unique.get(id);
       unique.set(id,previous?preferFootballFixture(previous,match):match);
+    }
+    // Club-confirmed headline games the provider left out (e.g. Palmeiras x Toluca, 09/12).
+    if(data.sport==="football"){
+      const sameTeams=(a:string,b:string)=>[simplify(a),simplify(b)].sort().join("|");
+      const present=new Set([...unique.values()].map(m=>sameTeams(m.home,m.away)));
+      for(const extra of verifiedFootballExtraFixtures(data.date))
+        if(!present.has(sameTeams(extra.home,extra.away)))unique.set(extra.id,extra);
     }
     const allMatches=[...unique.values()];
     const matches=data.sport==="basketball"?allMatches.filter(m=>basketballPriority(m)>=0)
