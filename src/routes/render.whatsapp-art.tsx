@@ -126,10 +126,28 @@ function WhatsappArtRender() {
               if (!src) continue;
               try { rawLogo = await toPngDataUrl(src); break; } catch { /* try next */ }
             }
+            // Crests in good resolution, keyed by the badge value the poster looks up.
+            // (The resolved matches carry the compact data URL itself, not the source URL.)
             const crests: Record<string, string> = {};
-            await Promise.all(Object.entries(b.images).map(async ([url, data]) => { try { crests[url] = await toPngDataUrl(data, 600); } catch { /* names instead */ } }));
-            for (const m of pickSpotlightMatches(matches).slice(0, SPOTLIGHT_MAX)) {
+            const big = async (src: string) => { try { return await toPngDataUrl(src, 600); } catch { return ""; } };
+            const original = new Map((b.matches as FootballMatch[]).map((x) => [x.id, x]));
+            const crestFor = async (sources: (string | undefined)[], resolved: string) => {
+              for (const src of sources) {
+                if (!src) continue;
+                const data = /^data:image\//i.test(src) ? src : b.images[src];
+                if (!data) continue;
+                const png = await big(data);
+                if (png) { crests[src] = png; return src; }
+              }
+              if (/^data:image\//i.test(resolved || "")) { crests[resolved] = resolved; return resolved; }
+              return "";
+            };
+            for (const m0 of pickSpotlightMatches(matches).slice(0, SPOTLIGHT_MAX)) {
               try {
+                const o = original.get(m0.id) ?? m0;
+                const m = { ...m0,
+                  homeBadge: await crestFor([o.homeBadge, o.homeBadgeFallback], m0.homeBadge),
+                  awayBadge: await crestFor([o.awayBadge, o.awayBadgeFallback], m0.awayBadge) };
                 const blob = await renderFootballSpotlightPoster(m, { background: spotBg, theme: b.theme as "blue" | "purple" | "red", day: b.day, logo: rawLogo, contact: b.brand.whatsapp || "", crestImages: crests }, 1);
                 spotlights.push({ title: niceName(footballTeamNamePtBR(m.home)) + " × " + niceName(footballTeamNamePtBR(m.away)), league: m.league, time: m.time || "", image: await toJpeg(blob) });
               } catch { /* one failed game must not stop the others */ }
