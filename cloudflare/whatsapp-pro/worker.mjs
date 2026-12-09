@@ -1,8 +1,8 @@
 // Stream Monitor — WhatsApp IA PRO (white label).
 // One WhatsApp channel per paying reseller, each with its own AI and CRM.
 //
-// FINANCIAL RULE: a channel is created or extended ONLY for an order that the
-// payments worker has marked paid (Asaas confirmed). Every partner call that
+// FINANCIAL RULE: a channel is created or extended ONLY for an order marked paid
+// after Mercado Pago approval, validated by the site (amount, reference, charge id). Every partner call that
 // costs days is guarded by an idempotent provision row, so retries never buy twice.
 // While `dry_run` is on (default), provisioning is simulated and no partner
 // endpoint that costs money is called.
@@ -130,9 +130,8 @@ async function notifyReseller(env, owner, key, text) {
 
 /* ---------------- provisioning (cron) ---------------- */
 async function pullPaidOrders(env) {
-  if (!env.ASAAS_DB) return 0;
   const db = env.WAPRO_DB, now = Date.now();
-  const rows = (await env.ASAAS_DB.prepare("SELECT order_id,owner_user_id,amount_cents,promo,paid_at_ms FROM wa_pro_orders WHERE status='paid' AND paid_at_ms IS NOT NULL AND paid_at_ms>? ORDER BY paid_at_ms LIMIT 50").bind(now - 60 * DAY).all()).results || [];
+  const rows = (await db.prepare("SELECT order_id,owner_id AS owner_user_id,amount_cents,promo,paid_at_ms FROM pro_orders WHERE status='paid' AND paid_at_ms IS NOT NULL AND paid_at_ms>? AND order_id NOT IN (SELECT order_id FROM pro_provisions) ORDER BY paid_at_ms LIMIT 50").bind(now - 60 * DAY).all()).results || [];
   let n = 0;
   for (const o of rows) {
     if (!isUuid(o.order_id) || !isUuid(o.owner_user_id)) continue;
@@ -537,6 +536,132 @@ async function handleHook(request, env, ctx, owner, secret) {
   return Response.json({ ok: true });
 }
 
+/* ---------------- checkout: Mercado Pago Pix through the site's signed bridge ---------------- */
+async function salesConfig(db) {
+  const rows = (await db.prepare("SELECT key,value FROM pro_config WHERE key IN('sales_enabled','price_cents','promo_cents','promo_slots')").all()).results || [];
+  const c = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  const price = Math.max(100, Number(c.price_cents) || 9990), promo = Math.max(100, Number(c.promo_cents) || price), slots = Math.max(0, Number(c.promo_slots ?? 10) || 0);
+  const used = Number((await db.prepare("SELECT count(DISTINCT owner_id) n FROM pro_orders WHERE paid_at_ms IS NOT NULL").first())?.n || 0);
+  return { salesEnabled: c.sales_enabled === "true", priceCents: price, promoCents: promo, promoSlots: slots, promoLeft: Math.max(0, slots - used) };
+}
+async function priceFor(db, owner, c) {
+  const paidBefore = await db.prepare("SELECT 1 x FROM pro_orders WHERE owner_id=? AND paid_at_ms IS NOT NULL LIMIT 1").bind(owner).first();
+  return !paidBefore && c.promoLeft > 0 && c.promoCents < c.priceCents ? { cents: c.promoCents, promo: true } : { cents: c.priceCents, promo: false };
+}
+/** Active paid subscriber (not trial), or reseller with credits. Uses the caller's own session (RLS). */
+export async function isSubscriber(request, owner) {
+  const headers = { authorization: request.headers.get("authorization") || "", apikey: request.headers.get("x-sm-public-key") || request.headers.get("apikey") || "", accept: "application/json" };
+  const get = async (path, init) => {
+    const res = await fetch(AUTH_BASE + "/rest/v1/" + path, { headers: { ...headers, ...(init ? { "content-type": "application/json" } : {}) }, ...(init || {}), signal: AbortSignal.timeout(7000) });
+    if (!res.ok) throw new Error("entitlement_unavailable");
+    return res.json();
+  };
+  const subs = await get("subscriptions?select=plan,status,expires_at&user_id=eq." + encodeURIComponent(owner));
+  if (Array.isArray(subs) && subs.some((x) => x?.status === "active" && x.plan !== "trial" && Date.parse(x.expires_at) > Date.now())) return true;
+  const roles = await Promise.all(["reseller", "sub_reseller"].map((role) => get("rpc/has_role", { method: "POST", body: JSON.stringify({ _user_id: owner, _role: role }) })));
+  if (!roles.some((r) => r === true)) return false;
+  const wallet = await get("reseller_wallet?select=credits&reseller_id=eq." + encodeURIComponent(owner));
+  return Array.isArray(wallet) && wallet.some((w) => Number(w.credits) > 0);
+}
+async function bridgeKey(env) {
+  const r = await env.WA_DB.prepare("SELECT value FROM wa_state WHERE key='signing_private_jwk'").first();
+  if (!r?.value) throw new Error("no_signing_key");
+  return crypto.subtle.importKey("jwk", JSON.parse(r.value), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+}
+async function pixBridge(env, payload) {
+  const body = JSON.stringify({ ts: Date.now(), ...payload });
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, await bridgeKey(env), new TextEncoder().encode(body)));
+  const res = await fetch(env.PIX_BRIDGE_URL || SITE + "/api/public/whatsapp/pro-pix", {
+    method: "POST", headers: { "content-type": "application/json", "x-wa-signature": [...sig].map((b) => b.toString(16).padStart(2, "0")).join("") }, body, signal: AbortSignal.timeout(25000),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) throw new Error("pix_bridge_" + res.status);
+  return data;
+}
+function orderView(o) {
+  if (!o) return null;
+  const open = o.status === "awaiting_payment";
+  return { orderId: o.order_id, amountCents: o.amount_cents, promo: !!o.promo, status: o.status, createdAt: o.created_ms, paidAt: o.paid_at_ms, expiresAt: o.expires_at_ms ? new Date(o.expires_at_ms).toISOString() : null, pix: open ? o.pix_payload : null, qrImage: open ? o.pix_image : null };
+}
+/** Marks an order paid only after the site validated amount, reference and charge identity with Mercado Pago. */
+export async function reconcileOrder(env, o) {
+  const db = env.WAPRO_DB, now = Date.now();
+  if (!o || !["awaiting_payment", "expired", "creating"].includes(o.status)) return o;
+  const r = await pixBridge(env, { action: "status", orderId: o.order_id, amountCents: Number(o.amount_cents), paymentId: o.mp_payment_id || null });
+  if (r.status === "mismatch") {
+    await db.prepare("UPDATE pro_orders SET status='needs_review',updated_ms=? WHERE order_id=? AND status<>'paid'").bind(now, o.order_id).run();
+    await audit(db, o.owner_id, "payment_mismatch", { order: o.order_id, reason: r.reason });
+    await notifyAdmin(env, "mismatch:" + o.order_id, `⚠️ Pix do WhatsApp IA PRO divergente (conferir manualmente)\nPedido: ${o.order_id}\nMotivo: ${clip(r.reason, 120)}`);
+  } else if (r.status === "approved" && r.validated === true && /^\d{1,30}$/.test(String(r.paymentId))) {
+    await db.prepare("UPDATE pro_orders SET status='paid',mp_payment_id=coalesce(mp_payment_id,?),paid_at_ms=?,last_check_ms=?,updated_ms=? WHERE order_id=? AND status IN('awaiting_payment','expired','creating') AND (mp_payment_id IS NULL OR mp_payment_id=?)")
+      .bind(String(r.paymentId), now, now, now, o.order_id, String(r.paymentId)).run();
+  } else {
+    const expire = o.status === "awaiting_payment" && Number(o.expires_at_ms) && Number(o.expires_at_ms) + 5 * 60_000 < now;
+    await db.prepare(`UPDATE pro_orders SET ${expire ? "status='expired'," : ""}last_check_ms=?,updated_ms=? WHERE order_id=? AND status<>'paid'`).bind(now, now, o.order_id).run();
+  }
+  return db.prepare("SELECT * FROM pro_orders WHERE order_id=?").bind(o.order_id).first();
+}
+async function reconcileOrders(env) {
+  const db = env.WAPRO_DB, now = Date.now();
+  const rows = (await db.prepare("SELECT * FROM pro_orders WHERE status='awaiting_payment' OR (status IN('expired','creating') AND updated_ms>?) ORDER BY coalesce(last_check_ms,0) LIMIT 10").bind(now - DAY).all()).results || [];
+  let paid = 0;
+  for (const o of rows) {
+    if (o.status !== "awaiting_payment" && now - (Number(o.last_check_ms) || 0) < 10 * 60_000) continue;
+    try { if ((await reconcileOrder(env, o))?.status === "paid") paid++; } catch (e) { await audit(db, o.owner_id, "reconcile_error", String(e?.message || e)); }
+  }
+  return paid;
+}
+async function checkoutApi(env, request, path, owner, admin, body, url) {
+  const db = env.WAPRO_DB, now = Date.now();
+  const sales = await salesConfig(db);
+  if (request.method === "GET" && path === "/v1/pro/checkout/ready") {
+    let entitled = admin;
+    if (!entitled) try { entitled = await isSubscriber(request, owner); } catch { return { status: 503, body: { error: "Não foi possível verificar sua assinatura." } }; }
+    const p = await priceFor(db, owner, sales);
+    return { body: { salesEnabled: sales.salesEnabled, adminPreview: admin && !sales.salesEnabled, entitled, priceCents: sales.priceCents, promoCents: sales.promoCents, promoLeft: sales.promoLeft, amountCents: p.cents, promo: p.promo } };
+  }
+  if (request.method === "GET" && path === "/v1/pro/checkout/orders") {
+    const rows = (await db.prepare("SELECT * FROM pro_orders WHERE owner_id=? ORDER BY created_ms DESC LIMIT 25").bind(owner).all()).results || [];
+    return { body: { items: rows.map(orderView) } };
+  }
+  if (request.method === "GET" && path === "/v1/pro/checkout/status") {
+    const id = url.searchParams.get("orderId") || "";
+    if (!isUuid(id)) return { status: 400, body: { error: "Pedido inválido." } };
+    let o = await db.prepare("SELECT * FROM pro_orders WHERE order_id=? AND owner_id=?").bind(id, owner).first();
+    if (!o) return { status: 404, body: { error: "Pedido não encontrado." } };
+    if (["awaiting_payment", "expired", "creating"].includes(o.status) && now - (Number(o.last_check_ms) || 0) > 8000) o = await reconcileOrder(env, o).catch(() => o);
+    return { body: orderView(o) };
+  }
+  if (request.method === "POST" && path === "/v1/pro/checkout/create") {
+    if (!sales.salesEnabled && !admin) return { status: 403, body: { error: "As vendas ainda não foram liberadas." } };
+    let entitled = admin;
+    if (!entitled) try { entitled = await isSubscriber(request, owner); } catch { return { status: 503, body: { error: "Não foi possível verificar sua assinatura. Nenhuma cobrança foi criada." } }; }
+    if (!entitled) return { status: 403, body: { error: "Exclusivo para assinantes ativos do Stream Monitor." } };
+    if (!isUuid(body?.requestId) || body?.acknowledged !== true) return { status: 400, body: { error: "Confirme que é uma assinatura adicional mensal." } };
+    const old = await db.prepare("SELECT * FROM pro_orders WHERE owner_id=? AND request_id=?").bind(owner, body.requestId).first();
+    if (old) return { body: orderView(old) };
+    const pending = await db.prepare("SELECT * FROM pro_orders WHERE owner_id=? AND status IN('creating','awaiting_payment','needs_review') ORDER BY created_ms DESC LIMIT 1").bind(owner).first();
+    if (pending) return { body: orderView(pending) };
+    const prov = await db.prepare("SELECT 1 x FROM pro_provisions WHERE owner_id=? AND status NOT IN('done','error') LIMIT 1").bind(owner).first();
+    if (prov) return { status: 409, body: { error: "Seu pagamento anterior já foi confirmado e o número está sendo preparado. Não pague novamente." } };
+    const p = await priceFor(db, owner, sales);
+    const id = uuid();
+    await db.prepare("INSERT INTO pro_orders(order_id,owner_id,request_id,amount_cents,promo,status,created_ms,updated_ms) VALUES(?,?,?,?,?,'creating',?,?)").bind(id, owner, body.requestId, p.cents, p.promo ? 1 : 0, now, now).run();
+    try {
+      const r = await pixBridge(env, { action: "create", orderId: id, owner, amountCents: p.cents });
+      if (!/^\d{1,30}$/.test(String(r.paymentId)) || typeof r.pix !== "string") throw new Error("pix_invalid");
+      const exp = Date.parse(r.expiresAt) || now + 30 * 60_000;
+      await db.prepare("UPDATE pro_orders SET status='awaiting_payment',mp_payment_id=?,pix_payload=?,pix_image=?,expires_at_ms=?,updated_ms=? WHERE order_id=? AND status='creating'").bind(String(r.paymentId), r.pix, typeof r.qrImage === "string" ? r.qrImage : null, exp, Date.now(), id).run();
+    } catch (e) {
+      await audit(db, owner, "pix_create_error", String(e?.message || e));
+      // Kept as 'creating': the cron checks Mercado Pago by reference before anything else.
+      return { status: 502, body: { error: "Não foi possível gerar o Pix agora. Confira em 'Meus pedidos' antes de tentar de novo.", charged: false } };
+    }
+    return { status: 201, body: orderView(await db.prepare("SELECT * FROM pro_orders WHERE order_id=?").bind(id).first()) };
+  }
+  return { status: 404, body: { error: "not_found" } };
+}
+
 /* ---------------- panel API ---------------- */
 async function userFromRequest(request) {
   const bearer = request.headers.get("authorization") || "";
@@ -568,6 +693,11 @@ async function handleApi(request, env, url, origin) {
   const path = url.pathname;
   const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
 
+  if (path.startsWith("/v1/pro/checkout/")) {
+    const admin = await isAdmin(request, owner).catch(() => false);
+    const r = await checkoutApi(env, request, path, owner, admin, body, url);
+    return respond(r.body, r.status || 200, origin);
+  }
   if (path.startsWith("/v1/pro/admin/")) {
     if (!(await isAdmin(request, owner).catch(() => false))) return respond({ error: "Acesso exclusivo da administração." }, 403, origin);
     return respond(await adminApi(env, path, request.method, body), 200, origin);
@@ -666,8 +796,7 @@ async function handleApi(request, env, url, origin) {
 async function adminApi(env, path, method, body) {
   const db = env.WAPRO_DB, now = Date.now();
   if (method === "POST" && path === "/v1/pro/admin/config") {
-    const a = env.ASAAS_DB;
-    const put = (k, v) => a.prepare("INSERT INTO wa_pro_config(key,value,updated_at_ms) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at_ms=excluded.updated_at_ms").bind(k, String(v), now).run();
+    const put = (k, v) => setCfg(db, k, v);
     if (typeof body.salesEnabled === "boolean") await put("sales_enabled", body.salesEnabled ? "true" : "false");
     for (const [k, f] of [["price_cents", "priceCents"], ["promo_cents", "promoCents"]]) if (Number.isInteger(body[f]) && body[f] >= 100 && body[f] <= 1_000_000) await put(k, body[f]);
     if (Number.isInteger(body.promoSlots) && body.promoSlots >= 0 && body.promoSlots <= 1000) await put("promo_slots", body.promoSlots);
@@ -685,15 +814,13 @@ async function adminApi(env, path, method, body) {
     return { ok: true };
   }
   // overview
-  const a = env.ASAAS_DB;
-  const rows = (await a.prepare("SELECT key,value FROM wa_pro_config").all().catch(() => ({ results: [] }))).results || [];
-  const pc = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  const sales = await salesConfig(db);
   const monthStart = Date.parse(new Date(new Date(now - 3 * 3600_000).toISOString().slice(0, 7) + "-01T03:00:00Z"));
   const [orders, revenue, revenueAll, paidCount] = await Promise.all([
-    a.prepare("SELECT status,count(*) n FROM wa_pro_orders GROUP BY status").all(),
-    a.prepare("SELECT coalesce(sum(amount_cents),0) c,count(*) n FROM wa_pro_orders WHERE paid_at_ms>=?").bind(monthStart).first(),
-    a.prepare("SELECT coalesce(sum(amount_cents),0) c FROM wa_pro_orders WHERE paid_at_ms IS NOT NULL").first(),
-    a.prepare("SELECT count(DISTINCT owner_user_id) n FROM wa_pro_orders WHERE paid_at_ms IS NOT NULL").first(),
+    db.prepare("SELECT status,count(*) n FROM pro_orders GROUP BY status").all(),
+    db.prepare("SELECT coalesce(sum(amount_cents),0) c,count(*) n FROM pro_orders WHERE paid_at_ms>=?").bind(monthStart).first(),
+    db.prepare("SELECT coalesce(sum(amount_cents),0) c FROM pro_orders WHERE paid_at_ms IS NOT NULL").first(),
+    db.prepare("SELECT count(DISTINCT owner_id) n FROM pro_orders WHERE paid_at_ms IS NOT NULL").first(),
   ]);
   const tenants = (await db.prepare("SELECT owner_id,status,channel_id,conn,phone,paid_until_ms,ai_enabled,updated_ms FROM pro_tenants ORDER BY updated_ms DESC LIMIT 200").all()).results || [];
   const real = tenants.filter((t) => t.status === "active" && !String(t.channel_id || "").startsWith("DRYRUN"));
@@ -706,7 +833,7 @@ async function adminApi(env, path, method, body) {
   const costMonth = real.length * tier[2];
   const aiCostCents = Math.round(((Number(usage?.t) || 0) / 1_000_000) * 0.30 * 550); // rough: ~US$0.30 per 1M tokens, US$1≈R$5,50
   return {
-    config: { salesEnabled: pc.sales_enabled === "true", priceCents: Number(pc.price_cents) || 9990, promoCents: Number(pc.promo_cents) || 8990, promoSlots: Number(pc.promo_slots ?? 10), dryRun: (await cfg(db, "dry_run", "true")) !== "false", goalStart },
+    config: { salesEnabled: sales.salesEnabled, priceCents: sales.priceCents, promoCents: sales.promoCents, promoSlots: sales.promoSlots, dryRun: (await cfg(db, "dry_run", "true")) !== "false", goalStart },
     partner: { tokenConfigured: !!env.WHAPI_PARTNER_TOKEN, encKey: !!env.WAPRO_ENC_KEY, spareDays: spare, error: partnerError },
     counts: {
       subscribers: Number(paidCount?.n) || 0,
@@ -748,7 +875,7 @@ export default {
     ctx.waitUntil((async () => {
       const db = env.WAPRO_DB;
       const out = {};
-      for (const [k, f] of [["partner", partnerCheck], ["pulled", pullPaidOrders], ["prov", runProvisions], ["health", healthChecks], ["expiry", expiryAndReminders]]) {
+      for (const [k, f] of [["partner", partnerCheck], ["orders", reconcileOrders], ["pulled", pullPaidOrders], ["prov", runProvisions], ["health", healthChecks], ["expiry", expiryAndReminders]]) {
         try { out[k] = await f(env); } catch (e) { out[k] = "err:" + String(e?.message || e).slice(0, 80); await audit(db, null, "cron_" + k, String(e?.message || e)); }
       }
       await setCfg(db, "last_cron", JSON.stringify({ at: new Date().toISOString(), ...out })).catch(() => {});

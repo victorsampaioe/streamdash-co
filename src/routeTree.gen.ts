@@ -180,6 +180,7 @@ import { Route as ApiPublicVitrineExemplosSlugRouteImport } from './routes/api/p
 import { Route as ApiPublicWebhooksMercadopagoRouteImport } from './routes/api/public/webhooks/mercadopago'
 import { Route as ApiPublicWhatsappAssistantRouteImport } from './routes/api/public/whatsapp/assistant'
 import { Route as ApiPublicWhatsappFeedRouteImport } from './routes/api/public/whatsapp/feed'
+import { Route as ApiPublicWhatsappProPixRouteImport } from './routes/api/public/whatsapp/pro-pix'
 import { Route as AuthenticatedAppInteligenciaMediaIdRouteImport } from './routes/_authenticated/app.inteligencia.$media.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -1113,6 +1114,11 @@ const ApiPublicWhatsappFeedRoute = ApiPublicWhatsappFeedRouteImport.update({
   path: '/api/public/whatsapp/feed',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicWhatsappProPixRoute = ApiPublicWhatsappProPixRouteImport.update({
+  id: '/api/public/whatsapp/pro-pix',
+  path: '/api/public/whatsapp/pro-pix',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedAppInteligenciaMediaIdRoute =
   AuthenticatedAppInteligenciaMediaIdRouteImport.update({
     id: '/inteligencia/$media/$id',
@@ -1288,6 +1294,7 @@ export interface FileRoutesByFullPath {
   '/api/public/webhooks/mercadopago': typeof ApiPublicWebhooksMercadopagoRoute
   '/api/public/whatsapp/assistant': typeof ApiPublicWhatsappAssistantRoute
   '/api/public/whatsapp/feed': typeof ApiPublicWhatsappFeedRoute
+  '/api/public/whatsapp/pro-pix': typeof ApiPublicWhatsappProPixRoute
   '/app/diagnostico/': typeof AuthenticatedAppDiagnosticoIndexRoute
   '/app/inteligencia/': typeof AuthenticatedAppInteligenciaIndexRoute
   '/app/servers/': typeof AuthenticatedAppServersIndexRoute
@@ -1460,6 +1467,7 @@ export interface FileRoutesByTo {
   '/api/public/webhooks/mercadopago': typeof ApiPublicWebhooksMercadopagoRoute
   '/api/public/whatsapp/assistant': typeof ApiPublicWhatsappAssistantRoute
   '/api/public/whatsapp/feed': typeof ApiPublicWhatsappFeedRoute
+  '/api/public/whatsapp/pro-pix': typeof ApiPublicWhatsappProPixRoute
   '/app/diagnostico': typeof AuthenticatedAppDiagnosticoIndexRoute
   '/app/inteligencia': typeof AuthenticatedAppInteligenciaIndexRoute
   '/app/servers': typeof AuthenticatedAppServersIndexRoute
@@ -1635,6 +1643,7 @@ export interface FileRoutesById {
   '/api/public/webhooks/mercadopago': typeof ApiPublicWebhooksMercadopagoRoute
   '/api/public/whatsapp/assistant': typeof ApiPublicWhatsappAssistantRoute
   '/api/public/whatsapp/feed': typeof ApiPublicWhatsappFeedRoute
+  '/api/public/whatsapp/pro-pix': typeof ApiPublicWhatsappProPixRoute
   '/_authenticated/app/diagnostico/': typeof AuthenticatedAppDiagnosticoIndexRoute
   '/_authenticated/app/inteligencia/': typeof AuthenticatedAppInteligenciaIndexRoute
   '/_authenticated/app/servers/': typeof AuthenticatedAppServersIndexRoute
@@ -1810,6 +1819,7 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/mercadopago'
     | '/api/public/whatsapp/assistant'
     | '/api/public/whatsapp/feed'
+    | '/api/public/whatsapp/pro-pix'
     | '/app/diagnostico/'
     | '/app/inteligencia/'
     | '/app/servers/'
@@ -1982,6 +1992,7 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/mercadopago'
     | '/api/public/whatsapp/assistant'
     | '/api/public/whatsapp/feed'
+    | '/api/public/whatsapp/pro-pix'
     | '/app/diagnostico'
     | '/app/inteligencia'
     | '/app/servers'
@@ -2156,6 +2167,7 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/mercadopago'
     | '/api/public/whatsapp/assistant'
     | '/api/public/whatsapp/feed'
+    | '/api/public/whatsapp/pro-pix'
     | '/_authenticated/app/diagnostico/'
     | '/_authenticated/app/inteligencia/'
     | '/_authenticated/app/servers/'
@@ -2269,6 +2281,7 @@ export interface RootRouteChildren {
   ApiPublicWebhooksMercadopagoRoute: typeof ApiPublicWebhooksMercadopagoRoute
   ApiPublicWhatsappAssistantRoute: typeof ApiPublicWhatsappAssistantRoute
   ApiPublicWhatsappFeedRoute: typeof ApiPublicWhatsappFeedRoute
+  ApiPublicWhatsappProPixRoute: typeof ApiPublicWhatsappProPixRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -3470,6 +3483,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicWhatsappFeedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/whatsapp/pro-pix': {
+      id: '/api/public/whatsapp/pro-pix'
+      path: '/api/public/whatsapp/pro-pix'
+      fullPath: '/api/public/whatsapp/pro-pix'
+      preLoaderRoute: typeof ApiPublicWhatsappProPixRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/app/inteligencia/$media/$id': {
       id: '/_authenticated/app/inteligencia/$media/$id'
       path: '/inteligencia/$media/$id'
@@ -3788,6 +3808,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicWebhooksMercadopagoRoute: ApiPublicWebhooksMercadopagoRoute,
   ApiPublicWhatsappAssistantRoute: ApiPublicWhatsappAssistantRoute,
   ApiPublicWhatsappFeedRoute: ApiPublicWhatsappFeedRoute,
+  ApiPublicWhatsappProPixRoute: ApiPublicWhatsappProPixRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

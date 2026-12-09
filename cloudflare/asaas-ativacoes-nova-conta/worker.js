@@ -1,6 +1,5 @@
 import {cancelStaticPix} from "./cancel-static-pix.mjs";
 import {annualApi,annualScheduled} from "./annual-dns.mjs";
-import {waProApi,waProScheduled} from "./wa-pro.mjs";
 import {tvplusApi,handleTvplusWebhook,tvplusScheduled} from "./tvplus-express.mjs";
 import {walletApi,walletScheduled,handleWalletWebhook,walletAdminEvents,acknowledgeWalletAdminEvent,walletEnabled,spendWallet,createTopup} from "./wallet.mjs";
 /**
@@ -565,7 +564,6 @@ export default {
       ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
       ctx.waitUntil(resumeVerifiedPendingActivations(env).catch(()=>{}));
       ctx.waitUntil(annualScheduled(env,ctx,annualDependencies(env)).catch(()=>{}));
-      ctx.waitUntil(waProScheduled(env,ctx,annualDependencies(env)).catch(()=>{}));
       ctx.waitUntil(walletScheduled(env,ctx,walletDependencies(env)).catch(()=>{}));
     }
     else ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
@@ -668,11 +666,6 @@ export default {
       let response;
       try{response=await walletApi(request,env,ctx,walletDependencies(env));}catch{return checkoutReply({error:"Não foi possível consultar a carteira. Nenhuma nova cobrança deve ser repetida sem conferir o histórico."},503,origin);}
       for(const [k,v] of Object.entries(financialHeaders(origin)))response.headers.set(k,v);
-      return response;
-    }
-    if(url.pathname.startsWith("/v1/wapro/")){
-      let response;try{response=await waProApi(request,env,ctx,annualDependencies(env));}catch{response=json({error:"Não foi possível consultar o pedido do WhatsApp IA PRO."},503);}
-      for(const [header,value] of Object.entries(financialHeaders(origin)))response.headers.set(header,value);
       return response;
     }
     if(url.pathname.startsWith("/v1/annual/")){

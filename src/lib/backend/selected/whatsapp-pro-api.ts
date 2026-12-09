@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 
-const PAY = "https://pagamentos.streammonitor.site/v1/wapro/";
+const PAY = "https://streammonitor-whatsapp-pro.victorsampaio133.workers.dev/v1/pro/checkout/";
 const PRO = "https://streammonitor-whatsapp-pro.victorsampaio133.workers.dev/v1/pro/";
 
 async function call<T>(base: string, path: string, body?: unknown): Promise<T> {
@@ -25,7 +25,7 @@ async function call<T>(base: string, path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-/** Checkout (payments worker, Pix Asaas). */
+/** Checkout (Pix Mercado Pago, through the WhatsApp IA PRO worker). */
 export const waProPay = <T>(path: string, body?: unknown) => call<T>(PAY, path, body);
 /** Channel, assistant and CRM (WhatsApp IA PRO worker). */
 export const waPro = <T>(path: string, body?: unknown) => call<T>(PRO, path, body);

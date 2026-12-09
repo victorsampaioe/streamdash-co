@@ -125,6 +125,13 @@ export function mapMpStatus(status: string): "pending" | "approved" | "rejected"
 export async function syncMpPayment(paymentId: string | number, expectedPaymentId?: string) {
   const mp = await fetchMpPayment(paymentId);
   const status = mapMpStatus(mp.status);
+  // WhatsApp IA PRO charges are confirmed by that product's worker (order in
+  // its own D1, validated through /api/public/whatsapp/pro-pix). Never apply
+  // them to a subscription; acknowledge so the provider stops retrying.
+  if (typeof mp.external_reference === "string" && mp.external_reference.startsWith("wapro:")) {
+    if (expectedPaymentId) throw new Error("Pagamento pertence a outra cobrança; nenhuma ativação foi realizada");
+    return { paymentId: "", status, paidAt: null, subscriptionExpiresAt: null, newlyApproved: false };
+  }
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
   // Priorize a referência interna, mas recupere pelo ID do provedor se vier ausente

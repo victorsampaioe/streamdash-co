@@ -13,21 +13,25 @@ function d1(db) {
 }
 const pro = new DatabaseSync(":memory:");
 for (const s of readFileSync(new URL("./schema.sql", import.meta.url), "utf8").split(";").map((x) => x.replace(/--.*$/gm, "").trim()).filter(Boolean)) pro.exec(s);
-const asaas = new DatabaseSync(":memory:");
-for (const s of readFileSync(new URL("../asaas-ativacoes-nova-conta/wa-pro.sql", import.meta.url), "utf8").split(";").map((x) => x.replace(/--.*$/gm, "").trim()).filter(Boolean)) asaas.exec(s);
 const tg = new DatabaseSync(":memory:");
 tg.exec("CREATE TABLE service_meta(key TEXT PRIMARY KEY,value TEXT); CREATE TABLE direct_telegram_outbox(id TEXT,idempotency_key TEXT UNIQUE,chat_id TEXT,body TEXT,status TEXT,attempts INTEGER,next_attempt_ms INTEGER,created_at_ms INTEGER)");
 tg.prepare("INSERT INTO service_meta VALUES('admin_purchase_alerts_v1',?)").run(JSON.stringify({ chat_id: "123456789" }));
 const wa = new DatabaseSync(":memory:");
-wa.exec("CREATE TABLE wa_settings(owner_id TEXT PRIMARY KEY,phone TEXT,enabled INTEGER); CREATE TABLE wa_outbox(id TEXT,dedupe_key TEXT UNIQUE,owner_id TEXT,phone TEXT,kind TEXT,text TEXT,status TEXT,attempts INTEGER,not_before_ms INTEGER,created_ms INTEGER)");
+wa.exec("CREATE TABLE wa_state(key TEXT PRIMARY KEY,value TEXT,updated_ms INTEGER); CREATE TABLE wa_settings(owner_id TEXT PRIMARY KEY,phone TEXT,enabled INTEGER); CREATE TABLE wa_outbox(id TEXT,dedupe_key TEXT UNIQUE,owner_id TEXT,phone TEXT,kind TEXT,text TEXT,status TEXT,attempts INTEGER,not_before_ms INTEGER,created_ms INTEGER)");
 
 const A = "aaaaaaaa-1111-4111-8111-111111111111", B = "bbbbbbbb-2222-4222-8222-222222222222", C = "cccccccc-3333-4333-8333-333333333333";
 wa.prepare("INSERT INTO wa_settings VALUES(?,?,1)").run(A, "5585999990000");
 const now = Date.now();
-const order = (id, owner, status, paid) => asaas.prepare("INSERT INTO wa_pro_orders(order_id,owner_user_id,request_id,amount_cents,promo,merchant_fingerprint,status,paid_at_ms,created_at_ms,updated_at_ms) VALUES(?,?,?,8990,1,'f',?,?,?,?)").run(id, owner, crypto.randomUUID(), status, paid, now, now);
-order("10000000-0000-4000-8000-000000000001", A, "paid", now - 5000);
-order("10000000-0000-4000-8000-000000000002", B, "awaiting_payment", null);
-order("10000000-0000-4000-8000-000000000003", C, "expired", null);
+const order = (id, owner, status, paid, mp = null) => pro.prepare("INSERT INTO pro_orders(order_id,owner_id,request_id,amount_cents,promo,status,mp_payment_id,paid_at_ms,expires_at_ms,created_ms,updated_ms) VALUES(?,?,?,8990,1,?,?,?,?,?,?)").run(id, owner, crypto.randomUUID(), status, mp, paid, now + 1800e3, now, now);
+// Signing key the worker reads from the WhatsApp D1 (bridge to the site).
+const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+wa.prepare("INSERT INTO wa_state VALUES('signing_private_jwk',?,0)").run(JSON.stringify(await crypto.subtle.exportKey("jwk", kp.privateKey)));
+// Mercado Pago state as the site bridge would report it (already validated there).
+const mpState = { "10000000-0000-4000-8000-000000000002": "pending", "10000000-0000-4000-8000-000000000003": "pending" };
+const bridgeCalls = [];
+order("10000000-0000-4000-8000-000000000001", A, "paid", now - 5000, "111");
+order("10000000-0000-4000-8000-000000000002", B, "awaiting_payment", null, "222");
+order("10000000-0000-4000-8000-000000000003", C, "expired", null, "333");
 
 // Partner API mock: records every call that would cost money.
 const partner = { pwr: 10, channels: [], calls: [] };
@@ -47,10 +51,18 @@ globalThis.fetch = async (url, init = {}) => {
     throw new Error("unexpected partner " + m + " " + path);
   }
   if (url.startsWith("https://gate.whapi.cloud/settings")) return Response.json({ ok: true });
+  if (url === "https://streammonitor.site/api/public/whatsapp/pro-pix") {
+    const b = JSON.parse(init.body); bridgeCalls.push(b);
+    const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, kp.publicKey, Uint8Array.from(init.headers["x-wa-signature"].match(/.{2}/g).map((h) => parseInt(h, 16))), new TextEncoder().encode(init.body));
+    if (!ok) return new Response("forbidden", { status: 403 });
+    const st = mpState[b.orderId] || "pending";
+    if (st === "mismatch") return Response.json({ status: "mismatch", paymentId: "999", reason: "Valor do pagamento diferente da cobrança" });
+    return Response.json({ status: st, paymentId: b.paymentId, validated: true });
+  }
   throw new Error("unexpected fetch " + url);
 };
 const key = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
-const env = { WAPRO_DB: d1(pro), ASAAS_DB: d1(asaas), TELEGRAM_DB: d1(tg), WA_DB: d1(wa), AI: { run: async () => ({ response: "ok" }) }, WAPRO_ENC_KEY: key };
+const env = { WAPRO_DB: d1(pro), TELEGRAM_DB: d1(tg), WA_DB: d1(wa), AI: { run: async () => ({ response: "ok" }) }, WAPRO_ENC_KEY: key };
 async function cron() { const waits = []; await W.scheduled({}, env, { waitUntil: (p) => waits.push(p) }); await Promise.all(waits); }
 const tenant = (o) => pro.prepare("SELECT * FROM pro_tenants WHERE owner_id=?").get(o) ?? null;
 const prov = (o) => pro.prepare("SELECT * FROM pro_provisions WHERE owner_id=?").all(o);
@@ -106,7 +118,18 @@ await cron();
 ok("vencido sem pagamento: suspende sem renovar", () => { assert.equal(tenant(A).status, "suspended"); assert.equal(costly().length, calls); });
 ok("dados preservados após suspensão", () => assert.equal(pro.prepare("SELECT count(*) n FROM pro_chats WHERE owner_id=?").get(A).n, 1));
 
-// 8) Webhook with a wrong secret is rejected; suspended tenant gets no AI.
+// 8) Mercado Pago: pending stays unpaid; approved+validated becomes paid and is provisioned; mismatch goes to review.
+const callsBefore = costly().length;
+ok("Pix pendente no Mercado Pago continua sem canal", () => { assert.equal(tenant(B), null); assert.equal(pro.prepare("SELECT status FROM pro_orders WHERE owner_id=?").get(B).status, "awaiting_payment"); });
+ok("ponte com o site é assinada", () => assert.ok(bridgeCalls.length > 0));
+mpState["10000000-0000-4000-8000-000000000002"] = "approved";
+mpState["10000000-0000-4000-8000-000000000003"] = "mismatch";
+pro.exec("UPDATE pro_orders SET last_check_ms=0");
+await cron(); await cron();
+ok("Pix aprovado e validado vira pago e cria o canal", () => { assert.equal(pro.prepare("SELECT status FROM pro_orders WHERE owner_id=?").get(B).status, "paid"); assert.equal(tenant(B).status, "active"); assert.equal(costly().length, callsBefore + 2); });
+ok("Pix divergente vai para conferência e não cria canal", () => { assert.equal(pro.prepare("SELECT status FROM pro_orders WHERE owner_id=?").get(C).status, "needs_review"); assert.equal(tenant(C), null); });
+
+// 9) Webhook with a wrong secret is rejected; suspended tenant gets no AI.
 const bad = await W.fetch(new Request(`https://x/v1/pro/hook/${A}/${"0".repeat(48)}`, { method: "POST", body: "{}" }), env, { waitUntil() {} });
 ok("webhook com segredo errado é recusado", () => assert.equal(bad.status, 404));
 
