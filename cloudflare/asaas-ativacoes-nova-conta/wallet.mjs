@@ -68,7 +68,7 @@ export async function handleWalletWebhook(env,event,deps){
  await reconcileWalletPayment(env,o.id,event.paymentId,deps);
  return {matched:true,ok:true};
 }
-async function createTopup(env,owner,input,deps){
+export async function createTopup(env,owner,input,deps){
  const db=env.NEW_ASAAS_DB;
  if(!uid(input?.requestId)||!validAmount(input?.amountCents))return reply({error:"Informe um valor de R$ 1 a R$ 5.000."},400);
  const old=await first(db,"SELECT * FROM activation_wallet_topups WHERE owner_user_id=? AND request_id=?",owner,input.requestId);

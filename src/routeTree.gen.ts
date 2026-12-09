@@ -124,6 +124,7 @@ import { Route as AuthenticatedAppAdminModelosVideoRouteImport } from './routes/
 import { Route as AuthenticatedAppAdminObservabilidadeRouteImport } from './routes/_authenticated/app.admin_.observabilidade'
 import { Route as AuthenticatedAppAdminRadarBloqueiosRouteImport } from './routes/_authenticated/app.admin_.radar-bloqueios'
 import { Route as AuthenticatedAppAdminVitrineFutebolRouteImport } from './routes/_authenticated/app.admin_.vitrine-futebol'
+import { Route as AuthenticatedAppAdminWhatsappIaRouteImport } from './routes/_authenticated/app.admin_.whatsapp-ia'
 import { Route as AuthenticatedAppDiagnosticoIndexRouteImport } from './routes/_authenticated/app.diagnostico.index'
 import { Route as AuthenticatedAppInteligenciaIndexRouteImport } from './routes/_authenticated/app.inteligencia.index'
 import { Route as AuthenticatedAppServersIndexRouteImport } from './routes/_authenticated/app.servers.index'
@@ -799,6 +800,12 @@ const AuthenticatedAppAdminVitrineFutebolRoute =
     path: '/admin/vitrine-futebol',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
+const AuthenticatedAppAdminWhatsappIaRoute =
+  AuthenticatedAppAdminWhatsappIaRouteImport.update({
+    id: '/admin_/whatsapp-ia',
+    path: '/admin/whatsapp-ia',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
 const AuthenticatedAppDiagnosticoIndexRoute =
   AuthenticatedAppDiagnosticoIndexRouteImport.update({
     id: '/diagnostico/',
@@ -1214,6 +1221,7 @@ export interface FileRoutesByFullPath {
   '/app/admin/observabilidade': typeof AuthenticatedAppAdminObservabilidadeRoute
   '/app/admin/radar-bloqueios': typeof AuthenticatedAppAdminRadarBloqueiosRoute
   '/app/admin/vitrine-futebol': typeof AuthenticatedAppAdminVitrineFutebolRoute
+  '/app/admin/whatsapp-ia': typeof AuthenticatedAppAdminWhatsappIaRoute
   '/app/servers/$id': typeof AuthenticatedAppServersIdRoute
   '/app/servers/new': typeof AuthenticatedAppServersNewRoute
   '/api/public/acquisition/visit': typeof ApiPublicAcquisitionVisitRoute
@@ -1383,6 +1391,7 @@ export interface FileRoutesByTo {
   '/app/admin/observabilidade': typeof AuthenticatedAppAdminObservabilidadeRoute
   '/app/admin/radar-bloqueios': typeof AuthenticatedAppAdminRadarBloqueiosRoute
   '/app/admin/vitrine-futebol': typeof AuthenticatedAppAdminVitrineFutebolRoute
+  '/app/admin/whatsapp-ia': typeof AuthenticatedAppAdminWhatsappIaRoute
   '/app/servers/$id': typeof AuthenticatedAppServersIdRoute
   '/app/servers/new': typeof AuthenticatedAppServersNewRoute
   '/api/public/acquisition/visit': typeof ApiPublicAcquisitionVisitRoute
@@ -1555,6 +1564,7 @@ export interface FileRoutesById {
   '/_authenticated/app/admin_/observabilidade': typeof AuthenticatedAppAdminObservabilidadeRoute
   '/_authenticated/app/admin_/radar-bloqueios': typeof AuthenticatedAppAdminRadarBloqueiosRoute
   '/_authenticated/app/admin_/vitrine-futebol': typeof AuthenticatedAppAdminVitrineFutebolRoute
+  '/_authenticated/app/admin_/whatsapp-ia': typeof AuthenticatedAppAdminWhatsappIaRoute
   '/_authenticated/app/servers/$id': typeof AuthenticatedAppServersIdRoute
   '/_authenticated/app/servers/new': typeof AuthenticatedAppServersNewRoute
   '/api/public/acquisition/visit': typeof ApiPublicAcquisitionVisitRoute
@@ -1727,6 +1737,7 @@ export interface FileRouteTypes {
     | '/app/admin/observabilidade'
     | '/app/admin/radar-bloqueios'
     | '/app/admin/vitrine-futebol'
+    | '/app/admin/whatsapp-ia'
     | '/app/servers/$id'
     | '/app/servers/new'
     | '/api/public/acquisition/visit'
@@ -1896,6 +1907,7 @@ export interface FileRouteTypes {
     | '/app/admin/observabilidade'
     | '/app/admin/radar-bloqueios'
     | '/app/admin/vitrine-futebol'
+    | '/app/admin/whatsapp-ia'
     | '/app/servers/$id'
     | '/app/servers/new'
     | '/api/public/acquisition/visit'
@@ -2067,6 +2079,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/admin_/observabilidade'
     | '/_authenticated/app/admin_/radar-bloqueios'
     | '/_authenticated/app/admin_/vitrine-futebol'
+    | '/_authenticated/app/admin_/whatsapp-ia'
     | '/_authenticated/app/servers/$id'
     | '/_authenticated/app/servers/new'
     | '/api/public/acquisition/visit'
@@ -3039,6 +3052,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppAdminVitrineFutebolRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/admin_/whatsapp-ia': {
+      id: '/_authenticated/app/admin_/whatsapp-ia'
+      path: '/admin/whatsapp-ia'
+      fullPath: '/app/admin/whatsapp-ia'
+      preLoaderRoute: typeof AuthenticatedAppAdminWhatsappIaRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/diagnostico/': {
       id: '/_authenticated/app/diagnostico/'
       path: '/diagnostico'
@@ -3479,6 +3499,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppAdminObservabilidadeRoute: typeof AuthenticatedAppAdminObservabilidadeRoute
   AuthenticatedAppAdminRadarBloqueiosRoute: typeof AuthenticatedAppAdminRadarBloqueiosRoute
   AuthenticatedAppAdminVitrineFutebolRoute: typeof AuthenticatedAppAdminVitrineFutebolRoute
+  AuthenticatedAppAdminWhatsappIaRoute: typeof AuthenticatedAppAdminWhatsappIaRoute
   AuthenticatedAppServersIdRoute: typeof AuthenticatedAppServersIdRoute
   AuthenticatedAppServersNewRoute: typeof AuthenticatedAppServersNewRoute
   AuthenticatedAppDiagnosticoIndexRoute: typeof AuthenticatedAppDiagnosticoIndexRoute
@@ -3534,6 +3555,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
     AuthenticatedAppAdminRadarBloqueiosRoute,
   AuthenticatedAppAdminVitrineFutebolRoute:
     AuthenticatedAppAdminVitrineFutebolRoute,
+  AuthenticatedAppAdminWhatsappIaRoute: AuthenticatedAppAdminWhatsappIaRoute,
   AuthenticatedAppServersIdRoute: AuthenticatedAppServersIdRoute,
   AuthenticatedAppServersNewRoute: AuthenticatedAppServersNewRoute,
   AuthenticatedAppDiagnosticoIndexRoute: AuthenticatedAppDiagnosticoIndexRoute,

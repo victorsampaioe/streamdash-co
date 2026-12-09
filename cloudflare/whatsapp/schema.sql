@@ -58,3 +58,13 @@ CREATE TABLE IF NOT EXISTS wa_art_jobs(
   updated_ms INTEGER NOT NULL,
   PRIMARY KEY(owner_id,sport,day)
 );
+
+-- WhatsApp assistant (Whapi webhook). Separate from notifications.
+CREATE TABLE IF NOT EXISTS wa_ai_inbox(msg_id TEXT PRIMARY KEY, wa_id TEXT NOT NULL, created_ms INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS wa_ai_chats(wa_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, name TEXT, owner_id TEXT, mode TEXT NOT NULL DEFAULT 'bot', human_since_ms INTEGER, pending TEXT, pending_exp_ms INTEGER, last_order_id TEXT, last_in_ms INTEGER, last_out_ms INTEGER, in_count INTEGER NOT NULL DEFAULT 0, out_count INTEGER NOT NULL DEFAULT 0, warned_ms INTEGER, created_ms INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS wa_ai_messages(id TEXT PRIMARY KEY, wa_id TEXT NOT NULL, dir TEXT NOT NULL, text TEXT NOT NULL, intent TEXT, created_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS wa_ai_messages_chat ON wa_ai_messages(wa_id, created_ms);
+CREATE TABLE IF NOT EXISTS wa_ai_tickets(id TEXT PRIMARY KEY, wa_id TEXT NOT NULL, owner_id TEXT, subject TEXT, summary TEXT, status TEXT NOT NULL DEFAULT 'open', created_ms INTEGER NOT NULL, closed_ms INTEGER);
+CREATE TABLE IF NOT EXISTS wa_ai_events(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, detail TEXT, created_ms INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS wa_ai_usage(day TEXT PRIMARY KEY, ai_calls INTEGER NOT NULL DEFAULT 0, ai_tokens INTEGER NOT NULL DEFAULT 0, msgs_in INTEGER NOT NULL DEFAULT 0, msgs_out INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS wa_ai_orders(id TEXT PRIMARY KEY, wa_id TEXT NOT NULL, owner_id TEXT NOT NULL, kind TEXT NOT NULL, method TEXT, ref_id TEXT, app_name TEXT, amount_cents INTEGER, status TEXT, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);

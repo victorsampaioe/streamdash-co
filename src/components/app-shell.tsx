@@ -179,6 +179,7 @@ function useNavItems() {
     ...(navIsAdmin ? [{ to: "/app/admin/observabilidade", label: "Admin · Central de Inteligência", icon: Gauge }] : []),
     ...(navIsAdmin ? [{ to: "/app/admin/aplicativos-parceiros", label: "Admin · Parceiros de Apps", icon: Smartphone }] : []),
     ...(navIsAdmin ? [{ to: "/app/admin/ativacoes", label: "Admin · Preços de Ativação", icon: Wallet }] : []),
+    ...(navIsAdmin ? [{ to: "/app/admin/whatsapp-ia", label: "Admin · WhatsApp IA", icon: MessageCircle }] : []),
     ...(navIsAdmin ? [{ to: "/app/admin/radar-bloqueios", label: "Admin · Inteligência DNS", icon: ShieldAlert }] : []),
 
     ...(navIsAdmin && navIsMaster ? [{ to: "https://streammonitor.site/admin/designer-lab", label: "Designer IA Pro · Beta", icon: Sparkles }] : []),

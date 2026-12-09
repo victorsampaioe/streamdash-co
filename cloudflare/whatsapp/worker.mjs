@@ -1,3 +1,4 @@
+import { handleWebhook, handleAdminApi } from "./assistant.mjs";
 /**
  * Stream Monitor — avisos pelo WhatsApp (Whapi.Cloud)
  *
@@ -633,6 +634,42 @@ async function runArtJobs(env) {
   return { seeded, rendered };
 }
 
+/* ---------------- WhatsApp assistant wiring ---------------- */
+function assistantDeps(env) {
+  return {
+    sign: async (body) => {
+      const key = await signingKey(env.WA_DB);
+      if (!key) throw new Error("no_signing_key");
+      const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(body)));
+      return [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
+    },
+    // Human-attendance request: admin Telegram (same direct lane as purchase receipts) + admin WhatsApp.
+    notifyAdmin: async (key, body) => {
+      if (env.TELEGRAM_DB) {
+        const meta = await env.TELEGRAM_DB.prepare("SELECT value FROM service_meta WHERE key='admin_purchase_alerts_v1'").first().catch(() => null);
+        let chatId = null;
+        try { chatId = JSON.parse(meta?.value || "{}").chat_id; } catch { /* none */ }
+        if (/^\d{5,20}$/.test(String(chatId || ""))) {
+          const now = Date.now();
+          await env.TELEGRAM_DB.prepare("INSERT OR IGNORE INTO direct_telegram_outbox(id,idempotency_key,chat_id,body,status,attempts,next_attempt_ms,created_at_ms) VALUES(?,?,?,?,'pending',0,?,?)")
+            .bind(crypto.randomUUID(), key.slice(0, 150), String(chatId), body.slice(0, 4000), now, now).run();
+        }
+      }
+      const adminPhone = normalizePhone(await getState(env.WA_DB, "admin_phone"));
+      if (adminPhone) await enqueue(env.WA_DB, { owner: ADMIN_OWNER, phone: adminPhone, kind: "admin", key: "adm:" + key.slice(0, 150), text: body.slice(0, 3000) });
+    },
+  };
+}
+async function isAdmin(request, owner) {
+  const bearer = request.headers.get("authorization") || "";
+  const key = request.headers.get("x-sm-public-key") || request.headers.get("apikey") || "";
+  const res = await fetch(AUTH_BASE + "/rest/v1/rpc/has_role", {
+    method: "POST", headers: { authorization: bearer, apikey: key, "content-type": "application/json" },
+    body: JSON.stringify({ _user_id: owner, _role: "admin" }), signal: AbortSignal.timeout(7000),
+  });
+  return res.ok && (await res.json().catch(() => false)) === true;
+}
+
 /* ---------------- HTTP API for the panel ---------------- */
 async function handleApi(request, env, origin, url) {
   if (url.pathname === "/health") return respond({ ok: true, configured: !!env.WHAPI_TOKEN }, 200, origin);
@@ -642,6 +679,14 @@ async function handleApi(request, env, origin, url) {
   try { owner = await userFromRequest(request); } catch { return respond({ error: "auth_unavailable" }, 503, origin); }
   if (!owner) return respond({ error: "Sessão expirada. Entre novamente." }, 401, origin);
   const db = env.WA_DB;
+
+  if (url.pathname.startsWith("/v1/admin/ai/")) {
+    if (!(await isAdmin(request, owner).catch(() => false))) return respond({ error: "Acesso exclusivo da administração." }, 403, origin);
+    const r = await handleAdminApi(request, env, url, assistantDeps(env));
+    const out = new Response(r.body, r);
+    for (const [k, v] of Object.entries(cors(origin))) out.headers.set(k, v);
+    return out;
+  }
 
   if (request.method === "GET" && url.pathname === "/v1/settings") {
     const row = await db.prepare("SELECT phone,enabled,alerts,reminders,activations,art_football,art_basketball,art_ufc,art_theme FROM wa_settings WHERE owner_id=?").bind(owner).first();
@@ -685,8 +730,13 @@ async function handleApi(request, env, origin, url) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // Whapi webhook (server-to-server, no Origin). Authenticity is checked per message via the Whapi API.
+    if (url.pathname === "/v1/whapi/webhook") {
+      try { return await handleWebhook(request, env, ctx, assistantDeps(env)); }
+      catch { return Response.json({ ok: false }, { status: 500 }); }
+    }
     const origin = request.headers.get("origin") || "";
     if (request.method === "OPTIONS") {
       if (!ORIGINS.has(origin)) return new Response(null, { status: 403 });
