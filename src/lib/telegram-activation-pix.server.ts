@@ -22,7 +22,7 @@ function errorReply(message: string): TelegramActivationPixReply {
   return {text: "⚠️ " + message};
 }
 
-async function privateFinancialRequest(path: string, ownerId: string, data: Record<string, unknown>) {
+export async function privateFinancialRequest(path: string, ownerId: string, data: Record<string, unknown>) {
   // The RPC is SECURITY DEFINER and callable ONLY by service_role.
   const {data: key, error} = await (supabaseAdmin as any)
     .rpc("streammonitor_telegram_activation_bridge_secret");
@@ -42,7 +42,7 @@ async function privateFinancialRequest(path: string, ownerId: string, data: Reco
  * Runs server-side against the authenticated chat -> owner binding.
  * Existing order status checks stay available even after expiry.
  */
-async function canCreateActivationOrder(ownerId:string):Promise<{allowed:boolean;giftEligible:boolean}> {
+export async function canCreateActivationOrder(ownerId:string):Promise<{allowed:boolean;giftEligible:boolean}> {
   const [{data:roles,error:rolesError},{data:sub,error:subError},
     {data:wallet,error:walletError},{data:profile,error:profileError}]=await Promise.all([
     supabaseAdmin.from("user_roles").select("role").eq("user_id",ownerId),

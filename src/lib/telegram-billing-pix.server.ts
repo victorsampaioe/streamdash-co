@@ -16,7 +16,8 @@ type PixOutcome =
   | { type:"wallet" }
   | { type:"retry" };
 
-async function buildPix(userId:string, requestedPackage?:string, requestedPlan?: "yearly"):Promise<PixOutcome> {
+type RequestedPlan = "monthly" | "quarterly" | "yearly";
+async function buildPix(userId:string, requestedPackage?:string, requestedPlan?: RequestedPlan, allowRegularYearly=false):Promise<PixOutcome> {
   const { wallet,subscription } = await getBillingState(userId);
   const hasPaidPlan=!!subscription && ["monthly","quarterly","yearly"].includes(subscription.plan);
   // Present package selection before creating any Mercado Pago charge.
@@ -32,7 +33,7 @@ async function buildPix(userId:string, requestedPackage?:string, requestedPlan?:
   // The actual subscription remains activated only after provider approval.
   const selectedPlan=packageId ?? requestedPlan ?? (hasPaidPlan && subscription ? subscription.plan : "monthly");
   const annualPromo = selectedPlan === "yearly" ? await getActiveAnnualPromo() : null;
-  if (requestedPlan === "yearly" && !annualPromo) throw new Error("A promoção anual de R$ 150 terminou. Confira os planos no painel.");
+  if (requestedPlan === "yearly" && !annualPromo && !allowRegularYearly) throw new Error("A promoção anual de R$ 150 terminou. Confira os planos no painel.");
   const plan=PLANS.find(p=>p.id===selectedPlan) || CREDIT_PACKS.find(p=>p.id===selectedPlan);
   if(!plan)throw new Error("Plano ou pacote não configurado.");
   // Match the existing website's published credit-pack calculation.
@@ -108,6 +109,13 @@ async function buildPix(userId:string, requestedPackage?:string, requestedPlan?:
   if(saveError)throw new Error("Pix emitido, mas falhou ao vincular. Não pague até confirmar no painel.");
   return {type:"pix",code,amountCents:pending.amount_cents,planName:plan.name,
     discountCents:pending.referral_discount_cents??0,expiresAt:String(pending.expires_at)};
+}
+
+/** Same checkout for other private channels (WhatsApp): reuses pending charges, applies referral credit, MP webhook confirms. */
+export async function buildSubscriptionPix(userId:string, requestedPackage?:string, requestedPlan?:RequestedPlan):Promise<PixOutcome|{type:"busy"}> {
+  if(!/^[0-9a-f-]{36}$/i.test(userId))throw new Error("Usuário inválido.");
+  const result=await withCycleLock(`tg-pix-${userId}`,60,()=>buildPix(userId,requestedPackage,requestedPlan,true));
+  return "skipped" in result ? {type:"busy"} : result;
 }
 
 export async function generateTelegramPix(userId:string, packageAmount?:number, annualPromoRequested=false):Promise<string> {
