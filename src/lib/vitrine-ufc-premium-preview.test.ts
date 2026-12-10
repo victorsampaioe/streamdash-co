@@ -31,3 +31,15 @@ describe("UFC portrait slots",()=>{
   }
  });
 });
+
+it("seats the entire original cutout on the card base without a visible bottom gap",()=>{
+ const slot={x:100,y:80,w:352,h:220};
+ for(const b of [{w:140,h:500},{w:500,h:150},{w:240,h:240}]){
+  const d=fitUfcPortrait(b,slot,3,0);
+  expect(d.y+d.h).toBeCloseTo(slot.y+slot.h);
+  expect(d.y).toBeGreaterThanOrEqual(slot.y+3-.001);
+  expect(d.x).toBeGreaterThanOrEqual(slot.x+3-.001);
+  expect(d.x+d.w).toBeLessThanOrEqual(slot.x+slot.w-3+.001);
+  expect(d.w/d.h).toBeCloseTo(b.w/b.h);
+ }
+});
