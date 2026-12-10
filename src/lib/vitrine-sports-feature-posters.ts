@@ -76,7 +76,7 @@ function fitChannel(ctx: CanvasRenderingContext2D, m: FootballMatch, max: number
   let text = all.slice(0, 2).join(" / ") || "A definir";
   let fs = fitText(ctx, text, max, size, "900", style);
   ctx.font = `${style} 900 ${fs}px Arial, sans-serif`.trim();
-  if (ctx.measureText(text).width > max && all.length > 1) { text = all[0]; fs = fitText(ctx, text, max, size, "900", style); ctx.font = `${style} 900 ${fs}px Arial, sans-serif`.trim(); }
+  if ((ctx.measureText(text).width > max || fs < size * 0.75) && all.length > 1) { text = all[0]; fs = fitText(ctx, text, max, size, "900", style); ctx.font = `${style} 900 ${fs}px Arial, sans-serif`.trim(); }
   while (ctx.measureText(text).width > max && text.length > 4) text = text.slice(0, -2).trimEnd() + "…";
   return { text, size: fs };
 }
@@ -133,31 +133,31 @@ export async function renderFootballDiaPoster(opts: Opts): Promise<string> {
   for (const [i, m] of games.entries()) {
     const y = top + i * (rowH + gap);
     ctx.save(); ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
-    ctx.fillStyle = lightFill(ctx, y, rowH); ctx.beginPath(); ctx.moveTo(70, y); ctx.lineTo(690, y); ctx.quadraticCurveTo(712, y, 705, y + 22);
-    ctx.lineTo(680, y + rowH - 22); ctx.quadraticCurveTo(673, y + rowH, 650, y + rowH); ctx.lineTo(52, y + rowH); ctx.quadraticCurveTo(30, y + rowH, 36, y + rowH - 22);
+    ctx.fillStyle = lightFill(ctx, y, rowH); ctx.beginPath(); ctx.moveTo(70, y); ctx.lineTo(860, y); ctx.quadraticCurveTo(882, y, 875, y + 22);
+    ctx.lineTo(850, y + rowH - 22); ctx.quadraticCurveTo(843, y + rowH, 820, y + rowH); ctx.lineTo(52, y + rowH); ctx.quadraticCurveTo(30, y + rowH, 36, y + rowH - 22);
     ctx.lineTo(48, y + 22); ctx.quadraticCurveTo(54, y, 70, y); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = lightFill(ctx, y, rowH); ctx.beginPath(); ctx.moveTo(735, y); ctx.lineTo(850, y); ctx.lineTo(825, y + rowH); ctx.lineTo(710, y + rowH); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = lightFill(ctx, y, rowH); ctx.beginPath(); ctx.moveTo(905, y); ctx.lineTo(1046, y); ctx.lineTo(1021, y + rowH); ctx.lineTo(880, y + rowH); ctx.closePath(); ctx.fill();
     ctx.restore();
     const [hc, ac] = await Promise.all([crestOf(m, "home", opts.crestImages), crestOf(m, "away", opts.crestImages)]);
     if (hc) drawContain(ctx, hc, 62, y + 18, 112, 112);
-    if (ac) drawContain(ctx, ac, 556, y + 18, 112, 112);
+    if (ac) drawContain(ctx, ac, 722, y + 18, 112, 112);
     const l1 = (footballTeamNamePtBR(m.home) + " X").toUpperCase(), l2 = footballTeamNamePtBR(m.away).toUpperCase();
     ctx.fillStyle = "#16161b"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    const ns = Math.min(fitText(ctx, l1, 340, 29), fitText(ctx, l2, 340, 29)); ctx.font = `900 ${ns}px Arial, sans-serif`;
-    ctx.fillText(l1, 365, y + 26); ctx.fillText(l2, 365, y + 26 + ns * 1.02);
-    const pg = ctx.createLinearGradient(190, 0, 540, 0); pg.addColorStop(0, shade(accent, 0.85)); pg.addColorStop(1, shade(accent, 0.55));
-    ctx.fillStyle = pg; rr(ctx, 190, y + 84, 350, 52, 12); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.font = "900 38px Arial, sans-serif"; ctx.fillText(timeOf(m), 262, y + 111);
-    ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fillRect(328, y + 95, 3, 32);
-    ctx.fillStyle = "#fff"; const ch = fitChannel(ctx, { ...m, broadcasts: (m.broadcasts || []).map((b) => b.toUpperCase()) }, 192, 26, "italic");
-    ctx.font = `italic 900 ${ch.size}px Arial, sans-serif`; ctx.fillText(ch.text, 434, y + 111);
+    const ns = Math.min(fitText(ctx, l1, 480, 31), fitText(ctx, l2, 480, 31)); ctx.font = `900 ${ns}px Arial, sans-serif`;
+    ctx.fillText(l1, 448, y + 26); ctx.fillText(l2, 448, y + 26 + ns * 1.02);
+    const pg = ctx.createLinearGradient(228, 0, 668, 0); pg.addColorStop(0, shade(accent, 0.85)); pg.addColorStop(1, shade(accent, 0.55));
+    ctx.fillStyle = pg; rr(ctx, 228, y + 84, 440, 54, 12); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = "900 40px Arial, sans-serif"; ctx.fillText(timeOf(m), 304, y + 112);
+    ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fillRect(374, y + 95, 3, 34);
+    ctx.fillStyle = "#fff"; const ch = fitChannel(ctx, { ...m, broadcasts: (m.broadcasts || []).map((b) => b.toUpperCase()) }, 272, 28, "italic");
+    ctx.font = `italic 900 ${ch.size}px Arial, sans-serif`; ctx.fillText(ch.text, 520, y + 112);
     const lb = m.leagueBadge ? await decode(m.leagueBadge).catch(() => null) : null;
-    if (lb) drawContain(ctx, lb, 735, y + 20, 92, 92);
+    if (lb) drawContain(ctx, lb, 917, y + 20, 92, 92);
     else {
       const words = leaguePt(m.league).split(" - ")[0].toUpperCase().split(/\s+/);
       const half = Math.ceil(words.length / 2), w1 = words.slice(0, half).join(" "), w2 = words.slice(half).join(" ");
-      ctx.fillStyle = "#16161b"; const fs = Math.min(fitText(ctx, w1, 100, 22), w2 ? fitText(ctx, w2, 100, 22) : 22);
-      ctx.font = `900 ${fs}px Arial, sans-serif`; ctx.fillText(w1, 780, y + (w2 ? 60 : 75)); if (w2) ctx.fillText(w2, 780, y + 90);
+      ctx.fillStyle = "#16161b"; const fs = Math.min(fitText(ctx, w1, 118, 22), w2 ? fitText(ctx, w2, 118, 22) : 22);
+      ctx.font = `900 ${fs}px Arial, sans-serif`; ctx.fillText(w1, 963, y + (w2 ? 60 : 75)); if (w2) ctx.fillText(w2, 963, y + 90);
     }
   }
   await paintFooter(ctx, opts, { x: 720, y: H - 170, w: 320, h: 150 }, 360, H);
@@ -201,53 +201,58 @@ export async function renderBasketballAgendaPoster(opts: Opts): Promise<string> 
   const accent = opts.accent, glow = shade(accent, 1.35);
   if (opts.background) await paintBackground(ctx, opts, false, H, false);
   else { ctx.save(); ctx.scale(1, H / 1350); paintArena(ctx, accent); ctx.restore(); }
-  // Background art: hoop top-left, ball top-right, court from y≈1130. Player in front of the ball (right),
-  // games on the left over the dark middle, brand on the court.
-  await paintCutout(ctx, k, opts.player, 560, 1075, 300, 1185);
+  // Games fill the lower part edge to edge; rows grow when there are fewer games.
+  const games = opts.games.slice(0, FEATURE_MAX_GAMES), n = Math.max(1, games.length);
+  const areaTop = 440, areaBottom = 1286, rowH = Math.min(230, (areaBottom - areaTop) / n);
+  const gap = 14, strip = Math.round(Math.min(50, rowH * 0.24)), h = rowH - strip - gap - 6;
+  const top = areaTop + Math.round((areaBottom - areaTop - rowH * n) / 2);
+  // Player: front-facing, big, top-right, standing on the first card.
+  await paintCutout(ctx, k, opts.player, 500, 1066, 34, top + 70);
 
-  // Title: framed "AGENDA DE JOGOS" plate, big "BASQUETE", date pill.
+  // Title top-left: framed "AGENDA DE JOGOS" plate, big "BASQUETE", date pill.
+  const tx = 270;
   ctx.save();
-  ctx.shadowColor = glow; ctx.shadowBlur = 26; ctx.fillStyle = "rgba(0,0,0,.6)"; rr(ctx, 330, 54, 440, 84, 42); ctx.fill();
-  ctx.shadowBlur = 18; ctx.lineWidth = 5; ctx.strokeStyle = glow; rr(ctx, 330, 54, 440, 84, 42); ctx.stroke();
-  ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(255,255,255,.75)"; rr(ctx, 340, 64, 420, 64, 32); ctx.stroke();
+  ctx.shadowColor = glow; ctx.shadowBlur = 26; ctx.fillStyle = "rgba(0,0,0,.62)"; rr(ctx, 46, 60, 448, 86, 43); ctx.fill();
+  ctx.shadowBlur = 18; ctx.lineWidth = 5; ctx.strokeStyle = glow; rr(ctx, 46, 60, 448, 86, 43); ctx.stroke();
+  ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(255,255,255,.75)"; rr(ctx, 56, 70, 428, 66, 33); ctx.stroke();
   ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.font = `italic 900 ${fitText(ctx, "AGENDA DE JOGOS", 380, 44, "900", "italic")}px Arial, sans-serif`; ctx.fillText("AGENDA DE JOGOS", 550, 97);
-  ctx.textBaseline = "alphabetic"; ctx.shadowColor = "rgba(0,0,0,.75)"; ctx.shadowBlur = 18;
-  const bs = fitText(ctx, "BASQUETE", 470, 128, "900", "italic"); ctx.font = `italic 900 ${bs}px Arial, sans-serif`;
-  ctx.lineWidth = 7; ctx.strokeStyle = "#fff"; ctx.strokeText("BASQUETE", 550, 258); ctx.shadowColor = "transparent"; ctx.fillStyle = shade(accent, 0.95); ctx.fillText("BASQUETE", 550, 258);
+  ctx.font = `italic 900 ${fitText(ctx, "AGENDA DE JOGOS", 384, 44, "900", "italic")}px Arial, sans-serif`; ctx.fillText("AGENDA DE JOGOS", tx, 104);
+  ctx.textBaseline = "alphabetic"; ctx.shadowColor = "rgba(0,0,0,.8)"; ctx.shadowBlur = 18;
+  const bs = fitText(ctx, "BASQUETE", 460, 130, "900", "italic"); ctx.font = `italic 900 ${bs}px Arial, sans-serif`;
+  ctx.lineWidth = 7; ctx.strokeStyle = "#fff"; ctx.strokeText("BASQUETE", tx, 272); ctx.shadowColor = "transparent"; ctx.fillStyle = shade(accent, 0.95); ctx.fillText("BASQUETE", tx, 272);
   ctx.restore();
   const { weekday, dayNum } = dayParts(opts.day), pill = `${weekday} - ${dayNum}`;
-  ctx.font = "900 30px Arial, sans-serif"; const pw = ctx.measureText(pill).width + 64;
-  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.5)"; ctx.shadowBlur = 12; ctx.fillStyle = "#f2f2f5"; rr(ctx, 550 - pw / 2, 282, pw, 52, 26); ctx.fill(); ctx.restore();
-  ctx.fillStyle = "#16161b"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pill, 550, 309);
+  ctx.font = "900 34px Arial, sans-serif"; const pw = ctx.measureText(pill).width + 70;
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.5)"; ctx.shadowBlur = 12; ctx.fillStyle = "#f2f2f5"; rr(ctx, tx - pw / 2, 300, pw, 60, 30); ctx.fill(); ctx.restore();
+  ctx.fillStyle = "#16161b"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(pill, tx, 331);
 
-  // Rows on the left: league · home tile · VS · away tile · time/channel, names strip below.
-  const games = opts.games.slice(0, FEATURE_MAX_GAMES), h = 112, rowH = 164;
-  const top = 392 + Math.round((FEATURE_MAX_GAMES - games.length) * rowH / 2);
+  // Rows: league · home tile · VS · away tile · time/channel, names strip below.
   for (const [i, m] of games.entries()) {
     const y = top + i * rowH;
-    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.55)"; ctx.shadowBlur = 16;
-    ctx.fillStyle = lightFill(ctx, y, h); rr(ctx, 40, y + 8, 84, h - 16, 12); ctx.fill();
-    const tile = (x: number) => { const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, shade(accent, 1.05)); g.addColorStop(1, shade(accent, 0.55)); ctx.fillStyle = g; rr(ctx, x, y, 146, h, 12); ctx.fill(); };
-    tile(132); tile(290);
-    ctx.fillStyle = lightFill(ctx, y, h); rr(ctx, 444, y + 8, 186, h - 16, 12); ctx.fill();
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 18;
+    ctx.fillStyle = lightFill(ctx, y, h); rr(ctx, 40, y + 8, 140, h - 16, 14); ctx.fill();
+    const tile = (x: number) => { const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, shade(accent, 1.05)); g.addColorStop(1, shade(accent, 0.55)); ctx.fillStyle = g; rr(ctx, x, y, 216, h, 14); ctx.fill(); };
+    tile(190); tile(426);
+    ctx.fillStyle = lightFill(ctx, y, h); rr(ctx, 652, y + 8, 388, h - 16, 14); ctx.fill();
     ctx.restore();
     const [hc, ac] = await Promise.all([crestOf(m, "home", opts.crestImages), crestOf(m, "away", opts.crestImages)]);
-    if (hc) drawContain(ctx, hc, 152, y + 12, 100, h - 24);
-    if (ac) drawContain(ctx, ac, 316, y + 12, 100, h - 24);
+    const cp = Math.round(h * 0.12);
+    if (hc) drawContain(ctx, hc, 214, y + cp, 168, h - cp * 2);
+    if (ac) drawContain(ctx, ac, 450, y + cp, 168, h - cp * 2);
     ctx.save(); ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.shadowColor = "rgba(0,0,0,.85)"; ctx.shadowBlur = 10;
-    ctx.font = "italic 900 36px Arial, sans-serif"; ctx.fillText("VS", 284, y + h / 2); ctx.restore();
+    ctx.font = `italic 900 ${Math.round(Math.min(52, h * 0.36))}px Arial, sans-serif`; ctx.fillText("VS", 416, y + h / 2); ctx.restore();
     const lb = m.leagueBadge ? await decode(m.leagueBadge).catch(() => null) : null;
     ctx.fillStyle = "#16161b"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    if (lb) drawContain(ctx, lb, 50, y + 22, 64, h - 44);
-    else { const lg = leaguePt(m.league).split(" - ")[0].toUpperCase(); ctx.font = `900 ${fitText(ctx, lg, 70, 24)}px Arial, sans-serif`; ctx.fillText(lg, 82, y + h / 2); }
-    ctx.font = "900 46px Arial, sans-serif"; ctx.fillText(timeOf(m), 537, y + 46);
-    ctx.fillStyle = shade(accent, 0.8); const ch = fitChannel(ctx, m, 168, 22); ctx.font = `900 ${ch.size}px Arial, sans-serif`; ctx.fillText(ch.text, 537, y + 86);
+    if (lb) drawContain(ctx, lb, 56, y + 22, 108, h - 44);
+    else { const lg = leaguePt(m.league).split(" - ")[0].toUpperCase(); ctx.font = `900 ${fitText(ctx, lg, 120, 32)}px Arial, sans-serif`; ctx.fillText(lg, 110, y + h / 2); }
+    const tsz = Math.round(Math.min(68, h * 0.44));
+    ctx.font = `900 ${tsz}px Arial, sans-serif`; ctx.fillText(timeOf(m), 846, y + h * 0.4);
+    ctx.fillStyle = shade(accent, 0.8); const ch = fitChannel(ctx, m, 360, Math.round(Math.min(30, h * 0.2))); ctx.font = `900 ${ch.size}px Arial, sans-serif`; ctx.fillText(ch.text, 846, y + h * 0.76);
     const names = `${m.home} X ${m.away}`.toUpperCase();
-    ctx.fillStyle = "#f2f2f5"; rr(ctx, 40, y + h + 6, 590, 38, 6); ctx.fill();
-    ctx.fillStyle = "#16161b"; ctx.font = `italic 900 ${fitText(ctx, names, 560, 24, "900", "italic")}px Arial, sans-serif`; ctx.fillText(names, 335, y + h + 26);
+    ctx.fillStyle = "#f2f2f5"; rr(ctx, 40, y + h + 6, 1000, strip, 8); ctx.fill();
+    ctx.fillStyle = "#16161b"; ctx.font = `italic 900 ${fitText(ctx, names, 960, Math.round(strip * 0.62), "900", "italic")}px Arial, sans-serif`; ctx.fillText(names, 540, y + h + 6 + strip / 2 + 1);
   }
-  await paintFooter(ctx, opts, { x: 60, y: H - 168, w: 300, h: 130 }, 720, H);
+  await paintFooter(ctx, opts, { x: 56, y: H - 150, w: 280, h: 116 }, 720, H);
   // Glowing frame around the whole art.
   ctx.save(); ctx.shadowColor = glow; ctx.shadowBlur = 24; ctx.lineWidth = 6; ctx.strokeStyle = glow; rr(ctx, 14, 14, W - 28, H - 28, 30); ctx.stroke();
   ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(255,255,255,.55)"; rr(ctx, 26, 26, W - 52, H - 52, 22); ctx.stroke(); ctx.restore();
