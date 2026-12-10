@@ -2,10 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ActivationSeo, activationSeoHead, type ActivationSeoPage } from "@/components/activation-seo";
 const page: ActivationSeoPage = {
   "path": "/ativar-smartone",
-  "title": "Ativar SmartOne IPTV com Pix: guia para revendedores | Stream Monitor",
-  "description": "Confira a versão SmartOne IPTV, consulte o preço da licença e saiba como solicitar a ativação pelo painel Stream Monitor.",
+  "title": "Ativar SmartOne IPTV por R$ 12,99 no Pix | Stream Monitor",
+  "description": "Ative o SmartOne IPTV por apenas R$ 12,99 no Pix, com ativação pelo painel Stream Monitor. Confira a versão do aplicativo e acompanhe o pedido até a licença aparecer na TV.",
   "heading": "Ativação do SmartOne IPTV",
-  "intro": "Confira a licença SmartOne IPTV no catálogo do Stream Monitor antes de pagar. Este guia explica como evitar confusão entre versões e acompanhar o pedido.",
+  "intro": "Ative o SmartOne IPTV por R$ 12,99 no Pix. Confira a licença no catálogo do Stream Monitor antes de pagar. Este guia explica como evitar confusão entre versões e acompanhar o pedido.",
   "sections": [
     [
       "SmartOne IPTV ou SmartOne Pro?",
@@ -17,7 +17,7 @@ const page: ActivationSeoPage = {
     ],
     [
       "Solicitar a ativação pelo Pix",
-      "Consulte o preço no catálogo público. Entre na conta elegível do Stream Monitor, selecione SmartOne IPTV, informe os dados solicitados e revise o pedido antes de gerar o Pix. Acompanhe o status até a confirmação da licença."
+      "A licença SmartOne IPTV sai por R$ 12,99 no Pix. Entre na conta elegível do Stream Monitor, selecione SmartOne IPTV, informe os dados solicitados e revise o pedido antes de gerar o Pix. Acompanhe o status até a confirmação da licença."
     ],
     [
       "Se a licença não aparecer na TV",
@@ -31,7 +31,7 @@ const page: ActivationSeoPage = {
     ],
     [
       "O preço do SmartOne é fixo?",
-      "Consulte o valor vigente no catálogo antes de confirmar o pedido."
+      "Hoje a licença SmartOne IPTV custa R$ 12,99 no Pix. O valor vigente sempre aparece no catálogo antes de você confirmar o pedido."
     ]
   ]
 };
