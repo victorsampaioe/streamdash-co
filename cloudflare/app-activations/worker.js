@@ -128,7 +128,7 @@ async function probeSupplierSchema(env) {
       headers: { "X-API-Key": env.ATIVEAPP_API_KEY, "Accept": "application/json" },
       signal: AbortSignal.timeout(12000), cf: { cacheTtl: 0, cacheEverything: false },
     });
-    if (!res.ok) break;
+    if (!res.ok) throw new Error("history_http_" + res.status);
     const body = await res.json().catch(() => null);
     const root = body?.success_case?.body ?? body?.success_case?.data ?? body?.success_case ?? body;
     const rows = [root, root?.items, root?.data?.items, root?.data?.historico, root?.data, root?.historico,
@@ -397,7 +397,7 @@ export default {
       ctx.waitUntil(reconcileActivationResults(env).catch(()=>{}));
     }else{
       ctx.waitUntil(refreshCatalog(env).catch(()=>{}));
-      ctx.waitUntil(probeSupplierSchema(env).catch(()=>{}));
+      ctx.waitUntil(probeSupplierSchema(env).catch(e=>catalogSyncMeta(env.APP_DB,{supplier_history_probe_error:String(e?.message||e).replace(/[^\w .:-]/g,"").slice(0,160)}).catch(()=>{})));
     }
   },
   async fetch(request, env) {
