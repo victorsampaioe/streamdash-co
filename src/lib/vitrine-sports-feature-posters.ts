@@ -238,7 +238,7 @@ export async function renderBasketballAgendaPoster(opts: Opts): Promise<string> 
   else { ctx.save(); ctx.scale(1, H / 1350); paintArena(ctx, accent); ctx.restore(); }
   // Games fill the lower part edge to edge; rows grow when there are fewer games.
   const games = opts.games.slice(0, FEATURE_MAX_GAMES), n = Math.max(1, games.length);
-  const areaTop = 440, areaBottom = 1286, rowH = Math.min(230, (areaBottom - areaTop) / n);
+  const areaTop = 440, areaBottom = 1220, rowH = Math.min(230, (areaBottom - areaTop) / n);
   const gap = 14, strip = Math.round(Math.min(50, rowH * 0.24)), h = rowH - strip - gap - 6;
   const top = areaTop + Math.round((areaBottom - areaTop - rowH * n) / 2);
   // Player: front-facing, big, top-right, standing on the first card.
@@ -287,7 +287,27 @@ export async function renderBasketballAgendaPoster(opts: Opts): Promise<string> 
     ctx.fillStyle = "#f2f2f5"; rr(ctx, 40, y + h + 6, 1000, strip, 8); ctx.fill();
     ctx.fillStyle = "#16161b"; ctx.font = `italic 900 ${fitText(ctx, names, 960, Math.round(strip * 0.62), "900", "italic")}px Arial, sans-serif`; ctx.fillText(names, 540, y + h + 6 + strip / 2 + 1);
   }
-  await paintFooter(ctx, opts, { x: 56, y: H - 150, w: 280, h: 116 }, 720, H);
+  // Basketball footer: larger visible brand mark (ignore transparent padding)
+  // and a contact pill lifted clear of the bottom neon border.
+  const footerCy=1314;
+  const mark=opts.logo?await decode(opts.logo).catch(()=>null):null;
+  if(mark){
+    const box=opaqueBox(mark), scale=Math.min(340/box.w,144/box.h);
+    const lw=box.w*scale,lh=box.h*scale;
+    ctx.save();ctx.shadowColor="rgba(0,0,0,.65)";ctx.shadowBlur=16;
+    ctx.drawImage(mark,box.x,box.y,box.w,box.h,236-lw/2,footerCy-lh/2,lw,lh);ctx.restore();
+  }
+  const phone=opts.contact?formatBrazilianWhatsApp(opts.contact):"";
+  if(phone){
+    const cx=mark?731:W/2, maxW=mark?530:800;
+    const size=fitText(ctx,phone,maxW-110,40);
+    ctx.font=`900 ${size}px Arial, sans-serif`;
+    const pw=Math.min(maxW,ctx.measureText(phone).width+110),px=cx-pw/2;
+    ctx.save();ctx.fillStyle="rgba(0,0,0,.75)";rr(ctx,px,footerCy-36,pw,72,36);ctx.fill();
+    whatsappBadge(ctx,px+38,footerCy,24);
+    ctx.fillStyle="#fff";ctx.textAlign="left";ctx.textBaseline="middle";
+    ctx.fillText(phone,px+75,footerCy+1,pw-88);ctx.restore();
+  }
   // Glowing frame around the whole art.
   ctx.save(); ctx.shadowColor = glow; ctx.shadowBlur = 24; ctx.lineWidth = 6; ctx.strokeStyle = glow; rr(ctx, 14, 14, W - 28, H - 28, 30); ctx.stroke();
   ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(255,255,255,.55)"; rr(ctx, 26, 26, W - 52, H - 52, 22); ctx.stroke(); ctx.restore();

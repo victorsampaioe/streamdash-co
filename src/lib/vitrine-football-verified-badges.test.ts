@@ -1,6 +1,6 @@
 import { describe,expect,it } from "vitest";
 import type { FootballMatch } from "./vitrine-football.functions";
-import { onlyMatchesWithRealBadges,resolveMatchesWithAvailableBadges,verifiedTeamBadge } from "./vitrine-football-verified-badges";
+import { onlyMatchesWithRealBadges,resolveMatchesWithAvailableBadges,verifiedTeamBadge,selectCompleteBasketballAgenda } from "./vitrine-football-verified-badges";
 
 const item=(id:string,home:string,away:string,league="Brasileirão Série A")=>({
  id,home,away,league,day:"2026-11-17",time:"18:00",
@@ -81,4 +81,25 @@ describe("Modelos 1 e 2: apenas imagens reais e verificadas",()=>{
   expect(result.missingImages).toBe(0);
  });
 
+});
+describe("Agenda de Basquete: somente confrontos completos",()=>{
+ it("oculta jogos sem escudos, canal confirmado, nomes ou horário e preserva jogos válidos",()=>{
+  const nba=item("nba","Phoenix Suns","Oklahoma City Thunder","NBA");
+  nba.broadcasts=["NBA League Pass"];
+  const nbb=item("nbb","Unifacisa","Brasília","NBB");
+  nbb.broadcasts=["A definir"];nbb.homeBadge="";nbb.awayBadge="";
+  const noChannel={...nba,id:"no-channel",broadcasts:["A confirmar","A definir"]};
+  const missingTime={...nba,id:"no-time",time:"25:00"};
+  const missingName={...nba,id:"no-name",home:" "};
+  const source={[nba.homeBadge]:inlined,[nba.awayBadge]:inlined};
+  const result=selectCompleteBasketballAgenda([nbb,nba,noChannel,missingTime,missingName],source);
+  expect(result.visible.map(m=>m.id)).toEqual(["nba"]);
+  expect(result.hidden).toHaveLength(4);
+  expect(result.visible[0].broadcasts).toEqual(["NBA League Pass"]);
+ });
+ it("não exclui uma liga por nome: NBB completa continua elegível",()=>{
+  const nbb=item("valid-nbb","Mogi","Flamengo","NBB");
+  nbb.broadcasts=["SporTV"];
+  expect(selectCompleteBasketballAgenda([nbb],{[nbb.homeBadge]:inlined,[nbb.awayBadge]:inlined}).visible).toHaveLength(1);
+ });
 });

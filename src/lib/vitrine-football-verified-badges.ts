@@ -1,3 +1,4 @@
+import { cleanVerifiedBroadcasts } from "./vitrine-football-broadcast-cache";
 import type { FootballMatch } from "./vitrine-football.functions";
 import { nationalTeamFlagFallback } from "./vitrine-football-ptbr";
 import { offlineFootballFlag } from "./vitrine-football-offline-flags";
@@ -51,4 +52,20 @@ export function resolveMatchesWithAvailableBadges(
     return {...match,homeBadge:home,awayBadge:away};
   });
   return {visible,missingImages,matchesWithMissingImages};
+}
+
+/** Basketball Agenda only: omit incomplete fixtures before splitting the artwork.
+ * A verified channel and both official team badges are required.
+ * Do not apply this rule to football or UFC. */
+export function selectCompleteBasketballAgenda(matches:FootballMatch[],proxied:Record<string,string>):FootballVisibleSelection{
+  const resolved=onlyMatchesWithRealBadges(matches,proxied);
+  const visible:FootballMatch[]=[],hidden:FootballMatch[]=[...resolved.hidden];
+  for(const m of resolved.visible){
+    const broadcasts=cleanVerifiedBroadcasts(m.broadcasts).filter(name=>! /^(?:a definir|canal a definir|sem canal|sem informa(?:ç|c)(?:ã|a)o|n(?:ã|a)o definido|n(?:ã|a)o confirmad[ao]|[-–—]+)$/i.test(name));
+    if(!m.home.trim()||!m.away.trim()||!m.league.trim()||!/^([01]\d|2[0-3]):[0-5]\d$/.test(m.time||"")||!broadcasts.length){
+      hidden.push(m);continue;
+    }
+    visible.push({...m,broadcasts});
+  }
+  return {visible,hidden};
 }

@@ -24,7 +24,7 @@ import { getVitrineFootballExportImages } from "@/lib/vitrine-football-export.fu
 import { drawFootballPngFallback, drawBasketballPng, drawUfcPng, drawFootballArenaPng } from "@/lib/vitrine-football-canvas-fallback";
 import { nationalTeamFlagFallback } from "@/lib/vitrine-football-ptbr";
 import { offlineFootballFlag } from "@/lib/vitrine-football-offline-flags";
-import { resolveMatchesWithAvailableBadges } from "@/lib/vitrine-football-verified-badges";
+import { resolveMatchesWithAvailableBadges,selectCompleteBasketballAgenda } from "@/lib/vitrine-football-verified-badges";
 import { isVerifiedFinishedFootballMatch,parseFootballFinalScore } from "@/lib/vitrine-football-results";
 import { footballTeamNamePtBR } from "@/lib/vitrine-football-ptbr";
 import { footballBroadcastFixtureKey } from "@/lib/vitrine-football-broadcast-cache";
@@ -300,18 +300,22 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     ?resolveMatchesWithAvailableBadges(matchesToShow,crestMedia.images)
     :{visible:[] as FootballMatch[],missingImages:0,matchesWithMissingImages:0},
     [matchesToShow,crestsReady,crestMedia.images,ufc,sourceMatches]);
+  const completeAgenda=useMemo(()=>agendaArt&&crestsReady
+    ?selectCompleteBasketballAgenda(matchesToShow,crestMedia.images)
+    :{visible:[] as FootballMatch[],hidden:[] as FootballMatch[]},[agendaArt,crestsReady,matchesToShow,crestMedia.images]);
   const groups=useMemo(()=>{
     if(spotlight)return [];
     if(posterMode==="finished")return selectedFinal&&selectedBadges.visible.length?[selectedBadges.visible]:[];
     if(squareArt&&(!basketballBackground||!games.isSuccess))return []; // Keep the last successful fixtures while a background refresh runs.
     if(squareArt&&games.isSuccess&&sourceMatches.length===0)return [[]] as FootballMatch[][];
-    if(cardsArt||diaArt||agendaArt)return splitCardsGames(selectedBadges.visible);
+    if(agendaArt)return splitCardsGames(completeAgenda.visible);
+    if(cardsArt||diaArt)return splitCardsGames(selectedBadges.visible);
     const chunkSize=footballArena?8:basketball?3:todayLayout==="grid"?10:4;
     const chunks:FootballMatch[][]=[];
     for(let i=0;i<selectedBadges.visible.length;i+=chunkSize)
       chunks.push(selectedBadges.visible.slice(i,i+chunkSize));
     return chunks;
-  },[spotlight,squareArt,footballArena,basketball,cardsArt,diaArt,agendaArt,basketballBackground,games.isSuccess,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible]);
+  },[spotlight,squareArt,footballArena,basketball,cardsArt,diaArt,agendaArt,basketballBackground,games.isSuccess,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible,completeAgenda.visible]);
   // Object URLs are mount-local. A versioned background's bytes and revision
   // identify it across remounts; unversioned backgrounds stay mount-specific.
   const backgroundIdentity=basketballBackground?(basketballTemplate.data?.updatedAt?[basketballTemplate.data.updatedAt,basketballTemplate.data.bytes,basketballTemplate.data.background?.type]:basketballBackground):"";
@@ -320,7 +324,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo;
   // Scope never crosses account, date, model, color or reseller identity.
   // The group key excludes transient provider metadata for the player models.
-  const viewScope=JSON.stringify({version:agendaArt?"basket-agenda-bg-v2":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt});
+  const viewScope=JSON.stringify({version:agendaArt?"basket-agenda-bg-v3":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt});
   const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,transparentLogo,logoWarning:logoResult.data?.warning||""});
   const signatureOf=(group:FootballMatch[])=>{
     const inputs=(cardsArt||diaArt||agendaArt)?group.map(m=>({
@@ -554,7 +558,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
           </p>
         </details>
         {!ufc&&!crestsReady&&sourceMatches.length>0&&<p className="text-xs text-sky-200" role="status">Preparando escudos reais para as artes…</p>}
-        {crestsReady&&selectedBadges.matchesWithMissingImages>0&&
+        {crestsReady&&!agendaArt&&selectedBadges.matchesWithMissingImages>0&&
           <p role="status" className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-300">
             Alguns escudos não carregaram. Os jogos permanecem disponíveis com a sigla do time no lugar da imagem.
           </p>}
@@ -702,7 +706,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       {games.error instanceof Error?games.error.message:"Não foi possível consultar os jogos de hoje."}
     </Card>}
     {!spotlight&&(!squareArt||footballArena&&!!basketballBackground)&&games.isSuccess&&crestsReady&&posterMode==="today"&&displayCount===0&&<Card className="p-8 text-center">
-      A fonte de jogos não retornou partidas das competições selecionadas para esta data. Toque em Atualizar eventos para consultar novamente.
+      {agendaArt?"Nenhum jogo com os dois escudos e transmissão confirmada disponível para esta data.":"A fonte de jogos não retornou partidas das competições selecionadas para esta data. Toque em Atualizar eventos para consultar novamente."}
     </Card>}
     {games.isSuccess&&posterMode==="finished"&&finishedMatches.length>0&&!selectedFinal&&
       <Card className="p-8 text-center text-muted-foreground">
