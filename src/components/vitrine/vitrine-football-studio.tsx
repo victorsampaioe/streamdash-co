@@ -111,10 +111,9 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const spotlight=sport==="football"&&posterMode==="today"&&todayLayout==="spotlight";
   const cardsArt=sport==="football"&&posterMode==="today"&&todayLayout==="cards";
   // Modelo 8 (futebol "Jogos do Dia") and the basketball "Agenda": front-facing player chosen automatically.
-  // Football Model 8 is released. Basketball Agenda remains admin-only.
-  const newModelsAdmin=adminAccess.data===true;
+  // Both football Model 8 and basketball Agenda are available behind PremiumVitrineGate.
   const diaArt=sport==="football"&&posterMode==="today"&&todayLayout==="dia";
-  const agendaArt=newModelsAdmin&&sport==="basketball";
+  const agendaArt=sport==="basketball";
   const [cardsColor,setCardsColor]=useState<CardsColor>(()=>readPosterPreference(preferenceKey).color);
   useEffect(()=>{savePosterPreference(preferenceKey,todayLayout,cardsColor);},[preferenceKey,todayLayout,cardsColor]);
   const arenaTheme=todayLayout==="arena-purple"?"purple":todayLayout==="arena-red"?"red":"blue";
