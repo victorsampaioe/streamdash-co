@@ -113,7 +113,7 @@ export default {
       const subscriptions=await subscriptionResponse.json();
       const sub=Array.isArray(subscriptions)?subscriptions[0]:null;
       let paid=admin===true || (sub?.status==="active" &&
-        ["monthly","yearly","basic","reseller"].includes(sub.plan) &&
+        ["monthly","quarterly","yearly","basic","reseller"].includes(sub.plan) &&
         Date.parse(sub.expires_at)>Date.now());
       if (!paid) {
         const [resellerResponse,subResellerResponse,walletResponse]=await Promise.all([

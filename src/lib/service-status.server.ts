@@ -55,7 +55,7 @@ export async function getActiveOwnerIds(ownerIds: string[]): Promise<Set<string>
     const expiry = Date.parse(String(sub?.expires_at || ""));
     const started = Date.parse(String(sub?.started_at || ""));
     const paid = sub?.status === "active" &&
-      ["monthly","yearly","basic","reseller"].includes(sub?.plan);
+      ["monthly","quarterly","yearly","basic","reseller"].includes(sub?.plan);
     // Preserve only referral promotions granted before the activation-only policy.
     // The automatic one-hour registration trial grants NO operational access,
     // even if the old database trigger has not yet been replaced.

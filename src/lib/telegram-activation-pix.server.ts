@@ -54,7 +54,7 @@ export async function canCreateActivationOrder(ownerId:string):Promise<{allowed:
   const isAdmin=roles?.some(r=>r.role==="admin")===true;
   if(isAdmin)return {allowed:true,giftEligible:false};
   const paid=!!sub&&sub.status==="active"&&
-    ["monthly","yearly","basic","reseller"].includes(sub.plan)&&
+    ["monthly","quarterly","yearly","basic","reseller"].includes(sub.plan)&&
     Date.parse(sub.expires_at)>Date.now();
   if(paid)return {allowed:true,giftEligible:true};
   const reseller=roles?.some(r=>r.role==="reseller"||r.role==="sub_reseller")===true||profile?.is_reseller===true;

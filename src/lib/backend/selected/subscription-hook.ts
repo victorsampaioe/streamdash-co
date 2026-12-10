@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 export type Subscription = {
   id: string;
   user_id: string;
-  plan: "trial" | "monthly" | "yearly" | "reseller" | "basic";
+  plan: "trial" | "monthly" | "quarterly" | "yearly" | "reseller" | "basic";
   status: "trial" | "active" | "expired" | "cancelled";
   started_at: string;
   expires_at: string;
@@ -36,6 +36,7 @@ export type SubscriptionInfo = {
 const PLAN_LABEL: Record<string, string> = {
   trial: "Teste Gratuito",
   monthly: "Mensal",
+  quarterly: "Trimestral",
   yearly: "Anual",
   reseller: "Revendedor",
   basic: "Básico",

@@ -15,7 +15,7 @@ export async function requirePaidFeature(context:{userId:string;supabase:any;cla
     .select("plan,status,expires_at")
     .eq("user_id",context.userId).maybeSingle();
   if(error)throw new Error("Não foi possível conferir sua assinatura. Tente novamente.");
-  if(sub?.status==="active" && ["monthly","yearly","basic","reseller"].includes(sub.plan)
+  if(sub?.status==="active" && ["monthly","quarterly","yearly","basic","reseller"].includes(sub.plan)
       && Date.parse(sub.expires_at)>Date.now())return;
   // Credit resellers retain access while credits are available.
   const [{data:reseller},{data:subReseller},{data:wallet,error:walletError}]=await Promise.all([

@@ -134,7 +134,7 @@ export default {async fetch(req,env){
   const sub=await get("/rest/v1/subscriptions?select=plan,status,expires_at&user_id=eq."+uid+"&limit=2");
   if(!sub.ok)return reply({error:"Não foi possível confirmar assinatura."},503);
   const subscriptions=await sub.json();
-  let allowed=Array.isArray(subscriptions)&&subscriptions.length===1&&subscriptions[0].status==="active"&&["monthly","yearly","basic","reseller"].includes(subscriptions[0].plan)&&Date.parse(subscriptions[0].expires_at)>Date.now();
+  let allowed=Array.isArray(subscriptions)&&subscriptions.length===1&&subscriptions[0].status==="active"&&["monthly","quarterly","yearly","basic","reseller"].includes(subscriptions[0].plan)&&Date.parse(subscriptions[0].expires_at)>Date.now();
   if(!allowed){
    const roleOf=async(_role)=>{const r=await fetch(root+"/rest/v1/rpc/has_role",{method:"POST",headers:{...headers,"content-type":"application/json"},body:JSON.stringify({_user_id:user.id,_role}),signal:AbortSignal.timeout(6000)});return r.ok&&await r.json()===true;};
    const [reseller,subReseller,wallet]=await Promise.all([roleOf("reseller"),roleOf("sub_reseller"),get("/rest/v1/reseller_wallet?select=credits&reseller_id=eq."+uid+"&limit=2")]);

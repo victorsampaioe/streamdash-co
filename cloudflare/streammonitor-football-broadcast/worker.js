@@ -407,7 +407,7 @@ async function authorized(request){
     if(subscription.ok){
       const list=await subscription.json();
       if(Array.isArray(list)&&list.some(x=>x.status==="active"&&
-        ["monthly","yearly","basic","reseller"].includes(x.plan)&&
+        ["monthly","quarterly","yearly","basic","reseller"].includes(x.plan)&&
         Date.parse(x.expires_at)>Date.now()))return true;
     }
     if(await role("reseller")||await role("sub_reseller")){

@@ -301,7 +301,7 @@ async function hasPaidAppEntitlement(request,userId){
   const subs=await get("subscriptions?select=plan,status,expires_at&user_id=eq."+encodeURIComponent(userId));
   if(Array.isArray(subs)&&subs.some(sub=>
     sub?.status==="active" &&
-    ["monthly","yearly","basic","reseller"].includes(sub.plan) &&
+    ["monthly","quarterly","yearly","basic","reseller"].includes(sub.plan) &&
     Date.parse(sub.expires_at)>Date.now()))return true;
 
   const [reseller,subReseller]=await Promise.all(["reseller","sub_reseller"].map(async role=>{
