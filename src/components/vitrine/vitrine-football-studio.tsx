@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {FootballPlayerSpotlightLab} from "@/components/vitrine/football-player-spotlight-lab";
-import {renderCardsPlayerPoster} from "@/lib/vitrine-football-cards-poster";
+import {renderCardsPlayerPoster,splitCardsGames} from "@/lib/vitrine-football-cards-poster";
 import {fetchCardsPlayer,CARDS_THEMES,type CardsColor} from "@/lib/vitrine-football-cards-player";
 import {pickSpotlightMatches} from "@/components/vitrine/football-player-spotlight-lab";
 import {vitrineSession} from "@/lib/backend/selected/vitrine-session";
@@ -345,7 +345,8 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     if(posterMode==="finished")return selectedFinal&&selectedBadges.visible.length?[selectedBadges.visible]:[];
     if(squareArt&&(!basketballBackground||!games.isSuccess))return []; // Keep the last successful fixtures while a background refresh runs.
     if(squareArt&&games.isSuccess&&sourceMatches.length===0)return [[]] as FootballMatch[][];
-    const chunkSize=footballArena?8:basketball?3:cardsArt?5:todayLayout==="grid"?10:4;
+    if(cardsArt)return splitCardsGames(selectedBadges.visible);
+    const chunkSize=footballArena?8:basketball?3:todayLayout==="grid"?10:4;
     const chunks:FootballMatch[][]=[];
     for(let i=0;i<selectedBadges.visible.length;i+=chunkSize)
       chunks.push(selectedBadges.visible.slice(i,i+chunkSize));

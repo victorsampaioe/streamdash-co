@@ -9,7 +9,7 @@ import { drawBasketballPng, drawUfcPng, drawFootballArenaPng } from "@/lib/vitri
 import type { FootballMatch } from "@/lib/vitrine-football.functions";
 import { pickSpotlightMatches, renderFootballSpotlightPoster, SPOTLIGHT_BACKGROUND_ENDPOINT } from "@/components/vitrine/football-player-spotlight-lab";
 import { footballTeamNamePtBR } from "@/lib/vitrine-football-ptbr";
-import { renderCardsPlayerPoster } from "@/lib/vitrine-football-cards-poster";
+import { renderCardsPlayerPoster, splitCardsGames } from "@/lib/vitrine-football-cards-poster";
 import { fetchCardsPlayer, CARDS_THEMES, cardsColorOf } from "@/lib/vitrine-football-cards-player";
 
 /**
@@ -105,7 +105,8 @@ function WhatsappArtRender() {
       const cards = !!cardsColor;
       const size = cards ? 5 : b.sport === "football" ? 8 : 3;
       const groups: FootballMatch[][] = [];
-      for (let i = 0; i < matches.length && groups.length < 2; i += size) groups.push(matches.slice(i, i + size));
+      if (cards) groups.push(...splitCardsGames(matches, 2));
+      else for (let i = 0; i < matches.length && groups.length < 2; i += size) groups.push(matches.slice(i, i + size));
       const accent = b.sport !== "football" ? "#ff8500" : b.theme === "purple" ? "#d65bff" : b.theme === "red" ? "#ff404c"
         : /^#[0-9a-f]{6}$/i.test(b.brand.color || "") ? b.brand.color : "#146df2";
       const draw = ufc ? drawUfcPng : b.sport === "basketball" ? drawBasketballPng : drawFootballArenaPng;

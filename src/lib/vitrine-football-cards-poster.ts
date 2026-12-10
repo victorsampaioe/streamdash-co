@@ -100,6 +100,9 @@ export async function renderCardsPlayerPoster(opts: {
   ctx.restore();
   }
 
+  // Fewer games: the card block is centred in its area and the player grows down to it.
+  const shown = Math.min(games.length, CARDS_MAX_GAMES), block = 172;
+  const cardsTop = 640 + Math.round((CARDS_MAX_GAMES - shown) * block / 2);
   // Player (behind the cards so they cover the legs), large on the right.
   if (player?.image) {
     const img = await decode(player.image).catch(() => null);
@@ -107,10 +110,12 @@ export async function renderCardsPlayerPoster(opts: {
       const glow = ctx.createRadialGradient(800, 360, 60, 800, 360, 470);
       glow.addColorStop(0, "rgba(255,255,255,.32)"); glow.addColorStop(1, "rgba(255,255,255,0)");
       ctx.fillStyle = glow; ctx.fillRect(330, 0, 750, 820);
-      const box = opaqueBox(img), top = 28, bottom = 730, cx = 790;
-      const sc = Math.min((bottom - top) / box.h, 860 / box.w), dw = box.w * sc, dh = box.h * sc;
+      // Kept in the right half (x >= 515) so it never covers the title or the featured game.
+      const box = opaqueBox(img), top = 28, bottom = cardsTop + 90, maxW = 600;
+      const sc = Math.min((bottom - top) / box.h, maxW / box.w), dw = box.w * sc, dh = box.h * sc;
+      const x = Math.max(515, Math.min(W - dw * 0.94, 800 - dw / 2));
       ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 45;
-      ctx.drawImage(img, box.x, box.y, box.w, box.h, Math.min(cx - dw / 2, W - dw * 0.82), bottom - dh, dw, dh);
+      ctx.drawImage(img, box.x, box.y, box.w, box.h, x, bottom - dh, dw, dh);
       ctx.restore();
     }
   }
@@ -151,7 +156,7 @@ export async function renderCardsPlayerPoster(opts: {
     const src = crestImages[`${side}:${m.id}`] || crestImages[badge] || (/^data:image\//i.test(badge || "") ? badge : "");
     return src ? decode(src).catch(() => null) : null;
   };
-  const top = 640, block = 172;
+  const top = cardsTop;
   for (const [i, m] of games.slice(0, CARDS_MAX_GAMES).entries()) {
     const y = top + i * block, x = 50, w = 980, cardY = y + 46, cardH = 116;
     // Tab: "Campeonato X - 16:45"
@@ -200,3 +205,11 @@ export async function renderCardsPlayerPoster(opts: {
   return opts.format === "image/png" ? c.toDataURL("image/png") : c.toDataURL("image/jpeg", 0.9);
 }
 
+/** Splits the day's games evenly (12 → 4+4+4, not 5+5+2), at most 5 per art. */
+export function splitCardsGames<T>(list: T[], maxArts = 99): T[][] {
+  const arts = Math.min(maxArts, Math.ceil(list.length / CARDS_MAX_GAMES));
+  if (!arts) return [];
+  const take = list.slice(0, arts * CARDS_MAX_GAMES), size = Math.ceil(take.length / arts), out: T[][] = [];
+  for (let i = 0; i < take.length; i += size) out.push(take.slice(i, i + size));
+  return out;
+}
