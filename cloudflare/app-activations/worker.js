@@ -111,6 +111,43 @@ async function catalogSyncMeta(db, fields) {
   );
   if (statements.length) await db.batch(statements);
 }
+/**
+ * Read-only schema probe: records only the FIELD NAMES the supplier uses in its
+ * activation history (never values), so e-mail + password apps (CLOUDDY) can be
+ * sent with the supplier's real field names. Runs at most once per 6 hours.
+ */
+async function probeSupplierSchema(env) {
+  if (!env.ATIVEAPP_API_KEY || !env.APP_DB) return;
+  const last = await env.APP_DB.prepare("SELECT value FROM activation_config WHERE key='supplier_history_probe_ms'").first();
+  if (Date.now() - Number(last?.value || 0) < 6 * 3600_000) return;
+  const keysOf = (o) => o && typeof o === "object" && !Array.isArray(o)
+    ? Object.keys(o).filter((k) => /^[a-zA-Z0-9_]{1,80}$/.test(k)).slice(0, 80) : [];
+  const all = new Set(), clouddy = new Set();
+  for (let page = 1; page <= 3; page++) {
+    const res = await fetch(PROVIDER + "/api/historico?page=" + page + "&limit=100", {
+      headers: { "X-API-Key": env.ATIVEAPP_API_KEY, "Accept": "application/json" },
+      signal: AbortSignal.timeout(12000), cf: { cacheTtl: 0, cacheEverything: false },
+    });
+    if (!res.ok) break;
+    const body = await res.json().catch(() => null);
+    const root = body?.success_case?.body ?? body?.success_case?.data ?? body?.success_case ?? body;
+    const rows = [root, root?.items, root?.data?.items, root?.data?.historico, root?.data, root?.historico,
+      root?.results, root?.lista, root?.ativacoes, root?.solicitacoes, body?.items, body?.data].find(Array.isArray) || [];
+    for (const item of rows) {
+      const k = keysOf(item);
+      k.forEach((x) => all.add(x));
+      const isClouddy = Object.values(item || {}).some((v) => typeof v === "string" &&
+        (v === "1704893723251x643314035887587760" || /^clouddy$/i.test(v.trim())));
+      if (isClouddy) k.forEach((x) => clouddy.add(x));
+    }
+    if (rows.length < 100) break;
+  }
+  await catalogSyncMeta(env.APP_DB, {
+    supplier_history_fields: JSON.stringify([...all]),
+    supplier_history_clouddy_fields: JSON.stringify([...clouddy]),
+    supplier_history_probe_ms: Date.now(),
+  });
+}
 async function refreshCatalog(env, options = {}) {
   if (!env.ATIVEAPP_API_KEY || !env.APP_DB) return { configured: false, refreshed: false };
   // Only a complete multi-page scan is considered fresh. The previous version
@@ -360,6 +397,7 @@ export default {
       ctx.waitUntil(reconcileActivationResults(env).catch(()=>{}));
     }else{
       ctx.waitUntil(refreshCatalog(env).catch(()=>{}));
+      ctx.waitUntil(probeSupplierSchema(env).catch(()=>{}));
     }
   },
   async fetch(request, env) {
