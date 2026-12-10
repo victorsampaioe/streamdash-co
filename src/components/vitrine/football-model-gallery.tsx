@@ -95,7 +95,7 @@ async function renderExamples(ids:FootballModel[],logo:string,background="",spot
  }
  return result;
 }
-export function FootballModelGallery({value,onChange,readOnly=false}:{value:FootballModel;onChange:(id:FootballModel)=>void;readOnly?:boolean}){
+export function FootballModelGallery({value,onChange,readOnly=false,hidden=[]}:{value:FootballModel;onChange:(id:FootballModel)=>void;readOnly?:boolean;hidden?:FootballModel[]}){
  const logo=useQuery({queryKey:["football-demo-official-logo-v1"],queryFn:officialLogo,staleTime:Infinity,gcTime:600000,retry:1});
  // Shares the existing authenticated official-background query with the selected Arena.
  const arena=useQuery({queryKey:["arena-official-background-v3","football-arena"],queryFn:()=>readArenaBackground("football-arena"),enabled:!readOnly,staleTime:60000,retry:1});
@@ -113,7 +113,7 @@ export function FootballModelGallery({value,onChange,readOnly=false}:{value:Foot
    <div><p className="text-sm font-bold">Galeria de modelos · Stream Monitor</p><p className="text-xs text-muted-foreground">Exemplos ilustrativos. As artes finais usam os jogos reais e a sua logo padrão.</p></div>
   </div>
   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" role="group" aria-label="Modelos disponíveis">
-   {MODELS.map(model=>{
+   {MODELS.filter(model=>!hidden.includes(model.id as FootballModel)).map(model=>{
     const selected=!readOnly&&value===model.id,src=readOnly&&model.id!=="classic"&&model.id!=="grid"?DEMO_POSTERS[model.id]:images[model.id]||DEMO_POSTERS[model.id];
     const state=model.id==="classic"||model.id==="grid"?standard:model.id==="spotlight"?highlight:arenas;
     const assetPending=logo.isPending||(model.id==="spotlight"?spotlight.isPending:model.id.startsWith("arena")?arena.isPending:false);

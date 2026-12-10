@@ -103,6 +103,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   useEffect(()=>()=>{for(const url of previewUrls.current)URL.revokeObjectURL(url);},[]);
   const [sport,setSport]=useState<"football"|"basketball"|"ufc">(initialSport);
   const [savingBackground,setSavingBackground]=useState(false);
+  const adminAccess=useQuery({queryKey:["vitrine-sports-admin",authenticatedUser.id],queryFn:()=>fetchHasAdminRole(authenticatedUser.id),staleTime:30000,retry:1});
   const ufc=sport==="ufc";
   const basketball=sport!=="football"; // shared fixed-background arena workflow
   const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia">("classic");
@@ -111,8 +112,10 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const spotlight=sport==="football"&&posterMode==="today"&&todayLayout==="spotlight";
   const cardsArt=sport==="football"&&posterMode==="today"&&todayLayout==="cards";
   // Modelo 8 (futebol "Jogos do Dia") and the basketball "Agenda": 4:5, full-body player chosen automatically.
-  const diaArt=sport==="football"&&posterMode==="today"&&todayLayout==="dia";
-  const agendaArt=sport==="basketball";
+  // Admin-only until the owner approves them (non-admins keep the previous basketball model).
+  const newModelsAdmin=adminAccess.data===true;
+  const diaArt=newModelsAdmin&&sport==="football"&&posterMode==="today"&&todayLayout==="dia";
+  const agendaArt=newModelsAdmin&&sport==="basketball";
   const [cardsColor,setCardsColor]=useState<CardsColor>("red");
   const arenaTheme=todayLayout==="arena-purple"?"purple":todayLayout==="arena-red"?"red":"blue";
   const arenaLabel=arenaTheme==="purple"?"Modelo 4 · Arena Roxa":arenaTheme==="red"?"Modelo 5 · Arena Vermelha":"Modelo 3 · Arena Premium";
@@ -147,7 +150,6 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   }, []);
 
   useEffect(()=>{const p=globalBrand.data?.brands?.[0];if(p?.owner_id===authenticatedUser.id)setBrand({name:p.name,logo:p.logo_url,contact:p.whatsapp,accent:safeColor(p.color)});},[globalBrand.data,authenticatedUser.id]);
-  const adminAccess=useQuery({queryKey:["vitrine-sports-admin",authenticatedUser.id],queryFn:()=>fetchHasAdminRole(authenticatedUser.id),staleTime:30000,retry:1});
   // Decode once, as origin-clean pixels. An img tag may display a remote logo
   // even when that host prevents Canvas export. Use the bounded image proxy
   // before falling back to the direct CORS path.
@@ -615,7 +617,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
           <h2 className="text-base font-bold">Escolha o modelo da arte</h2>
           <p className="mt-1 text-xs text-muted-foreground">Escolha pelo exemplo da arte. O modelo selecionado não altera os jogos.</p>
         </div>
-        <FootballModelGallery value={todayLayout} onChange={setTodayLayout}/>
+        <FootballModelGallery value={todayLayout} onChange={setTodayLayout} hidden={newModelsAdmin?[]:["dia"]}/>
         {(todayLayout==="cards"||todayLayout==="dia")&&<div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cor do modelo Cards com Jogador">
           <span className="text-sm font-semibold">Cor do fundo:</span>
           {(Object.keys(CARDS_THEMES) as CardsColor[]).map(c=><button key={c} type="button" aria-pressed={cardsColor===c} onClick={()=>setCardsColor(c)}

@@ -10,7 +10,7 @@ import type { FootballMatch } from "@/lib/vitrine-football.functions";
 import { pickSpotlightMatches, renderFootballSpotlightPoster, SPOTLIGHT_BACKGROUND_ENDPOINT } from "@/components/vitrine/football-player-spotlight-lab";
 import { footballTeamNamePtBR } from "@/lib/vitrine-football-ptbr";
 import { renderCardsPlayerPoster, splitCardsGames } from "@/lib/vitrine-football-cards-poster";
-import { pickCardsFeatured, CARDS_THEMES, cardsColorOf, diaColorOf, themeColorOf } from "@/lib/vitrine-football-cards-player";
+import { pickCardsFeatured, CARDS_THEMES, cardsColorOf, diaColorOf } from "@/lib/vitrine-football-cards-player";
 import { renderFootballDiaPoster, renderBasketballAgendaPoster } from "@/lib/vitrine-sports-feature-posters";
 
 /**
@@ -105,7 +105,8 @@ function WhatsappArtRender() {
       const cardsColor = b.sport === "football" ? cardsColorOf(b.theme) : null;
       const cards = !!cardsColor;
       // Player models: football "Jogos do Dia" (dia-*) and the basketball Agenda (any theme, by its color).
-      const featureColor = b.sport === "football" ? diaColorOf(b.theme) : b.sport === "basketball" ? themeColorOf(b.theme) : null;
+      // Basketball Agenda stays off in WhatsApp until approved (admin-only in the studio for now).
+      const featureColor = b.sport === "football" ? diaColorOf(b.theme) : null;
       const feature = !!featureColor;
       const size = cards ? 5 : b.sport === "football" ? 8 : 3;
       const groups: FootballMatch[][] = [];
