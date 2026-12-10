@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import {sessionPosterCache,readPosterPreference,savePosterPreference} from "@/lib/vitrine-poster-export-cache";
 import {useRouteContext} from "@tanstack/react-router";
 import {getCinematicBannerBrand} from "@/lib/vitrine-cinematic.functions";
 import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
@@ -84,13 +85,14 @@ function preserveFootballChannels<T extends {matches:FootballMatch[]}>(data:T,_d
 export function VitrineFootballStudio({initialSport="football",adminPreview=false}:{initialSport?:"football"|"basketball"|"ufc";adminPreview?:boolean}={}) {
   const {user:authenticatedUser}=useRouteContext({from:"/_authenticated"});
   const qc=useQueryClient();
+  const preferenceKey="streammonitor:sports-view:v1:"+authenticatedUser.id+":"+initialSport+":"+String(adminPreview);
   const loadBrand=useServerFn(getCinematicBannerBrand);
-  const globalBrand=useQuery({queryKey:["vitrine-global-brand",authenticatedUser.id],queryFn:()=>loadBrand(),staleTime:0,refetchOnWindowFocus:true,refetchOnMount:"always"});
+  const globalBrand=useQuery({queryKey:["vitrine-global-brand",authenticatedUser.id],queryFn:()=>loadBrand(),staleTime:60_000,refetchOnWindowFocus:true,refetchOnMount:true});
   const [savingLogo,setSavingLogo]=useState(false);
   const load = useServerFn(getVitrineFootballMatches);
   const inlineAssets = useServerFn(getVitrineFootballExportImages);
   const sendRegisteredTelegram = useServerFn(sendVitrineFootballToRegisteredTelegram);
-  const [brand, setBrand] = useState<Branding>(fallbackBrand);
+  const [brand, setBrand] = useState<Branding>(()=>{const p=globalBrand.data?.brands?.[0];return p?.owner_id===authenticatedUser.id?{name:p.name,logo:p.logo_url,contact:p.whatsapp,accent:safeColor(p.color)}:fallbackBrand;});
 
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [colorStorageKey, setColorStorageKey] = useState<string | null>(null);
@@ -106,7 +108,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const adminAccess=useQuery({queryKey:["vitrine-sports-admin",authenticatedUser.id],queryFn:()=>fetchHasAdminRole(authenticatedUser.id),staleTime:30000,retry:1});
   const ufc=sport==="ufc";
   const basketball=sport!=="football"; // shared fixed-background arena workflow
-  const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia">("arena");
+  const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia">(()=>readPosterPreference(preferenceKey).layout);
   const [posterMode,setPosterMode]=useState<"today"|"finished">(adminPreview?"finished":"today");
   const footballArena=sport==="football"&&posterMode==="today"&&(todayLayout==="arena"||todayLayout==="arena-purple"||todayLayout==="arena-red");
   const spotlight=sport==="football"&&posterMode==="today"&&todayLayout==="spotlight";
@@ -116,7 +118,8 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const newModelsAdmin=adminAccess.data===true;
   const diaArt=newModelsAdmin&&sport==="football"&&posterMode==="today"&&todayLayout==="dia";
   const agendaArt=newModelsAdmin&&sport==="basketball";
-  const [cardsColor,setCardsColor]=useState<CardsColor>("red");
+  const [cardsColor,setCardsColor]=useState<CardsColor>(()=>readPosterPreference(preferenceKey).color);
+  useEffect(()=>{if(todayLayout==="dia"&&adminAccess.isSuccess&&!newModelsAdmin){setTodayLayout("arena");return;}savePosterPreference(preferenceKey,todayLayout,cardsColor);},[preferenceKey,todayLayout,cardsColor,adminAccess.isSuccess,newModelsAdmin]);
   const arenaTheme=todayLayout==="arena-purple"?"purple":todayLayout==="arena-red"?"red":"blue";
   const arenaLabel=arenaTheme==="purple"?"Modelo 4 · Arena Roxa":arenaTheme==="red"?"Modelo 5 · Arena Vermelha":"Modelo 3 · Arena Premium";
   const squareArt=(basketball&&!agendaArt)||footballArena;
@@ -189,7 +192,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     },
   });
   const transparentLogo=logoResult.data?.logo||"";
-  const logoReady=logoResult.isSuccess&&!logoResult.isFetching;
+  const logoReady=logoResult.isSuccess;
   // Historical QA example, externally confirmed on 29/11/2026.
   // Kept separate from the daily provider feed; never inserted into live fixtures.
   const finalDemoDate="2026-11-29";
@@ -246,7 +249,8 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     refetchOnMount:true,
     refetchOnWindowFocus:true,
     refetchInterval:posterMode==="finished"?60_000:120_000,
-    refetchIntervalInBackground:true,
+    refetchIntervalInBackground:false,
+    gcTime:20*60_000,
     retry:1,
   });
   const finishedMatches=useMemo(()=>(games.data?.matches??[])
@@ -292,52 +296,33 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   // Server authorizes the official crest URLs returned for THIS fixture date.
   // There is no fixed team list or overall badge limit, only per-call batches.
   const crestProofs:Record<string,string>=games.data?.crestProofs||{};
-  const crestKey=JSON.stringify({crestUrls,day,crestProofs});
-  const [crestMedia,setCrestMedia]=useState<{
-    key:string;ready:boolean;images:Record<string,string>;unavailable:string[]
-  }>({key:"[]",ready:true,images:{},unavailable:[]});
+  // Proofs are short-lived authorization material, not image identity.
+  // Keep the vetted pixels in the query cache across tab changes/navigation.
+  const sortedCrestUrls=[...crestUrls].sort();
+  const crestKey=JSON.stringify([authenticatedUser.id,sport,day,sortedCrestUrls]);
   const inlineAssetsRef=useRef(inlineAssets);
   inlineAssetsRef.current=inlineAssets;
-  useEffect(()=>{
-    let cancelled=false;
-    if(!crestUrls.length){
-      setCrestMedia({key:crestKey,ready:true,images:{},unavailable:[]});
-      return ()=>{cancelled=true};
-    }
-    setCrestMedia({key:crestKey,ready:false,images:{},unavailable:[]});
-    void (async()=>{
+  const crestQuery=useQuery({
+    queryKey:["vitrine-crest-pixels-v3",crestKey],
+    enabled:games.isSuccess&&sortedCrestUrls.length>0,
+    staleTime:10*60_000,gcTime:20*60_000,refetchOnWindowFocus:false,retry:1,
+    queryFn:async()=>{
       const chunks:string[][]=[];
-      for(let i=0;i<crestUrls.length;i+=16)chunks.push(crestUrls.slice(i,i+16));
-      // Load ONLY today's teams, three small 16-image requests at a time.
-      // Never truncate the league list and never run an unbounded burst of
-      // CDN downloads that can overwhelm iPhones or the fixture provider.
+      for(let i=0;i<sortedCrestUrls.length;i+=16)chunks.push(sortedCrestUrls.slice(i,i+16));
       const received:Record<string,string>={};
-      for(let i=0;i<chunks.length&&!cancelled;i+=3){
+      for(let i=0;i<chunks.length;i+=3){
         const results=await Promise.allSettled(chunks.slice(i,i+3).map(urls=>
-          inlineAssetsRef.current({data:{
-            urls,date:day,
-            crestProofs:Object.fromEntries(urls.filter(url=>crestProofs[url])
-              .map(url=>[url,crestProofs[url]])),
-          }})
+          inlineAssetsRef.current({data:{urls,date:day,crestProofs:Object.fromEntries(urls.filter(url=>crestProofs[url]).map(url=>[url,crestProofs[url]]))}})
         ));
-        for(const result of results){
-          if(result.status==="fulfilled")Object.assign(received,result.value.images||{});
-        }
+        for(const result of results)if(result.status==="fulfilled")Object.assign(received,result.value.images||{});
       }
-      if(cancelled)return;
-      // Rasterise on the client only after the authenticated server has vetted
-      // the URL and inlined its image. No cross-origin drawing or unknown hosts.
       const images:Record<string,string>={};
-      await Promise.all(Object.entries(received).map(async([url,data])=>{
-        images[url]=await compactCrest(data);
-      }));
-      if(sport==="basketball")await Promise.all(crestUrls.filter(url=>!images[url]&&/^https:\/\/(?:a\.espncdn\.com\/i\/teamlogos\/nba\/|dcf17fmbywxbi\.cloudfront\.net\/api-sports\/basketball\/teams\/)/i.test(url)).map(async url=>{images[url]=await compactCrest(url);}));
-      if(cancelled)return;
-      setCrestMedia({key:crestKey,ready:true,images,
-        unavailable:crestUrls.filter(url=>!images[url])});
-    })();
-    return ()=>{cancelled=true};
-  },[crestKey]);
+      await Promise.all(Object.entries(received).sort(([a],[b])=>a.localeCompare(b)).map(async([url,data])=>{images[url]=await compactCrest(data);}));
+      if(sport==="basketball")await Promise.all(sortedCrestUrls.filter(url=>!images[url]&&/^https:\/\/(?:a\.espncdn\.com\/i\/teamlogos\/nba\/|dcf17fmbywxbi\.cloudfront\.net\/api-sports\/basketball\/teams\/)/i.test(url)).map(async url=>{images[url]=await compactCrest(url);}));
+      return {key:crestKey,ready:true,images:Object.fromEntries(Object.entries(images).sort(([a],[b])=>a.localeCompare(b))),unavailable:sortedCrestUrls.filter(url=>!images[url])};
+    },
+  });
+  const crestMedia=useMemo(()=>crestQuery.data??{key:crestKey,ready:sortedCrestUrls.length===0,images:{} as Record<string,string>,unavailable:[] as string[]},[crestQuery.data,crestKey]);
   const crestsReady=crestMedia.key===crestKey&&crestMedia.ready;
   const matchesToShow=useMemo(()=>posterMode==="today"&&onlyWithBroadcast
     ?sourceMatches.filter(match=>cleanVerifiedBroadcasts(match.broadcasts).length>0)
@@ -358,11 +343,17 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       chunks.push(selectedBadges.visible.slice(i,i+chunkSize));
     return chunks;
   },[spotlight,squareArt,footballArena,basketball,cardsArt,diaArt,agendaArt,basketballBackground,games.isSuccess,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible]);
-  const exportSignature=useMemo(()=>JSON.stringify({
-    owner:authenticatedUser.id,brandReady:globalBrand.isSuccess,logoReady,savingLogo,day,sport,basketballBackground,finalBackground,posterMode,todayLayout,cardsColor,accent,brand,transparentLogo,groups,validatedPhotos,
-    crestKey,crestsReady,crestImages:crestMedia.images
-  }),[authenticatedUser.id,globalBrand.isSuccess,logoReady,savingLogo,day,sport,basketballBackground,finalBackground,posterMode,accent,brand,transparentLogo,groups,validatedPhotos,
-    crestKey,crestsReady,crestMedia.images,todayLayout,cardsColor]);
+  // Object URLs are mount-local. A versioned background's bytes and revision
+  // identify it across remounts; unversioned backgrounds stay mount-specific.
+  const backgroundIdentity=basketballBackground?(basketballTemplate.data?.updatedAt?[basketballTemplate.data.updatedAt,basketballTemplate.data.bytes,basketballTemplate.data.background?.type]:basketballBackground):"";
+  const finalIdentity=finalBackground?(finalTemplate.data?.updatedAt?[finalTemplate.data.updatedAt,finalTemplate.data.bytes,finalTemplate.data.background?.type]:finalBackground):"";
+  const relevantPhotos=(!squareArt&&!cardsArt&&!diaArt&&!agendaArt&&!finalMode)?validatedPhotos:null;
+  const modelAllowed=todayLayout!=="dia"||newModelsAdmin;
+  const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&modelAllowed;
+  const exportSignature=JSON.stringify({
+    version:"sports-png-v4",owner:authenticatedUser.id,day,sport,backgroundIdentity,finalIdentity,posterMode,todayLayout,cardsColor,accent,brand,transparentLogo,
+    logoWarning:logoResult.data?.warning||"",groups,validatedPhotos:relevantPhotos,crestImages:crestMedia.images
+  });
   // A single native 2160×2700 render produces the preview AND the exact same
   // PNG used for downloads and the registered Telegram. No DOM screenshots.
   const savePreviewFile=(index:number,file:File,signature:string)=>{
@@ -445,34 +436,39 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     anchor.remove();
     setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
-  // Prepare full-size artifacts before the click: iOS needs an active user gesture.
+  // Only create new object URLs for cached Files; keep high-resolution bytes
+  // in a bounded session LRU. Refetching identical data does not redraw.
   useEffect(()=>{
     let cancelled=false;
-    // Revoke previous previews before preparing a new day, color or reseller.
     for(const url of previewUrls.current)URL.revokeObjectURL(url);
     previewUrls.current=[];
-    setPreparedExports({});
-    setPrepareErrors({});
-    if(!crestsReady||!globalBrand.isSuccess||!logoReady||savingLogo)return ()=>{cancelled=true};
+    setPreparedExports({});setPrepareErrors({});
+    if(!canPrepare)return ()=>{cancelled=true};
+    const cache=sessionPosterCache(qc,authenticatedUser.id);
+    const missing:number[]=[];
+    for(let i=0;i<groups.length;i++){
+      const file=cache.get(exportSignature,i);
+      if(file)savePreviewFile(i,file,exportSignature);else missing.push(i);
+    }
     const handle=window.setTimeout(()=>{
       void (async()=>{
-        for(let i=0;i<groups.length&&!cancelled;i++){
+        for(const i of missing){
+          if(cancelled)break;
           try{
-            const {file}=await createPngFile(i);
-            if(!cancelled)savePreviewFile(i,file,exportSignature);
+            const file=cache.get(exportSignature,i)??(await createPngFile(i)).file;
+            if(!cancelled){cache.put(exportSignature,i,file);savePreviewFile(i,file,exportSignature);}
           }catch(error){
-            if(!cancelled)setPrepareErrors(prev=>({...prev,[i]:
-              error instanceof Error?error.message:"Não foi possível gerar o PNG."}));
+            if(!cancelled)setPrepareErrors(prev=>({...prev,[i]:error instanceof Error?error.message:"Não foi possível gerar o PNG."}));
           }
         }
       })();
     },160);
     return ()=>{cancelled=true;window.clearTimeout(handle)};
-  },[exportSignature]);
+  },[exportSignature,canPrepare]);
 
   const readyFile=(index:number)=>{
     const cached=preparedExports[index];
-    return globalBrand.isSuccess&&logoReady&&!savingLogo&&cached?.signature===exportSignature?cached.file:null;
+    return canPrepare&&cached?.signature===exportSignature?cached.file:null;
   };
   async function retryExport(index:number){
     if(!crestsReady){toast.info("Preparando escudos dos times para a arte.");return;}
@@ -481,6 +477,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     setPrepareErrors(prev=>{const next={...prev};delete next[index];return next});
     try{
       const {file}=await createPngFile(index);
+      sessionPosterCache(qc,authenticatedUser.id).put(exportSignature,index,file);
       savePreviewFile(index,file,exportSignature);
       toast.success("Arte pronta. Agora você pode baixar ou enviar ao Telegram.");
     }catch(error){
