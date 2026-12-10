@@ -3,10 +3,10 @@ import type { FootballMatch } from "@/lib/vitrine-football.functions";
 /** Same Cloudflare worker that serves the official art backgrounds; it keeps the TheSportsDB key. */
 const ENDPOINT = "https://streammonitor-spotlight-backgrounds-lab.victorsampaio133.workers.dev/player";
 export type CardsColor = "red" | "blue" | "purple";
-export const CARDS_THEMES: Record<CardsColor, { label: string; background: string; accent: string }> = {
-  red: { label: "Vermelho", background: "/arts/cards-bg-red.jpg", accent: "#e3141b" },
-  blue: { label: "Azul", background: "/arts/cards-bg-blue.jpg", accent: "#1466ee" },
-  purple: { label: "Roxo", background: "/arts/cards-bg-purple.jpg", accent: "#8a2be2" },
+export const CARDS_THEMES: Record<CardsColor, { label: string; background: string; basketBackground: string; accent: string }> = {
+  red: { label: "Vermelho", background: "/arts/cards-bg-red.jpg", basketBackground: "/arts/basket-bg-red.jpg", accent: "#e3141b" },
+  blue: { label: "Azul", background: "/arts/cards-bg-blue.jpg", basketBackground: "/arts/basket-bg-blue.jpg", accent: "#1466ee" },
+  purple: { label: "Roxo", background: "/arts/cards-bg-purple.jpg", basketBackground: "/arts/basket-bg-purple.jpg", accent: "#8a2be2" },
 };
 /** WhatsApp theme values "cards-red" | "cards-blue" | "cards-purple" → color, or null for the Arena themes. */
 /** Color of any WhatsApp theme ("purple", "cards-red", "dia-blue"…), used by the basketball Agenda. */
