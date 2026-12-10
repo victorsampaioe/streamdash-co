@@ -19,7 +19,6 @@ import {pickSpotlightMatches} from "@/components/vitrine/football-player-spotlig
 import {vitrineSession} from "@/lib/backend/selected/vitrine-session";
 import {FootballModelGallery,officialLogo,readDataUrl} from "@/components/vitrine/football-model-gallery";
 import { Download, RefreshCw, Trophy, Send } from "lucide-react";
-import { FOOTBALL_POSTER_PALETTES } from "@/components/vitrine/football-schedule-poster";
 import { getVitrineFootballMatches, type FootballMatch } from "@/lib/vitrine-football.functions";
 import { getVitrineFootballExportImages } from "@/lib/vitrine-football-export.functions";
 import { drawFootballPngFallback, drawBasketballPng, drawUfcPng, drawFootballArenaPng } from "@/lib/vitrine-football-canvas-fallback";
@@ -28,7 +27,7 @@ import { offlineFootballFlag } from "@/lib/vitrine-football-offline-flags";
 import { resolveMatchesWithAvailableBadges } from "@/lib/vitrine-football-verified-badges";
 import { isVerifiedFinishedFootballMatch,parseFootballFinalScore } from "@/lib/vitrine-football-results";
 import { footballTeamNamePtBR } from "@/lib/vitrine-football-ptbr";
-import { footballBroadcastFixtureKey,cleanVerifiedBroadcasts } from "@/lib/vitrine-football-broadcast-cache";
+import { footballBroadcastFixtureKey } from "@/lib/vitrine-football-broadcast-cache";
 import { sendVitrineFootballToRegisteredTelegram } from "@/lib/vitrine-football-telegram.functions";
 
 const today = () => new Intl.DateTimeFormat("sv-SE", {
@@ -94,8 +93,6 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const sendRegisteredTelegram = useServerFn(sendVitrineFootballToRegisteredTelegram);
   const [brand, setBrand] = useState<Branding>(()=>{const p=globalBrand.data?.brands?.[0];return p?.owner_id===authenticatedUser.id?{name:p.name,logo:p.logo_url,contact:p.whatsapp,accent:safeColor(p.color)}:fallbackBrand;});
 
-  const [selectedColor, setSelectedColor] = useState<string | null>(null);
-  const [colorStorageKey, setColorStorageKey] = useState<string | null>(null);
   // Render PNGs before tapping: iOS Web Share needs an active user gesture.
   const [preparedExports,setPreparedExports]=useState<Record<number,{signature:string;file:File;previewUrl:string}>>({});
   const [prepareErrors,setPrepareErrors]=useState<Record<number,string>>({});
@@ -133,24 +130,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   useEffect(()=>{const blob=finalTemplate.data?.background;if(!finalMode||!blob){setFinalBackground("");return;}const url=URL.createObjectURL(blob);setFinalBackground(url);return()=>URL.revokeObjectURL(url);},[finalMode,finalTemplate.data?.background]);
   const [day, setDay] = useState(today);
 
-  // Only a presentation filter: no fixture or cached channel is deleted.
-  const [onlyWithBroadcast,setOnlyWithBroadcast]=useState(false);
   const [selectedFinalId,setSelectedFinalId]=useState("");
-
-  useEffect(() => {
-    let active = true;
-    async function fetchBrand() {
-      const storageKey="streammonitor-football-color:"+authenticatedUser.id;
-      setColorStorageKey(storageKey);
-      try {
-        const stored=window.localStorage.getItem(storageKey);
-        setSelectedColor(stored && /^#[0-9a-f]{6}$/i.test(stored) ? stored : null);
-      } catch { setSelectedColor(null); }
-
-    }
-    void fetchBrand();
-    return () => {active=false;};
-  }, []);
 
   useEffect(()=>{const p=globalBrand.data?.brands?.[0];if(p?.owner_id===authenticatedUser.id)setBrand({name:p.name,logo:p.logo_url,contact:p.whatsapp,accent:safeColor(p.color)});},[globalBrand.data,authenticatedUser.id]);
   // Decode once, as origin-clean pixels. An img tag may display a remote logo
@@ -223,16 +203,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   }
   const canManageBackground=adminAccess.data===true||basketballTemplate.data?.isAdmin===true;
 
-  const accent=basketball?"#ff8500":footballArena&&arenaTheme!=="blue"?(arenaTheme==="purple"?"#d65bff":"#ff404c"):selectedColor||brand.accent;
-  const chooseColor=(value:string)=>{
-    const color=safeColor(value);
-    if(basketball)return;
-    setSelectedColor(color);
-    if(colorStorageKey){
-      try{window.localStorage.setItem(colorStorageKey,color)}catch{/* Private browsing can block local storage. */}
-    }
-  };
-
+  const accent=basketball?"#ff8500":footballArena&&arenaTheme!=="blue"?(arenaTheme==="purple"?"#d65bff":"#ff404c"):brand.accent;
   // Preserve loaded games while navigating; confirmed channels persist on the server.
   const manualTransmissionRefresh=useRef(false);
   const games = useQuery({
@@ -324,9 +295,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   });
   const crestMedia=useMemo(()=>crestQuery.data??{key:crestKey,ready:sortedCrestUrls.length===0,images:{} as Record<string,string>,unavailable:[] as string[]},[crestQuery.data,crestKey]);
   const crestsReady=crestMedia.key===crestKey&&crestMedia.ready;
-  const matchesToShow=useMemo(()=>posterMode==="today"&&onlyWithBroadcast
-    ?sourceMatches.filter(match=>cleanVerifiedBroadcasts(match.broadcasts).length>0)
-    :sourceMatches,[sourceMatches,onlyWithBroadcast,posterMode]);
+  const matchesToShow=sourceMatches;
   const selectedBadges=useMemo(()=>ufc?{visible:sourceMatches,missingImages:0,matchesWithMissingImages:0}:crestsReady
     ?resolveMatchesWithAvailableBadges(matchesToShow,crestMedia.images)
     :{visible:[] as FootballMatch[],missingImages:0,matchesWithMissingImages:0},
@@ -622,14 +591,6 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
             style={{borderColor:CARDS_THEMES[c].accent,...(cardsColor===c?{boxShadow:"0 0 0 2px "+CARDS_THEMES[c].accent}:{})}}>
             <span className="h-4 w-4 rounded-full" style={{background:CARDS_THEMES[c].accent}}/>{CARDS_THEMES[c].label}</button>)}
         </div>}
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-sm">
-          <input type="checkbox" checked={onlyWithBroadcast} onChange={event=>setOnlyWithBroadcast(event.target.checked)}
-            className="mt-0.5 h-5 w-5 shrink-0 accent-blue-500" aria-label="Mostrar somente jogos com transmissão informada"/>
-          <span><strong className="block text-sm">Só jogos com transmissão identificada</strong>
-            <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">Ative para ocultar partidas sem canais informados.</span>
-          </span>
-        </label>
-        <p className="text-xs leading-relaxed text-muted-foreground">Os modelos utilizam os jogos reais e a marca da revenda. As arenas Roxa e Vermelha têm cores próprias. A prévia e o PNG serão atualizados após a mudança.</p>
       </Card>}
     {spotlight&&games.isSuccess&&crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&<FootballPlayerSpotlightLab key={authenticatedUser.id} matches={matchesToShow} day={day} logo={transparentLogo} contact={brand.contact} brandName={brand.name} accent={accent} crestImages={crestMedia.images}/>}
     {spotlight&&games.isSuccess&&(!crestsReady||!globalBrand.isSuccess||!logoReady||savingLogo)&&<Card className="p-4 text-sm text-muted-foreground">Preparando escudos e identidade da revenda…</Card>}
@@ -717,33 +678,12 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         A arte usará este placar sem alterações.
       </p>}
     </Card>}
-    {!basketball&&!spotlight&&!footballArena&&!cardsArt&&!finalMode&&<div className="flex flex-wrap items-center gap-3 rounded-2xl border border-sky-500/20 bg-card/80 px-4 py-4 sm:px-5" aria-label="Personalizar cor da arte">
-      <span className="w-full text-sm font-bold sm:w-auto">Personalizar cor da arte</span>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cores disponíveis">
-        {FOOTBALL_POSTER_PALETTES.map(option=><button
-          key={option.id} type="button" title={option.label} aria-label={option.label}
-          aria-pressed={accent.toLowerCase()===option.hex.toLowerCase()}
-          onClick={()=>chooseColor(option.hex)}
-          className={"h-8 w-8 rounded-full border-2 transition-transform hover:scale-110 "+
-            (accent.toLowerCase()===option.hex.toLowerCase()?"border-white ring-2 ring-blue-400":"border-white/30")}
-          style={{backgroundColor:option.hex}}
-        />)}
-      </div>
-      <label className="flex items-center gap-2 text-xs text-muted-foreground">
-        Personalizada
-        <input type="color" className="h-8 w-9 cursor-pointer rounded border border-border bg-transparent p-0"
-          aria-label="Escolher cor personalizada" value={accent} onChange={event=>chooseColor(event.target.value)}/>
-      </label>
-      <span className="text-xs text-muted-foreground">A cor também será usada no PNG.</span>
-    </div>}
     {games.isPending&&<Card className="p-8 text-center">Consultando eventos de hoje…</Card>}
     {games.isError&&<Card className="p-8 text-center text-destructive" role="alert">
       {games.error instanceof Error?games.error.message:"Não foi possível consultar os jogos de hoje."}
     </Card>}
     {!spotlight&&(!squareArt||footballArena&&!!basketballBackground)&&games.isSuccess&&crestsReady&&posterMode==="today"&&groups.length===0&&<Card className="p-8 text-center">
-      {onlyWithBroadcast && sourceMatches.length>0
-        ?"Não há partidas com canal identificado para este filtro. Desmarque a opção para mostrar todos os confrontos ou toque em Atualizar eventos."
-        :"A fonte de jogos não retornou partidas das competições selecionadas para esta data. Toque em Atualizar eventos para consultar novamente."}
+      A fonte de jogos não retornou partidas das competições selecionadas para esta data. Toque em Atualizar eventos para consultar novamente.
     </Card>}
     {games.isSuccess&&posterMode==="finished"&&finishedMatches.length>0&&!selectedFinal&&
       <Card className="p-8 text-center text-muted-foreground">
