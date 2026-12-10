@@ -40,12 +40,22 @@ function drawContain(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: nu
 export async function renderCardsPlayerPoster(opts: {
   games: FootballMatch[]; day: string; accent: string; logo: string; contact: string;
   crestImages: Record<string, string>; player?: { image: string; name: string; team: string } | null; featured?: FootballMatch;
+  background?: string;
 }): Promise<string> {
   const { games, day, logo, contact, crestImages, player, featured } = opts;
   const accent = /^#[0-9a-f]{6}$/i.test(opts.accent) ? opts.accent : "#e3141b";
   if (document.fonts?.ready) await document.fonts.ready;
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const ctx = c.getContext("2d")!;
+  const bgImg = opts.background ? await decode(opts.background).catch(() => null) : null;
+  if (bgImg) {
+    // Cover, anchored at the bottom so the crowd and pitch stay in frame.
+    const s = Math.max(W / bgImg.naturalWidth, H / bgImg.naturalHeight), iw = bgImg.naturalWidth * s, ih = bgImg.naturalHeight * s;
+    ctx.drawImage(bgImg, (W - iw) / 2, H - ih, iw, ih);
+    const shade0 = ctx.createLinearGradient(0, 0, 0, H);
+    shade0.addColorStop(0, "rgba(0,0,0,.35)"); shade0.addColorStop(0.35, "rgba(0,0,0,.1)"); shade0.addColorStop(0.75, "rgba(0,0,0,.2)"); shade0.addColorStop(1, "rgba(0,0,0,.45)");
+    ctx.fillStyle = shade0; ctx.fillRect(0, 0, W, H);
+  } else {
   // Background: deep accent with stadium-light glows.
   const bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, shade(accent, 0.22)); bg.addColorStop(0.45, shade(accent, 0.5)); bg.addColorStop(1, shade(accent, 0.12));
@@ -57,6 +67,7 @@ export async function renderCardsPlayerPoster(opts: {
   ctx.save(); ctx.globalAlpha = 0.06; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
   for (let i = -H; i < W; i += 46) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + H, H); ctx.stroke(); }
   ctx.restore();
+  }
 
   // Player (behind the cards so they cover the legs).
   if (player?.image) {

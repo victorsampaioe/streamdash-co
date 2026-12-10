@@ -30,6 +30,7 @@ export function FootballCardsPlayerLab({ matches, day, logo, contact, accent, cr
   const [image, setImage] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [useBg, setUseBg] = useState(true);
 
   useEffect(() => {
     if (!featured) return;
@@ -50,7 +51,7 @@ export function FootballCardsPlayerLab({ matches, day, logo, contact, accent, cr
     try {
       const p = players.find((x) => x.id === playerId);
       const cut = p ? await cutoutFn({ data: { url: p.image } }).then((r) => r.dataUrl).catch(() => "") : "";
-      setImage(await renderCardsPlayerPoster({ games, day, accent, logo, contact, crestImages, featured,
+      setImage(await renderCardsPlayerPoster({ games, day, accent, logo, contact, crestImages, featured, background: useBg ? "/arts/cards-bg-red.jpg" : undefined,
         player: cut && p ? { image: cut, name: p.name, team: p.team || "" } : null }));
       if (p && !cut) setMsg("A foto do jogador não carregou; arte gerada sem ele.");
     } catch (e) { setMsg(e instanceof Error ? e.message : "Falha ao gerar."); }
@@ -79,6 +80,7 @@ export function FootballCardsPlayerLab({ matches, day, logo, contact, accent, cr
         </select>
       </label>
     </div>
+    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={useBg} onChange={(e) => setUseBg(e.target.checked)} /> Fundo de estádio vermelho</label>
     <Button onClick={generate} disabled={busy}>{busy ? "Gerando…" : "Gerar arte de teste"}</Button>
     {msg && <p className="text-sm text-amber-400">{msg}</p>}
     {image && <div className="space-y-2">
