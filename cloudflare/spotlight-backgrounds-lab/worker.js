@@ -22,7 +22,14 @@ const norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLo
 const canon=v=>norm(v).replace(/\b(fc|ec|sc|cf|ac|afc|cd|ca|se|football club|futebol clube|clube)\b/g," ").replace(/\s+/g," ").trim();
 // Fixture names arrive in Portuguese; TheSportsDB searches by its own (English) names.
 const PT_EN={"inter de milao":"Inter Milan","internazionale":"Inter Milan","milan":"AC Milan","atletico de madrid":"Atletico Madrid","atl de madrid":"Atletico Madrid","bayern de munique":"Bayern Munich","bayern munique":"Bayern Munich","olympique de marselha":"Marseille","marselha":"Marseille","monaco":"Monaco","porto":"FC Porto","sporting":"Sporting CP","psv":"PSV Eindhoven","leipzig":"RB Leipzig","rb leipzig":"RB Leipzig","psg":"Paris SG","paris saint germain":"Paris SG","tottenham":"Tottenham Hotspur","newcastle":"Newcastle United","west ham":"West Ham United","wolves":"Wolverhampton Wanderers","eintr frankfurt":"Eintracht Frankfurt","atletico mineiro":"Atletico Mineiro","atletico mg":"Atletico Mineiro","athletico pr":"Athletico Paranaense","athletico paranaense":"Athletico Paranaense","vasco":"Vasco da Gama","bragantino":"Red Bull Bragantino","red bull bragantino":"Red Bull Bragantino","sport":"Sport Recife","remo":"Clube do Remo","inter":"Internacional","al ahli":"Al-Ahli","al nassr":"Al-Nassr","al hilal":"Al-Hilal","al ittihad":"Al-Ittihad","al taawoun":"Al-Taawoun","fenerbahce":"Fenerbahce","besiktas":"Besiktas"};
-async function tsdb(env,path){const r=await fetch(TSDB+encodeURIComponent(env.THESPORTSDB_API_KEY)+"/"+path,{redirect:"error",signal:AbortSignal.timeout(9000),headers:{accept:"application/json"}});if(!r.ok)throw Error("tsdb "+r.status);return r.json();}
+const tsdbHost=u=>{try{return /(^|\.)thesportsdb\.com$/.test(new URL(u).hostname);}catch{return false;}};
+async function tsdb(env,path){
+ const r=await fetch(TSDB+encodeURIComponent(String(env.THESPORTSDB_API_KEY).trim())+"/"+path,{redirect:"follow",signal:AbortSignal.timeout(9000),headers:{accept:"application/json","user-agent":"StreamMonitor/1.0"}});
+ if(!tsdbHost(r.url))throw Error("tsdb redirect");
+ if(!r.ok)throw Error("tsdb "+r.status);
+ const t=await r.text();try{return JSON.parse(t);}catch{throw Error("tsdb non-json "+t.slice(0,60).replace(/\d{6,}/g,"#"));}
+}
+async function diag(env,step,e){try{await env.ASSETS.put("players/v1/diag.json",JSON.stringify({at:new Date().toISOString(),step,error:String(e?.message||e).slice(0,200)}),{httpMetadata:{contentType:"application/json"}});}catch{}}
 async function rosterFor(env,team){
  const k="players/v1/team/"+canon(team).replace(/ /g,"-").slice(0,80)+".json";
  const hit=await env.ASSETS.get(k);
@@ -57,15 +64,16 @@ async function playerImage(env,home,away){
  if(!teams.length)return {status:400,error:"Times inválidos."};
  let best=null;
  for(const [i,t] of teams.entries()){
-  for(const p of await rosterFor(env,t).catch(()=>[])){const sc=playerScore(p)+(i===0?1:0);if(!best||sc>best.sc)best={...p,sc};}
+  for(const p of await rosterFor(env,t).catch(e=>{diag(env,"roster "+t,e);return [];})){const sc=playerScore(p)+(i===0?1:0);if(!best||sc>best.sc)best={...p,sc};}
  }
  if(!best)return {status:404,error:"Nenhum jogador com foto para este jogo."};
  const ik="players/v1/img/"+best.id.replace(/\D/g,"")+".png";
  let obj=await env.ASSETS.get(ik);
  if(!obj){
-  const r=await fetch(best.cutout,{redirect:"error",signal:AbortSignal.timeout(12000)});
+  const r=await fetch(best.cutout,{redirect:"follow",signal:AbortSignal.timeout(12000)});
+  if(!tsdbHost(r.url)){await diag(env,"image",Error("redirect "+r.url));return {status:502,error:"Foto indisponível."};}
   const type=(r.headers.get("content-type")||"").split(";")[0];
-  if(!r.ok||!/^image\/(png|webp)$/.test(type))return {status:502,error:"Foto indisponível."};
+  if(!r.ok||!/^image\/(png|webp)$/.test(type)){await diag(env,"image",Error(r.status+" "+type));return {status:502,error:"Foto indisponível."};}
   const buf=await r.arrayBuffer();if(buf.byteLength>4e6)return {status:502,error:"Foto muito grande."};
   await env.ASSETS.put(ik,buf,{httpMetadata:{contentType:type}});
   obj=await env.ASSETS.get(ik);
