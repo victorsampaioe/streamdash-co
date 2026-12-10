@@ -14,31 +14,31 @@ const LEAGUE_PT: [RegExp, string][] = [
   [/libertadores/i, "Libertadores"], [/sul-?americana|sudamericana/i, "Sul-Americana"],
   [/brasileir.*s[eé]rie a|serie a.*brasil/i, "Brasileirão Série A"], [/copa do brasil/i, "Copa do Brasil"],
 ];
-function leaguePt(raw: string) {
+export function leaguePt(raw: string) {
   const base = String(raw || "Futebol").split("·")[0].trim();
   return LEAGUE_PT.find(([re]) => re.test(base))?.[1] || base;
 }
-function decode(src: string): Promise<HTMLImageElement> {
+export function decode(src: string): Promise<HTMLImageElement> {
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(Error("img")); i.src = src; });
 }
-function shade(hex: string, f: number) {
+export function shade(hex: string, f: number) {
   if (!/^#[0-9a-f]{6}$/i.test(hex)) return hex;
   return "#" + [1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * f))).toString(16).padStart(2, "0")).join("");
 }
-function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number | number[]) {
+export function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number | number[]) {
   ctx.beginPath(); ctx.roundRect(x, y, w, h, r as number);
 }
-function fitText(ctx: CanvasRenderingContext2D, text: string, max: number, size: number, weight = "900", style = "") {
+export function fitText(ctx: CanvasRenderingContext2D, text: string, max: number, size: number, weight = "900", style = "") {
   do { ctx.font = `${style} ${weight} ${size}px Arial, sans-serif`.trim(); if (ctx.measureText(text).width <= max) break; size -= 1; } while (size > 14);
   return size;
 }
-function drawContain(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number, alignBottom = false) {
+export function drawContain(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number, alignBottom = false) {
   const s = Math.min(w / img.naturalWidth, h / img.naturalHeight), iw = img.naturalWidth * s, ih = img.naturalHeight * s;
   ctx.drawImage(img, x + (w - iw) / 2, alignBottom ? y + h - ih : y + (h - ih) / 2, iw, ih);
 }
 
 /** Visible (non-transparent) area of a cutout, so the player is sized by the body and not by empty margins. */
-function opaqueBox(img: HTMLImageElement) {
+export function opaqueBox(img: HTMLImageElement) {
   const full = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
   try {
     const k = Math.min(1, 240 / Math.max(img.naturalWidth, img.naturalHeight));
@@ -52,7 +52,7 @@ function opaqueBox(img: HTMLImageElement) {
   } catch { return full; } // cross-origin image: keep the whole picture
 }
 /** Simple WhatsApp-style contact badge (green disc, white bubble and handset). */
-function whatsappBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+export function whatsappBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
   ctx.save();
   ctx.fillStyle = "#25D366"; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
   const b = r * 0.62;

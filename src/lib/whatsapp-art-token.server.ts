@@ -8,7 +8,7 @@ import { checkWhatsappBridgeSignature } from "@/lib/whatsapp-bridge-auth.server"
 export type ArtTokenPayload = {
   o: string;                       // owner (reseller) id
   s: "football" | "basketball" | "ufc";
-  th: "blue" | "purple" | "red" | "cards-red" | "cards-blue" | "cards-purple";   // football arena theme, or the "Cards com Jogador" color
+  th: "blue" | "purple" | "red" | "cards-red" | "cards-blue" | "cards-purple" | "dia-red" | "dia-blue" | "dia-purple";   // football arena theme, or the "Cards com Jogador" color
   d: string;                       // YYYY-MM-DD (Brasília)
   exp: number;                     // ms epoch
 };
@@ -26,7 +26,7 @@ export async function verifyArtToken(token: string, now = Date.now()): Promise<A
   try { p = JSON.parse(b64urlDecode(m[1])); } catch { return null; }
   if (!p || typeof p !== "object") return null;
   if (!/^[0-9a-f-]{36}$/i.test(p.o) || !["football", "basketball", "ufc"].includes(p.s) ||
-      !["blue", "purple", "red", "cards-red", "cards-blue", "cards-purple"].includes(p.th) || !/^\d{4}-\d{2}-\d{2}$/.test(p.d) ||
+      !["blue", "purple", "red", "cards-red", "cards-blue", "cards-purple", "dia-red", "dia-blue", "dia-purple"].includes(p.th) || !/^\d{4}-\d{2}-\d{2}$/.test(p.d) ||
       !Number.isFinite(p.exp) || p.exp < now || p.exp > now + 60 * 60_000) return null;
   return p as ArtTokenPayload;
 }

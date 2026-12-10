@@ -11,7 +11,7 @@ import { vitrineSession } from "@/lib/backend/selected/vitrine-session";
 
 export const WHATSAPP_API = "https://streammonitor-whatsapp.victorsampaio133.workers.dev";
 
-type ArtTheme = "blue" | "purple" | "red" | "cards-red" | "cards-blue" | "cards-purple";
+type ArtTheme = "blue" | "purple" | "red" | "cards-red" | "cards-blue" | "cards-purple" | "dia-red" | "dia-blue" | "dia-purple";
 type Settings = {
   phone: string; enabled: boolean; alerts: boolean; reminders: boolean; activations: boolean;
   artFootball: boolean; artBasketball: boolean; artUfc: boolean; artTheme: ArtTheme;
@@ -23,6 +23,9 @@ const THEMES: { id: ArtTheme; label: string; swatch: string }[] = [
   { id: "cards-red", label: "Cards com Jogador · Vermelho", swatch: "linear-gradient(135deg,#1a1a1f 0 45%,#e3141b 45%)" },
   { id: "cards-blue", label: "Cards com Jogador · Azul", swatch: "linear-gradient(135deg,#1a1a1f 0 45%,#1466ee 45%)" },
   { id: "cards-purple", label: "Cards com Jogador · Roxo", swatch: "linear-gradient(135deg,#1a1a1f 0 45%,#8a2be2 45%)" },
+  { id: "dia-red", label: "Jogos do Dia · Vermelho", swatch: "linear-gradient(135deg,#f2f2f5 0 40%,#e3141b 40%)" },
+  { id: "dia-blue", label: "Jogos do Dia · Azul", swatch: "linear-gradient(135deg,#f2f2f5 0 40%,#1466ee 40%)" },
+  { id: "dia-purple", label: "Jogos do Dia · Roxo", swatch: "linear-gradient(135deg,#f2f2f5 0 40%,#8a2be2 40%)" },
 ];
 
 async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {

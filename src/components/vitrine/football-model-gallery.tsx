@@ -8,7 +8,7 @@ import {readArenaBackground} from "@/lib/vitrine-basketball-background-client";
 import {renderFootballSpotlightPoster,readFootballSpotlightDemoBackground} from "./football-player-spotlight-lab";
 import type {FootballMatch} from "@/lib/vitrine-football.functions";
 
-export type FootballModel="classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards";
+export type FootballModel="classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia";
 const MODELS=[
  {id:"classic",name:"Modelo 1 · Clássico",description:"Até 4 jogos por arte.",color:"#38bdf8"},
  {id:"grid",name:"Modelo 2 · Grade",description:"Até 10 jogos em 2 colunas.",color:"#38bdf8"},
@@ -17,6 +17,7 @@ const MODELS=[
  {id:"arena-red",name:"Modelo 5 · Arena Vermelha",description:"8 jogos por arte · 2 colunas.",color:"#ff404c"},
  {id:"spotlight",name:"Modelo 6 · Destaque da Rodada",description:"Artes individuais · 4 cores.",color:"#a78bfa"},
  {id:"cards",name:"Modelo 7 · Cards com Jogador",description:"Até 5 jogos · craque do jogo principal.",color:"#ff404c"},
+ {id:"dia",name:"Modelo 8 · Jogos do Dia",description:"Até 5 jogos · jogador de corpo inteiro.",color:"#8a2be2"},
 ] as const;
 const DEMO_POSTERS:Record<FootballModel,string>={
  classic:"/examples/futebol-20261117-01-eventos.jpg",
@@ -26,6 +27,7 @@ const DEMO_POSTERS:Record<FootballModel,string>={
  "arena-red":"/examples/demo-arena-vermelha.jpg",
  spotlight:"/examples/demo-destaque.jpg",
  cards:"/examples/demo-cards-jogador.jpg",
+ dia:"/examples/demo-jogos-do-dia.jpg",
 };
 export const OFFICIAL_LOGO="/__l5e/assets-v1/6c2c6658-faca-42c7-9e11-89b20a23a3dd/logo-official.png";
 const DEMO_DAY="2026-11-17";

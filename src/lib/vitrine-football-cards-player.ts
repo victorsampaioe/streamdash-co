@@ -9,6 +9,15 @@ export const CARDS_THEMES: Record<CardsColor, { label: string; background: strin
   purple: { label: "Roxo", background: "/arts/cards-bg-purple.jpg", accent: "#8a2be2" },
 };
 /** WhatsApp theme values "cards-red" | "cards-blue" | "cards-purple" → color, or null for the Arena themes. */
+/** Color of any WhatsApp theme ("purple", "cards-red", "dia-blue"…), used by the basketball Agenda. */
+export function themeColorOf(theme: string): CardsColor {
+  const m = /(red|blue|purple)$/.exec(theme || "");
+  return m ? (m[1] as CardsColor) : "purple";
+}
+export function diaColorOf(theme: string): CardsColor | null {
+  const m = /^dia-(red|blue|purple)$/.exec(theme || "");
+  return m ? (m[1] as CardsColor) : null;
+}
 export function cardsColorOf(theme: string): CardsColor | null {
   const m = /^cards-(red|blue|purple)$/.exec(theme || "");
   return m ? (m[1] as CardsColor) : null;
@@ -40,25 +49,29 @@ export async function looksHeadOnly(src: string): Promise<boolean> {
 /** Main player (PNG without background) of the featured game, or null: the art then goes out without a player.
  * The worker keeps the choice fixed per game; a head-only cutout is reported once and replaced for everybody. */
 /** Featured game = the most important game of the art that has a good player photo (up to 3 tried). */
-export async function pickCardsFeatured(ordered: FootballMatch[], headers: Record<string, string>) {
+export type PlayerOpts = { sport?: "soccer" | "basketball"; kind?: "cutout" | "render" };
+export async function pickCardsFeatured(ordered: FootballMatch[], headers: Record<string, string>, opts: PlayerOpts = {}) {
   for (const m of ordered.slice(0, 3)) {
-    const player = await fetchCardsPlayer(m, headers);
+    const player = await fetchCardsPlayer(m, headers, opts);
     if (player) return { featured: m, player };
   }
   return { featured: ordered[0], player: null };
 }
-export async function fetchCardsPlayer(match: FootballMatch, headers: Record<string, string>): Promise<{ image: string; name: string; team: string } | null> {
+export async function fetchCardsPlayer(match: FootballMatch, headers: Record<string, string>, opts: PlayerOpts = {}): Promise<{ image: string; name: string; team: string } | null> {
+  const sport = opts.sport || "soccer", kind = opts.kind || "cutout";
   let reject = "";
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
       const q = new URLSearchParams({ home: match.home, away: match.away });
       if (reject) q.set("reject", reject);
+      if (sport !== "soccer") q.set("sport", sport);
+      if (kind !== "cutout") q.set("kind", kind);
       const res = await fetch(`${ENDPOINT}?${q}`, { headers, cache: "no-store", signal: AbortSignal.timeout(25000) });
       const type = res.headers.get("content-type") || "";
-      if (!res.ok || !/^image\//.test(type)) return null;
+      if (!res.ok || !/^image\//.test(type)) return kind === "render" ? fetchCardsPlayer(match, headers, { sport, kind: "cutout" }) : null;
       const image = await toDataUrl(await res.blob());
       const id = res.headers.get("x-player-id") || "";
-      if (id && await looksHeadOnly(image)) { reject = id; continue; }
+      if (id && kind === "cutout" && await looksHeadOnly(image)) { reject = id; continue; }
       return { image, name: decodeURIComponent(res.headers.get("x-player") || ""), team: "" };
     } catch { return null; }
   }
