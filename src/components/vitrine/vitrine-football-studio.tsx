@@ -378,7 +378,10 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       const look=CARDS_THEMES[cardsColor];
       const png=await renderCardsPlayerPoster({games:group,day,accent:look.accent,logo:transparentLogo,contact:brand.contact,
         crestImages:crestMedia.images,featured:top,player,background:look.background,scale:2,format:"image/png"});
-      const blob=await (await fetch(png)).blob();
+      // The page CSP does not allow fetch() on data: URLs, so decode the PNG here.
+      const bin=atob(png.slice(png.indexOf(",")+1)),bytes=new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+      const blob=new Blob([bytes],{type:"image/png"});
       return {file:new File([blob],"stream-monitor-futebol-cards-"+day+"-arte-"+(index+1)+"-2160x3200.png",{type:"image/png"})};
     }
     const featured=squareArt||posterMode==="finished"?undefined:group.find(match=>!!match.playerPhoto&&validatedPhotos[match.playerPhoto]===true);
