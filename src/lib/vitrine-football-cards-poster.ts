@@ -106,7 +106,7 @@ export async function renderCardsPlayerPoster(opts: {
       const glow = ctx.createRadialGradient(800, 360, 60, 800, 360, 470);
       glow.addColorStop(0, "rgba(255,255,255,.32)"); glow.addColorStop(1, "rgba(255,255,255,0)");
       ctx.fillStyle = glow; ctx.fillRect(330, 0, 750, 820);
-      const box = opaqueBox(img), top = 66, bottom = 712, cx = 790;
+      const box = opaqueBox(img), top = 28, bottom = 680, cx = 790;
       const sc = Math.min((bottom - top) / box.h, 860 / box.w), dw = box.w * sc, dh = box.h * sc;
       ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 45;
       ctx.drawImage(img, box.x, box.y, box.w, box.h, Math.min(cx - dw / 2, W - dw * 0.82), bottom - dh, dw, dh);
@@ -132,7 +132,7 @@ export async function renderCardsPlayerPoster(opts: {
   ctx.fillStyle = shade(accent, 0.55); ctx.fillText("DE HOJE", 58, y0 + 300);
   ctx.restore();
   if (featured) {
-    const fy = Math.max(y0 + 336, 492);
+    const fy = Math.max(y0 + 336, 462);
     ctx.fillStyle = "#ffcf3f"; rr(ctx, 60, fy, 210, 40, 20); ctx.fill();
     ctx.fillStyle = "#1a1206"; ctx.font = "900 22px Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("★ DESTAQUE", 165, fy + 21);
     ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 10; ctx.fillStyle = "#fff"; ctx.textAlign = "left";
@@ -194,7 +194,6 @@ export async function renderCardsPlayerPoster(opts: {
     whatsappBadge(ctx, px + 42, H - 61, 26);
     ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(phone, px + 84, H - 59);
   }
-  if (player?.image) { ctx.font = "600 16px Arial, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.textAlign = "right"; ctx.fillText("Imagem: TheSportsDB", W - 24, H - 14); }
   return c.toDataURL("image/jpeg", 0.9);
 }
 
