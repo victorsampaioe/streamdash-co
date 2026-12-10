@@ -154,7 +154,7 @@ export async function renderUfcPremiumPreview(o:Opts):Promise<File>{
  x.save();x.shadowColor="#e32630";x.shadowBlur=7;x.lineWidth=2;x.strokeStyle=gradient(0,0,W,H,[[0,"#adadaf"],[.45,"#68191d"],[1,"#ed464e"]]);rr(x,16,16,W-32,H-32,27);x.stroke();x.restore();
  if(brand){const b=opaqueBox(brand),k=Math.min(330/b.w,124/b.h),ww=b.w*k,hh=b.h*k;x.drawImage(brand,b.x,b.y,b.w,b.h,818-ww/2,1328-hh/2,ww,hh);}
  const phone=formatBrazilianWhatsApp(o.contact||"");if(phone){plate(54,1274,575,92,30,true);whatsappBadge(x,108,1320,31);text("FALE PELO WHATSAPP",365,1297,445,20,"#eeeeef","700");text(phone,365,1336,445,38,"#ffffff","900");}
- text("PRÉVIA ADMINISTRATIVA  •  "+o.page+"/"+o.pages,540,1401,940,18,"#bdbdbf","700");
+ text("UFC · AGENDA DE LUTAS  •  "+o.page+"/"+o.pages,540,1401,940,18,"#bdbdbf","700");
  const blob=await new Promise<Blob>((ok,fail)=>c.toBlob(v=>v?ok(v):fail(Error("PNG indisponível")),"image/png"));
- return new File([blob],"stream-monitor-ufc-previa-"+o.day+"-"+o.page+".png",{type:"image/png"});
+ return new File([blob],"stream-monitor-ufc-premium-"+o.day+"-"+o.page+".png",{type:"image/png"});
 }

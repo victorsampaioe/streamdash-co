@@ -23,7 +23,7 @@ import {FootballModelGallery,officialLogo,readDataUrl} from "@/components/vitrin
 import { Download, RefreshCw, Trophy, Send } from "lucide-react";
 import { getVitrineFootballMatches, type FootballMatch } from "@/lib/vitrine-football.functions";
 import { getVitrineFootballExportImages } from "@/lib/vitrine-football-export.functions";
-import { drawFootballPngFallback, drawBasketballPng, drawUfcPng, drawFootballArenaPng } from "@/lib/vitrine-football-canvas-fallback";
+import { drawFootballPngFallback, drawBasketballPng, drawFootballArenaPng } from "@/lib/vitrine-football-canvas-fallback";
 import { nationalTeamFlagFallback } from "@/lib/vitrine-football-ptbr";
 import { offlineFootballFlag } from "@/lib/vitrine-football-offline-flags";
 import { resolveMatchesWithAvailableBadges,selectCompleteBasketballAgenda } from "@/lib/vitrine-football-verified-badges";
@@ -106,8 +106,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const [savingBackground,setSavingBackground]=useState(false);
   const adminAccess=useQuery({queryKey:["vitrine-sports-admin",authenticatedUser.id],queryFn:()=>fetchHasAdminRole(authenticatedUser.id),staleTime:30000,retry:1});
   const ufc=sport==="ufc";
-  const [ufcLab,setUfcLab]=useState(true);
-  const ufcPremium=ufc&&ufcLab&&adminAccess.data===true&&!adminAccess.isError;
+  const ufcPremium=ufc;
   const [weekSaturday,setWeekSaturday]=useState(()=>currentUfcSaturday());
   useEffect(()=>{
     if(!ufcPremium)return;
@@ -131,7 +130,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const arenaTheme=todayLayout==="arena-purple"?"purple":todayLayout==="arena-red"?"red":"blue";
   const arenaLabel=arenaTheme==="purple"?"Modelo 4 · Arena Roxa":arenaTheme==="red"?"Modelo 5 · Arena Vermelha":"Modelo 3 · Arena Premium";
   const squareArt=(basketball&&!agendaArt&&!ufcPremium)||footballArena;
-  const arenaSport=footballArena?"football-arena":ufc?"ufc":"basketball";
+  const arenaSport=footballArena?"football-arena":"basketball";
   const basketballTemplate=useQuery({queryKey:["arena-official-background-v3",arenaSport],queryFn:()=>readArenaBackground(arenaSport),enabled:squareArt,staleTime:60_000,retry:1});
   const [basketballBackground,setBasketballBackground]=useState("");
   useEffect(()=>{const blob=basketballTemplate.data?.background;if(!squareArt||!blob){setBasketballBackground("");return;}const url=URL.createObjectURL(blob);setBasketballBackground(url);return ()=>URL.revokeObjectURL(url);},[squareArt,arenaSport,basketballTemplate.data?.background]);
@@ -141,7 +140,6 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   useEffect(()=>{const blob=finalTemplate.data?.background;if(!finalMode||!blob){setFinalBackground("");return;}const url=URL.createObjectURL(blob);setFinalBackground(url);return()=>URL.revokeObjectURL(url);},[finalMode,finalTemplate.data?.background]);
   const [selectedDay, setDay] = useState(today);
   const day=ufcPremium?(weekSaturday||today()):selectedDay;
-  useEffect(()=>{if(ufc&&!ufcPremium&&day!==today()&&day!==tomorrow())setDay(today());},[ufc,ufcPremium,day]);
 
   const [selectedFinalId,setSelectedFinalId]=useState("");
 
@@ -220,7 +218,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   // Preserve loaded games while navigating; confirmed channels persist on the server.
   const manualTransmissionRefresh=useRef(false);
   const games = useQuery({
-    queryKey:["vitrine-sports-v9",authenticatedUser.id,sport,day,ufcPremium],
+    queryKey:["vitrine-sports-v10",authenticatedUser.id,sport,day,ufcPremium],
     enabled:!ufcPremium||!!weekSaturday,
     queryFn:async()=>{
       if(ufcPremium&&!weekSaturday)throw Error("Não há evento UFC disponível nesta semana.");
@@ -340,7 +338,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&(!ufcPremium||!!weekSaturday&&games.isSuccess&&sourceMatches.length>0);
   // Scope never crosses account, date, model, color or reseller identity.
   // The group key excludes transient provider metadata for the player models.
-  const viewScope=JSON.stringify({version:ufcPremium?"ufc-premium-admin-weekly-v8":agendaArt?"basket-agenda-bg-v3":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,ufcPremium});
+  const viewScope=JSON.stringify({version:ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-bg-v3":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,ufcPremium});
   const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,transparentLogo,logoWarning:logoResult.data?.warning||""});
   const signatureOf=(group:FootballMatch[])=>{
     const inputs=(cardsArt||diaArt||agendaArt)?group.map(m=>({
@@ -424,7 +422,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       ?"stream-monitor-jogos-em-grade-"+day+"-arte-"+(index+1)+"-2160x2700.png"
       :"stream-monitor-futebol-"+day+"-arte-"+(index+1)+"-2160x2700.png";
     try{
-      const file=await (ufc?drawUfcPng:footballArena?drawFootballArenaPng:basketball?drawBasketballPng:drawFootballPngFallback)({
+      const file=await (footballArena?drawFootballArenaPng:basketball?drawBasketballPng:drawFootballPngFallback)({
         matches,day,accent,logo,contact:brand.contact,arenaTheme,
         name:logoResult.data?.warning?"":brand.name,filename,playerPhoto:squareArt?"":playerPhoto,basketballBackground:squareArt?basketballBackground:undefined,finalBackground:posterMode==="finished"?finalBackground:undefined,
         kind:posterMode==="today"&&todayLayout==="grid"?"grid":posterMode,
@@ -596,8 +594,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       {logoResult.isFetching&&<p role="status" className="text-xs text-muted-foreground">Preparando a logo para exportação…</p>}
       {logoResult.data?.warning&&<p role="alert" className="text-xs text-amber-400">{logoResult.data.warning}</p>}
     </Card>
-    {ufc&&adminAccess.data===true&&<Card className="space-y-2 p-4"><strong>Administrador · UFC Premium (teste)</strong><div className="flex flex-wrap gap-2"><Button variant={ufcLab?"default":"outline"} onClick={()=>setUfcLab(true)}>Novo modelo</Button><Button variant={!ufcLab?"default":"outline"} onClick={()=>setUfcLab(false)}>Modelo atual</Button></div>{ufcPremium&&<p className="text-sm text-muted-foreground">{weekSaturday?"Agenda automática da semana · sábado, "+weekSaturday.split("-").reverse().join("/"):"Semana encerrada. A próxima consulta começa na segunda-feira."}</p>}{ufcPremium&&games.isSuccess&&<p className="text-xs text-muted-foreground">{sourceMatches.length} lutas · {sourceMatches.filter(m=>!!m.homeBadge&&!!m.awayBadge).length} com duas fotos informadas · {sourceMatches.filter(m=>[m.homeBadge,m.awayBadge].every(u=>!!u&&(/^data:image\//i.test(u)||!!crestMedia.images[u]))).length} com fotos carregadas. {sourceMatches.find(m=>m.eventVenue)?.eventVenue||"Local a confirmar"}</p>}</Card>}
-    {ufc&&!ufcPremium&&<div className="grid grid-cols-2 gap-2"><Button variant={day===today()?"default":"outline"} onClick={()=>setDay(today())}>Hoje</Button><Button variant={day===tomorrow()?"default":"outline"} onClick={()=>setDay(tomorrow())}>Amanhã</Button></div>}
+    {ufc&&<Card className="space-y-2 p-4"><strong>UFC Premium · Agenda da semana</strong><p className="text-sm text-muted-foreground">{weekSaturday?"Sábado, "+weekSaturday.split("-").reverse().join("/")+" · Artes disponíveis quando houver lutas confirmadas.":"Semana encerrada. A próxima consulta começa na segunda-feira."}</p>}{games.isSuccess&&sourceMatches.length>0&&<p className="text-xs text-muted-foreground">{sourceMatches.length} lutas · {sourceMatches.find(m=>m.eventVenue)?.eventVenue||"Local a confirmar"}</p>}</Card>}
     {!basketball&&<div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Tipo de arte de futebol">
       <Button type="button" role="tab" aria-selected={posterMode==="today"&&day===today()}
         className="h-auto min-h-12 min-w-0 whitespace-normal rounded-xl px-2 py-2 text-center text-xs leading-tight sm:text-sm"
@@ -643,7 +640,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         <span className="h-4 w-4 rounded-full" style={{background:CARDS_THEMES[c].accent}}/>{CARDS_THEMES[c].label}</button>)}
     </Card>}
     {squareArt&&<Card className="space-y-3 border-orange-500/40 p-4">
-      <h2 className="font-bold text-orange-400">{footballArena?arenaLabel:ufc?"Modelo Octógono":"Modelo Arena"} · Fundo oficial</h2>
+      <h2 className="font-bold text-orange-400">{footballArena?arenaLabel:"Modelo Arena"} · Fundo oficial</h2>
       <p className="text-sm text-muted-foreground">{footballArena?"8 confrontos em duas colunas · PNG 3240 × 3546 pixels · logo da revenda. Os temas Roxa e Vermelha usam a base oficial com paleta própria.":"Fundo original preservado, sem moldura extra. PNG quadrado de 3240 × 3240 pixels, com logo e WhatsApp integrados. Sem eventos confirmados: SEM EVENTOS HOJE."}</p>
       {basketballTemplate.isPending&&<p className="text-sm">Carregando modelo oficial…</p>}
       {basketballTemplate.isError&&<p className="text-sm text-red-400">Não foi possível consultar o fundo oficial. <button type="button" className="underline" onClick={()=>void basketballTemplate.refetch()}>Tentar novamente</button></p>}
@@ -663,7 +660,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         }}/>
         {savingBackground&&<span>Salvando fundo…</span>}
       </label>}
-      {basketballBackground&&(!footballArena||arenaTheme==="blue")&&<details><summary className="cursor-pointer text-sm">Ver fundo oficial</summary><img src={basketballBackground} alt={footballArena?"Fundo oficial da Arena Premium":ufc?"Fundo oficial da Vitrine UFC":"Fundo oficial da Vitrine Basquete"} className="mt-2 mx-auto max-w-xs w-full rounded-lg"/></details>}
+      {basketballBackground&&(!footballArena||arenaTheme==="blue")&&<details><summary className="cursor-pointer text-sm">Ver fundo oficial</summary><img src={basketballBackground} alt={footballArena?"Fundo oficial da Arena Premium":"Fundo oficial da Vitrine Basquete"} className="mt-2 mx-auto max-w-xs w-full rounded-lg"/></details>}
     </Card>}
     {finalMode&&adminPreview&&<Card className="space-y-4 border-sky-500/40 p-4">
       <div><h2 className="font-bold text-sky-300">Administrador · Novo Fim de Jogo Azul</h2><p className="text-sm text-muted-foreground">Teste com resultado real de 29/11/2026: Vitória 2 × 3 Santos, Brasileirão Série A. Usa a logo e o WhatsApp da conta.</p></div>
@@ -736,12 +733,12 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       {Array.from({length:displayCount},(_,index)=><Card className="min-w-0 overflow-hidden p-3 sm:p-4"
         key={viewScope+":"+index}>
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-          <strong className="text-base">{ufcPremium?`UFC Premium · Prévia admin · ${index+1} de ${displayCount}`:agendaArt?`Agenda de Jogos · Basquete · Arte ${index+1} de ${displayCount}`:squareArt?`${footballArena?arenaLabel:ufc?"Modelo Octógono":"Modelo Arena"} · Arte ${index+1} de ${displayCount}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":cardsArt?`Modelo 7 · Cards com Jogador · Arte ${index+1} de ${displayCount}`:diaArt?`Modelo 8 · Jogos do Dia · Arte ${index+1} de ${displayCount}`:todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${displayCount}`:`Modelo 1 · Clássico · Arte ${index+1} de ${displayCount}`}</strong>
+          <strong className="text-base">{ufcPremium?`UFC Premium · Arte ${index+1} de ${displayCount}`:agendaArt?`Agenda de Jogos · Basquete · Arte ${index+1} de ${displayCount}`:squareArt?`${footballArena?arenaLabel:"Modelo Arena"} · Arte ${index+1} de ${displayCount}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":cardsArt?`Modelo 7 · Cards com Jogador · Arte ${index+1} de ${displayCount}`:diaArt?`Modelo 8 · Jogos do Dia · Arte ${index+1} de ${displayCount}`:todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${displayCount}`:`Modelo 1 · Clássico · Arte ${index+1} de ${displayCount}`}</strong>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={retrying!==null} onClick={()=>exportPoster(index,"download")}>
               <Download size={16} className="mr-2"/>{readyFile(index)?"Baixar PNG":prepareErrors[index]?"Tentar gerar PNG":"Preparando PNG…"}
             </Button>
-            {!ufcPremium&&<Button type="button" size="sm" variant="outline" disabled={retrying!==null||telegramSending}
+            {<Button type="button" size="sm" variant="outline" disabled={retrying!==null||telegramSending}
               onClick={()=>exportPoster(index,"telegram")}>
               <Send size={16} className="mr-2"/>{telegramSending?"Enviando ao Telegram…":readyFile(index)?"Enviar ao meu Telegram":prepareErrors[index]?"Tentar gerar PNG":"Preparando PNG…"}
             </Button>}

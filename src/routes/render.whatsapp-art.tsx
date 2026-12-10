@@ -5,12 +5,13 @@ import { useServerFn } from "@tanstack/react-start";
 import { getWhatsappArtBundle } from "@/lib/vitrine-football.functions";
 import { prepareTransparentLogo } from "@/lib/vitrine-image";
 import { resolveMatchesWithAvailableBadges } from "@/lib/vitrine-football-verified-badges";
-import { drawBasketballPng, drawUfcPng, drawFootballArenaPng } from "@/lib/vitrine-football-canvas-fallback";
+import { drawBasketballPng, drawFootballArenaPng } from "@/lib/vitrine-football-canvas-fallback";
 import type { FootballMatch } from "@/lib/vitrine-football.functions";
 import { pickSpotlightMatches, renderFootballSpotlightPoster, SPOTLIGHT_BACKGROUND_ENDPOINT } from "@/components/vitrine/football-player-spotlight-lab";
 import { footballTeamNamePtBR } from "@/lib/vitrine-football-ptbr";
 import { renderCardsPlayerPoster, splitCardsGames } from "@/lib/vitrine-football-cards-poster";
 import { pickCardsFeatured, CARDS_THEMES, cardsColorOf, diaColorOf } from "@/lib/vitrine-football-cards-player";
+import {groupUfcPreview,renderUfcPremiumPreview} from "@/lib/vitrine-ufc-premium-preview";
 import { renderFootballDiaPoster, renderBasketballAgendaPoster } from "@/lib/vitrine-sports-feature-posters";
 
 /**
@@ -83,6 +84,7 @@ function WhatsappArtRender() {
       const b = await load({ data: { token: t } });
       if (!cancelled) setFixtures(JSON.stringify({ provider: b.providerRecords, fixtures: b.allFixtures }));
       const ufc = b.sport === "ufc";
+      if(ufc&&!b.matches.length)return done({status:"empty"});
       const arenaSport = b.sport === "football" ? "football-arena" : b.sport;
       const [logo, background] = await Promise.all([
         (async () => {
@@ -93,13 +95,14 @@ function WhatsappArtRender() {
           return "";
         })(),
         (async () => {
+          if(ufc)return "";
           const res = await fetch(BG + arenaSport + "-background-v2?image=1", { cache: "no-store", headers: { authorization: "WA " + t } });
           if (!res.ok) throw Error("background");
           return URL.createObjectURL(await res.blob());
         })(),
       ]);
       const crest: Record<string, string> = {};
-      await Promise.all(Object.entries(b.images).map(async ([url, data]) => { crest[url] = await compactCrest(data); }));
+      await Promise.all(Object.entries(b.images).map(async ([url, data]) => { crest[url] = ufc ? await toPngDataUrl(data,720).catch(()=>"") : await compactCrest(data); }));
       const matches = ufc ? (b.matches as FootballMatch[]) : resolveMatchesWithAvailableBadges(b.matches as FootballMatch[], crest).visible;
       if (!matches.length) return done({ status: "empty" });
       const cardsColor = b.sport === "football" ? cardsColorOf(b.theme) : null;
@@ -110,13 +113,15 @@ function WhatsappArtRender() {
       const feature = !!featureColor;
       const size = cards ? 5 : b.sport === "football" ? 8 : 3;
       const groups: FootballMatch[][] = [];
-      if (cards || feature) groups.push(...splitCardsGames(matches, 2));
+      if (ufc) groups.push(...groupUfcPreview(matches).slice(0,2));
+      else if (cards || feature) groups.push(...splitCardsGames(matches, 2));
       else for (let i = 0; i < matches.length && groups.length < 2; i += size) groups.push(matches.slice(i, i + size));
       const accent = b.sport !== "football" ? "#ff8500" : b.theme === "purple" ? "#d65bff" : b.theme === "red" ? "#ff404c"
         : /^#[0-9a-f]{6}$/i.test(b.brand.color || "") ? b.brand.color : "#146df2";
-      const draw = ufc ? drawUfcPng : b.sport === "basketball" ? drawBasketballPng : drawFootballArenaPng;
+      const draw = b.sport === "basketball" ? drawBasketballPng : drawFootballArenaPng;
       const images: string[] = [];
       for (const [i, group] of groups.entries()) {
+        if(ufc){images.push(await toJpeg(await renderUfcPremiumPreview({games:group,day:b.day,logo,contact:b.brand.whatsapp||"",images:crest,page:i+1,pages:groups.length})));continue;}
         if (cards) {
           // "Cards com Jogador": main game of the art + its main player, chosen automatically.
           const ordered = pickSpotlightMatches(group);

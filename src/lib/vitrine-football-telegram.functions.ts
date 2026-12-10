@@ -1,3 +1,4 @@
+import {currentUfcSaturday} from "./vitrine-ufc-weekly";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -26,8 +27,8 @@ export function parseRegisteredTelegramTarget(raw:string,defaultToken:string){
 }
 
 export function validateFootballPosterDataUrl(dataUrl:string,sport:"football"|"basketball"|"ufc"="football",footballArena=false):Buffer{
-  const width=sport!=="football"||footballArena?3240:PNG_WIDTH;
-  const height=sport!=="football"?3240:footballArena?3546:PNG_HEIGHT;
+  const width=sport==="ufc"?2160:sport==="basketball"||footballArena?3240:PNG_WIDTH;
+  const height=sport==="ufc"?2880:sport==="basketball"?3240:footballArena?3546:PNG_HEIGHT;
   if(!dataUrl.startsWith("data:image/png;base64,"))throw new Error("Envie uma imagem PNG.");
   const encoded=dataUrl.slice("data:image/png;base64,".length);
   if(encoded.length>MAX_DATA_URL_CHARS || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)){
@@ -55,6 +56,7 @@ export const sendVitrineFootballToRegisteredTelegram=createServerFn({method:"POS
   }).parse(raw))
   .handler(async({data,context})=>{
     await requirePaidFeature(context);
+    if(data.sport==="ufc"&&data.date!==currentUfcSaturday())throw Error("A agenda UFC desta semana não está disponível.");
     // Keep service-role credentials exclusively in the server runtime.
     const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
 
@@ -104,7 +106,7 @@ export const sendVitrineFootballToRegisteredTelegram=createServerFn({method:"POS
       :"⚽ Eventos de hoje • Stream Monitor\nConfira os jogos, horários e transmissões.\n📅 "+data.date.split("-").reverse().join("/"));
     body.append("document",new Blob([new Uint8Array(image)],{type:"image/png"}),
       (data.sport==="ufc"?"stream-monitor-ufc-":data.sport==="basketball"?"stream-monitor-basquete-":data.posterKind==="finished"?"stream-monitor-fim-de-jogo-":"stream-monitor-futebol-")+
-        data.date+(data.sport!=="football"?"-3240x3240.png":isArena?"-arena-premium-3240x3546.png":"-2160x2700.png"));
+        data.date+(data.sport==="ufc"?"-2160x2880.png":data.sport==="basketball"?"-3240x3240.png":isArena?"-arena-premium-3240x3546.png":"-2160x2700.png"));
 
     try{
       const response=await fetch("https://api.telegram.org/bot"+destination.token+"/sendDocument",{

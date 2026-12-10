@@ -1,4 +1,4 @@
-import {currentUfcSaturday} from "./vitrine-ufc-weekly";
+import {currentUfcSaturday,availableUfcBouts} from "./vitrine-ufc-weekly";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
@@ -277,10 +277,10 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({data, context}) => {
     await requirePaidFeature(context);
-    if(data.ufcPreview){if(data.sport!=="ufc")throw Error("Modalidade inválida.");await requireFootballAdmin(context);}
+    if(data.ufcPreview&&data.sport!=="ufc")throw Error("Modalidade inválida.");
     const bearer=getRequest()?.headers.get("authorization")||"";
     const publicKey=process.env.SUPABASE_PUBLISHABLE_KEY||"";
-    return loadVitrineSportMatches(data,{fixtureHeaders:bearer.startsWith("Bearer ")&&publicKey?{authorization:bearer,apikey:publicKey}:null});
+    return loadVitrineSportMatches({...data,ufcPreview:data.sport==="ufc"},{fixtureHeaders:bearer.startsWith("Bearer ")&&publicKey?{authorization:bearer,apikey:publicKey}:null});
   });
 
 /** Shared fixture loader: the panel (user session) and the WhatsApp art renderer (signed token). */
@@ -289,7 +289,7 @@ async function loadVitrineSportMatches(data:{date:string;leagues?:string[];refre
     const dayInFortaleza=(delta=0)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));
     if(data.sport==="basketball"&&data.date!==dayInFortaleza())throw new Error("Os eventos desta modalidade estão disponíveis para hoje.");
     if(data.sport==="ufc"&&data.ufcPreview){
-      if(data.date!==currentUfcSaturday())throw Error("A prévia UFC está disponível somente para o sábado da semana atual.");
+      if(data.date!==currentUfcSaturday())throw Error("A agenda UFC está disponível somente para o sábado da semana atual.");
     }else if(![dayInFortaleza(),dayInFortaleza(1)].includes(data.date))throw new Error("A nova API disponibiliza apenas jogos de hoje e amanhã.");
     type SportFeed={matches?:FootballMatch[];source?:string;sport?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;excludedRecords?:number;providerFields?:string[]};
     let feed:SportFeed;
@@ -560,8 +560,8 @@ export const getWhatsappArtBundle = createServerFn({ method: "POST" })
     const brand = brandResult.brands[0];
     // Two artworks at most per sport: football arena holds 8, the others 3.
     const { pickFixturesForArt } = await import("@/lib/whatsapp-art-rank");
-    const matches = p.s === "football" ? pickFixturesForArt(feed.matches, 16) : feed.matches.slice(0, 6);
-    const crestUrls = p.s === "ufc" ? [] : [...new Set(matches.flatMap((m) =>
+    const matches = p.s === "football" ? pickFixturesForArt(feed.matches, 16) : p.s === "ufc" ? availableUfcBouts(feed.matches,currentUfcSaturday()).slice(0,8) : feed.matches.slice(0, 6);
+    const crestUrls = [...new Set(matches.flatMap((m) =>
       [m.homeBadge, m.awayBadge, m.homeBadgeFallback, m.awayBadgeFallback]))]
       .filter((u): u is string => typeof u === "string" && u.startsWith("https://"));
     const logoUrl = /^https:\/\//i.test(brand.logo_url) && isAllowedPosterImageUrl(brand.logo_url) ? brand.logo_url : "";

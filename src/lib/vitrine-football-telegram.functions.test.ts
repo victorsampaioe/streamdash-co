@@ -33,3 +33,5 @@ describe("Vitrine Futebol — envio seguro ao Telegram cadastrado",()=>{
       .toThrow("PNG");
   });
 });
+
+it("accepts only new UFC Premium dimensions",()=>{const png=Buffer.alloc(1200,0);Buffer.from("89504e470d0a1a0a","hex").copy(png,0);png.write("IHDR",12,"ascii");png.writeUInt32BE(2160,16);png.writeUInt32BE(2880,20);const url=()=> "data:image/png;base64,"+png.toString("base64");expect(validateFootballPosterDataUrl(url(),"ufc").length).toBe(1200);png.writeUInt32BE(3240,16);png.writeUInt32BE(3240,20);expect(()=>validateFootballPosterDataUrl(url(),"ufc")).toThrow("2160 × 2880");});
