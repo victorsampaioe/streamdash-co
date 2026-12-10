@@ -15,6 +15,69 @@ async function waAuthorized(request){
     return Number.isFinite(p?.exp)&&p.exp>Date.now()&&p.exp<Date.now()+3600000;
   }catch{return false;}
 }
+
+/* ---- Automatic player cutout for the "Cards com jogador" art (TheSportsDB, key only in this worker) ---- */
+const TSDB="https://www.thesportsdb.com/api/v1/json/";
+const norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const canon=v=>norm(v).replace(/\b(fc|ec|sc|cf|ac|afc|cd|ca|se|football club|futebol clube|clube)\b/g," ").replace(/\s+/g," ").trim();
+// Fixture names arrive in Portuguese; TheSportsDB searches by its own (English) names.
+const PT_EN={"inter de milao":"Inter Milan","internazionale":"Inter Milan","milan":"AC Milan","atletico de madrid":"Atletico Madrid","atl de madrid":"Atletico Madrid","bayern de munique":"Bayern Munich","bayern munique":"Bayern Munich","olympique de marselha":"Marseille","marselha":"Marseille","monaco":"Monaco","porto":"FC Porto","sporting":"Sporting CP","psv":"PSV Eindhoven","leipzig":"RB Leipzig","rb leipzig":"RB Leipzig","psg":"Paris SG","paris saint germain":"Paris SG","tottenham":"Tottenham Hotspur","newcastle":"Newcastle United","west ham":"West Ham United","wolves":"Wolverhampton Wanderers","eintr frankfurt":"Eintracht Frankfurt","atletico mineiro":"Atletico Mineiro","atletico mg":"Atletico Mineiro","athletico pr":"Athletico Paranaense","athletico paranaense":"Athletico Paranaense","vasco":"Vasco da Gama","bragantino":"Red Bull Bragantino","red bull bragantino":"Red Bull Bragantino","sport":"Sport Recife","remo":"Clube do Remo","inter":"Internacional","al ahli":"Al-Ahli","al nassr":"Al-Nassr","al hilal":"Al-Hilal","al ittihad":"Al-Ittihad","al taawoun":"Al-Taawoun","fenerbahce":"Fenerbahce","besiktas":"Besiktas"};
+async function tsdb(env,path){const r=await fetch(TSDB+encodeURIComponent(env.THESPORTSDB_API_KEY)+"/"+path,{redirect:"error",signal:AbortSignal.timeout(9000),headers:{accept:"application/json"}});if(!r.ok)throw Error("tsdb "+r.status);return r.json();}
+async function rosterFor(env,team){
+ const k="players/v1/team/"+canon(team).replace(/ /g,"-").slice(0,80)+".json";
+ const hit=await env.ASSETS.get(k);
+ if(hit){const v=await hit.json().catch(()=>null);if(v&&Date.now()-v.at<24*3600e3)return v.players;}
+ const names=[...new Set([PT_EN[norm(team)],PT_EN[canon(team)],team,norm(team)].filter(Boolean))];
+ let found=null;
+ for(const q of names){
+  const r=await tsdb(env,"searchteams.php?t="+encodeURIComponent(q));
+  const soccer=(r.teams||[]).filter(t=>t.strSport==="Soccer");
+  const want=canon(q);
+  found=soccer.find(t=>[t.strTeam,t.strTeamAlternate,t.strTeamShort].some(v=>v&&String(v).split(",").some(x=>canon(x)===want)))||(soccer.length===1?soccer[0]:null);
+  if(found)break;
+ }
+ let players=[];
+ if(found&&/^\d+$/.test(String(found.idTeam))){
+  const r=await tsdb(env,"lookup_all_players.php?id="+found.idTeam);
+  players=(r.player||[]).filter(p=>p.strCutout&&/^https:\/\/(r2\.|www\.)?thesportsdb\.com\/images\/media\/player\/cutout\//.test(p.strCutout)&&!/manager|coach|goalkeeper/i.test(p.strPosition||""))
+   .map(p=>({id:String(p.idPlayer),name:String(p.strPlayer||""),pos:String(p.strPosition||""),num:String(p.strNumber||""),loved:Number(p.intLoved)||0,cutout:p.strCutout}));
+ }
+ await env.ASSETS.put(k,JSON.stringify({at:Date.now(),team:found?.strTeam||null,players}),{httpMetadata:{contentType:"application/json"}});
+ return players;
+}
+// "Main player": attackers first, then shirt numbers 10/9/7/11, then fan likes on TheSportsDB.
+function playerScore(p){
+ const pos=p.pos.toLowerCase();
+ return (/forward|striker|attacker|winger/.test(pos)?40:/attacking midfield/.test(pos)?25:/midfield/.test(pos)?10:0)
+  +({"10":22,"9":20,"7":16,"11":12}[p.num]||0)+Math.min(30,p.loved*3);
+}
+async function playerImage(env,home,away){
+ if(!env.THESPORTSDB_API_KEY)return {status:503,error:"Chave do TheSportsDB não configurada."};
+ const teams=[home,away].map(v=>String(v||"").trim().slice(0,80)).filter(v=>v.length>=2);
+ if(!teams.length)return {status:400,error:"Times inválidos."};
+ let best=null;
+ for(const [i,t] of teams.entries()){
+  for(const p of await rosterFor(env,t).catch(()=>[])){const sc=playerScore(p)+(i===0?1:0);if(!best||sc>best.sc)best={...p,sc};}
+ }
+ if(!best)return {status:404,error:"Nenhum jogador com foto para este jogo."};
+ const ik="players/v1/img/"+best.id.replace(/\D/g,"")+".png";
+ let obj=await env.ASSETS.get(ik);
+ if(!obj){
+  const r=await fetch(best.cutout,{redirect:"error",signal:AbortSignal.timeout(12000)});
+  const type=(r.headers.get("content-type")||"").split(";")[0];
+  if(!r.ok||!/^image\/(png|webp)$/.test(type))return {status:502,error:"Foto indisponível."};
+  const buf=await r.arrayBuffer();if(buf.byteLength>4e6)return {status:502,error:"Foto muito grande."};
+  await env.ASSETS.put(ik,buf,{httpMetadata:{contentType:type}});
+  obj=await env.ASSETS.get(ik);
+ }
+ return {obj,name:best.name};
+}
+async function playerResponse(env,req,h){
+ const u=new URL(req.url);
+ const r=await playerImage(env,u.searchParams.get("home"),u.searchParams.get("away"));
+ if(!r.obj)return Response.json({error:r.error},{status:r.status,headers:h});
+ return new Response(r.obj.body,{headers:{...h,"content-type":r.obj.httpMetadata?.contentType||"image/png","x-player":encodeURIComponent(r.name),"Access-Control-Expose-Headers":"x-player"}});
+}
 export default {async fetch(req,env){
  const origin=req.headers.get("origin")||"";const h={"Access-Control-Allow-Origin":origins.has(origin)?origin:"https://streammonitor.site","Access-Control-Allow-Methods":"GET, PUT, OPTIONS","Access-Control-Allow-Headers":"authorization, apikey, content-type","Vary":"Origin","Cache-Control":"private, no-store"};
  const reply=(v,status=200)=>Response.json(v,{status,headers:h});
@@ -22,6 +85,7 @@ export default {async fetch(req,env){
  if(origin&&!origins.has(origin))return reply({error:"Origem não permitida."},403);
  try{
  if(req.method==="GET"&&await waAuthorized(req)){
+  if(new URL(req.url).pathname==="/player")return playerResponse(env,req,h);
   const t=new URL(req.url).pathname.slice(1);if(!themes.has(t))return reply({error:"Tema inválido."},404);
   const o=await env.ASSETS.get("spotlight-lab/v1/"+t);if(!o)return reply({error:"Fundo ainda não cadastrado."},404);
   return new Response(o.body,{headers:{...h,"content-type":o.httpMetadata?.contentType||"image/jpeg"}});
@@ -53,6 +117,7 @@ export default {async fetch(req,env){
  }
 
  const u=new URL(req.url),theme=u.pathname.slice(1);
+ if(req.method==="GET"&&u.pathname==="/player")return playerResponse(env,req,h);
  if(!themes.has(theme))return reply({error:"Tema inválido."},404);
  const objectKey="spotlight-lab/v1/"+theme;
  if(req.method==="GET"){const obj=await env.ASSETS.get(objectKey);if(!obj)return reply({error:"Fundo ainda não cadastrado."},404);return new Response(obj.body,{headers:{...h,"content-type":obj.httpMetadata?.contentType||"image/jpeg"}});}
