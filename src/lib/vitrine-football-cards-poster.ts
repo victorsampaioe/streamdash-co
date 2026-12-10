@@ -37,6 +37,36 @@ function drawContain(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: nu
   ctx.drawImage(img, x + (w - iw) / 2, alignBottom ? y + h - ih : y + (h - ih) / 2, iw, ih);
 }
 
+/** Visible (non-transparent) area of a cutout, so the player is sized by the body and not by empty margins. */
+function opaqueBox(img: HTMLImageElement) {
+  const full = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+  try {
+    const k = Math.min(1, 240 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const x = c.getContext("2d", { willReadFrequently: true })!; x.drawImage(img, 0, 0, c.width, c.height);
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < c.height; y++) for (let i = 0; i < c.width; i++) if (d[(y * c.width + i) * 4 + 3] > 24) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return full;
+    return { x: x0 / k, y: y0 / k, w: (x1 - x0 + 1) / k, h: (y1 - y0 + 1) / k };
+  } catch { return full; } // cross-origin image: keep the whole picture
+}
+/** Simple WhatsApp-style contact badge (green disc, white bubble and handset). */
+function whatsappBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+  ctx.save();
+  ctx.fillStyle = "#25D366"; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  const b = r * 0.62;
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = r * 0.13; ctx.lineJoin = "round";
+  ctx.beginPath(); ctx.arc(cx, cy - r * 0.02, b, Math.PI * 0.78, Math.PI * 0.62 + Math.PI * 2, false);
+  ctx.lineTo(cx - b * 0.95, cy + b * 1.02); ctx.closePath(); ctx.stroke();
+  ctx.fillStyle = "#fff"; ctx.translate(cx, cy - r * 0.02); ctx.rotate(-Math.PI / 4);
+  const hw = b * 0.34, hh = b * 1.05;
+  ctx.beginPath(); ctx.roundRect(-hw / 2, -hh / 2, hw, hh * 0.32, hw * 0.4); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(-hw / 2, hh / 2 - hh * 0.32, hw, hh * 0.32, hw * 0.4); ctx.fill();
+  ctx.fillRect(-hw * 0.18, -hh / 2 + hh * 0.2, hw * 0.36, hh * 0.6);
+  ctx.restore();
+}
+
 export async function renderCardsPlayerPoster(opts: {
   games: FootballMatch[]; day: string; accent: string; logo: string; contact: string;
   crestImages: Record<string, string>; player?: { image: string; name: string; team: string } | null; featured?: FootballMatch;
@@ -76,8 +106,10 @@ export async function renderCardsPlayerPoster(opts: {
       const glow = ctx.createRadialGradient(800, 360, 60, 800, 360, 470);
       glow.addColorStop(0, "rgba(255,255,255,.32)"); glow.addColorStop(1, "rgba(255,255,255,0)");
       ctx.fillStyle = glow; ctx.fillRect(330, 0, 750, 820);
+      const box = opaqueBox(img), top = 66, bottom = 712, cx = 790;
+      const sc = Math.min((bottom - top) / box.h, 860 / box.w), dw = box.w * sc, dh = box.h * sc;
       ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 45;
-      drawContain(ctx, img, 430, 10, 680, 740, true);
+      ctx.drawImage(img, box.x, box.y, box.w, box.h, Math.min(cx - dw / 2, W - dw * 0.82), bottom - dh, dw, dh);
       ctx.restore();
     }
   }
@@ -100,7 +132,7 @@ export async function renderCardsPlayerPoster(opts: {
   ctx.fillStyle = shade(accent, 0.55); ctx.fillText("DE HOJE", 58, y0 + 300);
   ctx.restore();
   if (featured) {
-    const fy = y0 + 336;
+    const fy = Math.max(y0 + 336, 492);
     ctx.fillStyle = "#ffcf3f"; rr(ctx, 60, fy, 210, 40, 20); ctx.fill();
     ctx.fillStyle = "#1a1206"; ctx.font = "900 22px Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("★ DESTAQUE", 165, fy + 21);
     ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 10; ctx.fillStyle = "#fff"; ctx.textAlign = "left";
@@ -157,9 +189,10 @@ export async function renderCardsPlayerPoster(opts: {
   // Footer
   const phone = contact ? formatBrazilianWhatsApp(contact) : "";
   if (phone) {
-    ctx.font = "900 40px Arial, sans-serif"; const pw = ctx.measureText("📲 " + phone).width + 80;
-    ctx.fillStyle = "rgba(0,0,0,.5)"; rr(ctx, (W - pw) / 2, H - 92, pw, 64, 32); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("📲 " + phone, W / 2, H - 59);
+    ctx.font = "900 42px Arial, sans-serif"; const tw2 = ctx.measureText(phone).width, pw = tw2 + 130, px = (W - pw) / 2;
+    ctx.fillStyle = "rgba(0,0,0,.55)"; rr(ctx, px, H - 96, pw, 70, 35); ctx.fill();
+    whatsappBadge(ctx, px + 42, H - 61, 26);
+    ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(phone, px + 84, H - 59);
   }
   if (player?.image) { ctx.font = "600 16px Arial, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.textAlign = "right"; ctx.fillText("Imagem: TheSportsDB", W - 24, H - 14); }
   return c.toDataURL("image/jpeg", 0.9);
