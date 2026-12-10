@@ -2,6 +2,17 @@ import {describe,it,expect,vi} from "vitest";
 import {PosterExportCache,sessionPosterCache} from "./vitrine-poster-export-cache";
 const file=(size=4)=>({size,name:"art.png"} as File);
 describe("session poster exports",()=>{
+ it("deduplicates concurrent renders and reuses their finished file",async()=>{
+  const cache=new PosterExportCache(),art=file(),create=vi.fn(async()=>art);
+  const a=cache.getOrCreate("same",0,create),b=cache.getOrCreate("same",0,create);
+  expect(a).toBe(b);expect(await a).toBe(art);expect(await cache.getOrCreate("same",0,create)).toBe(art);expect(create).toHaveBeenCalledTimes(1);
+ });
+ it("does not restore a cleared account cache from an unfinished render",async()=>{
+  const cache=new PosterExportCache();let finish!:(file:File)=>void;
+  const p=cache.getOrCreate("old",0,()=>new Promise<File>(resolve=>{finish=resolve}));
+  await Promise.resolve();cache.clear();finish(file());await p;
+  expect(cache.get("old",0)).toBeUndefined();
+ });
  it("reuses the exact file only for identical render inputs and index",()=>{
   const cache=new PosterExportCache(),art=file();
   cache.put("owner:day:purple:logo:matches",0,art);

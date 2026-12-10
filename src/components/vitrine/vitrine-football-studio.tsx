@@ -94,7 +94,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const [brand, setBrand] = useState<Branding>(()=>{const p=globalBrand.data?.brands?.[0];return p?.owner_id===authenticatedUser.id?{name:p.name,logo:p.logo_url,contact:p.whatsapp,accent:safeColor(p.color)}:fallbackBrand;});
 
   // Render PNGs before tapping: iOS Web Share needs an active user gesture.
-  const [preparedExports,setPreparedExports]=useState<Record<number,{signature:string;file:File;previewUrl:string}>>({});
+  const [preparedExports,setPreparedExports]=useState<Record<number,{signature:string;scope:string;file:File;previewUrl:string}>>({});
   const [prepareErrors,setPrepareErrors]=useState<Record<number,string>>({});
   const [retrying,setRetrying]=useState<number|null>(null);
   const [telegramSending,setTelegramSending]=useState(false);
@@ -111,12 +111,12 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const spotlight=sport==="football"&&posterMode==="today"&&todayLayout==="spotlight";
   const cardsArt=sport==="football"&&posterMode==="today"&&todayLayout==="cards";
   // Modelo 8 (futebol "Jogos do Dia") and the basketball "Agenda": front-facing player chosen automatically.
-  // Admin-only until the owner approves them (non-admins keep the previous basketball model).
+  // Football Model 8 is released. Basketball Agenda remains admin-only.
   const newModelsAdmin=adminAccess.data===true;
-  const diaArt=newModelsAdmin&&sport==="football"&&posterMode==="today"&&todayLayout==="dia";
+  const diaArt=sport==="football"&&posterMode==="today"&&todayLayout==="dia";
   const agendaArt=newModelsAdmin&&sport==="basketball";
   const [cardsColor,setCardsColor]=useState<CardsColor>(()=>readPosterPreference(preferenceKey).color);
-  useEffect(()=>{if(todayLayout==="dia"&&adminAccess.isSuccess&&!newModelsAdmin){setTodayLayout("arena");return;}savePosterPreference(preferenceKey,todayLayout,cardsColor);},[preferenceKey,todayLayout,cardsColor,adminAccess.isSuccess,newModelsAdmin]);
+  useEffect(()=>{savePosterPreference(preferenceKey,todayLayout,cardsColor);},[preferenceKey,todayLayout,cardsColor]);
   const arenaTheme=todayLayout==="arena-purple"?"purple":todayLayout==="arena-red"?"red":"blue";
   const arenaLabel=arenaTheme==="purple"?"Modelo 4 · Arena Roxa":arenaTheme==="red"?"Modelo 5 · Arena Vermelha":"Modelo 3 · Arena Premium";
   const squareArt=(basketball&&!agendaArt)||footballArena;
@@ -317,19 +317,40 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const backgroundIdentity=basketballBackground?(basketballTemplate.data?.updatedAt?[basketballTemplate.data.updatedAt,basketballTemplate.data.bytes,basketballTemplate.data.background?.type]:basketballBackground):"";
   const finalIdentity=finalBackground?(finalTemplate.data?.updatedAt?[finalTemplate.data.updatedAt,finalTemplate.data.bytes,finalTemplate.data.background?.type]:finalBackground):"";
   const relevantPhotos=(!squareArt&&!cardsArt&&!diaArt&&!agendaArt&&!finalMode)?validatedPhotos:null;
-  const modelAllowed=todayLayout!=="dia"||newModelsAdmin;
-  const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&modelAllowed;
-  const exportSignature=JSON.stringify({
-    version:"sports-png-v5",owner:authenticatedUser.id,day,sport,backgroundIdentity,finalIdentity,posterMode,todayLayout,cardsColor,accent,brand,transparentLogo,
-    logoWarning:logoResult.data?.warning||"",groups,validatedPhotos:relevantPhotos,crestImages:crestMedia.images
-  });
-  // A single native 2160×2700 render produces the preview AND the exact same
-  // PNG used for downloads and the registered Telegram. No DOM screenshots.
-  const savePreviewFile=(index:number,file:File,signature:string)=>{
-    const previewUrl=URL.createObjectURL(file);
-    previewUrls.current.push(previewUrl);
-    setPreparedExports(prev=>({...prev,[index]:{signature,file,previewUrl}}));
+  const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo;
+  // Scope never crosses account, date, model, color or reseller identity.
+  // The group key excludes transient provider metadata for the player models.
+  const viewScope=JSON.stringify({version:"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt});
+  const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,transparentLogo,logoWarning:logoResult.data?.warning||""});
+  const signatureOf=(group:FootballMatch[])=>{
+    const inputs=(cardsArt||diaArt||agendaArt)?group.map(m=>({
+      id:m.id,home:m.home,away:m.away,homeBadge:crestMedia.images["home:"+m.id]||crestMedia.images[m.homeBadge]||m.homeBadge,
+      awayBadge:crestMedia.images["away:"+m.id]||crestMedia.images[m.awayBadge]||m.awayBadge,
+      league:m.league,leagueBadge:agendaArt?m.leagueBadge:undefined,time:m.time,broadcasts:m.broadcasts||[],
+      cancelled:/cancel|postpon|adiad/i.test(m.status||"")
+    })):group;
+    return JSON.stringify([renderBase,inputs,relevantPhotos]);
   };
+  const signatures=groups.map(signatureOf);
+  const exportSignature=JSON.stringify(signatures);
+  const currentRender=useRef({scope:viewScope,signatures,canPrepare});
+  currentRender.current={scope:viewScope,signatures,canPrepare};
+  // Keep the old image mounted until the replacement PNG is decoded.
+  const savePreviewFile=async(index:number,file:File,signature:string,scope:string,stillCurrent:()=>boolean)=>{
+    if(!stillCurrent())return;
+    const previewUrl=URL.createObjectURL(file);
+    try{
+      const image=new Image();image.src=previewUrl;await image.decode();
+      if(!stillCurrent()){URL.revokeObjectURL(previewUrl);return;}
+      previewUrls.current.push(previewUrl);
+      setPreparedExports(prev=>({...prev,[index]:{signature,scope,file,previewUrl}}));
+    }catch(error){URL.revokeObjectURL(previewUrl);throw error;}
+  };
+  // Revoke only superseded URLs after React has committed the replacement.
+  useEffect(()=>{
+    const live=new Set(Object.values(preparedExports).map(x=>x.previewUrl));
+    previewUrls.current=previewUrls.current.filter(url=>{if(live.has(url))return true;URL.revokeObjectURL(url);return false;});
+  },[preparedExports]);
   async function createPngFile(index:number):Promise<{file:File}>{
     if(!globalBrand.isSuccess||!logoReady||savingLogo)throw Error("Aguarde a identidade padrão da revenda.");
     const group=groups[index];
@@ -405,57 +426,55 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     anchor.remove();
     setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
-  // Only create new object URLs for cached Files; keep high-resolution bytes
-  // in a bounded session LRU. Refetching identical data does not redraw.
+  // Preserve completed previews while the same view refreshes. Only a change
+  // to an individual card's render inputs schedules that card again.
   useEffect(()=>{
     let cancelled=false;
-    for(const url of previewUrls.current)URL.revokeObjectURL(url);
-    previewUrls.current=[];
-    setPreparedExports({});setPrepareErrors({});
+    setPrepareErrors({});
     if(!canPrepare)return ()=>{cancelled=true};
     const cache=sessionPosterCache(qc,authenticatedUser.id);
-    const missing:number[]=[];
-    for(let i=0;i<groups.length;i++){
-      const file=cache.get(exportSignature,i);
-      if(file)savePreviewFile(i,file,exportSignature);else missing.push(i);
-    }
+    const valid=(index:number,key:string)=>!cancelled&&currentRender.current.scope===viewScope&&currentRender.current.signatures[index]===key&&currentRender.current.canPrepare;
+    setPreparedExports(prev=>Object.fromEntries(Object.entries(prev).filter(([index,x])=>x.scope===viewScope&&Number(index)<groups.length)));
     const handle=window.setTimeout(()=>{
       void (async()=>{
-        for(const i of missing){
+        for(let i=0;i<signatures.length;i++){
           if(cancelled)break;
+          const key=signatures[i];
+          if(preparedExports[i]?.scope===viewScope&&preparedExports[i]?.signature===key)continue;
           try{
-            const file=cache.get(exportSignature,i)??(await createPngFile(i)).file;
-            if(!cancelled){cache.put(exportSignature,i,file);savePreviewFile(i,file,exportSignature);}
+            const file=await cache.getOrCreate(key,i,async()=>(await createPngFile(i)).file);
+            if(valid(i,key))await savePreviewFile(i,file,key,viewScope,()=>valid(i,key));
           }catch(error){
-            if(!cancelled)setPrepareErrors(prev=>({...prev,[i]:error instanceof Error?error.message:"Não foi possível gerar o PNG."}));
+            if(valid(i,key))setPrepareErrors(prev=>({...prev,[i]:error instanceof Error?error.message:"Não foi possível gerar o PNG."}));
           }
         }
       })();
     },160);
     return ()=>{cancelled=true;window.clearTimeout(handle)};
-  },[exportSignature,canPrepare]);
+  },[exportSignature,canPrepare,viewScope]);
 
+  const visiblePreview=(index:number)=>preparedExports[index]?.scope===viewScope?preparedExports[index]:undefined;
   const readyFile=(index:number)=>{
-    const cached=preparedExports[index];
-    return canPrepare&&cached?.signature===exportSignature?cached.file:null;
+    const cached=visiblePreview(index);
+    return canPrepare&&cached?.signature===signatures[index]?cached.file:null;
   };
+  // When a background/crest query is briefly unavailable, keep the existing
+  // cards in the same view, without letting users export stale files.
+  const retainedCount=Object.entries(preparedExports).reduce((n,[index,item])=>item.scope===viewScope?Math.max(n,Number(index)+1):n,0);
+  const displayCount=canPrepare?groups.length:Math.max(groups.length,retainedCount);
   async function retryExport(index:number){
-    if(!crestsReady){toast.info("Preparando escudos dos times para a arte.");return;}
-    if(retrying!==null)return;
+    if(!canPrepare){toast.info("Preparando os dados para a arte.");return;}
+    if(retrying!==null||!signatures[index])return;
+    const key=signatures[index],scope=viewScope;
+    const valid=()=>currentRender.current.scope===scope&&currentRender.current.signatures[index]===key&&currentRender.current.canPrepare;
     setRetrying(index);
     setPrepareErrors(prev=>{const next={...prev};delete next[index];return next});
     try{
-      const {file}=await createPngFile(index);
-      sessionPosterCache(qc,authenticatedUser.id).put(exportSignature,index,file);
-      savePreviewFile(index,file,exportSignature);
-      toast.success("Arte pronta. Agora você pode baixar ou enviar ao Telegram.");
+      const file=await sessionPosterCache(qc,authenticatedUser.id).getOrCreate(key,index,async()=>(await createPngFile(index)).file);
+      if(valid()){await savePreviewFile(index,file,key,scope,valid);if(valid())toast.success("Arte pronta. Agora você pode baixar ou enviar ao Telegram.");}
     }catch(error){
-      const message=error instanceof Error?error.message:"Falha na geração do PNG.";
-      setPrepareErrors(prev=>({...prev,[index]:message}));
-      toast.error(message);
-    }finally{
-      setRetrying(null);
-    }
+      if(valid()){const message=error instanceof Error?error.message:"Falha na geração do PNG.";setPrepareErrors(prev=>({...prev,[index]:message}));toast.error(message);}
+    }finally{setRetrying(null);}
   }
 
   async function sendImageToMyTelegram(file:File){
@@ -583,7 +602,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
           <h2 className="text-base font-bold">Escolha o modelo da arte</h2>
           <p className="mt-1 text-xs text-muted-foreground">Escolha pelo exemplo da arte. O modelo selecionado não altera os jogos.</p>
         </div>
-        <FootballModelGallery value={todayLayout} onChange={setTodayLayout} hidden={newModelsAdmin?[]:["dia"]}/>
+        <FootballModelGallery value={todayLayout} onChange={setTodayLayout}/>
         {(todayLayout==="cards"||todayLayout==="dia")&&<div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cor do modelo Cards com Jogador">
           <span className="text-sm font-semibold">Cor do fundo:</span>
           {(Object.keys(CARDS_THEMES) as CardsColor[]).map(c=><button key={c} type="button" aria-pressed={cardsColor===c} onClick={()=>setCardsColor(c)}
@@ -682,18 +701,18 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     {games.isError&&<Card className="p-8 text-center text-destructive" role="alert">
       {games.error instanceof Error?games.error.message:"Não foi possível consultar os jogos de hoje."}
     </Card>}
-    {!spotlight&&(!squareArt||footballArena&&!!basketballBackground)&&games.isSuccess&&crestsReady&&posterMode==="today"&&groups.length===0&&<Card className="p-8 text-center">
+    {!spotlight&&(!squareArt||footballArena&&!!basketballBackground)&&games.isSuccess&&crestsReady&&posterMode==="today"&&displayCount===0&&<Card className="p-8 text-center">
       A fonte de jogos não retornou partidas das competições selecionadas para esta data. Toque em Atualizar eventos para consultar novamente.
     </Card>}
     {games.isSuccess&&posterMode==="finished"&&finishedMatches.length>0&&!selectedFinal&&
       <Card className="p-8 text-center text-muted-foreground">
         Escolha um dos jogos finalizados acima para gerar o novo banner Fim de Jogo.
       </Card>}
-    {!spotlight&&games.isSuccess&&groups.length>0&&<div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-      {groups.map((group,index)=><Card className="min-w-0 overflow-hidden p-3 sm:p-4"
-        key={group.map(m=>m.id).join("|")}>
+    {!spotlight&&displayCount>0&&<div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+      {Array.from({length:displayCount},(_,index)=><Card className="min-w-0 overflow-hidden p-3 sm:p-4"
+        key={viewScope+":"+index}>
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-          <strong className="text-base">{agendaArt?`Agenda de Jogos · Basquete · Arte ${index+1} de ${groups.length}`:squareArt?`${footballArena?arenaLabel:ufc?"Modelo Octógono":"Modelo Arena"} · Arte ${index+1} de ${groups.length}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":cardsArt?`Modelo 7 · Cards com Jogador · Arte ${index+1} de ${groups.length}`:diaArt?`Modelo 8 · Jogos do Dia · Arte ${index+1} de ${groups.length}`:todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${groups.length}`:`Modelo 1 · Clássico · Arte ${index+1} de ${groups.length}`}</strong>
+          <strong className="text-base">{agendaArt?`Agenda de Jogos · Basquete · Arte ${index+1} de ${displayCount}`:squareArt?`${footballArena?arenaLabel:ufc?"Modelo Octógono":"Modelo Arena"} · Arte ${index+1} de ${displayCount}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":cardsArt?`Modelo 7 · Cards com Jogador · Arte ${index+1} de ${displayCount}`:diaArt?`Modelo 8 · Jogos do Dia · Arte ${index+1} de ${displayCount}`:todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${displayCount}`:`Modelo 1 · Clássico · Arte ${index+1} de ${displayCount}`}</strong>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={retrying!==null} onClick={()=>exportPoster(index,"download")}>
               <Download size={16} className="mr-2"/>{readyFile(index)?"Baixar PNG":prepareErrors[index]?"Tentar gerar PNG":"Preparando PNG…"}
@@ -707,8 +726,9 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         {prepareErrors[index]&&<p role="alert" className="mb-2 text-sm text-amber-400">
           Não foi possível preparar o PNG: {prepareErrors[index]} Toque em “Tentar gerar PNG”.
         </p>}
-        {readyFile(index)&&preparedExports[index]?.previewUrl?
-          <img src={preparedExports[index].previewUrl}
+        {visiblePreview(index)&&!readyFile(index)&&<p role="status" className="mb-2 text-xs text-sky-300">Atualizando arte… A prévia anterior permanece visível.</p>}
+        {visiblePreview(index)?.previewUrl?
+          <img src={visiblePreview(index)?.previewUrl}
             alt={"Prévia exata da Arte "+(index+1)+(footballArena?" — PNG 3240 × 3546":agendaArt?" — PNG 2160 × 2880":basketball?" — PNG 3240 × 3240":cardsArt||diaArt?" — PNG 2160 × 3200":" — PNG 2160 × 2700")}
             data-testid="football-png-preview"
             className="mx-auto block h-auto w-full max-w-[550px] rounded-xl"

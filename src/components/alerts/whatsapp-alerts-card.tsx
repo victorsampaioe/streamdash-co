@@ -23,7 +23,9 @@ const THEMES: { id: ArtTheme; label: string; swatch: string }[] = [
   { id: "cards-red", label: "Cards com Jogador · Vermelho", swatch: "linear-gradient(135deg,#1a1a1f 0 45%,#e3141b 45%)" },
   { id: "cards-blue", label: "Cards com Jogador · Azul", swatch: "linear-gradient(135deg,#1a1a1f 0 45%,#1466ee 45%)" },
   { id: "cards-purple", label: "Cards com Jogador · Roxo", swatch: "linear-gradient(135deg,#1a1a1f 0 45%,#8a2be2 45%)" },
-  // "Jogos do Dia" (dia-*) themes are hidden until the owner approves the model.
+  { id: "dia-red", label: "Jogos do Dia · Vermelho", swatch: "linear-gradient(135deg,#450a0a,#ff404c)" },
+  { id: "dia-blue", label: "Jogos do Dia · Azul", swatch: "linear-gradient(135deg,#0b1f4d,#146df2)" },
+  { id: "dia-purple", label: "Jogos do Dia · Roxo", swatch: "linear-gradient(135deg,#3b0764,#8a2be2)" },
 ];
 
 async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {

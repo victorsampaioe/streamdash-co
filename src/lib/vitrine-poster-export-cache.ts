@@ -3,6 +3,8 @@
 export class PosterExportCache {
   private entries=new Map<string,{file:File;expires:number;bytes:number}>();
   private bytes=0;
+  private generation=0;
+  private pending=new Map<string,Promise<File>>();
   constructor(private maxBytes=96*1024*1024,private maxEntries=24,private ttl=20*60_000){}
   private remove(key:string){const entry=this.entries.get(key);if(entry){this.bytes-=entry.bytes;this.entries.delete(key);}}
   get(signature:string,index:number):File|undefined{
@@ -21,7 +23,14 @@ export class PosterExportCache {
       const oldest=this.entries.keys().next().value;if(oldest===undefined)break;this.remove(oldest);
     }
   }
-  clear(){this.entries.clear();this.bytes=0;}
+  getOrCreate(signature:string,index:number,create:()=>Promise<File>):Promise<File>{
+    const existing=this.get(signature,index);if(existing)return Promise.resolve(existing);
+    const key=index+":"+signature,active=this.pending.get(key);if(active)return active;
+    const generation=this.generation;
+    const task=Promise.resolve().then(create).then(file=>{if(generation===this.generation)this.put(signature,index,file);return file;}).finally(()=>{if(this.pending.get(key)===task)this.pending.delete(key);});
+    this.pending.set(key,task);return task;
+  }
+  clear(){this.generation++;this.pending.clear();this.entries.clear();this.bytes=0;}
 }
 const sessions=new WeakMap<object,{owner:string;cache:PosterExportCache}>();
 export function sessionPosterCache(session:object,owner:string){
