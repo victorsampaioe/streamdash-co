@@ -594,7 +594,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       {logoResult.isFetching&&<p role="status" className="text-xs text-muted-foreground">Preparando a logo para exportação…</p>}
       {logoResult.data?.warning&&<p role="alert" className="text-xs text-amber-400">{logoResult.data.warning}</p>}
     </Card>
-    {ufc&&<Card className="space-y-2 p-4"><strong>UFC Premium · Agenda da semana</strong><p className="text-sm text-muted-foreground">{weekSaturday?"Sábado, "+weekSaturday.split("-").reverse().join("/")+" · Artes disponíveis quando houver lutas confirmadas.":"Semana encerrada. A próxima consulta começa na segunda-feira."}</p>}{games.isSuccess&&sourceMatches.length>0&&<p className="text-xs text-muted-foreground">{sourceMatches.length} lutas · {sourceMatches.find(m=>m.eventVenue)?.eventVenue||"Local a confirmar"}</p>}</Card>}
+    {ufc&&<Card className="space-y-2 p-4"><strong>UFC Premium · Agenda da semana</strong><p className="text-sm text-muted-foreground">{weekSaturday?"Sábado, "+weekSaturday.split("-").reverse().join("/")+" · Artes disponíveis quando houver lutas confirmadas.":"Semana encerrada. A próxima consulta começa na segunda-feira."}</p>{games.isSuccess&&sourceMatches.length>0&&<p className="text-xs text-muted-foreground">{sourceMatches.length} lutas · {sourceMatches.find(m=>m.eventVenue)?.eventVenue||"Local a confirmar"}</p>}</Card>}
     {!basketball&&<div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Tipo de arte de futebol">
       <Button type="button" role="tab" aria-selected={posterMode==="today"&&day===today()}
         className="h-auto min-h-12 min-w-0 whitespace-normal rounded-xl px-2 py-2 text-center text-xs leading-tight sm:text-sm"
