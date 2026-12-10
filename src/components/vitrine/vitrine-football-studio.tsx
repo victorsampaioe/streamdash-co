@@ -320,7 +320,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const modelAllowed=todayLayout!=="dia"||newModelsAdmin;
   const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&modelAllowed;
   const exportSignature=JSON.stringify({
-    version:"sports-png-v4",owner:authenticatedUser.id,day,sport,backgroundIdentity,finalIdentity,posterMode,todayLayout,cardsColor,accent,brand,transparentLogo,
+    version:"sports-png-v5",owner:authenticatedUser.id,day,sport,backgroundIdentity,finalIdentity,posterMode,todayLayout,cardsColor,accent,brand,transparentLogo,
     logoWarning:logoResult.data?.warning||"",groups,validatedPhotos:relevantPhotos,crestImages:crestMedia.images
   });
   // A single native 2160×2700 render produces the preview AND the exact same

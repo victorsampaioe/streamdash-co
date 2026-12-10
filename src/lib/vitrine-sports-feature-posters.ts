@@ -98,80 +98,102 @@ function out(c: HTMLCanvasElement, opts: Opts) {
 }
 
 /* ---------------- Football · "Jogos do Dia" ---------------- */
+// Keep the original Model 8 visual identity: upright headline, split date,
+// angled light fixture cards, separate competition column and bottom branding.
 export async function renderFootballDiaPoster(opts: Opts): Promise<string> {
   const H = HF;
   const { c, ctx, k } = await canvasFor(opts, H);
   const accent = /^#[0-9a-f]{6}$/i.test(opts.accent) ? opts.accent : "#8a2be2";
   await paintBackground(ctx, {...opts,accent}, false, H);
-  const games = opts.games.slice(0, FEATURE_MAX_GAMES), rowH = 168, gap = 16;
-  const top = 580 + Math.round((FEATURE_MAX_GAMES - games.length) * (rowH + gap) / 2);
-  // Reserve a dedicated top lane for the logo, and keep the player inside the hero.
-  const logo = opts.logo ? await decode(opts.logo).catch(() => null) : null;
-  await paintCutout(ctx, k, opts.player, 550, 1038, logo ? 126 : 54, 610);
-  const heroShade=ctx.createLinearGradient(0,0,625,0);
-  heroShade.addColorStop(0,"rgba(5,3,15,.56)");heroShade.addColorStop(1,"rgba(5,3,15,0)");
-  ctx.fillStyle=heroShade;ctx.fillRect(0,0,650,580);
-  if(logo){
-    const box=opaqueBox(logo), scale=Math.min(270/box.w,92/box.h);
-    const lw=box.w*scale,lh=box.h*scale;
-    ctx.save();ctx.shadowColor="rgba(0,0,0,.8)";ctx.shadowBlur=15;
-    ctx.drawImage(logo,box.x,box.y,box.w,box.h,(W-lw)/2,18+(92-lh)/2,lw,lh);ctx.restore();
-    for(const [left,right] of [[90,375],[705,990]]){
-      const beam=ctx.createLinearGradient(left,0,right,0);
-      beam.addColorStop(0,"rgba(255,255,255,0)");beam.addColorStop(.5,shade(accent,1.65));beam.addColorStop(1,"rgba(255,255,255,0)");
-      ctx.save();ctx.shadowColor=accent;ctx.shadowBlur=13;ctx.fillStyle=beam;ctx.fillRect(left,64,right-left,3);ctx.restore();
-    }
-  }
-  const hy=logo?147:94;
-  ctx.textAlign="left";ctx.textBaseline="middle";
-  ctx.fillStyle=shade(accent,1.65);rr(ctx,54,hy,7,31,3);ctx.fill();
-  ctx.font="900 29px Arial, sans-serif";ctx.fillStyle="#fff";
-  ctx.fillText("P R I N C I P A I S",76,hy+16);
-  const sportsFont='"Arial Black", Arial, sans-serif';
-  ctx.save();ctx.translate(60,hy+151);ctx.transform(1,0,-.15,1,0,0);
-  ctx.textAlign="left";ctx.textBaseline="alphabetic";ctx.font=`900 130px ${sportsFont}`;
-  ctx.scale(Math.min(1,435/Math.max(1,ctx.measureText("JOGOS").width)),1);
-  const silver=ctx.createLinearGradient(0,-117,0,5);
-  silver.addColorStop(0,"#fff");silver.addColorStop(.48,"#fff");silver.addColorStop(.8,"#c3cbd8");silver.addColorStop(1,"#f7f9ff");
-  ctx.fillStyle=silver;ctx.shadowColor="rgba(0,0,0,.8)";ctx.shadowBlur=14;ctx.shadowOffsetY=5;ctx.fillText("JOGOS",0,0);ctx.restore();
-  const py=hy+171;
-  ctx.save();ctx.translate(70,py);ctx.transform(1,0,-.15,1,0,0);
-  const plaque=ctx.createLinearGradient(0,0,0,94);plaque.addColorStop(0,shade(accent,1.35));plaque.addColorStop(.55,accent);plaque.addColorStop(1,shade(accent,.48));
-  ctx.shadowColor=shade(accent,1.6);ctx.shadowBlur=20;ctx.fillStyle=plaque;rr(ctx,0,0,440,94,15);ctx.fill();
-  ctx.lineWidth=3;ctx.strokeStyle="rgba(255,255,255,.9)";ctx.stroke();ctx.shadowColor="transparent";
-  ctx.font=`900 70px ${sportsFont}`;ctx.fillStyle="#fff";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("DO DIA",220,50,400);ctx.restore();
-  const {weekday,date}=dayParts(opts.day), label=weekday+"  •  "+date, dy=py+118;
-  ctx.fillStyle="rgba(12,10,25,.85)";rr(ctx,54,dy,468,55,27);ctx.fill();ctx.strokeStyle="rgba(255,255,255,.55)";ctx.lineWidth=2;ctx.stroke();
-  ctx.font=`900 ${fitText(ctx,label,432,29)}px Arial, sans-serif`;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.fillText(label,288,dy+28);
+  const games=opts.games.slice(0,FEATURE_MAX_GAMES), rowH=158, gap=16, pitch=rowH+gap;
+  const top=606+Math.round((FEATURE_MAX_GAMES-games.length)*pitch/2);
+  // The player stays in the right half; the header and fixture rows never overlap.
+  await paintCutout(ctx,k,opts.player,540,1052,32,top+65);
+  const heroShade=ctx.createLinearGradient(0,0,580,0);
+  heroShade.addColorStop(0,"rgba(0,0,0,.36)");heroShade.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle=heroShade;ctx.fillRect(0,0,620,top);
 
-  // One full-width card per fixture. League tag at the top, crests at the
-  // sides, centered matchup, then a consistent time/channel strip.
+  // Original straight, stacked typography with a consistent left edge.
+  ctx.save();ctx.textAlign="left";ctx.textBaseline="alphabetic";
+  ctx.shadowColor="rgba(0,0,0,.62)";ctx.shadowBlur=12;
+  ctx.font="800 30px Arial, sans-serif";ctx.fillStyle="#fff";
+  ctx.fillText("P R I N C I P A I S",58,114,454);
+  const titleFont='"Arial Black", Arial, sans-serif';
+  ctx.font=`900 116px ${titleFont}`;
+  const titleSize=Math.min(1,460/Math.max(ctx.measureText("JOGOS").width,ctx.measureText("DO DIA").width,1));
+  ctx.translate(54,0);ctx.scale(titleSize,1);
+  const white=ctx.createLinearGradient(0,135,0,346);white.addColorStop(0,"#fff");white.addColorStop(.6,"#fff");white.addColorStop(1,"#e5e8ef");
+  ctx.fillStyle=white;ctx.fillText("JOGOS",0,235);ctx.fillText("DO DIA",0,344);ctx.restore();
+
+  // Original two-part date ribbon, fitted independently to avoid overflow.
+  const {weekday,date}=dayParts(opts.day), by=372;
+  ctx.save();ctx.shadowColor="rgba(0,0,0,.45)";ctx.shadowBlur=12;
+  ctx.fillStyle=lightFill(ctx,by,76);
+  ctx.beginPath();ctx.moveTo(68,by);ctx.lineTo(524,by);ctx.lineTo(508,by+76);ctx.lineTo(52,by+76);ctx.closePath();ctx.fill();
+  ctx.restore();
+  ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#171522";
+  ctx.font=`900 ${fitText(ctx,weekday,156,37)}px Arial, sans-serif`;ctx.fillText(weekday,150,by+39,156);
+  ctx.fillStyle=shade(accent,.72);rr(ctx,238,by+9,265,58,10);ctx.fill();
+  ctx.fillStyle="#fff";ctx.font=`900 ${fitText(ctx,date,243,31)}px Arial, sans-serif`;ctx.fillText(date,370.5,by+39,243);
+
+  // Subtle accent wave under the rows, as in the original poster.
+  ctx.save();const sw=ctx.createLinearGradient(0,H-260,W,H-120);
+  sw.addColorStop(0,shade(accent,1.25));sw.addColorStop(1,shade(accent,.55));
+  ctx.fillStyle=sw;ctx.globalAlpha=.7;ctx.beginPath();ctx.moveTo(0,H-245);
+  ctx.bezierCurveTo(300,H-145,650,H-175,W,H-325);ctx.lineTo(W,H-288);
+  ctx.bezierCurveTo(650,H-130,300,H-100,0,H-205);ctx.closePath();ctx.fill();ctx.restore();
+
   for(const [i,m] of games.entries()){
-    const y=top+i*(rowH+gap);
-    ctx.save();ctx.shadowColor="rgba(0,0,0,.55)";ctx.shadowBlur=16;ctx.shadowOffsetY=5;
-    ctx.fillStyle=lightFill(ctx,y,rowH);rr(ctx,48,y,984,rowH,20);ctx.fill();ctx.restore();
-    ctx.save();rr(ctx,48,y,984,rowH,20);ctx.clip();
-    ctx.fillStyle=accent;ctx.fillRect(48,y,8,rowH);ctx.restore();
-    ctx.strokeStyle="rgba(255,255,255,.85)";ctx.lineWidth=2;rr(ctx,48,y,984,rowH,20);ctx.stroke();
-    const league=leaguePt(m.league).toUpperCase();
-    const ls=fitText(ctx,league,550,24,"800"),lw=Math.min(590,ctx.measureText(league).width+48);
-    ctx.fillStyle=shade(accent,.68);rr(ctx,(W-lw)/2,y+7,lw,33,12);ctx.fill();
-    ctx.fillStyle="#fff";ctx.textAlign="center";ctx.textBaseline="middle";ctx.font=`800 ${ls}px Arial, sans-serif`;ctx.fillText(league,W/2,y+24,550);
+    const y=top+i*pitch;
+    // Main card and separate angled competition column: same baseline and height.
+    ctx.save();ctx.shadowColor="rgba(0,0,0,.5)";ctx.shadowBlur=12;ctx.shadowOffsetY=4;
+    ctx.fillStyle=lightFill(ctx,y,rowH);ctx.beginPath();
+    ctx.moveTo(68,y);ctx.lineTo(842,y);ctx.quadraticCurveTo(858,y,855,y+17);
+    ctx.lineTo(835,y+rowH-17);ctx.quadraticCurveTo(831,y+rowH,815,y+rowH);
+    ctx.lineTo(51,y+rowH);ctx.quadraticCurveTo(35,y+rowH,38,y+rowH-17);
+    ctx.lineTo(51,y+17);ctx.quadraticCurveTo(54,y,68,y);ctx.closePath();ctx.fill();
+    ctx.lineWidth=2;ctx.strokeStyle="rgba(255,255,255,.75)";ctx.stroke();
+    ctx.fillStyle=lightFill(ctx,y,rowH);ctx.beginPath();
+    ctx.moveTo(880,y);ctx.lineTo(1042,y);ctx.lineTo(1020,y+rowH);ctx.lineTo(858,y+rowH);
+    ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+
     const [hc,ac]=await Promise.all([crestOf(m,"home",opts.crestImages),crestOf(m,"away",opts.crestImages)]);
-    if(hc)drawContain(ctx,hc,78,y+27,116,116);
-    if(ac)drawContain(ctx,ac,886,y+27,116,116);
+    if(hc)drawContain(ctx,hc,66,y+22,108,114);
+    if(ac)drawContain(ctx,ac,704,y+22,108,114);
+    // Fixed center column: name lines and time/channel never touch the crests.
+    const cx=438, maxName=500;
     const l1=(footballTeamNamePtBR(m.home)+" ×").toUpperCase(),l2=footballTeamNamePtBR(m.away).toUpperCase();
-    const ns=Math.min(fitText(ctx,l1,650,36),fitText(ctx,l2,650,36));
-    ctx.font=`900 ${ns}px Arial, sans-serif`;ctx.fillStyle="#171522";ctx.fillText(l1,W/2,y+62,650);ctx.fillText(l2,W/2,y+96,650);
-    const pg=ctx.createLinearGradient(226,0,854,0);pg.addColorStop(0,shade(accent,.72));pg.addColorStop(1,shade(accent,.48));
-    ctx.fillStyle=pg;rr(ctx,226,y+118,628,43,13);ctx.fill();
-    ctx.fillStyle="#fff";ctx.font="900 31px Arial, sans-serif";ctx.fillText(timeOf(m),312,y+140);
-    ctx.fillStyle="rgba(255,255,255,.55)";ctx.fillRect(394,y+126,2,27);
-    ctx.fillStyle="#fff";const ch=fitChannel(ctx,{...m,broadcasts:(m.broadcasts||[]).map(b=>b.toUpperCase())},426,26,"italic");
-    ctx.font=`italic 900 ${ch.size}px Arial, sans-serif`;ctx.fillText(ch.text,625,y+140,426);
+    const ns=Math.min(fitText(ctx,l1,maxName,34),fitText(ctx,l2,maxName,34));
+    ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#16161b";
+    ctx.font=`900 ${ns}px Arial, sans-serif`;
+    ctx.fillText(l1,cx,y+34,maxName);ctx.fillText(l2,cx,y+70,maxName);
+
+    const pg=ctx.createLinearGradient(202,0,674,0);
+    pg.addColorStop(0,shade(accent,.88));pg.addColorStop(1,shade(accent,.55));
+    ctx.fillStyle=pg;rr(ctx,202,y+97,472,50,10);ctx.fill();
+    ctx.fillStyle="#fff";ctx.font="900 35px Arial, sans-serif";ctx.fillText(timeOf(m),272,y+123,125);
+    ctx.fillStyle="rgba(255,255,255,.65)";ctx.fillRect(344,y+107,2,30);
+    const ch=fitChannel(ctx,{...m,broadcasts:(m.broadcasts||[]).map(v=>v.toUpperCase())},306,28,"italic");
+    ctx.fillStyle="#fff";ctx.font=`italic 900 ${ch.size}px Arial, sans-serif`;
+    ctx.fillText(ch.text,510,y+123,306);
+
+    // Wrap the actual league name into up to three centered lines in its own box.
+    const words=leaguePt(m.league).toUpperCase().split(/\s+/).filter(Boolean);
+    let lines:string[]=[];let line="";
+    ctx.font="900 24px Arial, sans-serif";
+    for(const word of words){
+      const candidate=line?line+" "+word:word;
+      if(line&&ctx.measureText(candidate).width>136){lines.push(line);line=word;}else line=candidate;
+    }
+    if(line)lines.push(line);
+    if(lines.length>3)lines=[lines[0],lines[1],lines.slice(2).join(" ")];
+    const ls=Math.min(24,...lines.map(l=>fitText(ctx,l,136,24)));
+    ctx.font=`900 ${ls}px Arial, sans-serif`;ctx.fillStyle="#16161b";
+    const step=Math.max(20,ls+5);
+    lines.forEach((l,j)=>ctx.fillText(l,950,y+rowH/2+(j-(lines.length-1)/2)*step,136));
   }
-  // No duplicate logo in the footer. Contact is centered.
-  await paintFooter(ctx,{...opts,logo:""},{x:0,y:0,w:0,h:0},W/2,H);
+  // Footer follows the original reference: contact at left, reseller logo at right.
+  await paintFooter(ctx,opts,{x:744,y:H-125,w:274,h:100},360,H);
   return out(c,opts);
 }
 
