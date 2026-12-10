@@ -11,7 +11,8 @@ export function isAllowedPosterImageUrl(raw:string):boolean {
     const url=new URL(raw);
     if(url.protocol!=="https:"||url.username||url.password||url.port)return false;
     const host=url.hostname.toLowerCase();
-    return host==="ftwb.notiffly.com.br" ||
+    return (host==="img.tropatech.com.br" && /^\/lutadores\/[a-z0-9_%.-]+\.(?:png|webp|jpe?g)$/i.test(url.pathname) && !url.search) ||
+      host==="ftwb.notiffly.com.br" ||
       host==="flagcdn.com" || host==="www.flagcdn.com" ||
       host==="a.espncdn.com" ||
       (host==="dcf17fmbywxbi.cloudfront.net" && /^\/api-sports\/basketball\/teams\/\d+\.png$/.test(url.pathname)) || host==="img.thesports.com" ||
