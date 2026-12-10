@@ -82,19 +82,68 @@ function fightPair(row){
  }
  return null;
 }
-function fighterPhoto(row,side){
- const pair=fightObjects(row);
- const index=side===1?0:1;
- const athlete=pair[index];
- // Explicit fighter-photo fields only; never the channel or event logo.
- const photo=pick(athlete,"foto","imagem","image","photo","portrait","headshot","cutout","foto_url","image_url","photo_url","url_foto","imagem_lutador");
- if(photo){const value=logo(photo);if(value)return value;}
- for(const key of ["foto_lutador","imagem_lutador","fighter_photo","fighter_image","photo_fighter","foto","imagem","photo","image","headshot","cutout"]){
-  for(const alias of [key+side,key+"_"+side,"lutador"+side+"_"+key,"fighter"+side+"_"+key,key+"_lutador_"+side,key+"_fighter_"+side]){
-   const value=logo(pick(row,alias));if(value)return value;
-  }
+// Match an athlete by its own name before reading any portrait, never a
+// promoter logo or an opponent's image. Accept the supplier's nested schemas.
+const portraitFields=["foto","imagem","image","img","photo","portrait","headshot","cutout","render","thumbnail","foto_url","imagem_url","img_url","image_url","photo_url","url_foto","url_imagem","url_image","imagem_lutador","fighter_image","fighter_photo","profile_image","profile_photo","picture","photo_path"];
+function athletePortrait(athlete,depth=0){
+ if(!obj(athlete)||depth>3)return "";
+ for(const key of portraitFields){
+  const v=logo(pick(athlete,key));if(v)return v;
+ }
+ for(const key of ["lutador","fighter","atleta","athlete","perfil","profile","media","dados","data"]){
+  const v=athletePortrait(pick(athlete,key),depth+1);if(v)return v;
  }
  return "";
+}
+function fighterPhoto(row,side){
+ const pair=fightObjects(row),index=side-1;
+ const athlete=pair[index];
+ const direct=athletePortrait(athlete);
+ if(direct)return direct;
+ const names=fightPair(row);
+ const wanted=norm(names?.[index]||"");
+ if(wanted){
+  const scan=(v,d=0)=>{
+   if(d>4||!v||typeof v!=="object")return "";
+   if(obj(v)&&norm(fighterName(v))===wanted){const found=athletePortrait(v);if(found)return found;}
+   for(const [k,child] of Object.entries(v).slice(0,60)){
+    if(/token|secret|password|stream|embed|canal|channel|logo_canal/i.test(k))continue;
+    const found=scan(child,d+1);if(found)return found;
+   }
+   return "";
+  };
+  const found=scan(row);if(found)return found;
+ }
+ const aliases=side===1?["1","a","red","vermelho","home","lutador1","lutador_1","lutador_a","fighter1","fighter_1","fighter_a","atleta1","atleta_1","atleta_a","red_corner"]:["2","b","blue","azul","away","lutador2","lutador_2","lutador_b","fighter2","fighter_2","fighter_b","atleta2","atleta_2","atleta_b","blue_corner"];
+ for(const key of portraitFields)for(const alias of aliases){
+  for(const field of [key+alias,key+"_"+alias,alias+"_"+key,"url_"+key+"_"+alias,key+"_"+alias+"_url"]){
+   const value=logo(pick(row,field));if(value)return value;
+  }
+ }
+ for(const key of ["fotos_lutadores","imagens_lutadores","fighter_images","fighter_photos","photos","portraits","imagens","fotos"]){
+  const group=pick(row,key);
+  // Only named fighter objects/explicit side mapping, never guess array order.
+  if(obj(group)){const found=logo(pick(group,...aliases));if(found)return found;}
+ }
+ return "";
+}
+function ufcPhotoSchema(row){
+ const paths=[];
+ const scan=(v,p,d=0)=>{
+  if(d>4||paths.length>=70||!v||typeof v!=="object")return;
+  for(const [k,child] of Object.entries(v).slice(0,35)){
+   if(!/^[a-zA-Z0-9_ -]{1,60}$/.test(k)||/token|secret|password|stream|embed|key/i.test(k))continue;
+   const name=p?p+"."+k:k;
+   const type=Array.isArray(child)?"array":typeof child;
+   const isImage=typeof child==="string"&&/^https?:\/\//i.test(child)&&/foto|photo|image|imagem|img|portrait|headshot|render|cutout|picture/i.test(name);
+   let host="";
+   if(isImage){try{host=new URL(child).hostname;}catch{}}
+   paths.push({field:name,type,...(host?{imageHost:host,accepted:!!logo(child)}:{})});
+   if(Array.isArray(child)){if(child.length)scan(child[0],name+"[]",d+1);}
+   else if(obj(child))scan(child,name,d+1);
+  }
+ };
+ scan(row,"");return paths;
 }
 function ufcVenue(row){
  const v=pick(row,"local_evento","local","venue","arena","location");
@@ -193,6 +242,7 @@ export async function tropaFixtures(request,env,internal=false){
   const payload=JSON.parse(text);
   const inspect=internal&&sport!=="football"?(Array.isArray(payload)?payload:pick(payload,"jogos","partidas","events","data","results","basquete","ufc")):null;
   const details=Array.isArray(inspect)?inspect.slice(0,15).map(row=>({league:label(pick(row,"campeonato","competicao","league","competition","torneio","liga")),sport:label(pick(row,"modalidade","esporte","sport","category","categoria")),home:label(pick(row,"time1","home","mandante")),away:label(pick(row,"time2","away","visitante")),event:label(pick(row,"evento","event","titulo","title")),day:label(pick(row,"data_jogo","data","date"),50),eventDay:label(pick(row,"data_evento"),80),time:label(pick(row,"horario","hora","time"),50),broadcast:channels(pick(row,"canal_transmissao","canais","canal")),mainCard:Array.isArray(pick(row,"card_principal"))?pick(row,"card_principal").slice(0,3).map(v=>obj(v)?Object.fromEntries(Object.keys(v).filter(k=>/^(?:lutador_?[12]|fighter_?[12]|nome|horario|hora|categoria|peso|luta|titulo)$/i.test(k)).map(k=>[k,label(v[k])])):label(v)):undefined,cardFields:obj(pick(row,"card_principal"))?Object.keys(pick(row,"card_principal")).slice(0,15):undefined})):undefined;
+  const ufcSchema=internal&&sport==="ufc"&&Array.isArray(inspect)?inspect.slice(0,2).map(event=>{const main=pick(event,"card_principal","main_card","mainCard"),rows=Array.isArray(main)?main:pick(main,"lutas","fights","combates","matches","items");return {eventFields:ufcPhotoSchema(event).filter(x=>!/^card_principal\.|^preliminares\./.test(x.field)),fightFields:Array.isArray(rows)?rows.slice(0,2).map(ufcPhotoSchema):[]};}):undefined;
   let result;
   try{result=normalizeTropaFeed(payload,date,sport);}catch{
    const list=Array.isArray(payload)?payload:pick(payload,"jogos","partidas","matches","events","data","results","futebol");
@@ -202,7 +252,7 @@ export async function tropaFixtures(request,env,internal=false){
   }
   if(JSON.stringify(result).includes(env.TROPA_SPORT_TOKEN))throw Error("unsafe_metadata");
   // No credential, stream address, or raw feed is returned.
-  return Response.json({...result,source:"TROPA",sport,queriedDate:date,checkedAt:new Date().toISOString(),...(internal?{details}: {})},{headers:{"cache-control":"private,no-store"}});
+  return Response.json({...result,source:"TROPA",sport,queriedDate:date,checkedAt:new Date().toISOString(),...(internal?{details,ufcSchema}: {})},{headers:{"cache-control":"private,no-store"}});
  }catch{return Response.json({error:"feed_unavailable_or_unsupported"},{status:502,headers:{"cache-control":"private,no-store"}});}
 }
 
@@ -215,7 +265,7 @@ export async function validateTropaFeeds(env){
    const data=await response.json();
    if(response.ok&&Array.isArray(data.matches)){
     await env.VERIFIED_BROADCASTS.put(sport==="football"?"tropa:v1:fixtures:"+date:"tropa:v2:"+sport+":"+date,JSON.stringify(data),{expirationTtl:600});
-    report.push({date,sport,ok:true,count:data.matches.length,records:data.providerRecords,excluded:data.excludedRecords,channels:data.matches.filter(m=>m.broadcasts.length).length,crests:data.matches.filter(m=>m.homeBadge&&m.awayBadge).length,kickoffs:data.matches.filter(m=>m.time!=="A confirmar").length,photoPairs:sport==="ufc"?data.matches.filter(m=>m.homeBadge&&m.awayBadge).length:undefined,venues:sport==="ufc"?[...new Set(data.matches.map(m=>m.eventVenue).filter(Boolean))]:undefined,fields:data.providerFields,details:data.details});
+    report.push({date,sport,ok:true,count:data.matches.length,records:data.providerRecords,excluded:data.excludedRecords,channels:data.matches.filter(m=>m.broadcasts.length).length,crests:data.matches.filter(m=>m.homeBadge&&m.awayBadge).length,kickoffs:data.matches.filter(m=>m.time!=="A confirmar").length,photoPairs:sport==="ufc"?data.matches.filter(m=>m.homeBadge&&m.awayBadge).length:undefined,venues:sport==="ufc"?[...new Set(data.matches.map(m=>m.eventVenue).filter(Boolean))]:undefined,fields:data.providerFields,details:data.details,ufcSchema:data.ufcSchema});
    }else report.push({date,sport,ok:false,status:response.status,error:data.error,upstreamStatus:data.upstreamStatus,topFields:data.topFields,nestedFields:data.nestedFields,rowFields:data.rowFields,details:data.details});
   }catch{report.push({date,sport,ok:false,error:"validation_failed"});}
  }
