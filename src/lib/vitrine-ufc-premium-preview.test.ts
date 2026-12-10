@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import type {FootballMatch} from "./vitrine-football.functions";
-import {groupUfcPreview,isUfcMainEvent} from "./vitrine-ufc-premium-preview";
+import {groupUfcPreview,isUfcMainEvent,fitUfcPortrait} from "./vitrine-ufc-premium-preview";
 const fight=(i:number,league="UFC · Card principal")=>({id:String(i),home:"A "+i,away:"B "+i,league,day:"2026-12-12",eventTitle:"UFC 335",eventVenue:"Arena"} as FootballMatch);
 describe("UFC Premium card hierarchy",()=>{
  it("keeps the real main fight first and balances continuation pages",()=>{
@@ -15,5 +15,19 @@ describe("UFC Premium card hierarchy",()=>{
  const a=fight(1),b={...fight(2),eventTitle:"UFC Fight Night"};
  expect(groupUfcPreview([a,b])).toHaveLength(2);
  expect(isUfcMainEvent(a)).toBe(false);
+ });
+});
+
+describe("UFC portrait slots",()=>{
+ it("preserves aspect ratio and keeps wide, tall and square photos within the card",()=>{
+  const slot={x:60,y:130,w:398,h:244};
+  for(const b of [{w:150,h:500},{w:500,h:160},{w:300,h:300}]){
+   const d=fitUfcPortrait(b,slot);
+   expect(d.x).toBeGreaterThanOrEqual(slot.x+7-.001);
+   expect(d.y).toBeGreaterThanOrEqual(slot.y+7-.001);
+   expect(d.x+d.w).toBeLessThanOrEqual(slot.x+slot.w-7+.001);
+   expect(d.y+d.h).toBeCloseTo(slot.y+slot.h-7);
+   expect(d.w/d.h).toBeCloseTo(b.w/b.h);
+  }
  });
 });

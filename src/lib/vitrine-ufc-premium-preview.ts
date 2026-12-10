@@ -23,6 +23,13 @@ export function groupUfcPreview(matches:FootballMatch[]):FootballMatch[][]{
  }
  return result;
 }
+/** Fit the original portrait inside its own slot, with uniform bottom alignment.
+ * The full visible image is preserved even for unusually wide or tall source files. */
+export function fitUfcPortrait(b:{w:number;h:number},slot:{x:number;y:number;w:number;h:number},pad=7){
+ const scale=Math.min(Math.max(1,slot.w-2*pad)/Math.max(1,b.w),Math.max(1,slot.h-2*pad)/Math.max(1,b.h));
+ const w=b.w*scale,h=b.h*scale;
+ return {x:slot.x+(slot.w-w)/2,y:slot.y+slot.h-pad-h,w,h};
+}
 type Opts={games:FootballMatch[];day:string;logo:string;contact:string;images:Record<string,string>;page:number;pages:number};
 
 const divisionPt=(s:string)=>({"light heavyweight":"Meio-pesado","heavyweight":"Peso-pesado","catch weight":"Peso combinado","flyweight":"Peso-mosca","lightweight":"Peso-leve","welterweight":"Meio-médio","middleweight":"Peso-médio","bantamweight":"Peso-galo","featherweight":"Peso-pena","strawweight":"Peso-palha","w strawweight":"Peso-palha feminino","w flyweight":"Peso-mosca feminino","w bantamweight":"Peso-galo feminino"} as Record<string,string>)[s.toLowerCase()]||s;
@@ -50,14 +57,9 @@ export async function renderUfcPremiumPreview(o:Opts):Promise<File>{
  const pill=(a:number,b:number,w:number,h:number,light=false)=>{rr(x,a,b,w,h,h/2);x.fillStyle=light?gradient(a,b,a,b+h,[[0,"#ffffff"],[.5,"#dedee0"],[1,"#96969b"]]):gradient(a,b,a,b+h,[[0,"#e12630"],[1,"#7a0d15"]]);x.fill();x.strokeStyle=light?"#e7e7e8":"#f15e64";x.lineWidth=1.5;x.stroke();};
  const portrait=(src:string,px:number,py:number,pw:number,ph:number)=>{
   const pic=photos.get(src);if(!pic)return;
-  const b=opaqueBox(pic);
-  // Fit the entire visible portrait within the allotted box. Keep aspect ratio,
-  // a shared top line and breathing room; never crop at an estimated face position.
-  const pad=5,scale=Math.min((pw-pad*2)/b.w,(ph-pad*2)/b.h);
-  const ww=b.w*scale,hh=b.h*scale;
-  x.save();
-  x.imageSmoothingQuality="high";
-  x.drawImage(pic,b.x,b.y,b.w,b.h,px+(pw-ww)/2,py+pad,ww,hh);
+  const b=opaqueBox(pic),d=fitUfcPortrait(b,{x:px,y:py,w:pw,h:ph});
+  x.save();x.imageSmoothingQuality="high";
+  x.drawImage(pic,b.x,b.y,b.w,b.h,d.x,d.y,d.w,d.h);
   x.restore();
  };
  // Deep arena, realistic projected floodlights and octagon fence, with restrained crimson accents.
@@ -78,9 +80,16 @@ export async function renderUfcPremiumPreview(o:Opts):Promise<File>{
  // Angular steel and crimson details, confined to the outer header corners.
  x.save();x.fillStyle=gradient(0,0,260,130,[[0,"#8c131a"],[1,"rgba(130,16,22,0)"]]);x.beginPath();x.moveTo(18,18);x.lineTo(205,18);x.lineTo(18,162);x.closePath();x.fill();x.restore();
  x.save();x.translate(W,0);x.scale(-1,1);x.fillStyle=gradient(0,0,260,130,[[0,"#8c131a"],[1,"rgba(130,16,22,0)"]]);x.beginPath();x.moveTo(18,18);x.lineTo(205,18);x.lineTo(18,162);x.closePath();x.fill();x.restore();
- const silver=gradient(0,25,0,112,[[0,"#fff"],[.55,"#a5a5aa"],[1,"#ffffff"]]);
- text("UFC",540,77,390,104,silver,"900",true);
- text("AGENDA DE LUTAS",540,142,740,36,"#f3f3f3","800");
+ // Wide metallic fight-night lettering with a restrained dark bevel.
+ const silver=gradient(0,30,0,119,[[0,"#ffffff"],[.35,"#f8f8fa"],[.49,"#d4d4d8"],[.52,"#a1a1a6"],[.77,"#d7d7db"],[1,"#fefeff"]]);
+ x.save();x.translate(540,77);x.scale(1.22,1);
+ x.font='italic 900 110px "Arial Black", Arial, sans-serif';x.textAlign="center";x.textBaseline="middle";
+ x.lineJoin="round";x.strokeStyle="#080809";x.lineWidth=10;
+ x.shadowColor="rgba(0,0,0,.85)";x.shadowBlur=10;x.shadowOffsetY=5;x.strokeText("UFC",0,0);
+ x.shadowBlur=0;x.shadowOffsetY=0;x.fillStyle=gradient(0,-52,0,46,[[0,"#fff"],[.40,"#f4f4f5"],[.51,"#a6a6ab"],[.75,"#dddde0"],[1,"#fff"]]);x.fillText("UFC",0,0);
+ x.strokeStyle="rgba(255,255,255,.48)";x.lineWidth=1.3;x.strokeText("UFC",0,0);x.restore();
+ x.save();x.fillStyle=gradient(365,123,715,123,[[0,"rgba(219,32,42,0)"],[.5,"#e32a34"],[1,"rgba(219,32,42,0)"]]);x.fillRect(365,122,350,3);x.restore();
+ text("AGENDA DE LUTAS",540,146,740,35,"#f7f7f8","900",true);
  const date=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Fortaleza",weekday:"long",day:"2-digit",month:"long"}).format(new Date(o.day+"T12:00:00-03:00")).toUpperCase();
  pill(326,173,428,35,true);text(date,540,191,405,22,"#141415","800");
  text(first.eventTitle||"EVENTO UFC",540,244,1000,38,"#fff","900");
@@ -88,43 +97,43 @@ export async function renderUfcPremiumPreview(o:Opts):Promise<File>{
  text((first.cardStartTime?"INÍCIO DO EVENTO "+first.cardStartTime:"HORÁRIO A CONFIRMAR")+"  ·  "+(first.broadcasts?.join(" / ")||"Canal a confirmar"),540,315,960,23,"#f1b4b7","700");
  const detail=(m:FootballMatch)=>[divisionPt(m.fightDivision||""),/^\d{2}:\d{2}$/.test(m.time||"")?m.time:""].filter(Boolean).join("  ·  ");
  const fighterName=(v:string,cx:number,y:number,max:number,size:number)=>{
-  const words=v.trim().toUpperCase().split(/\s+/),last=words.pop()||"",given=words.join(" ");
-  if(given){text(given,cx,y-size*.38,max,Math.round(size*.67),"#e9e9eb","700");text(last,cx,y+size*.41,max,size,"#fff","900",true);}
-  else text(last,cx,y,max,size,"#fff","900",true);
+  // Names stay in a separate line ABOVE each image; fit long surnames without overlap.
+  const name=v.trim().toUpperCase();
+  text(name,cx,y,max,size,"#fff","900",true,true);
  };
  const rows=o.games.slice(0,4);
  const hasMain=isUfcMainEvent(rows[0]);
  let top=354;
  if(hasMain){
-  const m=rows[0],y=top,ph=254;
-  plate(44,y,992,438,26,true);
-  // Portraits on separate sides of one main-event card, no duplicated athletes.
-  const heroGlow=x.createRadialGradient(280,y+162,0,280,y+162,280);heroGlow.addColorStop(0,"rgba(195,27,36,.21)");heroGlow.addColorStop(1,"rgba(112,15,20,0)");x.fillStyle=heroGlow;x.fillRect(60,y+42,460,280);
-  const heroGlow2=x.createRadialGradient(800,y+162,0,800,y+162,280);heroGlow2.addColorStop(0,"rgba(213,216,220,.10)");heroGlow2.addColorStop(1,"rgba(130,130,130,0)");x.fillStyle=heroGlow2;x.fillRect(560,y+42,460,280);
-  portrait(m.homeBadge,78,y+67,398,ph);portrait(m.awayBadge,604,y+67,398,ph);
-  pill(345,y+17,390,41);text("LUTA PRINCIPAL",540,y+38,365,25,"#fff","900");
-  text("VS",540,y+187,118,75,"#ed3038","900",true,true);
-  fighterName(m.home,277,y+354,420,48);fighterName(m.away,803,y+354,420,48);
-  const d=detail(m);if(d){pill(330,y+395,420,29,true);text(d,540,y+410,396,20,"#141415","800");}
-  top=y+454;
+  const m=rows[0],y=top;
+  plate(44,y,992,414,26,true);
+  const heroGlow=x.createRadialGradient(280,y+215,0,280,y+215,280);heroGlow.addColorStop(0,"rgba(195,27,36,.21)");heroGlow.addColorStop(1,"rgba(112,15,20,0)");x.fillStyle=heroGlow;x.fillRect(60,y+78,460,280);
+  const heroGlow2=x.createRadialGradient(800,y+215,0,800,y+215,280);heroGlow2.addColorStop(0,"rgba(213,216,220,.10)");heroGlow2.addColorStop(1,"rgba(130,130,130,0)");x.fillStyle=heroGlow2;x.fillRect(560,y+78,460,280);
+  pill(345,y+15,390,41);text("LUTA PRINCIPAL",540,y+36,365,25,"#fff","900",true);
+  fighterName(m.home,277,y+87,420,39);fighterName(m.away,803,y+87,420,39);
+  x.fillStyle="#d82730";x.fillRect(122,y+111,310,3);x.fillRect(648,y+111,310,3);
+  portrait(m.homeBadge,78,y+125,398,244);portrait(m.awayBadge,604,y+125,398,244);
+  text("VS",540,y+240,118,73,silver,"900",true,true);
+  const d=detail(m);if(d){pill(330,y+377,420,27,true);text(d,540,y+391,396,20,"#141415","800");}
+  top=y+428;
  }
  const secondary=hasMain?rows.slice(1):rows;
  const gap=12;
- // Later pages are continuation cards, not falsely-labelled new main fights.
- const rowH=hasMain?136:Math.min(210,Math.floor((1226-top-gap*(secondary.length-1))/Math.max(1,secondary.length)));
- if(!hasMain)top+=Math.max(0,Math.floor((1226-top-(rowH+gap)*secondary.length+gap)/2));
+ const rowH=hasMain?148:Math.min(230,Math.floor((1240-top-gap*(secondary.length-1))/Math.max(1,secondary.length)));
+ if(!hasMain)top+=Math.max(0,Math.floor((1240-top-(rowH+gap)*secondary.length+gap)/2));
  for(const [i,m] of secondary.entries()){
   const y=top+i*(rowH+gap);plate(44,y,992,rowH,19,false);
-  const home=!!photos.get(m.homeBadge),away=!!photos.get(m.awayBadge);
-  const photoW=hasMain?142:190;
-  portrait(m.homeBadge,54,y+8,photoW,rowH-16);portrait(m.awayBadge,1026-photoW,y+8,photoW,rowH-16);
+  // Equal independent name/photo columns and a compact central category column.
   const stage=m.league.replace(/^UFC\s*·\s*/i,"").split("·")[0].trim().toUpperCase()||"UFC";
-  text(stage,540,y+18,430,17,"#f4787e","800");
-  const cy=y+rowH*.48;
-  fighterName(m.home,home?(hasMain?333:350):285,cy,home?(hasMain?252:228):390,hasMain?30:37);
-  fighterName(m.away,away?(hasMain?747:730):795,cy,away?(hasMain?252:228):390,hasMain?30:37);
-  text("VS",540,cy,76,hasMain?35:43,"#ec3e46","900",true);
-  const d=detail(m);if(d)text(d,540,y+rowH-18,395,hasMain?18:21,"#d5d5d7","700");
+  const cx1=263,cx2=817,nameY=y+(hasMain?23:29);
+  fighterName(m.home,cx1,nameY,370,hasMain?27:33);
+  fighterName(m.away,cx2,nameY,370,hasMain?27:33);
+  text(stage,540,nameY,155,15,"#f4787e","800");
+  const photoTop=y+(hasMain?43:52),photoH=y+rowH-10-photoTop,photoW=hasMain?220:300;
+  portrait(m.homeBadge,cx1-photoW/2,photoTop,photoW,photoH);
+  portrait(m.awayBadge,cx2-photoW/2,photoTop,photoW,photoH);
+  text("VS",540,y+rowH*.55,90,hasMain?42:52,"#ec3e46","900",true,true);
+  const d=detail(m);if(d)text(d,540,y+rowH-22,200,hasMain?17:20,"#d5d5d7","700");
  }
  x.save();x.shadowColor="#e32630";x.shadowBlur=7;x.lineWidth=2;x.strokeStyle=gradient(0,0,W,H,[[0,"#adadaf"],[.45,"#68191d"],[1,"#ed464e"]]);rr(x,16,16,W-32,H-32,27);x.stroke();x.restore();
  if(brand){const b=opaqueBox(brand),k=Math.min(330/b.w,124/b.h),ww=b.w*k,hh=b.h*k;x.drawImage(brand,b.x,b.y,b.w,b.h,818-ww/2,1328-hh/2,ww,hh);}
