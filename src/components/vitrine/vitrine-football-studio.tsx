@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {FootballPlayerSpotlightLab} from "@/components/vitrine/football-player-spotlight-lab";
+import {FootballCardsPlayerLab} from "@/components/vitrine/football-cards-player-lab";
 import {FootballModelGallery,officialLogo,readDataUrl} from "@/components/vitrine/football-model-gallery";
 import { Download, RefreshCw, Trophy, Send } from "lucide-react";
 import { FOOTBALL_POSTER_PALETTES } from "@/components/vitrine/football-schedule-poster";
@@ -591,6 +592,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         <p className="text-xs leading-relaxed text-muted-foreground">Os seis modelos utilizam os jogos reais e a marca da revenda. As arenas Roxa e Vermelha têm cores próprias. A prévia e o PNG serão atualizados após a mudança.</p>
       </Card>}
     {spotlight&&games.isSuccess&&crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&<FootballPlayerSpotlightLab key={authenticatedUser.id} matches={matchesToShow} day={day} logo={transparentLogo} contact={brand.contact} brandName={brand.name} accent={accent} crestImages={crestMedia.images}/>}
+    {adminAccess.data===true&&!basketball&&posterMode==="today"&&games.isSuccess&&crestsReady&&logoReady&&<FootballCardsPlayerLab key={"cards-"+authenticatedUser.id} matches={matchesToShow} day={day} logo={transparentLogo} contact={brand.contact} accent={accent} crestImages={crestMedia.images}/>}
     {spotlight&&games.isSuccess&&(!crestsReady||!globalBrand.isSuccess||!logoReady||savingLogo)&&<Card className="p-4 text-sm text-muted-foreground">Preparando escudos e identidade da revenda…</Card>}
     {squareArt&&<Card className="space-y-3 border-orange-500/40 p-4">
       <h2 className="font-bold text-orange-400">{footballArena?arenaLabel:ufc?"Modelo Octógono":"Modelo Arena"} · Fundo oficial</h2>

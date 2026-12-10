@@ -488,8 +488,9 @@ export const getVitrineSpotlightRoster=createServerFn({method:"POST"})
  .inputValidator((input:unknown)=>z.object({teams:z.array(z.string().trim().min(2).max(100)).max(12)}).parse(input))
  .handler(async({data,context})=>{
   await requireFootballAdmin(context);
-  const key=process.env.THESPORTSDB_API_KEY;
-  if(!key)return {configured:false,players:{} as Record<string,FootballPlayer[]>};
+  // Without a paid key the public test key answers with ~10 players per club (alphabetical).
+  const premium=Boolean(process.env.THESPORTSDB_API_KEY);
+  const key=process.env.THESPORTSDB_API_KEY||"123";
   const result:Record<string,FootballPlayer[]>={};
   async function lookup(path:string){const res=await fetch("https://www.thesportsdb.com/api/v1/json/"+encodeURIComponent(key!)+"/"+path,{redirect:"error",signal:AbortSignal.timeout(8000),headers:{Accept:"application/json"}});if(!res.ok)throw Error("Fonte indisponível");return res.json() as Promise<any>;}
   const canonical=(v:string)=>simplify(v).replace(/\b(?:fc|ec|sc|cf|ac|football club|futebol clube)\b/g,"").replace(/\s+/g," ").trim();
@@ -499,17 +500,37 @@ export const getVitrineSpotlightRoster=createServerFn({method:"POST"})
    if(saved&&Date.now()-saved.at<6*3600000){result[team]=saved.players;return;}
    try{
     const search=await lookup("searchteams.php?t="+encodeURIComponent(team));
-    const found=(Array.isArray(search.teams)?search.teams:[]).filter((t:any)=>t.strSport==="Soccer"&&[t.strTeam,t.strTeamAlternate,t.strTeamShort].some(v=>typeof v==="string"&&canonical(v)===name));
+    const soccer=(Array.isArray(search.teams)?search.teams:[]).filter((t:any)=>t.strSport==="Soccer");
+    let found=soccer.filter((t:any)=>[t.strTeam,t.strTeamAlternate,t.strTeamShort].some(v=>typeof v==="string"&&canonical(v)===name));
+    // Provider names are often shorter ("Inter" vs "Inter Milan"): accept a single partial match.
+    if(!found.length){const partial=soccer.filter((t:any)=>[t.strTeam,t.strTeamAlternate].some(v=>typeof v==="string"&&v.trim()&&(canonical(v).includes(name)||name.includes(canonical(v)))));if(partial.length===1)found=partial;}
     if(found.length!==1||!/^\d+$/.test(String(found[0].idTeam)))return;
     const roster=await lookup("lookup_all_players.php?id="+found[0].idTeam);
     const players:FootballPlayer[]=(Array.isArray(roster.player)?roster.player:[]).flatMap((p:any)=>{
       const image=playerImageUrl(p.strCutout);if(!image||!p.strPlayer||canonical(p.strTeam||"")!==canonical(found[0].strTeam))return [];
       return [{id:String(p.idPlayer||image),name:String(p.strPlayer),position:String(p.strPosition||""),image,team:String(p.strTeam),creativeCommons:false,portraitType:"cutout" as const}];
-    }).sort((a:FootballPlayer,b:FootballPlayer)=>Number(/forward|striker|winger/i.test(b.position))-Number(/forward|striker|winger/i.test(a.position))).slice(0,4);
+    }).filter((p:FootballPlayer)=>!/manager|coach|goalkeeper/i.test(p.position)).sort((a:FootballPlayer,b:FootballPlayer)=>Number(/forward|striker|winger|attacker/i.test(b.position))-Number(/forward|striker|winger|attacker/i.test(a.position))).slice(0,6);
     result[team]=players;if(spotlightRosterCache.size>120)spotlightRosterCache.delete(spotlightRosterCache.keys().next().value!);spotlightRosterCache.set(name,{at:Date.now(),players});
    }catch{result[team]=[];}
   }));
-  return {configured:true,players:result};
+  return {configured:true,premium,players:result};
+ });
+
+/** Admin-only: one TheSportsDB cutout as a data URL, so the canvas can export it (no CORS taint). */
+export const getVitrineSpotlightCutout=createServerFn({method:"POST"})
+ .middleware([requireSupabaseAuth])
+ .inputValidator((input:unknown)=>z.object({url:z.string().url().max(400)}).parse(input))
+ .handler(async({data,context})=>{
+  await requireFootballAdmin(context);
+  const url=playerImageUrl(data.url);
+  if(!url||!/thesportsdb\.com$/i.test(new URL(url).hostname))throw new Error("Imagem não permitida.");
+  const res=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(12000)});
+  const type=(res.headers.get("content-type")||"").split(";")[0];
+  if(!res.ok||!/^image\/(png|webp)$/.test(type))throw new Error("Imagem indisponível.");
+  const buf=new Uint8Array(await res.arrayBuffer());
+  if(buf.byteLength>4_000_000)throw new Error("Imagem muito grande.");
+  let bin="";for(let i=0;i<buf.length;i+=0x8000)bin+=String.fromCharCode(...buf.subarray(i,i+0x8000));
+  return {dataUrl:`data:${type};base64,${btoa(bin)}`};
  });
 
 /**
