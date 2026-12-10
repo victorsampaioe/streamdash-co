@@ -11,7 +11,7 @@ import { vitrineSession } from "@/lib/backend/selected/vitrine-session";
 
 export const WHATSAPP_API = "https://streammonitor-whatsapp.victorsampaio133.workers.dev";
 
-type ArtTheme = "blue" | "purple" | "red";
+type ArtTheme = "blue" | "purple" | "red" | "cards-red" | "cards-blue" | "cards-purple";
 type Settings = {
   phone: string; enabled: boolean; alerts: boolean; reminders: boolean; activations: boolean;
   artFootball: boolean; artBasketball: boolean; artUfc: boolean; artTheme: ArtTheme;
@@ -20,6 +20,9 @@ const THEMES: { id: ArtTheme; label: string; swatch: string }[] = [
   { id: "purple", label: "Arena Roxa", swatch: "linear-gradient(135deg,#3b0764,#d65bff)" },
   { id: "blue", label: "Arena Azul", swatch: "linear-gradient(135deg,#0b1f4d,#146df2)" },
   { id: "red", label: "Arena Vermelha", swatch: "linear-gradient(135deg,#450a0a,#ff404c)" },
+  { id: "cards-red", label: "Cards com Jogador · Vermelho", swatch: "linear-gradient(135deg,#1a1a1f 0 45%,#e3141b 45%)" },
+  { id: "cards-blue", label: "Cards com Jogador · Azul", swatch: "linear-gradient(135deg,#1a1a1f 0 45%,#1466ee 45%)" },
+  { id: "cards-purple", label: "Cards com Jogador · Roxo", swatch: "linear-gradient(135deg,#1a1a1f 0 45%,#8a2be2 45%)" },
 ];
 
 async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {

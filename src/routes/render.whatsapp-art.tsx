@@ -9,6 +9,8 @@ import { drawBasketballPng, drawUfcPng, drawFootballArenaPng } from "@/lib/vitri
 import type { FootballMatch } from "@/lib/vitrine-football.functions";
 import { pickSpotlightMatches, renderFootballSpotlightPoster, SPOTLIGHT_BACKGROUND_ENDPOINT } from "@/components/vitrine/football-player-spotlight-lab";
 import { footballTeamNamePtBR } from "@/lib/vitrine-football-ptbr";
+import { renderCardsPlayerPoster } from "@/lib/vitrine-football-cards-poster";
+import { fetchCardsPlayer, CARDS_THEMES, cardsColorOf } from "@/lib/vitrine-football-cards-player";
 
 /**
  * Headless renderer for the daily WhatsApp arts. Opened only by the
@@ -99,7 +101,9 @@ function WhatsappArtRender() {
       await Promise.all(Object.entries(b.images).map(async ([url, data]) => { crest[url] = await compactCrest(data); }));
       const matches = ufc ? (b.matches as FootballMatch[]) : resolveMatchesWithAvailableBadges(b.matches as FootballMatch[], crest).visible;
       if (!matches.length) return done({ status: "empty" });
-      const size = b.sport === "football" ? 8 : 3;
+      const cardsColor = b.sport === "football" ? cardsColorOf(b.theme) : null;
+      const cards = !!cardsColor;
+      const size = cards ? 5 : b.sport === "football" ? 8 : 3;
       const groups: FootballMatch[][] = [];
       for (let i = 0; i < matches.length && groups.length < 2; i += size) groups.push(matches.slice(i, i + size));
       const accent = b.sport !== "football" ? "#ff8500" : b.theme === "purple" ? "#d65bff" : b.theme === "red" ? "#ff404c"
@@ -107,10 +111,19 @@ function WhatsappArtRender() {
       const draw = ufc ? drawUfcPng : b.sport === "basketball" ? drawBasketballPng : drawFootballArenaPng;
       const images: string[] = [];
       for (const [i, group] of groups.entries()) {
+        if (cards) {
+          // "Cards com Jogador": main game of the art + its main player, chosen automatically.
+          const top = pickSpotlightMatches(group)[0] || group[0];
+          const player = await fetchCardsPlayer(top, { authorization: "WA " + t });
+          const look = CARDS_THEMES[cardsColor];
+          images.push(await renderCardsPlayerPoster({ games: group, day: b.day, accent: look.accent, logo, contact: b.brand.whatsapp || "",
+            crestImages: crest, featured: top, player, background: look.background, scale: 1, format: "image/jpeg" }));
+          continue;
+        }
         const file = await draw({
           matches: group, day: b.day, accent, logo, contact: b.brand.whatsapp || "", name: b.brand.name || "",
           filename: `whatsapp-${b.sport}-${b.day}-${i + 1}.png`, playerPhoto: "", basketballBackground: background,
-          kind: "today", arenaTheme: b.theme,
+          kind: "today", arenaTheme: (cardsColorOf(b.theme) ?? b.theme) as "blue" | "purple" | "red",
         });
         images.push(await toJpeg(file));
       }
@@ -118,7 +131,8 @@ function WhatsappArtRender() {
       const spotlights: Spotlight[] = [];
       if (b.sport === "football") {
         try {
-          const res = await fetch(SPOTLIGHT_BACKGROUND_ENDPOINT + b.theme, { cache: "no-store", headers: { authorization: "WA " + t } });
+          const spotTheme = cardsColorOf(b.theme) ?? b.theme;
+          const res = await fetch(SPOTLIGHT_BACKGROUND_ENDPOINT + spotTheme, { cache: "no-store", headers: { authorization: "WA " + t } });
           if (res.ok) {
             const spotBg = await blobToDataUrl(await res.blob());
             let rawLogo = "";
@@ -148,7 +162,7 @@ function WhatsappArtRender() {
                 const m = { ...m0,
                   homeBadge: await crestFor([o.homeBadge, o.homeBadgeFallback], m0.homeBadge),
                   awayBadge: await crestFor([o.awayBadge, o.awayBadgeFallback], m0.awayBadge) };
-                const blob = await renderFootballSpotlightPoster(m, { background: spotBg, theme: b.theme as "blue" | "purple" | "red", day: b.day, logo: rawLogo, contact: b.brand.whatsapp || "", crestImages: crests }, 1);
+                const blob = await renderFootballSpotlightPoster(m, { background: spotBg, theme: spotTheme as "blue" | "purple" | "red", day: b.day, logo: rawLogo, contact: b.brand.whatsapp || "", crestImages: crests }, 1);
                 spotlights.push({ title: niceName(footballTeamNamePtBR(m.home)) + " × " + niceName(footballTeamNamePtBR(m.away)), league: m.league, time: m.time || "", image: await toJpeg(blob) });
               } catch { /* one failed game must not stop the others */ }
             }

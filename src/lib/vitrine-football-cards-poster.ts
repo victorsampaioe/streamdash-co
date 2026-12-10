@@ -70,13 +70,14 @@ function whatsappBadge(ctx: CanvasRenderingContext2D, cx: number, cy: number, r:
 export async function renderCardsPlayerPoster(opts: {
   games: FootballMatch[]; day: string; accent: string; logo: string; contact: string;
   crestImages: Record<string, string>; player?: { image: string; name: string; team: string } | null; featured?: FootballMatch;
-  background?: string;
+  background?: string; scale?: number; format?: "image/png" | "image/jpeg";
 }): Promise<string> {
   const { games, day, logo, contact, crestImages, player, featured } = opts;
   const accent = /^#[0-9a-f]{6}$/i.test(opts.accent) ? opts.accent : "#e3141b";
   if (document.fonts?.ready) await document.fonts.ready;
-  const c = document.createElement("canvas"); c.width = W; c.height = H;
-  const ctx = c.getContext("2d")!;
+  const k = Math.max(1, Math.min(3, opts.scale || 1));
+  const c = document.createElement("canvas"); c.width = W * k; c.height = H * k;
+  const ctx = c.getContext("2d")!; ctx.scale(k, k);
   const bgImg = opts.background ? await decode(opts.background).catch(() => null) : null;
   if (bgImg) {
     // Cover, anchored at the bottom so the crowd and pitch stay in frame.
@@ -138,14 +139,16 @@ export async function renderCardsPlayerPoster(opts: {
     ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 10; ctx.fillStyle = "#fff"; ctx.textAlign = "left";
     const line = `${footballTeamNamePtBR(featured.home)} x ${footballTeamNamePtBR(featured.away)}`;
     const fs = fitText(ctx, line, 440, 36); ctx.font = `900 ${fs}px Arial, sans-serif`; ctx.fillText(line, 62, fy + 72);
-    ctx.font = "700 24px Arial, sans-serif"; ctx.fillStyle = "#ffe0e0";
+    ctx.font = "700 24px Arial, sans-serif"; ctx.fillStyle = "#eef0f6";
     ctx.fillText(`${leaguePt(featured.league)} · ${/^\d{2}:\d{2}$/.test(featured.time || "") ? featured.time : ""}`.replace(/ · $/, ""), 62, fy + 108);
     ctx.restore();
   }
 
   // Cards.
   const crest = async (m: FootballMatch, side: "home" | "away") => {
-    const src = crestImages[`${side}:${m.id}`] || crestImages[side === "home" ? m.homeBadge : m.awayBadge];
+    const badge = side === "home" ? m.homeBadge : m.awayBadge;
+    // Resolved fixtures may already carry the crest itself as a data URL.
+    const src = crestImages[`${side}:${m.id}`] || crestImages[badge] || (/^data:image\//i.test(badge || "") ? badge : "");
     return src ? decode(src).catch(() => null) : null;
   };
   const top = 640, block = 172;
@@ -194,6 +197,6 @@ export async function renderCardsPlayerPoster(opts: {
     whatsappBadge(ctx, px + 42, H - 61, 26);
     ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(phone, px + 84, H - 59);
   }
-  return c.toDataURL("image/jpeg", 0.9);
+  return opts.format === "image/png" ? c.toDataURL("image/png") : c.toDataURL("image/jpeg", 0.9);
 }
 
