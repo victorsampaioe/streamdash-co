@@ -103,6 +103,7 @@ export async function renderCardsPlayerPoster(opts: {
   // Fewer games: the card block is centred in its area and the player grows down to it.
   const shown = Math.min(games.length, CARDS_MAX_GAMES), block = 172;
   const cardsTop = 640 + Math.round((CARDS_MAX_GAMES - shown) * block / 2);
+  const brandLogo = logo ? await decode(logo).catch(() => null) : null;
   // Player (behind the cards so they cover the legs), large on the right.
   if (player?.image) {
     const img = await decode(player.image).catch(() => null);
@@ -112,7 +113,7 @@ export async function renderCardsPlayerPoster(opts: {
       ctx.fillStyle = glow; ctx.fillRect(330, 0, 750, 820);
       // Kept in the right half (x >= 515) so it never covers the title or the featured game.
       // Whole body inside the right column (515–1070): never cut by the art's edge.
-      const colL = 515, colR = 1070, box = opaqueBox(img), top = 28, bottom = cardsTop + 90;
+      const colL = 515, colR = 1070, box = opaqueBox(img), top = brandLogo ? 120 : 28, bottom = cardsTop + 90;
       const sc = Math.min((bottom - top) / box.h, (colR - colL) / box.w), dw = box.w * sc, dh = box.h * sc;
       const x = colL + (colR - colL - dw) / 2;
       // Fade the bottom of the cutout so it melts into the background instead of ending in a hard line.
@@ -127,23 +128,70 @@ export async function renderCardsPlayerPoster(opts: {
       ctx.restore();
     }
   }
-  // Header: optional brand logo, date pill, big title, featured game.
+  // Premium sports-broadcast header: centered reseller logo, metallic headline,
+  // and an illuminated theme-colored plaque. Shared by Studio and WhatsApp.
   let y0 = 58;
-  if (logo) {
-    const l = await decode(logo).catch(() => null);
-    if (l) { drawContain(ctx, l, 56, 34, 220, 110); y0 = 170; }
+  if (brandLogo) {
+    const b = opaqueBox(brandLogo);
+    const scale = Math.min(272 / b.w, 94 / b.h);
+    const lw = b.w * scale, lh = b.h * scale;
+    ctx.save();
+    // Draw the visible logo, not its transparent padding, exactly on the center axis.
+    ctx.shadowColor = "rgba(0,0,0,.65)"; ctx.shadowBlur = 15;
+    ctx.drawImage(brandLogo, b.x, b.y, b.w, b.h, (W - lw) / 2, 18 + (94 - lh) / 2, lw, lh);
+    ctx.restore();
+    for (const [left, right] of [[100, 375], [705, 980]]) {
+      const beam = ctx.createLinearGradient(left, 0, right, 0);
+      beam.addColorStop(0, "rgba(255,255,255,0)");
+      beam.addColorStop(.5, shade(accent, 1.65));
+      beam.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 15; ctx.fillStyle = beam;
+      ctx.fillRect(left, 62, right - left, 3); ctx.restore();
+    }
+    y0 = 132;
   }
   const date = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "long" })
     .format(new Date(day + "T12:00:00-03:00")).replace("-feira", "").toUpperCase().replace(", ", "  •  ");
-  ctx.font = "900 28px Arial, sans-serif";
-  const dw = ctx.measureText(date).width + 48;
+  const dateSize = fitText(ctx, date, 398, 28);
+  const dw = Math.min(446, ctx.measureText(date).width + 48);
   ctx.fillStyle = "#fff"; rr(ctx, 60, y0, dw, 52, 26); ctx.fill();
-  ctx.fillStyle = shade(accent, 0.75); ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(date, 84, y0 + 27);
-  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.65)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 4; ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = "#fff"; ctx.font = "italic 900 150px Arial, sans-serif"; fitText(ctx, "JOGOS", 470, 150, "900", "italic"); ctx.fillText("JOGOS", 52, y0 + 205);
-  ctx.font = "italic 900 92px Arial, sans-serif"; fitText(ctx, "DE HOJE", 470, 92, "900", "italic");
-  ctx.lineWidth = 4; ctx.strokeStyle = "#fff"; ctx.strokeText("DE HOJE", 58, y0 + 300); ctx.shadowColor = "transparent";
-  ctx.fillStyle = shade(accent, 0.55); ctx.fillText("DE HOJE", 58, y0 + 300);
+  ctx.fillStyle = shade(accent, 0.75); ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.font = `900 ${dateSize}px Arial, sans-serif`; ctx.fillText(date, 84, y0 + 27);
+
+  // Shape the headline with a controlled racing-style slant and horizontal fit.
+  // The same drawing path is used for preview, high-resolution PNG and WhatsApp.
+  const sportsFont = '"Arial Black", "Arial", sans-serif';
+  ctx.save();
+  ctx.translate(60, y0 + 187);
+  ctx.transform(1, 0, -0.17, 1, 0, 0);
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.font = `900 126px ${sportsFont}`;
+  const titleWidth = ctx.measureText("JOGOS").width;
+  ctx.scale(Math.min(1, 420 / Math.max(1, titleWidth)), 1);
+  const silver = ctx.createLinearGradient(0, -116, 0, 7);
+  silver.addColorStop(0, "#ffffff"); silver.addColorStop(.43, "#ffffff");
+  silver.addColorStop(.53, "#e4e8ef"); silver.addColorStop(.82, "#bac4d5");
+  silver.addColorStop(1, "#f8faff");
+  ctx.shadowColor = "rgba(0,0,0,.75)"; ctx.shadowBlur = 15; ctx.shadowOffsetY = 6;
+  ctx.lineJoin = "round"; ctx.lineWidth = 2; ctx.strokeStyle = "rgba(255,255,255,.82)";
+  ctx.fillStyle = silver; ctx.fillText("JOGOS", 0, 0);
+  ctx.shadowColor = "transparent"; ctx.strokeText("JOGOS", 0, 0);
+  ctx.restore();
+
+  // Angled illuminated plaque, matched to the selected blue/red/purple theme.
+  ctx.save();
+  ctx.translate(73, y0 + 211); ctx.transform(1, 0, -0.16, 1, 0, 0);
+  const plaque = ctx.createLinearGradient(0, 0, 0, 98);
+  plaque.addColorStop(0, shade(accent, 1.35)); plaque.addColorStop(.5, accent);
+  plaque.addColorStop(1, shade(accent, .48));
+  ctx.shadowColor = shade(accent, 1.6); ctx.shadowBlur = 23;
+  rr(ctx, 0, 0, 430, 98, 14); ctx.fillStyle = plaque; ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.88)"; ctx.stroke();
+  ctx.shadowColor = "transparent";
+  rr(ctx, 7, 7, 416, 84, 10); ctx.lineWidth = 1; ctx.strokeStyle = "rgba(255,255,255,.32)"; ctx.stroke();
+  ctx.font = `900 70px ${sportsFont}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0,0,0,.55)"; ctx.shadowBlur = 8;
+  ctx.fillText("DE HOJE", 215, 52, 388);
   ctx.restore();
   if (featured) {
     const fy = Math.max(y0 + 336, 462);
