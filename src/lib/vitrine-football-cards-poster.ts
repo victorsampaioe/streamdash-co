@@ -111,9 +111,10 @@ export async function renderCardsPlayerPoster(opts: {
       glow.addColorStop(0, "rgba(255,255,255,.32)"); glow.addColorStop(1, "rgba(255,255,255,0)");
       ctx.fillStyle = glow; ctx.fillRect(330, 0, 750, 820);
       // Kept in the right half (x >= 515) so it never covers the title or the featured game.
-      const box = opaqueBox(img), top = 28, bottom = cardsTop + 90, maxW = 600;
-      const sc = Math.min((bottom - top) / box.h, maxW / box.w), dw = box.w * sc, dh = box.h * sc;
-      const x = Math.max(515, Math.min(W - dw * 0.94, 800 - dw / 2));
+      // Whole body inside the right column (515–1070): never cut by the art's edge.
+      const colL = 515, colR = 1070, box = opaqueBox(img), top = 28, bottom = cardsTop + 90;
+      const sc = Math.min((bottom - top) / box.h, (colR - colL) / box.w), dw = box.w * sc, dh = box.h * sc;
+      const x = colL + (colR - colL - dw) / 2;
       // Fade the bottom of the cutout so it melts into the background instead of ending in a hard line.
       const off = document.createElement("canvas"); off.width = Math.max(1, Math.round(dw * k)); off.height = Math.max(1, Math.round(dh * k));
       const o = off.getContext("2d")!; o.scale(k, k);
@@ -152,7 +153,7 @@ export async function renderCardsPlayerPoster(opts: {
     const line = `${footballTeamNamePtBR(featured.home)} x ${footballTeamNamePtBR(featured.away)}`;
     const fs = fitText(ctx, line, 430, 36); ctx.font = `900 ${fs}px Arial, sans-serif`; ctx.fillText(line, 62, fy + 72);
     // Long competition names ("FIFA Intercontinental Cup - Quartas de Final") must stay clear of the player.
-    const sub = `${leaguePt(featured.league)} · ${/^\d{2}:\d{2}$/.test(featured.time || "") ? featured.time : ""}`.replace(/ · $/, "");
+    const sub = `${leaguePt(featured.league).split(" - ")[0]} · ${/^\d{2}:\d{2}$/.test(featured.time || "") ? featured.time : ""}`.replace(/ · $/, "");
     ctx.fillStyle = "#eef0f6"; ctx.font = `700 ${fitText(ctx, sub, 430, 24, "700")}px Arial, sans-serif`;
     ctx.fillText(sub, 62, fy + 108);
     ctx.restore();
