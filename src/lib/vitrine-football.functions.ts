@@ -1,3 +1,4 @@
+import {currentUfcSaturday} from "./vitrine-ufc-weekly";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
@@ -287,8 +288,9 @@ async function loadVitrineSportMatches(data:{date:string;leagues?:string[];refre
     // Separate providers by sport; never mix fixture lists or research broadcasters.
     const dayInFortaleza=(delta=0)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));
     if(data.sport==="basketball"&&data.date!==dayInFortaleza())throw new Error("Os eventos desta modalidade estão disponíveis para hoje.");
-    if(!(data.sport==="ufc"&&data.ufcPreview?Array.from({length:8},(_,i)=>dayInFortaleza(i)):[dayInFortaleza(),dayInFortaleza(1)]).includes(data.date))
-      throw new Error("A nova API disponibiliza apenas jogos de hoje e amanhã.");
+    if(data.sport==="ufc"&&data.ufcPreview){
+      if(data.date!==currentUfcSaturday())throw Error("A prévia UFC está disponível somente para o sábado da semana atual.");
+    }else if(![dayInFortaleza(),dayInFortaleza(1)].includes(data.date))throw new Error("A nova API disponibiliza apenas jogos de hoje e amanhã.");
     type SportFeed={matches?:FootballMatch[];source?:string;sport?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;excludedRecords?:number;providerFields?:string[]};
     let feed:SportFeed;
     if(data.sport==="basketball"){

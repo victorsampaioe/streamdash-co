@@ -49,9 +49,8 @@ export async function renderUfcPremiumPreview(o:Opts):Promise<File>{
   x.fillText(v,cx,y,max);
  };
  const gradient=(a:number,b:number,c:number,d:number,stops:[number,string][])=>{const g=x.createLinearGradient(a,b,c,d);for(const [at,col] of stops)g.addColorStop(at,col);return g;};
- const path=(a:number,b:number,w:number,h:number,cut:number)=>{x.beginPath();x.moveTo(a+cut,b);x.lineTo(a+w-cut,b);x.lineTo(a+w,b+cut);x.lineTo(a+w,b+h-cut);x.lineTo(a+w-cut,b+h);x.lineTo(a+cut,b+h);x.lineTo(a,b+h-cut);x.lineTo(a,b+cut);x.closePath();};
  const plate=(a:number,b:number,w:number,h:number,cut=18,bright=false)=>{
-  rr(x,a,b,w,h,cut);x.fillStyle=gradient(a,b,a+w,b+h,[[0,"#29292c"],[.52,"#101012"],[1,"#211718"]]);x.fill();
+  rr(x,a,b,w,h,cut);x.fillStyle=gradient(a,b,a+w,b+h,[[0,"rgba(41,41,44,.94)"],[.52,"rgba(16,16,18,.94)"],[1,"rgba(33,23,24,.94)"]]);x.fill();
   x.save();x.shadowColor=bright?"#dc262d":"#727277";x.shadowBlur=bright?12:0;x.lineWidth=bright?3:1.5;x.strokeStyle=bright?gradient(a,b,a+w,b+h,[[0,"#ff9a9d"],[.4,"#c92029"],[1,"#ed484e"]]):"#535356";x.stroke();x.restore();
  };
  const pill=(a:number,b:number,w:number,h:number,light=false)=>{rr(x,a,b,w,h,h/2);x.fillStyle=light?gradient(a,b,a,b+h,[[0,"#ffffff"],[.5,"#dedee0"],[1,"#96969b"]]):gradient(a,b,a,b+h,[[0,"#e12630"],[1,"#7a0d15"]]);x.fill();x.strokeStyle=light?"#e7e7e8":"#f15e64";x.lineWidth=1.5;x.stroke();};
@@ -71,24 +70,11 @@ export async function renderUfcPremiumPreview(o:Opts):Promise<File>{
   x.drawImage(pic,b.x,b.y,b.w,b.h,d.x,d.y,d.w,d.h);
   x.restore();
  };
- // Deep arena, realistic projected floodlights and octagon fence, with restrained crimson accents.
- x.fillStyle=gradient(0,0,0,H,[[0,"#080809"],[.26,"#1a1a1d"],[.55,"#0c0c0e"],[1,"#181416"]]);x.fillRect(0,0,W,H);
- for(const cx of [75,1005]){
-  const g=x.createRadialGradient(cx,90,4,cx,90,410);g.addColorStop(0,"rgba(245,245,245,.22)");g.addColorStop(.35,"rgba(160,25,30,.10)");g.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=g;x.fillRect(0,0,W,530);
-  x.save();x.translate(cx,46);x.rotate(cx<540?-.3:.3);
-  for(let i=0;i<4;i++)for(let j=0;j<2;j++){x.shadowColor="#efefef";x.shadowBlur=21;x.fillStyle="#ffffff";rr(x,-57+i*31,0+j*30,23,22,4);x.fill();}x.restore();
- }
- x.save();x.strokeStyle="rgba(180,180,180,.09)";x.lineWidth=3;for(let y=28;y<=100;y+=32){x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();}for(let i=0;i<W;i+=90){x.beginPath();x.moveTo(i,25);x.lineTo(i+45,100);x.lineTo(i+90,25);x.stroke();}x.restore();
- // Lower octagon platform and chain-link silhouette behind the cards.
- x.save();x.fillStyle=gradient(0,1180,0,H,[[0,"#0b0b0d"],[.5,"#28282b"],[1,"#151416"]]);path(-65,1180,1210,300,160);x.fill();
- x.strokeStyle="rgba(184,184,184,.22)";x.lineWidth=5;path(-35,1200,1150,240,125);x.stroke();
- x.beginPath();x.rect(0,1000,W,220);x.clip();x.lineWidth=1.5;x.strokeStyle="rgba(200,200,200,.08)";
- for(let i=-240;i<W+240;i+=35){x.beginPath();x.moveTo(i,1000);x.lineTo(i+220,1220);x.stroke();x.beginPath();x.moveTo(i,1220);x.lineTo(i+220,1000);x.stroke();}x.restore();
- const edge=x.createRadialGradient(540,590,310,540,590,900);edge.addColorStop(0,"rgba(0,0,0,0)");edge.addColorStop(1,"rgba(0,0,0,.54)");x.fillStyle=edge;x.fillRect(0,0,W,H);
- // A clean editorial header leaves the fighters in the cards, rather than repeating them.
- // Angular steel and crimson details, confined to the outer header corners.
- x.save();x.fillStyle=gradient(0,0,260,130,[[0,"#8c131a"],[1,"rgba(130,16,22,0)"]]);x.beginPath();x.moveTo(18,18);x.lineTo(205,18);x.lineTo(18,162);x.closePath();x.fill();x.restore();
- x.save();x.translate(W,0);x.scale(-1,1);x.fillStyle=gradient(0,0,260,130,[[0,"#8c131a"],[1,"rgba(130,16,22,0)"]]);x.beginPath();x.moveTo(18,18);x.lineTo(205,18);x.lineTo(18,162);x.closePath();x.fill();x.restore();
+ // Exact owner-approved WebP: no duplicate drawn arena, fence or floodlights.
+ const background=await decode("/arts/ufc-premium-octagon-v1.webp");
+ x.drawImage(background,0,0,W,H);
+ // Subtle local contrast for header and contact only, preserving the original arena.
+ x.fillStyle=gradient(0,1240,0,H,[[0,"rgba(0,0,0,0)"],[1,"rgba(0,0,0,.42)"]]);x.fillRect(0,1240,W,200);
  // Wide metallic fight-night lettering with a restrained dark bevel.
  const silver=gradient(0,30,0,119,[[0,"#ffffff"],[.35,"#f8f8fa"],[.49,"#d4d4d8"],[.52,"#a1a1a6"],[.77,"#d7d7db"],[1,"#fefeff"]]);
  x.save();x.translate(540,77);x.scale(1.22,1);

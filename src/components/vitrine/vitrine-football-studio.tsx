@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {FootballPlayerSpotlightLab} from "@/components/vitrine/football-player-spotlight-lab";
 import {renderCardsPlayerPoster,splitCardsGames} from "@/lib/vitrine-football-cards-poster";
+import {currentUfcSaturday,availableUfcBouts} from "@/lib/vitrine-ufc-weekly";
 import {groupUfcPreview,renderUfcPremiumPreview} from "@/lib/vitrine-ufc-premium-preview";
 import {renderFootballDiaPoster,renderBasketballAgendaPoster} from "@/lib/vitrine-sports-feature-posters";
 import {pickCardsFeatured,CARDS_THEMES,type CardsColor} from "@/lib/vitrine-football-cards-player";
@@ -107,7 +108,14 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const ufc=sport==="ufc";
   const [ufcLab,setUfcLab]=useState(true);
   const ufcPremium=ufc&&ufcLab&&adminAccess.data===true&&!adminAccess.isError;
-  const nextDays=Array.from({length:8},(_,i)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+i*86400000)));
+  const [weekSaturday,setWeekSaturday]=useState(()=>currentUfcSaturday());
+  useEffect(()=>{
+    if(!ufcPremium)return;
+    const update=()=>setWeekSaturday(currentUfcSaturday());
+    update();const timer=window.setInterval(update,60_000);
+    window.addEventListener("focus",update);
+    return ()=>{window.clearInterval(timer);window.removeEventListener("focus",update);};
+  },[ufcPremium]);
   const basketball=sport!=="football"; // shared fixed-background arena workflow
   const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia">(()=>readPosterPreference(preferenceKey).layout);
   const [posterMode,setPosterMode]=useState<"today"|"finished">(adminPreview?"finished":"today");
@@ -131,7 +139,8 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const finalTemplate=useQuery({queryKey:["football-final-official-background-v2"],queryFn:()=>readArenaBackground("football-final"),enabled:finalMode,staleTime:60000,retry:1});
   const [finalBackground,setFinalBackground]=useState("");
   useEffect(()=>{const blob=finalTemplate.data?.background;if(!finalMode||!blob){setFinalBackground("");return;}const url=URL.createObjectURL(blob);setFinalBackground(url);return()=>URL.revokeObjectURL(url);},[finalMode,finalTemplate.data?.background]);
-  const [day, setDay] = useState(today);
+  const [selectedDay, setDay] = useState(today);
+  const day=ufcPremium?(weekSaturday||today()):selectedDay;
   useEffect(()=>{if(ufc&&!ufcPremium&&day!==today()&&day!==tomorrow())setDay(today());},[ufc,ufcPremium,day]);
 
   const [selectedFinalId,setSelectedFinalId]=useState("");
@@ -211,8 +220,10 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   // Preserve loaded games while navigating; confirmed channels persist on the server.
   const manualTransmissionRefresh=useRef(false);
   const games = useQuery({
-    queryKey:["vitrine-sports-v8",authenticatedUser.id,sport,day,ufcPremium],
+    queryKey:["vitrine-sports-v9",authenticatedUser.id,sport,day,ufcPremium],
+    enabled:!ufcPremium||!!weekSaturday,
     queryFn:async()=>{
+      if(ufcPremium&&!weekSaturday)throw Error("Não há evento UFC disponível nesta semana.");
       const refreshTransmissions=manualTransmissionRefresh.current;
       manualTransmissionRefresh.current=false;
       const response=await load({data:{date:day,refreshTransmissions,sport,ufcPreview:ufcPremium}});
@@ -235,9 +246,9 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   )||null,[finishedMatches,selectedFinalId]);
   // Preserve all verified FTWB fixtures, even if an image host cannot
   // serve the real crest. The PNG renders a neutral initials badge instead.
-  const sourceMatches=useMemo(()=>posterMode==="finished"
+  const sourceMatches=useMemo(()=>ufcPremium?availableUfcBouts(games.isSuccess?(games.data?.matches??[]):[],weekSaturday):posterMode==="finished"
     ?(selectedFinal?[selectedFinal]:[])
-    :(games.data?.matches??[]),[games.data,posterMode,selectedFinal]);
+    :(games.data?.matches??[]),[games.data,games.isSuccess,ufcPremium,weekSaturday,posterMode,selectedFinal]);
   const [validatedPhotos,setValidatedPhotos]=useState<Record<string,boolean>>({});
   useEffect(()=>{
     let mounted=true;
@@ -326,10 +337,10 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const backgroundIdentity=basketballBackground?(basketballTemplate.data?.updatedAt?[basketballTemplate.data.updatedAt,basketballTemplate.data.bytes,basketballTemplate.data.background?.type]:basketballBackground):"";
   const finalIdentity=finalBackground?(finalTemplate.data?.updatedAt?[finalTemplate.data.updatedAt,finalTemplate.data.bytes,finalTemplate.data.background?.type]:finalBackground):"";
   const relevantPhotos=(!squareArt&&!cardsArt&&!diaArt&&!agendaArt&&!finalMode)?validatedPhotos:null;
-  const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo;
+  const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&(!ufcPremium||!!weekSaturday&&games.isSuccess&&sourceMatches.length>0);
   // Scope never crosses account, date, model, color or reseller identity.
   // The group key excludes transient provider metadata for the player models.
-  const viewScope=JSON.stringify({version:ufcPremium?"ufc-premium-admin-v7":agendaArt?"basket-agenda-bg-v3":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,ufcPremium});
+  const viewScope=JSON.stringify({version:ufcPremium?"ufc-premium-admin-weekly-v8":agendaArt?"basket-agenda-bg-v3":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,ufcPremium});
   const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,transparentLogo,logoWarning:logoResult.data?.warning||""});
   const signatureOf=(group:FootballMatch[])=>{
     const inputs=(cardsArt||diaArt||agendaArt)?group.map(m=>({
@@ -471,7 +482,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   // When a background/crest query is briefly unavailable, keep the existing
   // cards in the same view, without letting users export stale files.
   const retainedCount=Object.entries(preparedExports).reduce((n,[index,item])=>item.scope===viewScope?Math.max(n,Number(index)+1):n,0);
-  const displayCount=canPrepare?groups.length:Math.max(groups.length,retainedCount);
+  const displayCount=ufcPremium?groups.length:canPrepare?groups.length:Math.max(groups.length,retainedCount);
   async function retryExport(index:number){
     if(!canPrepare){toast.info("Preparando os dados para a arte.");return;}
     if(retrying!==null||!signatures[index])return;
@@ -547,7 +558,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
           <div className="space-y-1"><p className="text-xs text-slate-300">{ufc?(day===tomorrow()?"Eventos de amanhã":day===today()?"Eventos de hoje":"Eventos de "+day.split("-").reverse().join("/")):posterMode==="finished"?"Resultados finais confirmados":day===tomorrow()?"Jogos de amanhã":"Jogos de hoje"}</p>{games.isSuccess&&<p className="text-xs font-semibold text-sky-300">{games.data.fixtureCount} {games.data.fixtureCount===1?(ufc?"luta/evento":"jogo"):(ufc?"lutas/eventos":"jogos")}</p>}{games.isSuccess&&<p className="text-xs text-slate-300">Atualizado: {new Date(games.data.checkedAt).toLocaleString("pt-BR")}</p>}</div>
           <Button type="button" variant="outline" disabled={games.isFetching}
             className="h-10 rounded-xl border-sky-400/30 bg-sky-400/10 text-sky-100 hover:bg-sky-400/20"
-            onClick={()=>{ manualTransmissionRefresh.current=true; void games.refetch(); }}>
+            onClick={()=>{if(ufcPremium&&!weekSaturday)return; manualTransmissionRefresh.current=true; void games.refetch(); }}>
             <RefreshCw size={16} className={games.isFetching?"mr-2 animate-spin":"mr-2"}/>
             {games.isFetching?"Atualizando...":posterMode==="finished"?"Atualizar resultados":"Atualizar eventos"}
           </Button>
@@ -555,7 +566,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         <details className="group rounded-xl border border-sky-400/15 bg-slate-950/20 px-3 py-2 text-xs text-slate-300">
           <summary className="cursor-pointer font-semibold text-sky-200">Detalhes da ferramenta</summary>
           <p className="mt-2 leading-relaxed">
-            {spotlight?"Artes individuais dos principais confrontos. PNG em 2160 × 2880 pixels.":cardsArt?"Modelo Cards com Jogador: até 5 jogos por arte, com o craque do jogo principal colocado automaticamente. PNG em 2160 × 3200 pixels.":diaArt?"Modelo Jogos do Dia: até 5 jogos por arte, com o jogador do jogo principal de frente e em destaque. PNG em 2160 × 3200 pixels.":agendaArt?"Agenda de Jogos: até 5 jogos por arte, com um jogador do jogo principal. PNG em 2160 × 2880 pixels.":footballArena?"Até 8 jogos por arte. PNG em 3240 × 3546 pixels.":basketball?"Até 3 eventos por arte. PNG em 3240 × 3240 pixels.":posterMode==="finished"
+            {ufcPremium?"Agenda UFC da semana, até 4 lutas por arte. PNG em 2160 × 2880 pixels.":spotlight?"Artes individuais dos principais confrontos. PNG em 2160 × 2880 pixels.":cardsArt?"Modelo Cards com Jogador: até 5 jogos por arte, com o craque do jogo principal colocado automaticamente. PNG em 2160 × 3200 pixels.":diaArt?"Modelo Jogos do Dia: até 5 jogos por arte, com o jogador do jogo principal de frente e em destaque. PNG em 2160 × 3200 pixels.":agendaArt?"Agenda de Jogos: até 5 jogos por arte, com um jogador do jogo principal. PNG em 2160 × 2880 pixels.":footballArena?"Até 8 jogos por arte. PNG em 3240 × 3546 pixels.":basketball?"Até 3 eventos por arte. PNG em 3240 × 3240 pixels.":posterMode==="finished"
               ?"A arte usa um placar final confirmado e identifica os dois times."
               :todayLayout==="grid"
                 ?"Modelo Grade: até 10 jogos em duas colunas. A arte PNG tem 2160 × 2700 pixels."
@@ -585,8 +596,8 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       {logoResult.isFetching&&<p role="status" className="text-xs text-muted-foreground">Preparando a logo para exportação…</p>}
       {logoResult.data?.warning&&<p role="alert" className="text-xs text-amber-400">{logoResult.data.warning}</p>}
     </Card>
-    {ufc&&adminAccess.data===true&&<Card className="space-y-2 p-4"><strong>Administrador · UFC Premium (teste)</strong><div className="flex flex-wrap gap-2"><Button variant={ufcLab?"default":"outline"} onClick={()=>setUfcLab(true)}>Novo modelo</Button><Button variant={!ufcLab?"default":"outline"} onClick={()=>setUfcLab(false)}>Modelo atual</Button></div>{ufcPremium&&<label className="block text-sm">Data do evento<select value={day} onChange={e=>setDay(e.target.value)} className="ml-2 rounded-md border bg-background p-2">{nextDays.map(d=><option key={d} value={d}>{new Date(d+"T12:00:00-03:00").toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"2-digit",timeZone:"America/Fortaleza"})}</option>)}</select></label>}{ufcPremium&&games.isSuccess&&<p className="text-xs text-muted-foreground">{sourceMatches.length} lutas · {sourceMatches.filter(m=>!!m.homeBadge&&!!m.awayBadge).length} com duas fotos informadas · {sourceMatches.filter(m=>[m.homeBadge,m.awayBadge].every(u=>!!u&&(/^data:image\//i.test(u)||!!crestMedia.images[u]))).length} com fotos carregadas. {sourceMatches.find(m=>m.eventVenue)?.eventVenue||"Local a confirmar"}</p>}</Card>}
-    {ufc&&<div className="grid grid-cols-2 gap-2"><Button variant={day===today()?"default":"outline"} onClick={()=>setDay(today())}>Hoje</Button><Button variant={day===tomorrow()?"default":"outline"} onClick={()=>setDay(tomorrow())}>Amanhã</Button></div>}
+    {ufc&&adminAccess.data===true&&<Card className="space-y-2 p-4"><strong>Administrador · UFC Premium (teste)</strong><div className="flex flex-wrap gap-2"><Button variant={ufcLab?"default":"outline"} onClick={()=>setUfcLab(true)}>Novo modelo</Button><Button variant={!ufcLab?"default":"outline"} onClick={()=>setUfcLab(false)}>Modelo atual</Button></div>{ufcPremium&&<p className="text-sm text-muted-foreground">{weekSaturday?"Agenda automática da semana · sábado, "+weekSaturday.split("-").reverse().join("/"):"Semana encerrada. A próxima consulta começa na segunda-feira."}</p>}{ufcPremium&&games.isSuccess&&<p className="text-xs text-muted-foreground">{sourceMatches.length} lutas · {sourceMatches.filter(m=>!!m.homeBadge&&!!m.awayBadge).length} com duas fotos informadas · {sourceMatches.filter(m=>[m.homeBadge,m.awayBadge].every(u=>!!u&&(/^data:image\//i.test(u)||!!crestMedia.images[u]))).length} com fotos carregadas. {sourceMatches.find(m=>m.eventVenue)?.eventVenue||"Local a confirmar"}</p>}</Card>}
+    {ufc&&!ufcPremium&&<div className="grid grid-cols-2 gap-2"><Button variant={day===today()?"default":"outline"} onClick={()=>setDay(today())}>Hoje</Button><Button variant={day===tomorrow()?"default":"outline"} onClick={()=>setDay(tomorrow())}>Amanhã</Button></div>}
     {!basketball&&<div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Tipo de arte de futebol">
       <Button type="button" role="tab" aria-selected={posterMode==="today"&&day===today()}
         className="h-auto min-h-12 min-w-0 whitespace-normal rounded-xl px-2 py-2 text-center text-xs leading-tight sm:text-sm"
@@ -708,17 +719,19 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         A arte usará este placar sem alterações.
       </p>}
     </Card>}
-    {games.isPending&&<Card className="p-8 text-center">Consultando eventos de hoje…</Card>}
-    {games.isError&&<Card className="p-8 text-center text-destructive" role="alert">
+    {ufcPremium&&!weekSaturday&&<Card className="p-8 text-center">Nenhuma arte UFC disponível. A agenda da próxima semana abre na segunda-feira.</Card>}
+    {games.isPending&&(!ufcPremium||!!weekSaturday)&&<Card className="p-8 text-center">{ufcPremium?"Consultando as lutas de sábado…":"Consultando eventos de hoje…"}</Card>}
+    {games.isError&&(!ufcPremium||!!weekSaturday)&&<Card className="p-8 text-center text-destructive" role="alert">
       {games.error instanceof Error?games.error.message:"Não foi possível consultar os jogos de hoje."}
     </Card>}
-    {!spotlight&&(!squareArt||footballArena&&!!basketballBackground)&&games.isSuccess&&crestsReady&&posterMode==="today"&&displayCount===0&&<Card className="p-8 text-center">
+    {!ufcPremium&&!spotlight&&(!squareArt||footballArena&&!!basketballBackground)&&games.isSuccess&&crestsReady&&posterMode==="today"&&displayCount===0&&<Card className="p-8 text-center">
       {agendaArt?"Nenhum jogo com os dois escudos e transmissão confirmada disponível para esta data.":"A fonte de jogos não retornou partidas das competições selecionadas para esta data. Toque em Atualizar eventos para consultar novamente."}
     </Card>}
     {games.isSuccess&&posterMode==="finished"&&finishedMatches.length>0&&!selectedFinal&&
       <Card className="p-8 text-center text-muted-foreground">
         Escolha um dos jogos finalizados acima para gerar o novo banner Fim de Jogo.
       </Card>}
+    {ufcPremium&&!!weekSaturday&&games.isSuccess&&!sourceMatches.length&&<Card className="p-8 text-center">Nenhuma luta confirmada para este sábado. As artes serão disponibilizadas automaticamente quando a API confirmar o evento desta semana.</Card>}
     {!spotlight&&displayCount>0&&<div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
       {Array.from({length:displayCount},(_,index)=><Card className="min-w-0 overflow-hidden p-3 sm:p-4"
         key={viewScope+":"+index}>
@@ -745,7 +758,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
             className="mx-auto block h-auto w-full max-w-[550px] rounded-xl"
             style={{aspectRatio:ufcPremium?"3 / 4":footballArena?"1080 / 1182":agendaArt?"3 / 4":basketball?"1 / 1":cardsArt||diaArt?"1080 / 1600":"4 / 5",objectFit:"contain"}}/>
           :<div className="mx-auto flex w-full max-w-[550px] items-center justify-center rounded-xl bg-slate-950/80 px-5 text-center text-sm text-slate-300"
-              style={{aspectRatio:footballArena?"1080 / 1182":agendaArt?"3 / 4":basketball?"1 / 1":cardsArt||diaArt?"1080 / 1600":"4 / 5"}}>
+              style={{aspectRatio:ufcPremium?"3 / 4":footballArena?"1080 / 1182":agendaArt?"3 / 4":basketball?"1 / 1":cardsArt||diaArt?"1080 / 1600":"4 / 5"}}>
               {prepareErrors[index]?"Não foi possível preparar a prévia. Verifique o erro acima e tente novamente.":"Gerando a mesma imagem de alta resolução usada no download e no Telegram…"}
             </div>}
       </Card>)}
