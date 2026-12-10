@@ -58,15 +58,29 @@ function playerScore(p){
  return (/forward|striker|attacker|winger/.test(pos)?40:/attacking midfield/.test(pos)?25:/midfield/.test(pos)?10:0)
   +({"10":22,"9":20,"7":16,"11":12}[p.num]||0)+Math.min(30,p.loved*3);
 }
-async function playerImage(env,home,away){
+const pickKey=(h,a)=>"players/v1/pick/"+[h,a].map(t=>canon(t).replace(/ /g,"-").slice(0,60)).join("__")+".json";
+async function headOnlySet(env){const o=await env.ASSETS.get("players/v1/headonly.json");const v=o?await o.json().catch(()=>[]):[];return new Set(Array.isArray(v)?v.map(String):[]);}
+async function playerImage(env,home,away,reject){
  if(!env.THESPORTSDB_API_KEY)return {status:503,error:"Chave do TheSportsDB não configurada."};
  const teams=[home,away].map(v=>String(v||"").trim().slice(0,80)).filter(v=>v.length>=2);
- if(!teams.length)return {status:400,error:"Times inválidos."};
- let best=null;
+ if(teams.length!==2)return {status:400,error:"Times inválidos."};
+ const bad=await headOnlySet(env);
+ // A cutout reported as "head only" by the renderer is never used again, for anybody.
+ if(reject&&/^\d{1,12}$/.test(reject)&&!bad.has(reject)){bad.add(reject);await env.ASSETS.put("players/v1/headonly.json",JSON.stringify([...bad].slice(-3000)),{httpMetadata:{contentType:"application/json"}});}
+ const pk=pickKey(teams[0],teams[1]);
+ let all=[],complete=true;
  for(const [i,t] of teams.entries()){
-  for(const p of await rosterFor(env,t).catch(e=>{diag(env,"roster "+t,e);return [];})){const sc=playerScore(p)+(i===0?1:0);if(!best||sc>best.sc)best={...p,sc};}
+  try{for(const p of await rosterFor(env,t))all.push({...p,sc:playerScore(p)+(i===0?1:0)});}
+  catch(e){complete=false;await diag(env,"roster "+t,e);}
  }
+ all=all.filter(p=>!bad.has(p.id)).sort((x,y)=>y.sc-x.sc||x.id.localeCompare(y.id));
+ // Same game → same player every time: the first good choice is saved.
+ let best=null;
+ const saved=await env.ASSETS.get(pk);
+ if(saved){const v=await saved.json().catch(()=>null);best=all.find(p=>p.id===String(v?.id))||null;}
+ if(!best)best=all[0]||null;
  if(!best)return {status:404,error:"Nenhum jogador com foto para este jogo."};
+ if(complete)await env.ASSETS.put(pk,JSON.stringify({id:best.id,name:best.name,at:Date.now()}),{httpMetadata:{contentType:"application/json"}});
  const ik="players/v1/img/"+best.id.replace(/\D/g,"")+".png";
  let obj=await env.ASSETS.get(ik);
  if(!obj){
@@ -78,13 +92,13 @@ async function playerImage(env,home,away){
   await env.ASSETS.put(ik,buf,{httpMetadata:{contentType:type}});
   obj=await env.ASSETS.get(ik);
  }
- return {obj,name:best.name};
+ return {obj,name:best.name,id:best.id};
 }
 async function playerResponse(env,req,h){
  const u=new URL(req.url);
- const r=await playerImage(env,u.searchParams.get("home"),u.searchParams.get("away"));
+ const r=await playerImage(env,u.searchParams.get("home"),u.searchParams.get("away"),u.searchParams.get("reject")||"");
  if(!r.obj)return Response.json({error:r.error},{status:r.status,headers:h});
- return new Response(r.obj.body,{headers:{...h,"content-type":r.obj.httpMetadata?.contentType||"image/png","x-player":encodeURIComponent(r.name),"Access-Control-Expose-Headers":"x-player"}});
+ return new Response(r.obj.body,{headers:{...h,"content-type":r.obj.httpMetadata?.contentType||"image/png","x-player":encodeURIComponent(r.name),"x-player-id":r.id,"Access-Control-Expose-Headers":"x-player, x-player-id"}});
 }
 export default {async fetch(req,env){
  const origin=req.headers.get("origin")||"";const h={"Access-Control-Allow-Origin":origins.has(origin)?origin:"https://streammonitor.site","Access-Control-Allow-Methods":"GET, PUT, OPTIONS","Access-Control-Allow-Headers":"authorization, apikey, content-type","Vary":"Origin","Cache-Control":"private, no-store"};

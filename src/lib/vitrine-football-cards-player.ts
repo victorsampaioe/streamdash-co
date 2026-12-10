@@ -14,15 +14,40 @@ export function cardsColorOf(theme: string): CardsColor | null {
   return m ? (m[1] as CardsColor) : null;
 }
 
-/** Main player (PNG without background) of the featured game, or null: the art then goes out without a player. */
-export async function fetchCardsPlayer(match: FootballMatch, headers: Record<string, string>): Promise<{ image: string; name: string; team: string } | null> {
+function toDataUrl(blob: Blob): Promise<string> {
+  return new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => fail(Error("img")); r.readAsDataURL(blob); });
+}
+/** True when the cutout is only a head (narrow neck at the bottom) instead of head and torso. */
+export async function looksHeadOnly(src: string): Promise<boolean> {
   try {
-    const q = new URLSearchParams({ home: match.home, away: match.away });
-    const res = await fetch(`${ENDPOINT}?${q}`, { headers, cache: "no-store", signal: AbortSignal.timeout(25000) });
-    const type = res.headers.get("content-type") || "";
-    if (!res.ok || !/^image\//.test(type)) return null;
-    const blob = await res.blob();
-    const image = await new Promise<string>((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => fail(Error("img")); r.readAsDataURL(blob); });
-    return { image, name: decodeURIComponent(res.headers.get("x-player") || ""), team: "" };
-  } catch { return null; }
+    const img = new Image(); img.src = src; await img.decode();
+    const k = Math.min(1, 200 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const x = c.getContext("2d", { willReadFrequently: true })!; x.drawImage(img, 0, 0, c.width, c.height);
+    const d = x.getImageData(0, 0, c.width, c.height).data, rows: number[] = [];
+    for (let y = 0; y < c.height; y++) { let n = 0; for (let i = 0; i < c.width; i++) if (d[(y * c.width + i) * 4 + 3] > 40) n++; if (n) rows.push(n); }
+    if (rows.length < 10) return true;
+    const max = Math.max(...rows), tail = rows.slice(-Math.max(2, Math.round(rows.length * 0.05)));
+    return tail.reduce((a, b) => a + b, 0) / tail.length < max * 0.6;
+  } catch { return false; }
+}
+
+/** Main player (PNG without background) of the featured game, or null: the art then goes out without a player.
+ * The worker keeps the choice fixed per game; a head-only cutout is reported once and replaced for everybody. */
+export async function fetchCardsPlayer(match: FootballMatch, headers: Record<string, string>): Promise<{ image: string; name: string; team: string } | null> {
+  let reject = "";
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const q = new URLSearchParams({ home: match.home, away: match.away });
+      if (reject) q.set("reject", reject);
+      const res = await fetch(`${ENDPOINT}?${q}`, { headers, cache: "no-store", signal: AbortSignal.timeout(25000) });
+      const type = res.headers.get("content-type") || "";
+      if (!res.ok || !/^image\//.test(type)) return null;
+      const image = await toDataUrl(await res.blob());
+      const id = res.headers.get("x-player-id") || "";
+      if (id && await looksHeadOnly(image)) { reject = id; continue; }
+      return { image, name: decodeURIComponent(res.headers.get("x-player") || ""), team: "" };
+    } catch { return null; }
+  }
+  return null;
 }
