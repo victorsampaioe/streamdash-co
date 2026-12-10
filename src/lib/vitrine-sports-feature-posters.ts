@@ -36,11 +36,13 @@ async function canvasFor(opts: Opts, h = H) {
   const ctx = c.getContext("2d")!; ctx.scale(k, k); ctx.imageSmoothingQuality = "high";
   return { c, ctx, k };
 }
-async function paintBackground(ctx: CanvasRenderingContext2D, opts: Opts, recolor = false, H = 1350, shadeBg = true) {
+async function paintBackground(ctx: CanvasRenderingContext2D, opts: Opts, recolor = false, H = 1350, shadeBg = true, preserveFrame = false) {
   const bg = opts.background ? await decode(opts.background).catch(() => null) : null;
   if (bg) {
     const s = Math.max(W / bg.naturalWidth, H / bg.naturalHeight), iw = bg.naturalWidth * s, ih = bg.naturalHeight * s;
-    ctx.drawImage(bg, (W - iw) / 2, H - ih, iw, ih);
+    // Owner-approved basketball backgrounds have a complete border: keep all four edges.
+    if (preserveFrame) ctx.drawImage(bg, 0, 0, W, H);
+    else ctx.drawImage(bg, (W - iw) / 2, H - ih, iw, ih);
     if (recolor) { ctx.save(); ctx.globalCompositeOperation = "color"; ctx.fillStyle = opts.accent; ctx.globalAlpha = 0.75; ctx.fillRect(0, 0, W, H); ctx.restore(); }
   } else {
     const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, shade(opts.accent, 0.18)); g.addColorStop(1, shade(opts.accent, 0.45));
@@ -232,7 +234,7 @@ export async function renderBasketballAgendaPoster(opts: Opts): Promise<string> 
   const H = HB;
   const { c, ctx, k } = await canvasFor(opts, H);
   const accent = opts.accent, glow = shade(accent, 1.35);
-  if (opts.background) await paintBackground(ctx, opts, false, H, false);
+  if (opts.background) await paintBackground(ctx, opts, false, H, false, true);
   else { ctx.save(); ctx.scale(1, H / 1350); paintArena(ctx, accent); ctx.restore(); }
   // Games fill the lower part edge to edge; rows grow when there are fewer games.
   const games = opts.games.slice(0, FEATURE_MAX_GAMES), n = Math.max(1, games.length);
