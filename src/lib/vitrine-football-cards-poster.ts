@@ -114,8 +114,15 @@ export async function renderCardsPlayerPoster(opts: {
       const box = opaqueBox(img), top = 28, bottom = cardsTop + 90, maxW = 600;
       const sc = Math.min((bottom - top) / box.h, maxW / box.w), dw = box.w * sc, dh = box.h * sc;
       const x = Math.max(515, Math.min(W - dw * 0.94, 800 - dw / 2));
+      // Fade the bottom of the cutout so it melts into the background instead of ending in a hard line.
+      const off = document.createElement("canvas"); off.width = Math.max(1, Math.round(dw * k)); off.height = Math.max(1, Math.round(dh * k));
+      const o = off.getContext("2d")!; o.scale(k, k);
+      o.drawImage(img, box.x, box.y, box.w, box.h, 0, 0, dw, dh);
+      const fade = o.createLinearGradient(0, dh - 190, 0, dh - 44);
+      fade.addColorStop(0, "rgba(0,0,0,0)"); fade.addColorStop(1, "rgba(0,0,0,1)");
+      o.globalCompositeOperation = "destination-out"; o.fillStyle = fade; o.fillRect(0, dh - 190, dw, 190);
       ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 45;
-      ctx.drawImage(img, box.x, box.y, box.w, box.h, x, bottom - dh, dw, dh);
+      ctx.drawImage(off, x, bottom - dh, dw, dh);
       ctx.restore();
     }
   }
