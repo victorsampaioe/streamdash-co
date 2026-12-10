@@ -43,3 +43,16 @@ it("seats the entire original cutout on the card base without a visible bottom g
   expect(d.w/d.h).toBeCloseTo(b.w/b.h);
  }
 });
+
+it("keeps broad shoulders inside both main-event and continuation slots",()=>{
+ for(const slot of [{x:58,y:476,w:430,h:290},{x:66,y:820,w:382,h:108},{x:58,y:410,w:398,h:224}]){
+  for(const b of [{w:640,h:320},{w:300,h:600},{w:500,h:490}]){
+   const d=fitUfcPortrait(b,slot,4,0);
+   expect(d.x).toBeGreaterThanOrEqual(slot.x+4-.001);
+   expect(d.x+d.w).toBeLessThanOrEqual(slot.x+slot.w-4+.001);
+   expect(d.y).toBeGreaterThanOrEqual(slot.y+4-.001);
+   expect(d.y+d.h).toBeCloseTo(slot.y+slot.h);
+   expect(d.w/d.h).toBeCloseTo(b.w/b.h);
+  }
+ }
+});

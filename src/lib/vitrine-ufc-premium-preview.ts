@@ -57,7 +57,16 @@ export async function renderUfcPremiumPreview(o:Opts):Promise<File>{
  const pill=(a:number,b:number,w:number,h:number,light=false)=>{rr(x,a,b,w,h,h/2);x.fillStyle=light?gradient(a,b,a,b+h,[[0,"#ffffff"],[.5,"#dedee0"],[1,"#96969b"]]):gradient(a,b,a,b+h,[[0,"#e12630"],[1,"#7a0d15"]]);x.fill();x.strokeStyle=light?"#e7e7e8":"#f15e64";x.lineWidth=1.5;x.stroke();};
  const portrait=(src:string,px:number,py:number,pw:number,ph:number,flush=false)=>{
   const pic=photos.get(src);if(!pic)return;
-  const b=opaqueBox(pic),d=fitUfcPortrait(b,{x:px,y:py,w:pw,h:ph},flush?3:7,flush?0:7);
+  // opaqueBox uses a downscaled alpha scan: expand horizontally so fine
+  // shoulder edges and hair are never lost to its approximate bounds.
+  const bounds=opaqueBox(pic);
+  const extra=Math.max(3,Math.ceil(pic.naturalWidth*.025));
+  const left=Math.max(0,Math.floor(bounds.x)-extra);
+  const right=Math.min(pic.naturalWidth,Math.ceil(bounds.x+bounds.w)+extra);
+  const top=Math.max(0,Math.floor(bounds.y)-extra);
+  const bottom=Math.min(pic.naturalHeight,Math.ceil(bounds.y+bounds.h));
+  const b={x:left,y:top,w:right-left,h:bottom-top};
+  const d=fitUfcPortrait(b,{x:px,y:py,w:pw,h:ph},flush?4:7,flush?0:7);
   x.save();x.imageSmoothingQuality="high";
   x.drawImage(pic,b.x,b.y,b.w,b.h,d.x,d.y,d.w,d.h);
   x.restore();
@@ -112,9 +121,18 @@ export async function renderUfcPremiumPreview(o:Opts):Promise<File>{
   pill(345,y+15,390,41);text("LUTA PRINCIPAL",540,y+36,365,25,"#fff","900",true);
   fighterName(m.home,277,y+87,420,39);fighterName(m.away,803,y+87,420,39);
   x.fillStyle="#d82730";x.fillRect(122,y+111,310,3);x.fillRect(648,y+111,310,3);
-  portrait(m.homeBadge,78,y+125,398,244);portrait(m.awayBadge,604,y+125,398,244);
-  text("VS",540,y+240,118,73,silver,"900",true,true);
-  const d=detail(m);if(d){pill(330,y+377,420,27,true);text(d,540,y+391,396,20,"#141415","800");}
+  // Same lower baseline for both fighters, with the full shoulders inside
+  // their independent wide slots. Keep the central VS/category clear.
+  x.save();rr(x,46,y+2,988,410,24);x.clip();
+  portrait(m.homeBadge,58,y+122,430,290,true);
+  portrait(m.awayBadge,592,y+122,430,290,true);
+  x.restore();
+  x.save();rr(x,44,y,992,414,26);x.lineWidth=2;x.strokeStyle="#d94a50";x.stroke();x.restore();
+  text("VS",540,y+236,100,65,silver,"900",true,true);
+  const d=detail(m);if(d){
+   // The category remains in the centre, never over a shoulder.
+   text(d,540,y+363,104,19,"#e3e3e5","800");
+  }
   top=y+428;
  }
  const secondary=hasMain?rows.slice(1):rows;
@@ -136,7 +154,7 @@ export async function renderUfcPremiumPreview(o:Opts):Promise<File>{
    text("CARD",540,y+24,176,19,"#f4787e","800");
    text("PRINCIPAL",540,y+46,176,19,"#f4787e","800");
   }else text(stage,540,nameY,172,hasMain?15:20,"#f4787e","800");
-  const photoTop=y+(hasMain?38:60),photoW=hasMain?276:352;
+  const photoTop=y+(hasMain?38:60),photoW=hasMain?382:398;
   // Seat each original cutout directly on the lower inner border. Clip only
   // to the card silhouette, not to an estimated head or torso rectangle.
   x.save();rr(x,46,y+2,988,rowH-4,17);x.clip();
