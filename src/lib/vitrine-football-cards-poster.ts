@@ -143,9 +143,11 @@ export async function renderCardsPlayerPoster(opts: {
     ctx.fillStyle = "#1a1206"; ctx.font = "900 22px Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("★ DESTAQUE", 165, fy + 21);
     ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 10; ctx.fillStyle = "#fff"; ctx.textAlign = "left";
     const line = `${footballTeamNamePtBR(featured.home)} x ${footballTeamNamePtBR(featured.away)}`;
-    const fs = fitText(ctx, line, 440, 36); ctx.font = `900 ${fs}px Arial, sans-serif`; ctx.fillText(line, 62, fy + 72);
-    ctx.font = "700 24px Arial, sans-serif"; ctx.fillStyle = "#eef0f6";
-    ctx.fillText(`${leaguePt(featured.league)} · ${/^\d{2}:\d{2}$/.test(featured.time || "") ? featured.time : ""}`.replace(/ · $/, ""), 62, fy + 108);
+    const fs = fitText(ctx, line, 430, 36); ctx.font = `900 ${fs}px Arial, sans-serif`; ctx.fillText(line, 62, fy + 72);
+    // Long competition names ("FIFA Intercontinental Cup - Quartas de Final") must stay clear of the player.
+    const sub = `${leaguePt(featured.league)} · ${/^\d{2}:\d{2}$/.test(featured.time || "") ? featured.time : ""}`.replace(/ · $/, "");
+    ctx.fillStyle = "#eef0f6"; ctx.font = `700 ${fitText(ctx, sub, 430, 24, "700")}px Arial, sans-serif`;
+    ctx.fillText(sub, 62, fy + 108);
     ctx.restore();
   }
 
