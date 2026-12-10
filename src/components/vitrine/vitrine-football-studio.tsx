@@ -106,7 +106,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const adminAccess=useQuery({queryKey:["vitrine-sports-admin",authenticatedUser.id],queryFn:()=>fetchHasAdminRole(authenticatedUser.id),staleTime:30000,retry:1});
   const ufc=sport==="ufc";
   const basketball=sport!=="football"; // shared fixed-background arena workflow
-  const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia">("classic");
+  const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia">("arena");
   const [posterMode,setPosterMode]=useState<"today"|"finished">(adminPreview?"finished":"today");
   const footballArena=sport==="football"&&posterMode==="today"&&(todayLayout==="arena"||todayLayout==="arena-purple"||todayLayout==="arena-red");
   const spotlight=sport==="football"&&posterMode==="today"&&todayLayout==="spotlight";

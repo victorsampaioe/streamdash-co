@@ -1,7 +1,7 @@
 import {useQuery} from "@tanstack/react-query";
 import {useEffect,useState} from "react";
 import {Dialog,DialogContent,DialogHeader,DialogTitle} from "@/components/ui/dialog";
-import {drawFootballArenaPng,drawFootballPngFallback} from "@/lib/vitrine-football-canvas-fallback";
+import {drawFootballArenaPng} from "@/lib/vitrine-football-canvas-fallback";
 import {offlineFootballFlag} from "@/lib/vitrine-football-offline-flags";
 import {prepareTransparentLogo} from "@/lib/vitrine-image";
 import {readArenaBackground} from "@/lib/vitrine-basketball-background-client";
@@ -10,8 +10,6 @@ import type {FootballMatch} from "@/lib/vitrine-football.functions";
 
 export type FootballModel="classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia";
 const MODELS=[
- {id:"classic",name:"Modelo 1 · Clássico",description:"Até 4 jogos por arte.",color:"#38bdf8"},
- {id:"grid",name:"Modelo 2 · Grade",description:"Até 10 jogos em 2 colunas.",color:"#38bdf8"},
  {id:"arena",name:"Modelo 3 · Arena Premium",description:"8 jogos por arte · 2 colunas.",color:"#38bdf8"},
  {id:"arena-purple",name:"Modelo 4 · Arena Roxa",description:"8 jogos por arte · 2 colunas.",color:"#d65bff"},
  {id:"arena-red",name:"Modelo 5 · Arena Vermelha",description:"8 jogos por arte · 2 colunas.",color:"#ff404c"},
@@ -19,9 +17,7 @@ const MODELS=[
  {id:"cards",name:"Modelo 7 · Cards com Jogador",description:"Até 5 jogos · craque do jogo principal.",color:"#ff404c"},
  {id:"dia",name:"Modelo 8 · Jogos do Dia",description:"Até 5 jogos · jogador em destaque.",color:"#8a2be2"},
 ] as const;
-const DEMO_POSTERS:Record<FootballModel,string>={
- classic:"/examples/futebol-20261117-01-eventos.jpg",
- grid:"/examples/futebol-20261117-02-jogos.jpg",
+const DEMO_POSTERS:Record<Exclude<FootballModel,"classic"|"grid">,string>={
  arena:"/examples/demo-arena-premium.jpg",
  "arena-purple":"/examples/demo-arena-roxa.jpg",
  "arena-red":"/examples/demo-arena-vermelha.jpg",
@@ -87,8 +83,7 @@ async function renderExamples(ids:FootballModel[],logo:string,background="",spot
   try{
    const data={matches:DEMO_MATCHES,day:DEMO_DAY,accent:"#146df2",logo,contact:"",name:"Stream Monitor",filename:"exemplo-"+id+".png"};
    let image:Blob;
-   if(id==="classic"||id==="grid")image=await drawFootballPngFallback({...data,kind:id==="grid"?"grid":"today"},true);
-   else if(id==="spotlight")image=await renderFootballSpotlightPoster(DEMO_MATCHES[0],{background:spotlightBackground,theme:"blue",day:DEMO_DAY,logo,contact:"",crestImages:Object.fromEntries(DEMO_MATCHES.flatMap(m=>[[m.homeBadge,m.homeBadge],[m.awayBadge,m.awayBadge]]))},0.5);
+   if(id==="spotlight")image=await renderFootballSpotlightPoster(DEMO_MATCHES[0],{background:spotlightBackground,theme:"blue",day:DEMO_DAY,logo,contact:"",crestImages:Object.fromEntries(DEMO_MATCHES.flatMap(m=>[[m.homeBadge,m.homeBadge],[m.awayBadge,m.awayBadge]]))},0.5);
    else image=await drawFootballArenaPng({...data,matches:DEMO_MATCHES.slice(0,8),basketballBackground:background,arenaTheme:id==="arena-purple"?"purple":id==="arena-red"?"red":"blue"},true);
    result[id]=await readDataUrl(image);
   }catch{/* Other models remain available if one asset cannot load. */}
@@ -102,10 +97,9 @@ export function FootballModelGallery({value,onChange,readOnly=false,hidden=[]}:{
  const spotlight=useQuery({queryKey:["football-demo-spotlight-background-v1"],queryFn:readFootballSpotlightDemoBackground,enabled:!readOnly,staleTime:600000,retry:1});
  const [arenaUrl,setArenaUrl]=useState("");
  useEffect(()=>{const blob=arena.data?.background;if(!blob){setArenaUrl("");return;}const url=URL.createObjectURL(blob);setArenaUrl(url);return()=>URL.revokeObjectURL(url);},[arena.data?.background]);
- const standard=useQuery({queryKey:["football-model-demo-standard-v1",Boolean(logo.data)],enabled:!!logo.data,queryFn:({signal})=>renderExamples(["classic","grid"],logo.data!,"","",signal),staleTime:Infinity,gcTime:600000});
  const arenas=useQuery({queryKey:["football-model-demo-arena-v1",arena.data?.updatedAt,Boolean(logo.data)],enabled:!readOnly&&!!logo.data&&!!arenaUrl,queryFn:({signal})=>renderExamples(["arena","arena-purple","arena-red"],logo.data!,arenaUrl,"",signal),staleTime:Infinity,gcTime:600000});
  const highlight=useQuery({queryKey:["football-model-demo-spotlight-v1",spotlight.dataUpdatedAt,Boolean(logo.data)],enabled:!readOnly&&!!logo.data&&!!spotlight.data,queryFn:({signal})=>renderExamples(["spotlight"],logo.data!,"",spotlight.data!,signal),staleTime:Infinity,gcTime:600000});
- const images={...standard.data,...arenas.data,...highlight.data};
+ const images={...arenas.data,...highlight.data};
  const [expanded,setExpanded]=useState<{src:string;title:string}|null>(null);
  return <div className="space-y-3">
   <div className="flex items-center gap-3 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3">
@@ -114,8 +108,8 @@ export function FootballModelGallery({value,onChange,readOnly=false,hidden=[]}:{
   </div>
   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" role="group" aria-label="Modelos disponíveis">
    {MODELS.filter(model=>!hidden.includes(model.id as FootballModel)).map(model=>{
-    const selected=!readOnly&&value===model.id,src=readOnly&&model.id!=="classic"&&model.id!=="grid"?DEMO_POSTERS[model.id]:images[model.id]||DEMO_POSTERS[model.id];
-    const state=model.id==="classic"||model.id==="grid"?standard:model.id==="spotlight"?highlight:arenas;
+    const selected=!readOnly&&value===model.id,src=readOnly?DEMO_POSTERS[model.id]:images[model.id]||DEMO_POSTERS[model.id];
+    const state=model.id==="spotlight"?highlight:arenas;
     const assetPending=logo.isPending||(model.id==="spotlight"?spotlight.isPending:model.id.startsWith("arena")?arena.isPending:false);
     return <button key={model.id} type="button" aria-pressed={selected} onClick={()=>{if(!readOnly)onChange(model.id);else if(src)setExpanded({src,title:model.name});}}
      className="min-w-0 overflow-hidden rounded-2xl border bg-background/50 p-2 text-left transition-colors hover:bg-sky-500/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 sm:p-3"

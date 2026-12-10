@@ -10,7 +10,7 @@ function Subscribe({label="Assinar agora",outline=false}:{label?:string;outline?
  return <Link to="/app/subscription" className={"inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition "+(outline?"border border-sky-400/35 text-sky-300 hover:bg-sky-500/10":"bg-blue-600 text-white hover:bg-blue-500")}>{label}<ArrowRight size={16}/></Link>
 }
 function ExampleGallery(){
- const [model,setModel]=useState<FootballModel>("classic");
+ const [model,setModel]=useState<FootballModel>("arena");
  const [expanded,setExpanded]=useState<{src:string;title:string}|null>(null);
  const examples=[
   {title:"Basquete",src:"/examples/demo-basquete.jpg",pending:false},
