@@ -69,38 +69,46 @@ export async function renderCardsPlayerPoster(opts: {
   ctx.restore();
   }
 
-  // Player (behind the cards so they cover the legs).
+  // Player (behind the cards so they cover the legs), large on the right.
   if (player?.image) {
     const img = await decode(player.image).catch(() => null);
     if (img) {
-      const glow = ctx.createRadialGradient(820, 380, 40, 820, 380, 420);
-      glow.addColorStop(0, "rgba(255,255,255,.35)"); glow.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.fillStyle = glow; ctx.fillRect(400, 0, 680, 800);
-      ctx.save(); ctx.shadowColor = "rgba(0,0,0,.55)"; ctx.shadowBlur = 40;
-      drawContain(ctx, img, 520, 0, 560, 700, true);
+      const glow = ctx.createRadialGradient(800, 360, 60, 800, 360, 470);
+      glow.addColorStop(0, "rgba(255,255,255,.32)"); glow.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = glow; ctx.fillRect(330, 0, 750, 820);
+      ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 45;
+      drawContain(ctx, img, 430, 10, 680, 740, true);
       ctx.restore();
     }
   }
-  // Header.
-  let headerY = 70;
+  // Header: optional brand logo, date pill, big title, featured game.
+  let y0 = 58;
   if (logo) {
     const l = await decode(logo).catch(() => null);
-    if (l) { drawContain(ctx, l, 60, 40, 240, 130); headerY = 200; }
+    if (l) { drawContain(ctx, l, 56, 34, 220, 110); y0 = 170; }
   }
-  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 14; ctx.fillStyle = "#fff"; ctx.textBaseline = "top"; ctx.textAlign = "left";
-  fitText(ctx, "JOGOS DE HOJE", 520, 92); ctx.fillText("JOGOS DE HOJE", 60, headerY);
   const date = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "long" })
-    .format(new Date(day + "T12:00:00-03:00")).replace("-feira", "").toUpperCase();
-  ctx.font = "800 34px Arial, sans-serif"; ctx.fillStyle = "#ffe1e1"; ctx.fillText(date, 62, headerY + 100);
+    .format(new Date(day + "T12:00:00-03:00")).replace("-feira", "").toUpperCase().replace(", ", "  •  ");
+  ctx.font = "900 28px Arial, sans-serif";
+  const dw = ctx.measureText(date).width + 48;
+  ctx.fillStyle = "#fff"; rr(ctx, 60, y0, dw, 52, 26); ctx.fill();
+  ctx.fillStyle = shade(accent, 0.75); ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(date, 84, y0 + 27);
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.65)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 4; ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#fff"; ctx.font = "italic 900 150px Arial, sans-serif"; fitText(ctx, "JOGOS", 470, 150, "900", "italic"); ctx.fillText("JOGOS", 52, y0 + 205);
+  ctx.font = "italic 900 92px Arial, sans-serif"; fitText(ctx, "DE HOJE", 470, 92, "900", "italic");
+  ctx.lineWidth = 4; ctx.strokeStyle = "#fff"; ctx.strokeText("DE HOJE", 58, y0 + 300); ctx.shadowColor = "transparent";
+  ctx.fillStyle = shade(accent, 0.55); ctx.fillText("DE HOJE", 58, y0 + 300);
   ctx.restore();
   if (featured) {
-    const label = `⭐ DESTAQUE: ${footballTeamNamePtBR(featured.home)} x ${footballTeamNamePtBR(featured.away)}`;
-    ctx.font = "900 26px Arial, sans-serif";
-    const size = fitText(ctx, label, 470, 26);
-    const w = Math.min(500, ctx.measureText(label).width + 44);
-    ctx.fillStyle = "rgba(0,0,0,.45)"; rr(ctx, 60, headerY + 160, w, 54, 27); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.textBaseline = "middle"; ctx.font = `900 ${size}px Arial, sans-serif`; ctx.fillText(label, 82, headerY + 188);
-    if (player?.name) { ctx.font = "900 34px Arial, sans-serif"; ctx.fillStyle = "#fff"; ctx.fillText(player.name.toUpperCase(), 64, headerY + 250); }
+    const fy = y0 + 336;
+    ctx.fillStyle = "#ffcf3f"; rr(ctx, 60, fy, 210, 40, 20); ctx.fill();
+    ctx.fillStyle = "#1a1206"; ctx.font = "900 22px Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("★ DESTAQUE", 165, fy + 21);
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 10; ctx.fillStyle = "#fff"; ctx.textAlign = "left";
+    const line = `${footballTeamNamePtBR(featured.home)} x ${footballTeamNamePtBR(featured.away)}`;
+    const fs = fitText(ctx, line, 440, 36); ctx.font = `900 ${fs}px Arial, sans-serif`; ctx.fillText(line, 62, fy + 72);
+    ctx.font = "700 24px Arial, sans-serif"; ctx.fillStyle = "#ffe0e0";
+    ctx.fillText(`${leaguePt(featured.league)} · ${/^\d{2}:\d{2}$/.test(featured.time || "") ? featured.time : ""}`.replace(/ · $/, ""), 62, fy + 108);
+    ctx.restore();
   }
 
   // Cards.
