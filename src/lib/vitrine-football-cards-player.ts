@@ -28,12 +28,25 @@ export async function looksHeadOnly(src: string): Promise<boolean> {
     for (let y = 0; y < c.height; y++) { let n = 0; for (let i = 0; i < c.width; i++) if (d[(y * c.width + i) * 4 + 3] > 40) n++; if (n) rows.push(n); }
     if (rows.length < 10) return true;
     const max = Math.max(...rows), tail = rows.slice(-Math.max(2, Math.round(rows.length * 0.05)));
-    return tail.reduce((a, b) => a + b, 0) / tail.length < max * 0.6;
+    if (tail.reduce((a, b) => a + b, 0) / tail.length < max * 0.6) return true; // head with a thin neck
+    // Head-and-shoulders portrait: the shoulders only start near the bottom. A bust/torso cutout widens early.
+    const sorted = rows.slice(Math.round(rows.length * 0.1), Math.max(Math.round(rows.length * 0.25), Math.round(rows.length * 0.1) + 1)).sort((a, b) => a - b);
+    const head = sorted[Math.floor(sorted.length / 2)] || 1;
+    const shoulder = rows.findIndex((n, i) => i > rows.length * 0.2 && n > head * 1.6);
+    return shoulder < 0 || shoulder / rows.length > 0.55;
   } catch { return false; }
 }
 
 /** Main player (PNG without background) of the featured game, or null: the art then goes out without a player.
  * The worker keeps the choice fixed per game; a head-only cutout is reported once and replaced for everybody. */
+/** Featured game = the most important game of the art that has a good player photo (up to 3 tried). */
+export async function pickCardsFeatured(ordered: FootballMatch[], headers: Record<string, string>) {
+  for (const m of ordered.slice(0, 3)) {
+    const player = await fetchCardsPlayer(m, headers);
+    if (player) return { featured: m, player };
+  }
+  return { featured: ordered[0], player: null };
+}
 export async function fetchCardsPlayer(match: FootballMatch, headers: Record<string, string>): Promise<{ image: string; name: string; team: string } | null> {
   let reject = "";
   for (let attempt = 0; attempt < 4; attempt++) {

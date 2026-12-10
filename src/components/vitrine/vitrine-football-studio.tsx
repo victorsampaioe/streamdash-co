@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {FootballPlayerSpotlightLab} from "@/components/vitrine/football-player-spotlight-lab";
 import {renderCardsPlayerPoster,splitCardsGames} from "@/lib/vitrine-football-cards-poster";
-import {fetchCardsPlayer,CARDS_THEMES,type CardsColor} from "@/lib/vitrine-football-cards-player";
+import {pickCardsFeatured,CARDS_THEMES,type CardsColor} from "@/lib/vitrine-football-cards-player";
 import {pickSpotlightMatches} from "@/components/vitrine/football-player-spotlight-lab";
 import {vitrineSession} from "@/lib/backend/selected/vitrine-session";
 import {FootballModelGallery,officialLogo,readDataUrl} from "@/components/vitrine/football-model-gallery";
@@ -374,8 +374,8 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     const matches=group;
     if(cardsArt){
       // Fully automatic: main game of this art + its main player (PNG without background), no choices.
-      const top=pickSpotlightMatches(group)[0]||group[0];
-      const player=await fetchCardsPlayer(top,(await vitrineSession()).headers);
+      const ordered=pickSpotlightMatches(group);
+      const {featured:top,player}=await pickCardsFeatured(ordered.length?ordered:group,(await vitrineSession()).headers);
       const look=CARDS_THEMES[cardsColor];
       const png=await renderCardsPlayerPoster({games:group,day,accent:look.accent,logo:transparentLogo,contact:brand.contact,
         crestImages:crestMedia.images,featured:top,player,background:look.background,scale:2,format:"image/png"});

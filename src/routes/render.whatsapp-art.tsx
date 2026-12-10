@@ -10,7 +10,7 @@ import type { FootballMatch } from "@/lib/vitrine-football.functions";
 import { pickSpotlightMatches, renderFootballSpotlightPoster, SPOTLIGHT_BACKGROUND_ENDPOINT } from "@/components/vitrine/football-player-spotlight-lab";
 import { footballTeamNamePtBR } from "@/lib/vitrine-football-ptbr";
 import { renderCardsPlayerPoster, splitCardsGames } from "@/lib/vitrine-football-cards-poster";
-import { fetchCardsPlayer, CARDS_THEMES, cardsColorOf } from "@/lib/vitrine-football-cards-player";
+import { pickCardsFeatured, CARDS_THEMES, cardsColorOf } from "@/lib/vitrine-football-cards-player";
 
 /**
  * Headless renderer for the daily WhatsApp arts. Opened only by the
@@ -114,8 +114,8 @@ function WhatsappArtRender() {
       for (const [i, group] of groups.entries()) {
         if (cards) {
           // "Cards com Jogador": main game of the art + its main player, chosen automatically.
-          const top = pickSpotlightMatches(group)[0] || group[0];
-          const player = await fetchCardsPlayer(top, { authorization: "WA " + t });
+          const ordered = pickSpotlightMatches(group);
+          const { featured: top, player } = await pickCardsFeatured(ordered.length ? ordered : group, { authorization: "WA " + t });
           const look = CARDS_THEMES[cardsColor];
           images.push(await renderCardsPlayerPoster({ games: group, day: b.day, accent: look.accent, logo, contact: b.brand.whatsapp || "",
             crestImages: crest, featured: top, player, background: look.background, scale: 1, format: "image/jpeg" }));
