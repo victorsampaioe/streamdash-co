@@ -111,7 +111,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const footballArena=sport==="football"&&posterMode==="today"&&(todayLayout==="arena"||todayLayout==="arena-purple"||todayLayout==="arena-red");
   const spotlight=sport==="football"&&posterMode==="today"&&todayLayout==="spotlight";
   const cardsArt=sport==="football"&&posterMode==="today"&&todayLayout==="cards";
-  // Modelo 8 (futebol "Jogos do Dia") and the basketball "Agenda": 4:5, full-body player chosen automatically.
+  // Modelo 8 (futebol "Jogos do Dia") and the basketball "Agenda": front-facing player chosen automatically.
   // Admin-only until the owner approves them (non-admins keep the previous basketball model).
   const newModelsAdmin=adminAccess.data===true;
   const diaArt=newModelsAdmin&&sport==="football"&&posterMode==="today"&&todayLayout==="dia";
@@ -393,14 +393,14 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     }
     if(diaArt||agendaArt){
       const ordered=pickSpotlightMatches(group);
-      const {player}=await pickCardsFeatured(ordered.length?ordered:group,(await vitrineSession()).headers,{sport:agendaArt?"basketball":"soccer",kind:"render"});
+      const {player}=await pickCardsFeatured(ordered.length?ordered:group,(await vitrineSession()).headers,{sport:agendaArt?"basketball":"soccer"});
       const look=CARDS_THEMES[cardsColor];
       const opts={games:group,day,accent:look.accent,logo:transparentLogo,contact:brand.contact,crestImages:crestMedia.images,player,
         background:agendaArt?look.basketBackground:look.background,scale:2,format:"image/png" as const};
       const png=await (agendaArt?renderBasketballAgendaPoster:renderFootballDiaPoster)(opts);
       const bin=atob(png.slice(png.indexOf(",")+1)),bytes=new Uint8Array(bin.length);
       for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
-      return {file:new File([new Blob([bytes],{type:"image/png"})],"stream-monitor-"+(agendaArt?"basquete-agenda":"futebol-jogos-do-dia")+"-"+day+"-arte-"+(index+1)+(agendaArt?"-2160x3840.png":"-2160x2700.png"),{type:"image/png"})};
+      return {file:new File([new Blob([bytes],{type:"image/png"})],"stream-monitor-"+(agendaArt?"basquete-agenda":"futebol-jogos-do-dia")+"-"+day+"-arte-"+(index+1)+(agendaArt?"-2160x3840.png":"-2160x3200.png"),{type:"image/png"})};
     }
     const featured=squareArt||posterMode==="finished"?undefined:group.find(match=>!!match.playerPhoto&&validatedPhotos[match.playerPhoto]===true);
     const trustedAsset=async(src:string,label:string)=>{
@@ -560,7 +560,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         <details className="group rounded-xl border border-sky-400/15 bg-slate-950/20 px-3 py-2 text-xs text-slate-300">
           <summary className="cursor-pointer font-semibold text-sky-200">Detalhes da ferramenta</summary>
           <p className="mt-2 leading-relaxed">
-            {spotlight?"Artes individuais dos principais confrontos. PNG em 2160 × 2880 pixels.":cardsArt?"Modelo Cards com Jogador: até 5 jogos por arte, com o craque do jogo principal colocado automaticamente. PNG em 2160 × 3200 pixels.":diaArt?"Modelo Jogos do Dia: até 5 jogos por arte, com o jogador de corpo inteiro do jogo principal. PNG em 2160 × 2700 pixels.":agendaArt?"Agenda de Jogos: até 5 jogos por arte, com um jogador do jogo principal. PNG em 2160 × 3840 pixels (formato status).":footballArena?"Até 8 jogos por arte. PNG em 3240 × 3546 pixels.":basketball?"Até 3 eventos por arte. PNG em 3240 × 3240 pixels.":posterMode==="finished"
+            {spotlight?"Artes individuais dos principais confrontos. PNG em 2160 × 2880 pixels.":cardsArt?"Modelo Cards com Jogador: até 5 jogos por arte, com o craque do jogo principal colocado automaticamente. PNG em 2160 × 3200 pixels.":diaArt?"Modelo Jogos do Dia: até 5 jogos por arte, com o jogador do jogo principal de frente e em destaque. PNG em 2160 × 3200 pixels.":agendaArt?"Agenda de Jogos: até 5 jogos por arte, com um jogador do jogo principal. PNG em 2160 × 3840 pixels (formato status).":footballArena?"Até 8 jogos por arte. PNG em 3240 × 3546 pixels.":basketball?"Até 3 eventos por arte. PNG em 3240 × 3240 pixels.":posterMode==="finished"
               ?"A arte usa um placar final confirmado e identifica os dois times."
               :todayLayout==="grid"
                 ?"Modelo Grade: até 10 jogos em duas colunas. A arte PNG tem 2160 × 2700 pixels."
@@ -772,12 +772,12 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         </p>}
         {readyFile(index)&&preparedExports[index]?.previewUrl?
           <img src={preparedExports[index].previewUrl}
-            alt={"Prévia exata da Arte "+(index+1)+(footballArena?" — PNG 3240 × 3546":agendaArt?" — PNG 2160 × 3840":basketball?" — PNG 3240 × 3240":cardsArt?" — PNG 2160 × 3200":" — PNG 2160 × 2700")}
+            alt={"Prévia exata da Arte "+(index+1)+(footballArena?" — PNG 3240 × 3546":agendaArt?" — PNG 2160 × 3840":basketball?" — PNG 3240 × 3240":cardsArt||diaArt?" — PNG 2160 × 3200":" — PNG 2160 × 2700")}
             data-testid="football-png-preview"
             className="mx-auto block h-auto w-full max-w-[550px] rounded-xl"
-            style={{aspectRatio:footballArena?"1080 / 1182":agendaArt?"9 / 16":basketball?"1 / 1":cardsArt?"1080 / 1600":"4 / 5",objectFit:"contain"}}/>
+            style={{aspectRatio:footballArena?"1080 / 1182":agendaArt?"9 / 16":basketball?"1 / 1":cardsArt||diaArt?"1080 / 1600":"4 / 5",objectFit:"contain"}}/>
           :<div className="mx-auto flex w-full max-w-[550px] items-center justify-center rounded-xl bg-slate-950/80 px-5 text-center text-sm text-slate-300"
-              style={{aspectRatio:footballArena?"1080 / 1182":agendaArt?"9 / 16":basketball?"1 / 1":cardsArt?"1080 / 1600":"4 / 5"}}>
+              style={{aspectRatio:footballArena?"1080 / 1182":agendaArt?"9 / 16":basketball?"1 / 1":cardsArt||diaArt?"1080 / 1600":"4 / 5"}}>
               {prepareErrors[index]?"Não foi possível preparar a prévia. Verifique o erro acima e tente novamente.":"Gerando a mesma imagem de alta resolução usada no download e no Telegram…"}
             </div>}
       </Card>)}

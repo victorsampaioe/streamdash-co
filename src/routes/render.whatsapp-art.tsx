@@ -129,7 +129,7 @@ function WhatsappArtRender() {
         if (feature) {
           const ordered = pickSpotlightMatches(group);
           const basket = b.sport === "basketball";
-          const { player } = await pickCardsFeatured(ordered.length ? ordered : group, { authorization: "WA " + t }, { sport: basket ? "basketball" : "soccer", kind: "render" });
+          const { player } = await pickCardsFeatured(ordered.length ? ordered : group, { authorization: "WA " + t }, { sport: basket ? "basketball" : "soccer" });
           const look = CARDS_THEMES[featureColor];
           images.push(await (basket ? renderBasketballAgendaPoster : renderFootballDiaPoster)({ games: group, day: b.day, accent: look.accent, logo,
             contact: b.brand.whatsapp || "", crestImages: crest, player, background: basket ? look.basketBackground : look.background, scale: 1, format: "image/jpeg" }));

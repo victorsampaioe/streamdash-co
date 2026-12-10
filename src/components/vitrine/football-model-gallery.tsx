@@ -17,7 +17,7 @@ const MODELS=[
  {id:"arena-red",name:"Modelo 5 · Arena Vermelha",description:"8 jogos por arte · 2 colunas.",color:"#ff404c"},
  {id:"spotlight",name:"Modelo 6 · Destaque da Rodada",description:"Artes individuais · 4 cores.",color:"#a78bfa"},
  {id:"cards",name:"Modelo 7 · Cards com Jogador",description:"Até 5 jogos · craque do jogo principal.",color:"#ff404c"},
- {id:"dia",name:"Modelo 8 · Jogos do Dia",description:"Até 5 jogos · jogador de corpo inteiro.",color:"#8a2be2"},
+ {id:"dia",name:"Modelo 8 · Jogos do Dia",description:"Até 5 jogos · jogador em destaque.",color:"#8a2be2"},
 ] as const;
 const DEMO_POSTERS:Record<FootballModel,string>={
  classic:"/examples/futebol-20261117-01-eventos.jpg",
