@@ -59,6 +59,9 @@ export type FootballMatch = {
   awayBadge: string;
   leagueBadge?: string;
   cardStartTime?: string;
+  eventTitle?: string;
+  eventVenue?: string;
+  fightDivision?: string;
   homeBadgeFallback?: string;
   awayBadgeFallback?: string;
   league: string;
@@ -269,20 +272,22 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
     leagues: z.array(z.string().max(70)).max(16).optional(),
     refreshTransmissions: z.boolean().optional(),
     sport: z.enum(["football","basketball","ufc"]).optional().default("football"),
+    ufcPreview: z.boolean().optional().default(false),
   }).parse(input))
   .handler(async ({data, context}) => {
     await requirePaidFeature(context);
+    if(data.ufcPreview){if(data.sport!=="ufc")throw Error("Modalidade inválida.");await requireFootballAdmin(context);}
     const bearer=getRequest()?.headers.get("authorization")||"";
     const publicKey=process.env.SUPABASE_PUBLISHABLE_KEY||"";
     return loadVitrineSportMatches(data,{fixtureHeaders:bearer.startsWith("Bearer ")&&publicKey?{authorization:bearer,apikey:publicKey}:null});
   });
 
 /** Shared fixture loader: the panel (user session) and the WhatsApp art renderer (signed token). */
-async function loadVitrineSportMatches(data:{date:string;leagues?:string[];refreshTransmissions?:boolean;sport:"football"|"basketball"|"ufc"},auth:{fixtureHeaders:Record<string,string>|null}){
+async function loadVitrineSportMatches(data:{date:string;leagues?:string[];refreshTransmissions?:boolean;sport:"football"|"basketball"|"ufc";ufcPreview?:boolean},auth:{fixtureHeaders:Record<string,string>|null}){
     // Separate providers by sport; never mix fixture lists or research broadcasters.
     const dayInFortaleza=(delta=0)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));
     if(data.sport==="basketball"&&data.date!==dayInFortaleza())throw new Error("Os eventos desta modalidade estão disponíveis para hoje.");
-    if(![dayInFortaleza(),dayInFortaleza(1)].includes(data.date))
+    if(!(data.sport==="ufc"&&data.ufcPreview?Array.from({length:8},(_,i)=>dayInFortaleza(i)):[dayInFortaleza(),dayInFortaleza(1)]).includes(data.date))
       throw new Error("A nova API disponibiliza apenas jogos de hoje e amanhã.");
     type SportFeed={matches?:FootballMatch[];source?:string;sport?:string;queriedDate?:string;checkedAt?:string;providerRecords?:number;excludedRecords?:number;providerFields?:string[]};
     let feed:SportFeed;

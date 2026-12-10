@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {FootballPlayerSpotlightLab} from "@/components/vitrine/football-player-spotlight-lab";
 import {renderCardsPlayerPoster,splitCardsGames} from "@/lib/vitrine-football-cards-poster";
+import {groupUfcPreview,renderUfcPremiumPreview} from "@/lib/vitrine-ufc-premium-preview";
 import {renderFootballDiaPoster,renderBasketballAgendaPoster} from "@/lib/vitrine-sports-feature-posters";
 import {pickCardsFeatured,CARDS_THEMES,type CardsColor} from "@/lib/vitrine-football-cards-player";
 import {pickSpotlightMatches} from "@/components/vitrine/football-player-spotlight-lab";
@@ -39,13 +40,13 @@ const tomorrow = () => new Intl.DateTimeFormat("sv-SE", {
 type Branding = { name: string; logo: string; contact: string; accent: string };
 const fallbackBrand: Branding = {name:"Stream Monitor",logo:"/favicon.ico",contact:"",accent:"#146df2"};
 /** Keep crest data URLs small, to avoid Safari's large SVG/foreignObject memory limit. */
-async function compactCrest(input:string):Promise<string>{
+async function compactCrest(input:string,max=192):Promise<string>{
   return new Promise(resolve=>{
     const image=new Image();
     let timer:ReturnType<typeof setTimeout>;
     image.onload=()=>{clearTimeout(timer);
       try{
-        const scale=Math.min(1,192/Math.max(image.naturalWidth,image.naturalHeight));
+        const scale=Math.min(1,max/Math.max(image.naturalWidth,image.naturalHeight));
         const canvas=document.createElement("canvas");
         canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
         canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
@@ -104,6 +105,9 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const [savingBackground,setSavingBackground]=useState(false);
   const adminAccess=useQuery({queryKey:["vitrine-sports-admin",authenticatedUser.id],queryFn:()=>fetchHasAdminRole(authenticatedUser.id),staleTime:30000,retry:1});
   const ufc=sport==="ufc";
+  const [ufcLab,setUfcLab]=useState(true);
+  const ufcPremium=ufc&&ufcLab&&adminAccess.data===true&&!adminAccess.isError;
+  const nextDays=Array.from({length:8},(_,i)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+i*86400000)));
   const basketball=sport!=="football"; // shared fixed-background arena workflow
   const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia">(()=>readPosterPreference(preferenceKey).layout);
   const [posterMode,setPosterMode]=useState<"today"|"finished">(adminPreview?"finished":"today");
@@ -118,7 +122,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   useEffect(()=>{savePosterPreference(preferenceKey,todayLayout,cardsColor);},[preferenceKey,todayLayout,cardsColor]);
   const arenaTheme=todayLayout==="arena-purple"?"purple":todayLayout==="arena-red"?"red":"blue";
   const arenaLabel=arenaTheme==="purple"?"Modelo 4 · Arena Roxa":arenaTheme==="red"?"Modelo 5 · Arena Vermelha":"Modelo 3 · Arena Premium";
-  const squareArt=(basketball&&!agendaArt)||footballArena;
+  const squareArt=(basketball&&!agendaArt&&!ufcPremium)||footballArena;
   const arenaSport=footballArena?"football-arena":ufc?"ufc":"basketball";
   const basketballTemplate=useQuery({queryKey:["arena-official-background-v3",arenaSport],queryFn:()=>readArenaBackground(arenaSport),enabled:squareArt,staleTime:60_000,retry:1});
   const [basketballBackground,setBasketballBackground]=useState("");
@@ -128,6 +132,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const [finalBackground,setFinalBackground]=useState("");
   useEffect(()=>{const blob=finalTemplate.data?.background;if(!finalMode||!blob){setFinalBackground("");return;}const url=URL.createObjectURL(blob);setFinalBackground(url);return()=>URL.revokeObjectURL(url);},[finalMode,finalTemplate.data?.background]);
   const [day, setDay] = useState(today);
+  useEffect(()=>{if(ufc&&!ufcPremium&&day!==today()&&day!==tomorrow())setDay(today());},[ufc,ufcPremium,day]);
 
   const [selectedFinalId,setSelectedFinalId]=useState("");
 
@@ -206,11 +211,11 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   // Preserve loaded games while navigating; confirmed channels persist on the server.
   const manualTransmissionRefresh=useRef(false);
   const games = useQuery({
-    queryKey:["vitrine-sports-v7",sport,day],
+    queryKey:["vitrine-sports-v8",authenticatedUser.id,sport,day,ufcPremium],
     queryFn:async()=>{
       const refreshTransmissions=manualTransmissionRefresh.current;
       manualTransmissionRefresh.current=false;
-      const response=await load({data:{date:day,refreshTransmissions,sport}});
+      const response=await load({data:{date:day,refreshTransmissions,sport,ufcPreview:ufcPremium}});
       if(response.source!==(sport==="basketball"?"FTWB":"TROPA")||(response.sport??"football")!==sport)throw new Error("Não foi possível confirmar os eventos. Atualize novamente.");
       return sport!=="football"?response:preserveFootballChannels(response,day);
     },
@@ -252,7 +257,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   // Local circular flags cover national fixtures without making slow,
   // failure-prone network requests (particularly on Safari). Proxy only the
   // emblems which are not already bundled for the selected match.
-  const crestUrls=useMemo(()=>ufc?[]:[...new Set(sourceMatches.flatMap(match=>{
+  const crestUrls=useMemo(()=>ufcPremium?[...new Set(sourceMatches.flatMap(m=>[m.homeBadge,m.awayBadge]).filter(url=>/^https:\/\//i.test(url)))]:ufc?[]:[...new Set(sourceMatches.flatMap(match=>{
     const choices=[
       [match.homeBadge,nationalTeamFlagFallback(match.home,match.league)],
       [match.awayBadge,nationalTeamFlagFallback(match.away,match.league)],
@@ -262,7 +267,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       if(offlineFootballFlag(code))return [] as string[];
       return [source,flag,...(sport==="basketball"?[match.homeBadgeFallback,match.awayBadgeFallback]:[])];
     });
-  }).filter((url):url is string=>!!url&&/^https:\/\//i.test(url)))],[sourceMatches,ufc,sport]);
+  }).filter((url):url is string=>!!url&&/^https:\/\//i.test(url)))],[sourceMatches,ufc,sport,ufcPremium]);
   // Server authorizes the official crest URLs returned for THIS fixture date.
   // There is no fixed team list or overall badge limit, only per-call batches.
   const crestProofs:Record<string,string>=games.data?.crestProofs||{};
@@ -273,7 +278,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const inlineAssetsRef=useRef(inlineAssets);
   inlineAssetsRef.current=inlineAssets;
   const crestQuery=useQuery({
-    queryKey:["vitrine-crest-pixels-v3",crestKey],
+    queryKey:["vitrine-crest-pixels-v4",crestKey,ufcPremium],
     enabled:games.isSuccess&&sortedCrestUrls.length>0,
     staleTime:10*60_000,gcTime:20*60_000,refetchOnWindowFocus:false,retry:1,
     queryFn:async()=>{
@@ -287,7 +292,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         for(const result of results)if(result.status==="fulfilled")Object.assign(received,result.value.images||{});
       }
       const images:Record<string,string>={};
-      await Promise.all(Object.entries(received).sort(([a],[b])=>a.localeCompare(b)).map(async([url,data])=>{images[url]=await compactCrest(data);}));
+      await Promise.all(Object.entries(received).sort(([a],[b])=>a.localeCompare(b)).map(async([url,data])=>{images[url]=await compactCrest(data,ufcPremium?720:192);}));
       if(sport==="basketball")await Promise.all(sortedCrestUrls.filter(url=>!images[url]&&/^https:\/\/(?:a\.espncdn\.com\/i\/teamlogos\/nba\/|dcf17fmbywxbi\.cloudfront\.net\/api-sports\/basketball\/teams\/)/i.test(url)).map(async url=>{images[url]=await compactCrest(url);}));
       return {key:crestKey,ready:true,images:Object.fromEntries(Object.entries(images).sort(([a],[b])=>a.localeCompare(b))),unavailable:sortedCrestUrls.filter(url=>!images[url])};
     },
@@ -304,6 +309,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     :{visible:[] as FootballMatch[],hidden:[] as FootballMatch[]},[agendaArt,crestsReady,matchesToShow,crestMedia.images]);
   const groups=useMemo(()=>{
     if(spotlight)return [];
+    if(ufcPremium)return groupUfcPreview(sourceMatches);
     if(posterMode==="finished")return selectedFinal&&selectedBadges.visible.length?[selectedBadges.visible]:[];
     if(squareArt&&(!basketballBackground||!games.isSuccess))return []; // Keep the last successful fixtures while a background refresh runs.
     if(squareArt&&games.isSuccess&&sourceMatches.length===0)return [[]] as FootballMatch[][];
@@ -314,7 +320,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     for(let i=0;i<selectedBadges.visible.length;i+=chunkSize)
       chunks.push(selectedBadges.visible.slice(i,i+chunkSize));
     return chunks;
-  },[spotlight,squareArt,footballArena,basketball,cardsArt,diaArt,agendaArt,basketballBackground,games.isSuccess,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible,completeAgenda.visible]);
+  },[spotlight,ufcPremium,sourceMatches,squareArt,footballArena,basketball,cardsArt,diaArt,agendaArt,basketballBackground,games.isSuccess,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible,completeAgenda.visible]);
   // Object URLs are mount-local. A versioned background's bytes and revision
   // identify it across remounts; unversioned backgrounds stay mount-specific.
   const backgroundIdentity=basketballBackground?(basketballTemplate.data?.updatedAt?[basketballTemplate.data.updatedAt,basketballTemplate.data.bytes,basketballTemplate.data.background?.type]:basketballBackground):"";
@@ -323,7 +329,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo;
   // Scope never crosses account, date, model, color or reseller identity.
   // The group key excludes transient provider metadata for the player models.
-  const viewScope=JSON.stringify({version:agendaArt?"basket-agenda-bg-v3":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt});
+  const viewScope=JSON.stringify({version:ufcPremium?"ufc-premium-admin-v1":agendaArt?"basket-agenda-bg-v3":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,ufcPremium});
   const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,transparentLogo,logoWarning:logoResult.data?.warning||""});
   const signatureOf=(group:FootballMatch[])=>{
     const inputs=(cardsArt||diaArt||agendaArt)?group.map(m=>({
@@ -332,7 +338,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       league:m.league,leagueBadge:agendaArt?m.leagueBadge:undefined,time:m.time,broadcasts:m.broadcasts||[],
       cancelled:/cancel|postpon|adiad/i.test(m.status||"")
     })):group;
-    return JSON.stringify([renderBase,inputs,relevantPhotos]);
+    return JSON.stringify([renderBase,inputs,relevantPhotos,ufcPremium?group.map(m=>[crestMedia.images[m.homeBadge]||"",crestMedia.images[m.awayBadge]||""]):null]);
   };
   const signatures=groups.map(signatureOf);
   const exportSignature=JSON.stringify(signatures);
@@ -362,6 +368,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     // Group already contains only resolved real emblems; do not replace them
     // with arbitrary country flags or initials at PNG time.
     const matches=group;
+    if(ufcPremium){return {file:await renderUfcPremiumPreview({games:group,day,logo:transparentLogo,contact:brand.contact,images:crestMedia.images,page:index+1,pages:groups.length})};}
     if(cardsArt){
       // Fully automatic: main game of this art + its main player (PNG without background), no choices.
       const ordered=pickSpotlightMatches(group);
@@ -537,7 +544,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Escolha os jogos, personalize sua arte e compartilhe com seus clientes.</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1"><p className="text-xs text-slate-300">{ufc?(day===tomorrow()?"Eventos de amanhã":"Eventos de hoje"):posterMode==="finished"?"Resultados finais confirmados":day===tomorrow()?"Jogos de amanhã":"Jogos de hoje"}</p>{games.isSuccess&&<p className="text-xs font-semibold text-sky-300">{games.data.fixtureCount} {games.data.fixtureCount===1?(ufc?"luta/evento":"jogo"):(ufc?"lutas/eventos":"jogos")}</p>}{games.isSuccess&&<p className="text-xs text-slate-300">Atualizado: {new Date(games.data.checkedAt).toLocaleString("pt-BR")}</p>}</div>
+          <div className="space-y-1"><p className="text-xs text-slate-300">{ufc?(day===tomorrow()?"Eventos de amanhã":day===today()?"Eventos de hoje":"Eventos de "+day.split("-").reverse().join("/")):posterMode==="finished"?"Resultados finais confirmados":day===tomorrow()?"Jogos de amanhã":"Jogos de hoje"}</p>{games.isSuccess&&<p className="text-xs font-semibold text-sky-300">{games.data.fixtureCount} {games.data.fixtureCount===1?(ufc?"luta/evento":"jogo"):(ufc?"lutas/eventos":"jogos")}</p>}{games.isSuccess&&<p className="text-xs text-slate-300">Atualizado: {new Date(games.data.checkedAt).toLocaleString("pt-BR")}</p>}</div>
           <Button type="button" variant="outline" disabled={games.isFetching}
             className="h-10 rounded-xl border-sky-400/30 bg-sky-400/10 text-sky-100 hover:bg-sky-400/20"
             onClick={()=>{ manualTransmissionRefresh.current=true; void games.refetch(); }}>
@@ -578,6 +585,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       {logoResult.isFetching&&<p role="status" className="text-xs text-muted-foreground">Preparando a logo para exportação…</p>}
       {logoResult.data?.warning&&<p role="alert" className="text-xs text-amber-400">{logoResult.data.warning}</p>}
     </Card>
+    {ufc&&adminAccess.data===true&&<Card className="space-y-2 p-4"><strong>Administrador · UFC Premium (teste)</strong><div className="flex flex-wrap gap-2"><Button variant={ufcLab?"default":"outline"} onClick={()=>setUfcLab(true)}>Novo modelo</Button><Button variant={!ufcLab?"default":"outline"} onClick={()=>setUfcLab(false)}>Modelo atual</Button></div>{ufcPremium&&<label className="block text-sm">Data do evento<select value={day} onChange={e=>setDay(e.target.value)} className="ml-2 rounded-md border bg-background p-2">{nextDays.map(d=><option key={d} value={d}>{new Date(d+"T12:00:00-03:00").toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"2-digit",timeZone:"America/Fortaleza"})}</option>)}</select></label>}{ufcPremium&&games.isSuccess&&<p className="text-xs text-muted-foreground">{sourceMatches.length} registros da API · {sourceMatches.filter(m=>!!m.homeBadge&&!!m.awayBadge).length} com duas fotos informadas · {sourceMatches.filter(m=>!!m.eventVenue).length} com local informado.</p>}</Card>}
     {ufc&&<div className="grid grid-cols-2 gap-2"><Button variant={day===today()?"default":"outline"} onClick={()=>setDay(today())}>Hoje</Button><Button variant={day===tomorrow()?"default":"outline"} onClick={()=>setDay(tomorrow())}>Amanhã</Button></div>}
     {!basketball&&<div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Tipo de arte de futebol">
       <Button type="button" role="tab" aria-selected={posterMode==="today"&&day===today()}
@@ -715,15 +723,15 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       {Array.from({length:displayCount},(_,index)=><Card className="min-w-0 overflow-hidden p-3 sm:p-4"
         key={viewScope+":"+index}>
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-          <strong className="text-base">{agendaArt?`Agenda de Jogos · Basquete · Arte ${index+1} de ${displayCount}`:squareArt?`${footballArena?arenaLabel:ufc?"Modelo Octógono":"Modelo Arena"} · Arte ${index+1} de ${displayCount}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":cardsArt?`Modelo 7 · Cards com Jogador · Arte ${index+1} de ${displayCount}`:diaArt?`Modelo 8 · Jogos do Dia · Arte ${index+1} de ${displayCount}`:todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${displayCount}`:`Modelo 1 · Clássico · Arte ${index+1} de ${displayCount}`}</strong>
+          <strong className="text-base">{ufcPremium?`UFC Premium · Prévia admin · ${index+1} de ${displayCount}`:agendaArt?`Agenda de Jogos · Basquete · Arte ${index+1} de ${displayCount}`:squareArt?`${footballArena?arenaLabel:ufc?"Modelo Octógono":"Modelo Arena"} · Arte ${index+1} de ${displayCount}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":cardsArt?`Modelo 7 · Cards com Jogador · Arte ${index+1} de ${displayCount}`:diaArt?`Modelo 8 · Jogos do Dia · Arte ${index+1} de ${displayCount}`:todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${displayCount}`:`Modelo 1 · Clássico · Arte ${index+1} de ${displayCount}`}</strong>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={retrying!==null} onClick={()=>exportPoster(index,"download")}>
               <Download size={16} className="mr-2"/>{readyFile(index)?"Baixar PNG":prepareErrors[index]?"Tentar gerar PNG":"Preparando PNG…"}
             </Button>
-            <Button type="button" size="sm" variant="outline" disabled={retrying!==null||telegramSending}
+            {!ufcPremium&&<Button type="button" size="sm" variant="outline" disabled={retrying!==null||telegramSending}
               onClick={()=>exportPoster(index,"telegram")}>
               <Send size={16} className="mr-2"/>{telegramSending?"Enviando ao Telegram…":readyFile(index)?"Enviar ao meu Telegram":prepareErrors[index]?"Tentar gerar PNG":"Preparando PNG…"}
-            </Button>
+            </Button>}
           </div>
         </div>
         {prepareErrors[index]&&<p role="alert" className="mb-2 text-sm text-amber-400">
@@ -732,10 +740,10 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         {visiblePreview(index)&&!readyFile(index)&&<p role="status" className="mb-2 text-xs text-sky-300">Atualizando arte… A prévia anterior permanece visível.</p>}
         {visiblePreview(index)?.previewUrl?
           <img src={visiblePreview(index)?.previewUrl}
-            alt={"Prévia exata da Arte "+(index+1)+(footballArena?" — PNG 3240 × 3546":agendaArt?" — PNG 2160 × 2880":basketball?" — PNG 3240 × 3240":cardsArt||diaArt?" — PNG 2160 × 3200":" — PNG 2160 × 2700")}
+            alt={"Prévia exata da Arte "+(index+1)+(ufcPremium?" — PNG 2160 × 2880":footballArena?" — PNG 3240 × 3546":agendaArt?" — PNG 2160 × 2880":basketball?" — PNG 3240 × 3240":cardsArt||diaArt?" — PNG 2160 × 3200":" — PNG 2160 × 2700")}
             data-testid="football-png-preview"
             className="mx-auto block h-auto w-full max-w-[550px] rounded-xl"
-            style={{aspectRatio:footballArena?"1080 / 1182":agendaArt?"3 / 4":basketball?"1 / 1":cardsArt||diaArt?"1080 / 1600":"4 / 5",objectFit:"contain"}}/>
+            style={{aspectRatio:ufcPremium?"3 / 4":footballArena?"1080 / 1182":agendaArt?"3 / 4":basketball?"1 / 1":cardsArt||diaArt?"1080 / 1600":"4 / 5",objectFit:"contain"}}/>
           :<div className="mx-auto flex w-full max-w-[550px] items-center justify-center rounded-xl bg-slate-950/80 px-5 text-center text-sm text-slate-300"
               style={{aspectRatio:footballArena?"1080 / 1182":agendaArt?"3 / 4":basketball?"1 / 1":cardsArt||diaArt?"1080 / 1600":"4 / 5"}}>
               {prepareErrors[index]?"Não foi possível preparar a prévia. Verifique o erro acima e tente novamente.":"Gerando a mesma imagem de alta resolução usada no download e no Telegram…"}
