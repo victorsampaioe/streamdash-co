@@ -122,7 +122,7 @@ export function expandUfcEvents(list){
   if(!fights.length)return [event];
   // If provider omits headliner from the nested array, recover only the
   // explicit matchup from the verified event title, without inventing names.
-  const main=title.replace(/^UFC(?: Fight Night| on ESPN)?\s*:\s*/i,"");
+  const main=title.replace(/^UFC(?:\s+\d+| Fight Night| on ESPN)?\s*:\s*/i,"");
   const pair=fightPair(main);
   if(pair){
    const same=(full,short)=>norm(full)===norm(short)||full.trim().split(/\s+/).some(part=>norm(part)===norm(short));

@@ -1,5 +1,5 @@
 import type {FootballMatch} from "./vitrine-football.functions";
-import {decode,drawContain,opaqueBox,rr,fitText,whatsappBadge} from "./vitrine-football-cards-poster";
+import {decode,opaqueBox,rr,fitText,whatsappBadge} from "./vitrine-football-cards-poster";
 import {formatBrazilianWhatsApp} from "./vitrine-football-phone";
 
 export function groupUfcPreview(matches:FootballMatch[]):FootballMatch[][]{
@@ -30,7 +30,7 @@ export async function renderUfcPremiumPreview(o:Opts):Promise<File>{
  };
  const first=o.games[0];if(!first)throw Error("Nenhuma luta confirmada nesta data.");
  const silver=x.createLinearGradient(0,40,0,173);silver.addColorStop(0,"#ffffff");silver.addColorStop(.55,"#a7afc3");silver.addColorStop(1,"#f3f5ff");
- x.font="900 italic 128px Arial, sans-serif";x.fillStyle=silver;x.textAlign="center";x.textBaseline="middle";x.fillText("UFC",540,100);
+ x.font="italic 900 128px Arial, sans-serif";x.fillStyle=silver;x.textAlign="center";x.textBaseline="middle";x.fillText("UFC",540,100);
  text("AGENDA DE LUTAS",540,190,960,49);
  const day=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Fortaleza",weekday:"long",day:"2-digit",month:"long"}).format(new Date(o.day+"T12:00:00-03:00")).toUpperCase();
  panel(230,230,620,56,20);text(day,540,258,585,29,"#ded5ff");
