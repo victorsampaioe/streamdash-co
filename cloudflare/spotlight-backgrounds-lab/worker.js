@@ -30,50 +30,56 @@ async function tsdb(env,path){
  const t=await r.text();try{return JSON.parse(t);}catch{throw Error("tsdb non-json "+t.slice(0,60).replace(/\d{6,}/g,"#"));}
 }
 async function diag(env,step,e){try{await env.ASSETS.put("players/v1/diag.json",JSON.stringify({at:new Date().toISOString(),step,error:String(e?.message||e).slice(0,200)}),{httpMetadata:{contentType:"application/json"}});}catch{}}
-async function rosterFor(env,team){
- const k="players/v1/team/"+canon(team).replace(/ /g,"-").slice(0,80)+".json";
+const SPORTS={soccer:{api:"Soccer",prefix:"players/v1/team/"},basketball:{api:"Basketball",prefix:"players/v1/team-bkb/"}};
+const imgUrl=(u,kind)=>typeof u==="string"&&new RegExp("^https:\\/\\/(r2\\.|www\\.)?thesportsdb\\.com\\/images\\/media\\/player\\/"+kind+"\\/").test(u)?u:"";
+async function rosterFor(env,team,sport="soccer"){
+ const S=SPORTS[sport]||SPORTS.soccer;
+ const k=S.prefix+canon(team).replace(/ /g,"-").slice(0,80)+".json";
  const hit=await env.ASSETS.get(k);
- if(hit){const v=await hit.json().catch(()=>null);if(v&&Date.now()-v.at<24*3600e3)return v.players;}
+ if(hit){const v=await hit.json().catch(()=>null);if(v&&v.v===2&&Date.now()-v.at<24*3600e3)return v.players;}
  const names=[...new Set([PT_EN[norm(team)],PT_EN[canon(team)],team,norm(team)].filter(Boolean))];
  let found=null;
  for(const q of names){
   const r=await tsdb(env,"searchteams.php?t="+encodeURIComponent(q));
-  const soccer=(r.teams||[]).filter(t=>t.strSport==="Soccer");
+  const list=(r.teams||[]).filter(t=>t.strSport===S.api);
   const want=canon(q);
-  found=soccer.find(t=>[t.strTeam,t.strTeamAlternate,t.strTeamShort].some(v=>v&&String(v).split(",").some(x=>canon(x)===want)))||(soccer.length===1?soccer[0]:null);
+  found=list.find(t=>[t.strTeam,t.strTeamAlternate,t.strTeamShort].some(v=>v&&String(v).split(",").some(x=>canon(x)===want)))||(list.length===1?list[0]:null);
   if(found)break;
  }
  let players=[];
  if(found&&/^\d+$/.test(String(found.idTeam))){
   const r=await tsdb(env,"lookup_all_players.php?id="+found.idTeam);
-  players=(r.player||[]).filter(p=>p.strCutout&&/^https:\/\/(r2\.|www\.)?thesportsdb\.com\/images\/media\/player\/cutout\//.test(p.strCutout)&&!/manager|coach|goalkeeper/i.test(p.strPosition||""))
-   .map(p=>({id:String(p.idPlayer),name:String(p.strPlayer||""),pos:String(p.strPosition||""),num:String(p.strNumber||""),loved:Number(p.intLoved)||0,cutout:p.strCutout}));
+  players=(r.player||[]).map(p=>({id:String(p.idPlayer),name:String(p.strPlayer||""),pos:String(p.strPosition||""),num:String(p.strNumber||""),loved:Number(p.intLoved)||0,cutout:imgUrl(p.strCutout,"cutout"),render:imgUrl(p.strRender,"render")}))
+   .filter(p=>(p.cutout||p.render)&&!/manager|coach|goalkeeper/i.test(p.pos));
  }
- await env.ASSETS.put(k,JSON.stringify({at:Date.now(),team:found?.strTeam||null,players}),{httpMetadata:{contentType:"application/json"}});
+ await env.ASSETS.put(k,JSON.stringify({v:2,at:Date.now(),team:found?.strTeam||null,players}),{httpMetadata:{contentType:"application/json"}});
  return players;
 }
 // "Main player": attackers first, then shirt numbers 10/9/7/11, then fan likes on TheSportsDB.
-function playerScore(p){
+function playerScore(p,sport){
  const pos=p.pos.toLowerCase();
+ if(sport==="basketball")return (/forward|guard/.test(pos)?20:/center/.test(pos)?12:0)+Math.min(40,p.loved*4)+(p.render?5:0);
  return (/forward|striker|attacker|winger/.test(pos)?40:/attacking midfield/.test(pos)?25:/midfield/.test(pos)?10:0)
   +({"10":22,"9":20,"7":16,"11":12}[p.num]||0)+Math.min(30,p.loved*3);
 }
-const pickKey=(h,a)=>"players/v1/pick/"+[h,a].map(t=>canon(t).replace(/ /g,"-").slice(0,60)).join("__")+".json";
-async function headOnlySet(env){const o=await env.ASSETS.get("players/v1/headonly.json");const v=o?await o.json().catch(()=>[]):[];return new Set(Array.isArray(v)?v.map(String):[]);}
-async function playerImage(env,home,away,reject){
+const pickKey=(h,a,sport,kind)=>"players/v1/pick/"+(sport==="soccer"&&kind==="cutout"?"":sport+"-"+kind+"/")+[h,a].map(t=>canon(t).replace(/ /g,"-").slice(0,60)).join("__")+".json";
+async function idSet(env,name){const o=await env.ASSETS.get("players/v1/"+name+".json");const v=o?await o.json().catch(()=>[]):[];return new Set(Array.isArray(v)?v.map(String):[]);}
+async function playerImage(env,home,away,reject,sport="soccer",kind="cutout"){
  if(!env.THESPORTSDB_API_KEY)return {status:503,error:"Chave do TheSportsDB não configurada."};
+ if(!SPORTS[sport])sport="soccer";if(kind!=="render")kind="cutout";
  const teams=[home,away].map(v=>String(v||"").trim().slice(0,80)).filter(v=>v.length>=2);
  if(teams.length!==2)return {status:400,error:"Times inválidos."};
- const bad=await headOnlySet(env);
- // A cutout reported as "head only" by the renderer is never used again, for anybody.
- if(reject&&/^\d{1,12}$/.test(reject)&&!bad.has(reject)){bad.add(reject);await env.ASSETS.put("players/v1/headonly.json",JSON.stringify([...bad].slice(-3000)),{httpMetadata:{contentType:"application/json"}});}
- const pk=pickKey(teams[0],teams[1]);
+ // An image reported as unusable by the renderer ("head only", tiny render) is never used again, for anybody.
+ const setName=kind==="render"?"badrender":"headonly";
+ const bad=await idSet(env,setName);
+ if(reject&&/^\d{1,12}$/.test(reject)&&!bad.has(reject)){bad.add(reject);await env.ASSETS.put("players/v1/"+setName+".json",JSON.stringify([...bad].slice(-3000)),{httpMetadata:{contentType:"application/json"}});}
+ const pk=pickKey(teams[0],teams[1],sport,kind);
  let all=[],complete=true;
  for(const [i,t] of teams.entries()){
-  try{for(const p of await rosterFor(env,t))all.push({...p,sc:playerScore(p)+(i===0?1:0)});}
+  try{for(const p of await rosterFor(env,t,sport))all.push({...p,sc:playerScore(p,sport)+(i===0?1:0)});}
   catch(e){complete=false;await diag(env,"roster "+t,e);}
  }
- all=all.filter(p=>!bad.has(p.id)).sort((x,y)=>y.sc-x.sc||x.id.localeCompare(y.id));
+ all=all.filter(p=>p[kind]&&!bad.has(p.id)).sort((x,y)=>y.sc-x.sc||x.id.localeCompare(y.id));
  // Same game → same player every time: the first good choice is saved.
  let best=null;
  const saved=await env.ASSETS.get(pk);
@@ -81,10 +87,10 @@ async function playerImage(env,home,away,reject){
  if(!best)best=all[0]||null;
  if(!best)return {status:404,error:"Nenhum jogador com foto para este jogo."};
  if(complete)await env.ASSETS.put(pk,JSON.stringify({id:best.id,name:best.name,at:Date.now()}),{httpMetadata:{contentType:"application/json"}});
- const ik="players/v1/img/"+best.id.replace(/\D/g,"")+".png";
+ const ik="players/v1/img/"+best.id.replace(/\D/g,"")+(kind==="render"?"-render":"")+".png";
  let obj=await env.ASSETS.get(ik);
  if(!obj){
-  const r=await fetch(best.cutout,{redirect:"follow",signal:AbortSignal.timeout(12000)});
+  const r=await fetch(best[kind],{redirect:"follow",signal:AbortSignal.timeout(12000)});
   if(!tsdbHost(r.url)){await diag(env,"image",Error("redirect "+r.url));return {status:502,error:"Foto indisponível."};}
   const type=(r.headers.get("content-type")||"").split(";")[0];
   if(!r.ok||!/^image\/(png|webp)$/.test(type)){await diag(env,"image",Error(r.status+" "+type));return {status:502,error:"Foto indisponível."};}
@@ -95,8 +101,8 @@ async function playerImage(env,home,away,reject){
  return {obj,name:best.name,id:best.id};
 }
 async function playerResponse(env,req,h){
- const u=new URL(req.url);
- const r=await playerImage(env,u.searchParams.get("home"),u.searchParams.get("away"),u.searchParams.get("reject")||"");
+ const u=new URL(req.url),q=u.searchParams;
+ const r=await playerImage(env,q.get("home"),q.get("away"),q.get("reject")||"",q.get("sport")||"soccer",q.get("kind")||"cutout");
  if(!r.obj)return Response.json({error:r.error},{status:r.status,headers:h});
  return new Response(r.obj.body,{headers:{...h,"content-type":r.obj.httpMetadata?.contentType||"image/png","x-player":encodeURIComponent(r.name),"x-player-id":r.id,"Access-Control-Expose-Headers":"x-player, x-player-id"}});
 }
