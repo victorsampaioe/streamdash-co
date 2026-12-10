@@ -1,0 +1,11 @@
+name = "streammonitor-monitor-brain"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "streammonitor-dns-core"
+database_id = "d7549b47-0d44-4162-a912-af086d6a5361"
