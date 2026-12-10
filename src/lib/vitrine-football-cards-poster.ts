@@ -106,7 +106,7 @@ export async function renderCardsPlayerPoster(opts: {
       const glow = ctx.createRadialGradient(800, 360, 60, 800, 360, 470);
       glow.addColorStop(0, "rgba(255,255,255,.32)"); glow.addColorStop(1, "rgba(255,255,255,0)");
       ctx.fillStyle = glow; ctx.fillRect(330, 0, 750, 820);
-      const box = opaqueBox(img), top = 28, bottom = 680, cx = 790;
+      const box = opaqueBox(img), top = 28, bottom = 730, cx = 790;
       const sc = Math.min((bottom - top) / box.h, 860 / box.w), dw = box.w * sc, dh = box.h * sc;
       ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 45;
       ctx.drawImage(img, box.x, box.y, box.w, box.h, Math.min(cx - dw / 2, W - dw * 0.82), bottom - dh, dw, dh);
