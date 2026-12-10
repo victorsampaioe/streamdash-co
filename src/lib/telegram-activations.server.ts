@@ -125,7 +125,7 @@ export async function activationBotCallback(chatId: string | number, data: strin
       text: "📱 <b>" + esc(a.name) + "</b>\n"
         + "💰 Valor: <b>" + esc(price(a.priceCents)) + "</b>\n\n"
         + "📧 Este aplicativo é ativado pelo <b>Gmail</b>, não pelo MAC.\n"
-        + "Faça esta ativação pelo site, informando o Gmail cadastrado no aplicativo.\n\n"
+        + "Faça esta ativação pelo site, informando o Gmail e a senha cadastrados no aplicativo.\n\n"
         + '🌐 <a href="' + SITE + '">Ativar pelo site</a>',
     };
     return {
@@ -182,7 +182,7 @@ export async function reviewActivationMacReply(
   const app = await appById(match[1]);
   if (!app) return { text: "⚠️ Aplicativo inválido. Envie /ativacaoAplicativo para escolher novamente." };
   if (activationIdentifierKind(app.id) === "email")
-    return { text: "📧 O <b>" + esc(app.name) + "</b> é ativado pelo Gmail, não pelo MAC. Faça esta ativação pelo site: " + SITE };
+    return { text: "📧 O <b>" + esc(app.name) + "</b> é ativado pelo Gmail e senha, não pelo MAC. Faça esta ativação pelo site ou pelo WhatsApp: " + SITE };
   const mac = cleanMac(macText);
   if (!mac) return { text: "⚠️ <b>MAC inválido.</b>\n\nO MAC aceita apenas números 0-9 e letras A-F (12 caracteres). Envie /ativacaoAplicativo, escolha o aplicativo e responda à mensagem dele. Ex.: <code>24:FC:E5:0B:03:36</code>." };
   const row = app.id.length <= 45 ? [{ text: "✅ Conferi o MAC", callback_data: "aa:confirm:" + app.id }] : [];

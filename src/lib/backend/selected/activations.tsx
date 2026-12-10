@@ -158,6 +158,9 @@ export default function AppActivationPage() {
   const [search, setSearch] = useState(selectedApp??"");
   const [selected, setSelected] = useState<CatalogApp | null>(null);
   const [mac, setMac] = useState("");
+  // Gmail apps (CLOUDDY) also need the app account password; it is sent once and never shown again.
+  const [appPassword, setAppPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [ack, setAck] = useState(false);
   const [sending, setSending] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -250,14 +253,15 @@ export default function AppActivationPage() {
     <div className="relative mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-blue-300/10 pt-4">
       <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Valor da ativação</p><p className="mt-1 text-xl font-black tracking-tight text-white">{money(app.priceCents)}</p>{rank!==undefined&&<p className="mt-1 text-[11px] text-cyan-200">{count(app)} {count(app)===1?"ativação concluída":"ativações concluídas"}</p>}</div>
       <Button type="button" disabled={!app.priceCents||entitlement.isLoading||entitlement.isError||!canActivate} className="sm-blue-cta min-h-10 flex-1 gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 font-bold text-white shadow-[0_5px_18px_rgba(37,99,235,.22)] hover:from-blue-500 hover:to-cyan-400"
-        onClick={()=>{if(!canActivate){toast.info("A ativação de aplicativos é exclusiva para assinantes.");void navigate({to:"/app/subscription"});return;}setSelected(app);setMac("");setAck(false);setReviewing(false);setPixOrder(null);setPurchaseId("");paymentAttempt.current=null;}}>
+        onClick={()=>{if(!canActivate){toast.info("A ativação de aplicativos é exclusiva para assinantes.");void navigate({to:"/app/subscription"});return;}setSelected(app);setMac("");setAppPassword("");setAck(false);setReviewing(false);setPixOrder(null);setPurchaseId("");paymentAttempt.current=null;}}>
         {canActivate?<Zap size={16}/>:<LockKeyhole size={16}/>}
         {canActivate?(live?"Selecionar":"Conferir MAC (prévia)"):"Ativar assinatura"}
       </Button>
     </div>
   </Card>;
   const emailApp = activationIdentifierKind(selected?.id) === "email";
-  const validId = !!selected && isNormalizedActivationIdentifier(selected.id, mac);
+  const passwordOk = !emailApp || (appPassword.trim().length >= 1 && appPassword.trim().length <= 64);
+  const validId = !!selected && isNormalizedActivationIdentifier(selected.id, mac) && passwordOk;
   const ready = canActivate && !!selected && validId && ack && live &&
     Number(selected.priceCents) > 0;
   async function submit(method:"pix"|"wallet"="pix") {
@@ -271,7 +275,7 @@ export default function AppActivationPage() {
     setSending(true);
     try {
       const data=await edge<PixOrder>(method==="wallet"?"/v1/wallet/spend":"/v1/pix/create",{
-        method:"POST",body:JSON.stringify({appId:selected.id,mac,requestId,acknowledged:true,...(method==="wallet"?{expectedCents:selected.priceCents}:{})})
+        method:"POST",body:JSON.stringify({appId:selected.id,mac,...(emailApp?{appPassword:appPassword.trim()}:{}),requestId,acknowledged:true,...(method==="wallet"?{expectedCents:selected.priceCents}:{})})
       },PAYMENTS_API);
       lastNotifiedStatus.current = [data.orderId, data.status, data.supplierState ?? ""].join(":");
       setPixOrder(data);
@@ -442,7 +446,13 @@ export default function AppActivationPage() {
             <label htmlFor="activation-mac" className="text-xs font-bold uppercase tracking-wider">Gmail usado no aplicativo</label>
             <Input id="activation-mac" type="email" inputMode="email" placeholder="seuemail@gmail.com" autoComplete="off" autoCapitalize="none" spellCheck={false} className="h-12 text-base" value={mac} disabled={!!pixOrder} onChange={e => { setMac(e.target.value.trim().toLowerCase().slice(0,254)); setReviewing(false); }}/>
             <p className="text-xs text-muted-foreground">Este aplicativo é ativado pelo <strong>Gmail</strong>, não pelo MAC. Informe o mesmo e-mail cadastrado no {selected.name}.</p>
-            {mac.length > 5 && !validId && <p className="text-xs text-amber-500">Digite um e-mail válido, por exemplo: nome@gmail.com</p>}
+            {mac.length > 5 && !isNormalizedActivationIdentifier(selected.id, mac) && <p className="text-xs text-amber-500">Digite um e-mail válido, por exemplo: nome@gmail.com</p>}
+            <label htmlFor="activation-app-password" className="block pt-3 text-xs font-bold uppercase tracking-wider">Senha do aplicativo</label>
+            <div className="flex gap-2">
+              <Input id="activation-app-password" type={showPassword ? "text" : "password"} placeholder={`Senha usada no ${selected.name}`} autoComplete="off" autoCapitalize="none" spellCheck={false} className="h-12 text-base" value={appPassword} disabled={!!pixOrder} onChange={e => { setAppPassword(e.target.value.slice(0,64)); setReviewing(false); }}/>
+              <Button type="button" variant="outline" className="h-12 shrink-0" onClick={() => setShowPassword(v => !v)}>{showPassword ? "Ocultar" : "Mostrar"}</Button>
+            </div>
+            <p className="text-xs text-muted-foreground">O {selected.name} é ativado com <strong>Gmail e senha</strong>. A senha é enviada protegida só para o fornecedor e apagada depois da ativação.</p>
           </> : <>
             <label htmlFor="activation-mac" className="text-xs font-bold uppercase tracking-wider">MAC do dispositivo</label>
             <Input id="activation-mac" placeholder="AA:BB:CC:DD:EE:FF" autoComplete="off" className="h-12 font-mono text-base tracking-wider" value={mac} disabled={!!pixOrder} onChange={e => { setMac(macFormat(e.target.value)); setReviewing(false); }}/>
@@ -455,7 +465,7 @@ export default function AppActivationPage() {
         </div>
         <label className="mt-5 flex cursor-pointer items-start gap-3 text-sm">
           <input type="checkbox" checked={ack} disabled={!!pixOrder} onChange={e => setAck(e.target.checked)} className="mt-1 h-4 w-4 accent-blue-500"/>
-          <span>Conferi o {emailApp ? "Gmail" : "MAC"} e o aplicativo e estou ciente de que <strong>não haverá estorno por dados incorretos</strong>.</span>
+          <span>Conferi o {emailApp ? "Gmail, a senha" : "MAC"} e o aplicativo e estou ciente de que <strong>não haverá estorno por dados incorretos</strong>.</span>
         </label>
         {pixOrder && <div className="mt-5 space-y-3 rounded-2xl border border-blue-400/25 bg-blue-500/5 p-4">
           <p className="text-sm font-bold">Seu pedido — {statusLabel(pixOrder.status)}</p>

@@ -514,10 +514,23 @@ async function continueFlow(env, deps, cfg, chat, owner, p, text, t, getAccount)
       await reply(env, chat, email ? "Esse Gmail não parece válido. Envie no formato *seunome@gmail.com*." : "Esse MAC não parece válido. Ele tem *12 letras/números* (0-9 e A-F), por exemplo *00:1A:2B:3C:4D:5E*. Confira na tela do aplicativo e envie de novo.", "activate");
       return true;
     }
-    const w = await wallet(env, owner);
-    const canWallet = w && w.enabled && !w.held && w.balance >= app.cents;
-    await setPending(db, chat.wa_id, { type: "activate_pay", appId: app.id, identifier: id, cents: app.cents, requestId: uuid() });
-    await reply(env, chat, `🧾 *Confira seu pedido:*\n\n📱 Aplicativo: *${clean(app.name, 60)}*\n📺 ${email ? "Gmail" : "MAC"}: *${id}*\n💳 Valor: *${brl(app.cents)}*\n💰 Saldo disponível: *${w ? brl(w.balance) : "indisponível"}*\n\nComo deseja pagar?\n\n1️⃣ Saldo da carteira${canWallet ? "" : " _(saldo insuficiente)_"}\n2️⃣ Pix\n3️⃣ Cancelar pedido`, "activate");
+    if (email) {
+      // CLOUDDY: the supplier activates with Gmail + the app password.
+      await setPending(db, chat.wa_id, { type: "activate_password", appId: app.id, identifier: id });
+      await reply(env, chat, `Agora envie a *senha* usada no ${clean(app.name, 40)} junto com esse Gmail.\n\n🔒 Ela vai protegida só para o fornecedor da ativação e é apagada depois.`, "activate");
+      return true;
+    }
+    return activationSummary(env, chat, owner, app, id, null);
+  }
+  if (p.type === "activate_password") {
+    const app = (await apps()).find((a) => a.id === p.appId);
+    if (!app) { await setPending(db, chat.wa_id, null); return false; }
+    const pw = String(text || "").trim();
+    if (pw.length < 1 || pw.length > 64 || /[\u0000-\u001f]/.test(pw)) {
+      await reply(env, chat, "Essa senha não parece válida. Envie só a senha do aplicativo (até 64 caracteres), ou digite *menu* para sair.", "activate");
+      return true;
+    }
+    return activationSummary(env, chat, owner, app, p.identifier, pw);
     return true;
   }
   if (p.type === "activate_pay" || p.type === "activate_wallet_confirm") {
@@ -596,12 +609,22 @@ async function continueFlow(env, deps, cfg, chat, owner, p, text, t, getAccount)
   return false;
 }
 
+async function activationSummary(env, chat, owner, app, id, appPassword) {
+  const db = env.WA_DB;
+  const email = EMAIL_ID_APPS.has(app.id);
+    const w = await wallet(env, owner);
+    const canWallet = w && w.enabled && !w.held && w.balance >= app.cents;
+    await setPending(db, chat.wa_id, { type: "activate_pay", appId: app.id, identifier: id, cents: app.cents, requestId: uuid(), ...(appPassword ? { appPassword } : {}) });
+    await reply(env, chat, `🧾 *Confira seu pedido:*\n\n📱 Aplicativo: *${clean(app.name, 60)}*\n📺 ${email ? "Gmail" : "MAC"}: *${id}*\n${appPassword ? "🔒 Senha: *••••••* (protegida)\n" : ""}💳 Valor: *${brl(app.cents)}*\n💰 Saldo disponível: *${w ? brl(w.balance) : "indisponível"}*\n\nComo deseja pagar?\n\n1️⃣ Saldo da carteira${canWallet ? "" : " _(saldo insuficiente)_"}\n2️⃣ Pix\n3️⃣ Cancelar pedido`, "activate");
+  return true;
+}
+
 async function createActivation(env, deps, chat, owner, app, p, method) {
   const db = env.WA_DB;
   await reply(env, chat, method === "wallet" ? "⏳ Processando o pagamento com saldo..." : "⏳ Gerando seu Pix...", "activate");
   let r = null;
   try {
-    r = await site(env, deps, { action: "activation_create", owner, appId: app.id, identifier: p.identifier, method, expectedCents: p.cents, requestId: p.requestId });
+    r = await site(env, deps, { action: "activation_create", owner, appId: app.id, identifier: p.identifier, method, expectedCents: p.cents, requestId: p.requestId, ...(p.appPassword ? { appPassword: p.appPassword } : {}) });
   } catch (e) { await logEvent(db, "activation_bridge", String(e?.message || e)); }
   const o = r?.order;
   if (!r || r.status >= 400 || !o || !isUuid(o.orderId)) {
@@ -937,6 +960,9 @@ async function processInbound(env, deps, cfg, msgId, chatId) {
   await db.prepare("UPDATE wa_ai_chats SET last_in_ms=?,in_count=in_count+1 WHERE wa_id=?").bind(now, waId).run();
   await usage(db, "msgs_in");
   const chat = await db.prepare("SELECT * FROM wa_ai_chats WHERE wa_id=?").bind(waId).first();
+  // A message answering the app-password step is never kept in the conversation log.
+  if (typeof chat?.pending === "string" && chat.pending.includes('"activate_password"'))
+    await db.prepare("UPDATE wa_ai_messages SET text='[senha do aplicativo ocultada]' WHERE id=?").bind(logId).run().catch(() => {});
 
   // Human attendance: stay silent while an admin owns the conversation.
   // Once the admin has replied, the assistant comes back after humanIdleMin without admin

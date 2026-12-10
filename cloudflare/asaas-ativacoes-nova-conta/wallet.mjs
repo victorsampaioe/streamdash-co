@@ -104,6 +104,8 @@ export async function spendWallet(env,owner,input,deps,ctx){
  const db=env.NEW_ASAAS_DB;
  const appId=input?.appId,mac=typeof appId==="string"&&deps.activationIdentifier?deps.activationIdentifier(appId,input?.mac):deps.macAddress(input?.mac);
  if(!uid(input?.requestId)||!mac||typeof appId!=="string"||!/^[A-Za-z0-9_-]{5,90}$/.test(appId)||input.acknowledged!==true||!Number.isSafeInteger(input.expectedCents))return reply({error:"Confira o aplicativo, o MAC (ou Gmail) e o valor."},400);
+ const password=deps.appPassword?deps.appPassword(appId,input?.appPassword):undefined;
+ if(password===null)return reply({error:"Informe a senha do aplicativo (a mesma usada junto com o Gmail)."},400);
  const existing=await first(db,"SELECT * FROM pix_orders WHERE owner_user_id=? AND idempotency_token=?",owner,input.requestId);
  if(existing){
   const debit=await first(db,"SELECT order_id FROM activation_wallet_spends WHERE order_id=?",existing.order_id);
@@ -121,6 +123,11 @@ export async function spendWallet(env,owner,input,deps,ctx){
  const state=await walletBalance(db,owner);
  if(state.held||state.balanceCents<app.cents)return reply({error:state.held?"Carteira em análise.":"Saldo insuficiente. Adicione saldo ou use o Pix normal."},409);
  const id=crypto.randomUUID(),now=Date.now();
+ // Gmail apps: seal the app password first, so no balance is debited if it cannot be protected.
+ if(password!==undefined){
+  try{await deps.sealAppPassword(id,password);}
+  catch{return reply({error:"Não foi possível proteger a senha do aplicativo. Nenhum saldo foi debitado."},503);}
+ }
  try{
   // One D1 transaction: either the new paid order AND its debit exist or neither exists.
   // No fabricated Asaas payment ID. The supplier validates the stored wallet debit.

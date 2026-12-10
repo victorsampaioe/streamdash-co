@@ -120,6 +120,7 @@ export const Route = createFileRoute("/api/public/whatsapp/assistant")({
           try {
             const r = await privateFinancialRequest(req.method === "wallet" ? "/internal/telegram/wallet/spend" : "/internal/telegram/pix/create", req.owner, {
               appId: req.appId, mac: identifier, requestId: req.requestId, acknowledged: true, giftEligible: access.giftEligible,
+              ...(typeof req.appPassword === "string" && req.appPassword.length <= 64 ? { appPassword: req.appPassword } : {}),
               ...(req.method === "wallet" ? { expectedCents: req.expectedCents } : {}),
             });
             return json({ status: r.status, order: r.data });

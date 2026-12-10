@@ -11,6 +11,8 @@ export type AssistantRequest = {
   pack?: "credits_10" | "credits_30" | "credits_50";
   appId?: string;
   identifier?: string;
+  /** App account password for Gmail apps (CLOUDDY); forwarded once to the sealed checkout, never stored here. */
+  appPassword?: string;
   method?: "pix" | "wallet";
   expectedCents?: number;
   requestId?: string;
@@ -44,6 +46,8 @@ export function parseAssistantRequest(raw: string, now = Date.now()): AssistantR
     const cents = Number(body.expectedCents);
     if (!Number.isSafeInteger(cents) || cents < 100 || cents > 1_000_000) return null;
     Object.assign(out, { appId: body.appId, identifier: body.identifier, method: body.method, requestId: body.requestId.toLowerCase(), expectedCents: cents });
+    if (typeof body.appPassword === "string" && body.appPassword.trim().length >= 1 && body.appPassword.length <= 64)
+      out.appPassword = body.appPassword.trim();
   }
   if (out.action === "wallet_topup") {
     const cents = Number(body.amountCents);

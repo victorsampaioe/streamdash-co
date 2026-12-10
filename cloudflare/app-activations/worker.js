@@ -48,6 +48,19 @@ const appIdOk = (s) => typeof s === "string" && /^[a-zA-Z0-9_-]{5,90}$/.test(s);
 // Apps whose license is tied to the customer's Gmail instead of a device MAC.
 // Keep in sync with src/lib/activation-identifier.ts.
 const EMAIL_ID_APPS=new Set(["1704893723251x643314035887587760"]); // CLOUDDY
+/** Opens the app password sealed by the checkout worker (AES-256-GCM, AAD = order id). */
+async function openAppPassword(env,orderId){
+  const row=await env.PAYMENTS_DB.prepare("SELECT iv,ct FROM activation_app_secrets WHERE order_id=?").bind(orderId).first();
+  if(!row)return null;
+  const raw=typeof env.APP_LOGIN_AES_KEY==="string"?Uint8Array.from(atob(env.APP_LOGIN_AES_KEY),c=>c.charCodeAt(0)):null;
+  if(!raw||raw.length!==32)return null;
+  const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
+  const u8=(v)=>Uint8Array.from(atob(v),c=>c.charCodeAt(0));
+  try{
+    const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:u8(row.iv),additionalData:new TextEncoder().encode(orderId)},key,u8(row.ct));
+    return new TextDecoder().decode(pt);
+  }catch{return null;}
+}
 function activationEmail(value){
   if(typeof value!=="string")return null;
   const v=value.trim().toLowerCase();
@@ -234,6 +247,16 @@ async function processPaidActivation(request,env,origin) {
   if(!app||!mac||mac==="00:00:00:00:00:00"||mac==="FF:FF:FF:FF:FF:FF")
     return respond({error:"invalid_activation_details"},400,origin);
   const requestId=order.order_id;
+  // Gmail apps (CLOUDDY): the supplier also needs the app password, sent as "key".
+  let appKey=null;
+  if(EMAIL_ID_APPS.has(order.app_id)){
+    appKey=await openAppPassword(env,order.order_id);
+    if(!appKey){
+      await env.PAYMENTS_DB.prepare("UPDATE pix_orders SET status='needs_review',supplier_state='needs_review',last_error_code='missing_app_password',updated_at_ms=? WHERE order_id=? AND supplier_state='submitting'")
+        .bind(Date.now(),order.order_id).run();
+      return respond({error:"missing_app_password",accepted:false},409,origin);
+    }
+  }
   const now=Date.now();
   const insert=await env.APP_DB.prepare(
     "INSERT OR IGNORE INTO activation_requests "+
@@ -254,7 +277,7 @@ async function processPaidActivation(request,env,origin) {
     const upstream=await fetch(PROVIDER+"/api/solicitar-ativacao",{
       method:"POST",
       headers:{"X-API-Key":env.ATIVEAPP_API_KEY,"content-type":"application/json"},
-      body:JSON.stringify({app_uuid:order.app_id,mac_app:mac}),
+      body:JSON.stringify(appKey?{app_uuid:order.app_id,mac_app:mac,key:appKey}:{app_uuid:order.app_id,mac_app:mac}),
       signal:AbortSignal.timeout(15000),cf:{cacheTtl:0,cacheEverything:false},
     });
     const body=await upstream.json().catch(()=>null);
@@ -270,6 +293,8 @@ async function processPaidActivation(request,env,origin) {
     await env.APP_DB.prepare(
       "UPDATE activation_requests SET status='submitted',provider_id=?,provider_http_status=?,updated_at_ms=? WHERE request_id=?"
     ).bind(String(providerId).slice(0,120),upstream.status,Date.now(),requestId).run();
+    // Delivered: the app password is no longer kept anywhere.
+    if(appKey)await env.PAYMENTS_DB.prepare("DELETE FROM activation_app_secrets WHERE order_id=?").bind(order.order_id).run().catch(()=>{});
     return respond({accepted:true,requestId},202,origin);
   }catch{
     // Unknown network outcome: hold for manual reconciliation; no repeat.
@@ -397,6 +422,8 @@ export default {
       ctx.waitUntil(reconcileActivationResults(env).catch(()=>{}));
     }else{
       ctx.waitUntil(refreshCatalog(env).catch(()=>{}));
+      // App passwords of orders that never reached the supplier are kept at most 7 days.
+      ctx.waitUntil(env.PAYMENTS_DB.prepare("DELETE FROM activation_app_secrets WHERE created_at_ms<?").bind(Date.now()-7*86400_000).run().catch(()=>{}));
       ctx.waitUntil(probeSupplierSchema(env).catch(e=>catalogSyncMeta(env.APP_DB,{supplier_history_probe_error:String(e?.message||e).replace(/[^\w .:-]/g,"").slice(0,160)}).catch(()=>{})));
     }
   },

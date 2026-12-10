@@ -187,6 +187,27 @@ function activationEmail(value){
 function activationIdentifier(appId,value){
   return EMAIL_ID_APPS.has(appId)?activationEmail(value):macAddress(value);
 }
+/** Gmail apps (CLOUDDY) also need the app account password. undefined = not needed, null = invalid/missing. */
+function appPassword(appId,value){
+  if(!EMAIL_ID_APPS.has(appId))return undefined;
+  if(typeof value!=="string")return null;
+  const v=value.trim();
+  return v.length>=1&&v.length<=64&&!/[\u0000-\u001f\u007f]/.test(v)?v:null;
+}
+const b64=(u8)=>btoa(String.fromCharCode(...u8));
+async function appSecretKey(env){
+  const raw=typeof env.APP_LOGIN_AES_KEY==="string"?Uint8Array.from(atob(env.APP_LOGIN_AES_KEY),c=>c.charCodeAt(0)):null;
+  if(!raw||raw.length!==32)throw new Error("app_secret_key_missing");
+  return crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]);
+}
+/** Sealed with AES-256-GCM, bound to the order id; opened only by the activation worker and deleted after delivery. */
+async function sealAppPassword(env,orderId,password){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(orderId)},
+    await appSecretKey(env),new TextEncoder().encode(password)));
+  await env.NEW_ASAAS_DB.prepare("INSERT OR REPLACE INTO activation_app_secrets(order_id,iv,ct,created_at_ms) VALUES(?,?,?,?)")
+    .bind(orderId,b64(iv),b64(ct),Date.now()).run();
+}
 function macAddress(value){
   if(typeof value!=="string"||value.length>64)return null;
   const hex=value.trim().toUpperCase().replace(/[:-]/g,"");
@@ -396,6 +417,9 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null,gift
     input.appId:null;
   const mac=appId?activationIdentifier(appId,input?.mac):null;
   const token=uuid(input?.requestId)?input.requestId:null;
+  const password=appId?appPassword(appId,input?.appPassword):undefined;
+  if(password===null)
+    return {status:400,body:{error:"Informe a senha do aplicativo (a mesma usada junto com o Gmail).",charged:false}};
   // The logged-in account is established by authenticatedOwner; do not collect payer PII.
   if(!appId||!mac||!token||input?.acknowledged!==true)
     return {status:400,body:{error:"Confira o aplicativo e o MAC (ou Gmail) antes de gerar o Pix.",charged:false}};
@@ -461,6 +485,13 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null,gift
     }
   }else write=await db.prepare(baseInsert+"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(...args).run();
   if(!write.meta?.changes)return{status:409,body:{error:"Pedido em andamento.",charged:false}};
+  if(password!==undefined){
+    try{await sealAppPassword(env,orderId,password);}
+    catch{
+      await db.prepare("UPDATE pix_orders SET status='failed',updated_at_ms=? WHERE order_id=? AND status='prepared'").bind(Date.now(),orderId).run();
+      return {status:503,body:{error:"Não foi possível proteger a senha do aplicativo. Nenhuma cobrança foi criada.",charged:false}};
+    }
+  }
   try{
     await db.prepare("UPDATE pix_orders SET status='creating_payment',updated_at_ms=? WHERE order_id=? AND status='prepared'")
       .bind(Date.now(),orderId).run();
@@ -632,7 +663,7 @@ async function submitWalletOrder(env,orderId){
  await db.prepare("UPDATE pix_orders SET status='needs_review',supplier_state='needs_review',last_error_code='wallet_supplier_unconfirmed',updated_at_ms=? WHERE order_id=? AND supplier_state='submitting' AND fulfill_nonce=?").bind(Date.now(),orderId,nonce).run();
 }
 function walletDependencies(env){
- return {activationsPaused:()=>activationsPaused(env),authenticatedOwner,hasPaidEntitlement:async(request,owner)=>await isAuthorizedAdmin(request,owner)||await hasPaidAppEntitlement(request,owner),merchantReady:()=>merchantReady(env,false),asaasEnvironment:()=>{const host=asaasHost(env);return host?host.includes("sandbox")?"sandbox":"production":null},paymentCall:(path,options)=>paymentCall(env,path,options),macAddress,activationIdentifier,summarizeOrder:(order,withQr)=>summarizeOrder(env,order,withQr),submitWalletOrder:id=>submitWalletOrder(env,id)};
+ return {appPassword,sealAppPassword:(orderId,password)=>sealAppPassword(env,orderId,password),activationsPaused:()=>activationsPaused(env),authenticatedOwner,hasPaidEntitlement:async(request,owner)=>await isAuthorizedAdmin(request,owner)||await hasPaidAppEntitlement(request,owner),merchantReady:()=>merchantReady(env,false),asaasEnvironment:()=>{const host=asaasHost(env);return host?host.includes("sandbox")?"sandbox":"production":null},paymentCall:(path,options)=>paymentCall(env,path,options),macAddress,activationIdentifier,summarizeOrder:(order,withQr)=>summarizeOrder(env,order,withQr),submitWalletOrder:id=>submitWalletOrder(env,id)};
 }
 function annualDependencies(env){return {authenticatedOwner,hasPaidAppEntitlement,isAuthorizedAdmin,merchantReady,asaasHost,paymentCall:(path,opts)=>paymentCall(env,path,opts)};}
 function tvplusDependencies(env) {
@@ -740,7 +771,7 @@ export default {
         return json(await summarizeOrder(env,fresh,false),200);
       }
       const result=await createCheckout(env,data.ownerId,{
-        appId:data.appId,mac:data.mac,requestId:data.requestId,acknowledged:data.acknowledged
+        appId:data.appId,mac:data.mac,appPassword:data.appPassword,requestId:data.requestId,acknowledged:data.acknowledged
       },false,null,data.giftEligible===true?Date.now()+31*60_000:0);
       return json(result.body,result.status);
     }
