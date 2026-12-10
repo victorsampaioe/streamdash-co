@@ -464,6 +464,13 @@ async function startActivation(env, deps, chat, owner, ident, app) {
 async function continueFlow(env, deps, cfg, chat, owner, p, text, t, getAccount) {
   const db = env.WA_DB;
   const apps = () => catalog(env);
+  // "Adicionar saldo" in the middle of any step means the wallet top-up, never the app being ordered.
+  if (!["topup_amount", "topup_confirm", "activate_password"].includes(p.type) && ruleIntent(text) === "topup") {
+    const pendingApp = p.appId ? (await apps()).find((a) => a.id === p.appId) : null;
+    await setPending(db, chat.wa_id, null);
+    if (!owner) return false;
+    return intentTopup(env, deps, chat, owner, pendingApp ? { resume: pendingApp.name, needCents: pendingApp.cents } : {});
+  }
   if (p.type === "activate_search") {
     await setPending(db, chat.wa_id, null);
     if (ruleIntent(text) && ruleIntent(text) !== "activate") return false;
@@ -542,10 +549,15 @@ async function continueFlow(env, deps, cfg, chat, owner, p, text, t, getAccount)
     }
     if (p.type === "activate_pay") {
       if (t === "3" || NO.test(t) && t !== "2") { await setPending(db, chat.wa_id, null); await reply(env, chat, "Pedido cancelado. Nenhuma cobrança foi feita. 👍", "activate"); return true; }
+      if (t === "4" || ruleIntent(text) === "topup") {
+        // Top-up request in the middle of an order: recharge the wallet; nothing is charged for the app.
+        await setPending(db, chat.wa_id, null);
+        return intentTopup(env, deps, chat, owner, { resume: app.name, needCents: p.cents });
+      }
       if (t === "1") {
         const w = await wallet(env, owner);
         if (!w?.enabled || w.held || w.balance < p.cents) {
-          await reply(env, chat, `Saldo insuficiente (${brl(w?.balance || 0)}). Responda *2* para pagar com Pix, ou digite *adicionar saldo* para recarregar a carteira.`, "activate");
+          await reply(env, chat, `Saldo insuficiente (${brl(w?.balance || 0)}).\n\nResponda *4* para adicionar saldo na carteira, *2* para pagar este aplicativo direto no Pix, ou *3* para cancelar.`, "activate");
           return true;
         }
         await setPending(db, chat.wa_id, { ...p, type: "activate_wallet_confirm" });
@@ -553,7 +565,7 @@ async function continueFlow(env, deps, cfg, chat, owner, p, text, t, getAccount)
         return true;
       }
       if (t === "2" || /\bpix\b/.test(t)) return createActivation(env, deps, chat, owner, app, p, "pix");
-      await reply(env, chat, "Responda *1* (saldo), *2* (Pix) ou *3* (cancelar).", "activate");
+      await reply(env, chat, "Responda *1* (pagar com saldo), *2* (Pix deste aplicativo), *3* (cancelar) ou *4* (adicionar saldo na carteira).", "activate");
       return true;
     }
     if (YES.test(t) && t !== "2") return createActivation(env, deps, chat, owner, app, p, "wallet");
@@ -582,9 +594,10 @@ async function continueFlow(env, deps, cfg, chat, owner, p, text, t, getAccount)
       await reply(env, chat, "Informe um valor entre *R$ 1* e *R$ 5.000* (ex.: 50).", "topup");
       return true;
     }
+    // Generating the Pix charges nothing by itself, so it is created right away (no extra SIM step).
     const cents = Math.round(v * 100);
-    await setPending(db, chat.wa_id, { type: "topup_confirm", cents, requestId: uuid() });
-    await reply(env, chat, `Confirma gerar um Pix de *${brl(cents)}* para recarregar sua carteira?\n\nResponda *SIM* para gerar ou *NÃO* para cancelar.`, "topup");
+    await setPending(db, chat.wa_id, null);
+    await createTopup(env, deps, chat, owner, { type: "topup_confirm", cents, requestId: uuid() });
     return true;
   }
   if (p.type === "topup_confirm") {
@@ -615,7 +628,7 @@ async function activationSummary(env, chat, owner, app, id, appPassword) {
     const w = await wallet(env, owner);
     const canWallet = w && w.enabled && !w.held && w.balance >= app.cents;
     await setPending(db, chat.wa_id, { type: "activate_pay", appId: app.id, identifier: id, cents: app.cents, requestId: uuid(), ...(appPassword ? { appPassword } : {}) });
-    await reply(env, chat, `🧾 *Confira seu pedido:*\n\n📱 Aplicativo: *${clean(app.name, 60)}*\n📺 ${email ? "Gmail" : "MAC"}: *${id}*\n${appPassword ? "🔒 Senha: *••••••* (protegida)\n" : ""}💳 Valor: *${brl(app.cents)}*\n💰 Saldo disponível: *${w ? brl(w.balance) : "indisponível"}*\n\nComo deseja pagar?\n\n1️⃣ Saldo da carteira${canWallet ? "" : " _(saldo insuficiente)_"}\n2️⃣ Pix\n3️⃣ Cancelar pedido`, "activate");
+    await reply(env, chat, `🧾 *Confira seu pedido:*\n\n📱 Aplicativo: *${clean(app.name, 60)}*\n📺 ${email ? "Gmail" : "MAC"}: *${id}*\n${appPassword ? "🔒 Senha: *••••••* (protegida)\n" : ""}💳 Valor: *${brl(app.cents)}*\n💰 Saldo disponível: *${w ? brl(w.balance) : "indisponível"}*\n\nComo deseja pagar?\n\n1️⃣ Saldo da carteira${canWallet ? "" : " _(saldo insuficiente)_"}\n2️⃣ Pix deste aplicativo\n3️⃣ Cancelar pedido\n4️⃣ Adicionar saldo na carteira`, "activate");
   return true;
 }
 
@@ -713,14 +726,16 @@ async function intentWallet(env, chat, owner) {
   const lines = w.ledger.map((l) => `${l.d > 0 ? "➕" : "➖"} ${kinds[l.kind] || l.kind} ${brl(Math.abs(l.d))} — ${brDateTime(l.t)}`).join("\n");
   return reply(env, chat, `💰 *Sua carteira de ativações*\n\nSaldo disponível: *${brl(w.balance)}*${w.held ? "\n⚠️ Carteira em análise pela equipe." : ""}\n\n${lines ? "*Últimas movimentações:*\n" + lines + "\n\n" : ""}➕ Para adicionar saldo, responda *adicionar saldo*.\n🌐 Carteira no painel: ${LINK.activation}`, "wallet");
 }
-async function intentTopup(env, deps, chat, owner) {
+async function intentTopup(env, deps, chat, owner, ctx = {}) {
   const w = await wallet(env, owner);
   if (!w?.enabled) return reply(env, chat, "A carteira está temporariamente indisponível. Tente mais tarde.", "topup");
   let access = null;
   try { access = await site(env, deps, { action: "activation_access", owner }); } catch { /* below */ }
   if (!access?.allowed) return reply(env, chat, `A carteira de ativações é exclusiva para *assinantes ativos* e *revendas com créditos*. Renove respondendo *4*.`, "topup");
   await setPending(env.WA_DB, chat.wa_id, { type: "topup_amount" });
-  return reply(env, chat, `💰 Saldo atual: *${brl(w.balance)}*\n\nQuanto deseja adicionar? Envie só o valor (de R$ 1 a R$ 5.000), por exemplo: *50*`, "topup");
+  const missing = ctx.needCents && ctx.needCents > w.balance ? ctx.needCents - w.balance : 0;
+  const hint = missing ? `\n💡 Para ativar o *${clean(ctx.resume, 40)}* faltam *${brl(missing)}*.` : "";
+  return reply(env, chat, `💰 *Adicionar saldo na carteira*\n\nSaldo atual: *${brl(w.balance)}*${hint}\n\nQuanto deseja adicionar? Envie só o número:\n• *20*  • *50*  • *100*  • *200*\nou qualquer valor de R$ 1 a R$ 5.000.${ctx.resume ? `\n\nDepois que o saldo cair, é só escrever *ativar ${clean(ctx.resume, 30)}* e pagar com o saldo.` : ""}`, "topup");
 }
 async function createTopup(env, deps, chat, owner, p) {
   const db = env.WA_DB;
