@@ -555,7 +555,7 @@ export const getWhatsappArtBundle = createServerFn({ method: "POST" })
     const { inlineVettedImages, isAllowedPosterImageUrl } = await import("@/lib/vitrine-football-export.functions");
     const [brandResult, feed] = await Promise.all([
       resolveCinematicBannerBrand(p.o),
-      loadVitrineSportMatches({ date: p.d, sport: p.s }, { fixtureHeaders: { "x-wa-auth": data.token } }),
+      loadVitrineSportMatches({ date: p.d, sport: p.s, ufcPreview: p.s === "ufc" }, { fixtureHeaders: { "x-wa-auth": data.token } }),
     ]);
     const brand = brandResult.brands[0];
     // Two artworks at most per sport: football arena holds 8, the others 3.
