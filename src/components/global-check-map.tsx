@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import {useDualCheck,freshDualSample,dualDivergence,dualMetro} from "@/hooks/use-dual-check";
 import { PingPanel } from "@/components/dns/dns-panel";
 import { WORLD_MASK, WORLD_COLS, WORLD_ROWS_TOTAL, WORLD_ROW_OFFSET } from "./world-mask";
 
@@ -150,6 +151,11 @@ const projY = (lat: number) => ((90 - lat) / 180) * MAP_H;
 
 export function GlobalCheckMap({ serverId }: { serverId: string }) {
   const [openRegion, setOpenRegion] = useState<string | null>(null);
+  const dual=useDualCheck(serverId),sample=freshDualSample(dual.data),metro=sample?dualMetro(sample.location):null;
+  const divergent=dualDivergence(sample);
+  const dualPoint:Region|null=metro?{code:"cf-container",name:"Cloudflare Container · piloto",city:metro.city+" · Container",country:"Estados Unidos",flag:"🇺🇸",latitude:metro.latitude,longitude:metro.longitude,enabled:true}:null;
+  const dualStatus=sample?.status==="up"?"up":sample?.httpStatus!=null?"degraded":"unknown";
+  const dualLatest:RegionCheck|undefined=sample?{region_code:"cf-container",status:dualStatus,latency_ms:sample.httpMs,http_status:sample.httpStatus,error:null,checked_at:sample.checkedAt,source:"Cloudflare Container (piloto)",details:{dns:{ok:sample.dnsStatus==="resolved",ms:sample.dnsMs},tcp_ms:sample.tcpMs}}:undefined;
 
   const { data: regions = [], isLoading: loadingRegions, isError: regionsError } = useQuery<Region[]>({
     queryKey: ["check_regions"],
@@ -240,6 +246,7 @@ export function GlobalCheckMap({ serverId }: { serverId: string }) {
   }, [matrix]);
 
   function effectiveStatus(code: string): { status: string; latest?: RegionCheck } {
+    if(code==="cf-container")return {status:dualStatus,latest:dualLatest};
     const latest = latestByRegion.get(code);
     if (!latest) return { status: code === "origin" ? "nodata" : "disconnected" };
     // Uma sonda antiga não é prova de que o servidor está offline.
@@ -276,7 +283,7 @@ export function GlobalCheckMap({ serverId }: { serverId: string }) {
     ? VERDICT_UI.nodata
     : VERDICT_UI[v?.verdict ?? "nodata"];
   const health = connectionHealth(v?.avg_latency_ms ?? null);
-  const selected = openRegion ? regions.find((r) => r.code === openRegion) ?? null : null;
+  const selected = openRegion==="cf-container"?dualPoint:openRegion ? regions.find((r) => r.code === openRegion) ?? null : null;
 
   // Ponto âncora das linhas (origem do servidor) — usa "origin" se existir.
   const anchor = nonOrigin[0] ?? null;
@@ -324,6 +331,10 @@ export function GlobalCheckMap({ serverId }: { serverId: string }) {
         )}
       </Card>
 
+      <Card className="border-cyan-500/30 bg-gradient-to-br from-cyan-950/35 to-background/80 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold text-cyan-300">Dual Check · Sonda Linux</h3><p className="text-xs text-muted-foreground">Cloudflare Container · comparação complementar, sem voto no alerta</p></div><Badge variant="outline" className={divergent?"border-amber-500/50 text-amber-400":"border-cyan-500/40 text-cyan-300"}>{divergent?"Divergência detectada":sample?"Medição recente":dual.isError?"Consulta indisponível":"Aguardando medição"}</Badge></div>
+        {sample&&<><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[["DNS",sample.dnsMs==null?"—":sample.dnsMs+" ms"],["TCP",sample.tcpMs==null?"—":sample.tcpMs+" ms"],["HTTP",sample.httpStatus==null?"Sem resposta":"HTTP "+sample.httpStatus],["Latência HTTP",sample.httpMs==null?"—":sample.httpMs+" ms"]].map(([label,value])=><div key={label} className="rounded-lg border border-cyan-500/20 bg-background/50 p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="text-lg font-bold tabular-nums">{value}</p></div>)}</div><p className="text-xs text-muted-foreground">{metro?metro.city+" (localização aproximada) · ":"Localização não mapeada · "}{sample.location} · {humanAgo(sample.checkedAt)}. {divergent?"O Container recebeu uma resposta HTTP enquanto a sonda Edge falhou. Isso não confirma reprodução IPTV.":sample.httpStatus===404?"HTTP 404: servidor respondeu, mas o recurso consultado não existe. IPTV não confirmado.":"Resultado complementar, não é confirmação independente de disponibilidade."}</p></>}
+      </Card>
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="space-y-1">
           <h3 className="text-sm font-medium">Mapa Global de Falhas</h3>
@@ -373,7 +384,7 @@ export function GlobalCheckMap({ serverId }: { serverId: string }) {
       <div className="grid lg:grid-cols-[1fr_360px] gap-4">
         <Card className="p-0 overflow-hidden">
           <WorldMap
-            regions={nonOrigin}
+            regions={dualPoint?[...nonOrigin,dualPoint]:nonOrigin}
             anchor={anchor}
             effectiveStatus={effectiveStatus}
             onSelect={setOpenRegion}
@@ -460,8 +471,8 @@ export function GlobalCheckMap({ serverId }: { serverId: string }) {
 
       <RegionDetailDialog
         region={selected}
-        latest={selected ? latestByRegion.get(selected.code) : undefined}
-        history={selected ? byRegion.get(selected.code) ?? [] : []}
+        latest={selected?.code==="cf-container"?dualLatest:selected ? latestByRegion.get(selected.code) : undefined}
+        history={selected?.code==="cf-container"?[]:selected ? byRegion.get(selected.code) ?? [] : []}
         onClose={() => setOpenRegion(null)}
       />
     </div>
