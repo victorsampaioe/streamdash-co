@@ -12,7 +12,7 @@ import { footballTeamNamePtBR } from "@/lib/vitrine-football-ptbr";
 import { renderCardsPlayerPoster, splitCardsGames } from "@/lib/vitrine-football-cards-poster";
 import { pickCardsFeatured, CARDS_THEMES, cardsColorOf, diaColorOf, themeColorOf } from "@/lib/vitrine-football-cards-player";
 import {groupUfcPreview,renderUfcPremiumPreview} from "@/lib/vitrine-ufc-premium-preview";
-import { renderFootballDiaPoster, renderBasketballAgendaPoster } from "@/lib/vitrine-sports-feature-posters";
+import { renderFootballDiaPoster, renderBasketballAgendaPoster, renderFootballGoldPoster, splitGoldGames } from "@/lib/vitrine-sports-feature-posters";
 
 /**
  * Headless renderer for the daily WhatsApp arts. Opened only by the
@@ -89,6 +89,7 @@ function WhatsappArtRender() {
       const basketball = b.sport === "basketball";
       const cardsColor = b.sport === "football" ? cardsColorOf(b.theme) : null;
       const featureColor = basketball ? themeColorOf(b.theme) : b.sport === "football" ? diaColorOf(b.theme) : null;
+      const gold = b.sport === "football" && /^gold-(red|blue|purple)$/.test(b.theme);
       const cards = !!cardsColor;
       const feature = !!featureColor;
       const [logo, background] = await Promise.all([
@@ -100,7 +101,7 @@ function WhatsappArtRender() {
           return "";
         })(),
         (async () => {
-          if(ufc || cards || feature)return "";
+          if(ufc || cards || feature || gold)return "";
           const res = await fetch(BG + arenaSport + "-background-v2?image=1", { cache: "no-store", headers: { authorization: "WA " + t } });
           if (!res.ok) throw Error("background");
           return URL.createObjectURL(await res.blob());
@@ -114,6 +115,7 @@ function WhatsappArtRender() {
       const size = cards ? 5 : b.sport === "football" ? 8 : 3;
       const groups: FootballMatch[][] = [];
       if (ufc) groups.push(...groupUfcPreview(matches).slice(0,2));
+      else if (gold) groups.push(...splitGoldGames(matches, 2));
       else if (cards || feature) groups.push(...splitCardsGames(matches, 2));
       else for (let i = 0; i < matches.length && groups.length < 2; i += size) groups.push(matches.slice(i, i + size));
       const accent = b.sport !== "football" ? "#ff8500" : b.theme === "purple" ? "#d65bff" : b.theme === "red" ? "#ff404c"
@@ -131,6 +133,12 @@ function WhatsappArtRender() {
       };
       for (const [i, group] of groups.entries()) {
         if(ufc){images.push(await toJpeg(await renderUfcPremiumPreview({games:group,day:b.day,logo,contact:b.brand.whatsapp||"",images:crest,page:i+1,pages:groups.length})));continue;}
+        if (gold) {
+          const { player } = await playerFor(group, "soccer");
+          const look = CARDS_THEMES[themeColorOf(b.theme)];
+          images.push(await renderFootballGoldPoster({games:group,day:b.day,accent:"#f5bc38",logo,contact:b.brand.whatsapp||"",crestImages:crest,player,background:look.background,scale:1,format:"image/jpeg"}));
+          continue;
+        }
         if (cards) {
           // "Cards com Jogador": main game of the art + its main player, chosen automatically.
           const { featured: top, player } = await playerFor(group, "soccer");
@@ -158,7 +166,7 @@ function WhatsappArtRender() {
       const spotlights: Spotlight[] = [];
       if (b.sport === "football") {
         try {
-          const spotTheme = cardsColorOf(b.theme) ?? diaColorOf(b.theme) ?? b.theme;
+          const spotTheme = gold ? themeColorOf(b.theme) : cardsColorOf(b.theme) ?? diaColorOf(b.theme) ?? b.theme;
           const res = await fetch(SPOTLIGHT_BACKGROUND_ENDPOINT + spotTheme, { cache: "no-store", headers: { authorization: "WA " + t } });
           if (res.ok) {
             const spotBg = await blobToDataUrl(await res.blob());
