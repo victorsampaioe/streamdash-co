@@ -11,7 +11,7 @@ import { vitrineSession } from "@/lib/backend/selected/vitrine-session";
 
 export const WHATSAPP_API = "https://streammonitor-whatsapp.victorsampaio133.workers.dev";
 
-type ArtTheme = "blue" | "purple" | "red" | "cards-red" | "cards-blue" | "cards-purple" | "dia-red" | "dia-blue" | "dia-purple";
+type ArtTheme = "blue" | "purple" | "red" | "cards-red" | "cards-blue" | "cards-purple" | "dia-red" | "dia-blue" | "dia-purple" | "gold-red" | "gold-blue" | "gold-purple";
 type Settings = {
   phone: string; enabled: boolean; alerts: boolean; reminders: boolean; activations: boolean;
   artFootball: boolean; artBasketball: boolean; artUfc: boolean; artTheme: ArtTheme;
@@ -132,9 +132,9 @@ export function WhatsAppAlertsCard() {
             </div>
             <div className="grid gap-2 sm:grid-cols-3">
               {([
-                ["artFootball", "⚽ Futebol", "Até 16 jogos, em 2 artes"],
+                ["artFootball", "⚽ Futebol", form.artTheme.startsWith("gold-")?"Até 12 jogos em 2 artes Gold":"Até 16 jogos, em 2 artes"],
                 ["artBasketball", "🏀 Basquete", "Principais jogos do dia"],
-                ["artUfc", "🥊 UFC", "Só em dia de evento"],
+                ["artUfc", "🥊 UFC", "Uma vez por evento"],
               ] as const).map(([k, title, hint]) => (
                 <label key={k} className="flex items-start gap-3 rounded-lg border p-3">
                   <Switch checked={form[k]} disabled={!form.enabled} onCheckedChange={set(k)} />
@@ -145,6 +145,11 @@ export function WhatsAppAlertsCard() {
             <div>
               <p className="mb-2 text-sm font-medium">Tema da arte de futebol</p>
               <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={!form.enabled} aria-pressed={form.artTheme.startsWith("gold-")}
+                  onClick={()=>setForm(f=>({...f,artTheme:("gold-"+(/(red|blue|purple)$/.exec(f.artTheme)?.[1]||"purple")) as ArtTheme}))}
+                  className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold ${form.artTheme.startsWith("gold-")?"border-amber-400 ring-2 ring-amber-400/50":"border-amber-500/40"}`}>
+                  <span className="h-5 w-5 rounded-full border border-white/30" style={{background:"linear-gradient(135deg,#3b2406,#ffce53,#9d6414)"}}/>Modelo 9 · Jogos do Dia Gold
+                </button>
                 {THEMES.map((t) => (
                   <button key={t.id} type="button" disabled={!form.enabled} aria-pressed={form.artTheme === t.id}
                     onClick={() => setForm((f) => ({ ...f, artTheme: t.id }))}
@@ -153,7 +158,7 @@ export function WhatsAppAlertsCard() {
                   </button>
                 ))}
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">Basquete e UFC usam o fundo oficial de cada modalidade.</p>
+              <p className="mt-1 text-xs text-muted-foreground">O Gold é um modelo de futebol. Basquete, UFC e Destaque da Rodada mantêm seus modelos. Salve as alterações para aplicar aos próximos envios.</p>
             </div>
           </div>
 
