@@ -16,7 +16,7 @@ const MODELS=[
  {id:"spotlight",name:"Modelo 6 · Destaque da Rodada",description:"Artes individuais · 4 cores.",color:"#a78bfa"},
  {id:"cards",name:"Modelo 7 · Cards com Jogador",description:"Até 5 jogos · craque do jogo principal.",color:"#ff404c"},
  {id:"dia",name:"Modelo 8 · Jogos do Dia",description:"Até 5 jogos · jogador em destaque.",color:"#8a2be2"},
- {id:"gold",name:"Modelo 9 · Jogos do Dia Gold",description:"Até 6 jogos · edição Gold · teste admin.",color:"#f5bc38"},
+ {id:"gold",name:"Modelo 9 · Jogos do Dia Gold",description:"Até 6 jogos · edição Gold · jogador em destaque.",color:"#f5bc38"},
 ] as const;
 const DEMO_POSTERS:Record<Exclude<FootballModel,"classic"|"grid">,string>={
  arena:"/examples/demo-arena-premium.jpg",
