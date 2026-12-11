@@ -560,7 +560,7 @@ export const getWhatsappArtBundle = createServerFn({ method: "POST" })
     const brand = brandResult.brands[0];
     // Two artworks at most per sport: football arena holds 8, the others 3.
     const { pickFixturesForArt } = await import("@/lib/whatsapp-art-rank");
-    const matches = p.s === "football" ? pickFixturesForArt(feed.matches, 16) : p.s === "ufc" ? availableUfcBouts(feed.matches,currentUfcSaturday()).slice(0,8) : feed.matches.slice(0, 6);
+    const matches = p.s === "football" ? pickFixturesForArt(feed.matches, p.th.startsWith("gold-") ? 12 : 16) : p.s === "ufc" ? availableUfcBouts(feed.matches,currentUfcSaturday()).slice(0,8) : feed.matches.slice(0, 6);
     const crestUrls = [...new Set(matches.flatMap((m) =>
       [m.homeBadge, m.awayBadge, m.homeBadgeFallback, m.awayBadgeFallback]))]
       .filter((u): u is string => typeof u === "string" && u.startsWith("https://"));
