@@ -16,7 +16,7 @@ const MODELS=[
  {id:"spotlight",name:"Modelo 6 · Destaque da Rodada",description:"Artes individuais · 4 cores.",color:"#a78bfa"},
  {id:"cards",name:"Modelo 7 · Cards com Jogador",description:"Até 5 jogos · craque do jogo principal.",color:"#ff404c"},
  {id:"dia",name:"Modelo 8 · Jogos do Dia",description:"Até 5 jogos · jogador em destaque.",color:"#8a2be2"},
- {id:"gold",name:"Modelo 9 · Jogos do Dia Gold",description:"5 jogos · cards claros · jogador à direita.",color:"#f5bc38"},
+ {id:"gold",name:"Modelo 9 · Jogos do Dia Gold",description:"Até 5 jogos · edição Gold · teste admin.",color:"#f5bc38"},
 ] as const;
 const DEMO_POSTERS:Record<Exclude<FootballModel,"classic"|"grid">,string>={
  arena:"/examples/demo-arena-premium.jpg",
@@ -92,7 +92,7 @@ async function renderExamples(ids:FootballModel[],logo:string,background="",spot
  }
  return result;
 }
-export function FootballModelGallery({value,onChange,readOnly=false,hidden=[]}:{value:FootballModel;onChange:(id:FootballModel)=>void;readOnly?:boolean;hidden?:FootballModel[]}){
+export function FootballModelGallery({value,onChange,readOnly=false,hidden=[],allowGold=false}:{value:FootballModel;onChange:(id:FootballModel)=>void;readOnly?:boolean;hidden?:FootballModel[];allowGold?:boolean}){
  const logo=useQuery({queryKey:["football-demo-official-logo-v1"],queryFn:officialLogo,staleTime:Infinity,gcTime:600000,retry:1});
  // Shares the existing authenticated official-background query with the selected Arena.
  const arena=useQuery({queryKey:["arena-official-background-v3","football-arena"],queryFn:()=>readArenaBackground("football-arena"),enabled:!readOnly,staleTime:60000,retry:1});
@@ -109,7 +109,7 @@ export function FootballModelGallery({value,onChange,readOnly=false,hidden=[]}:{
    <div><p className="text-sm font-bold">Galeria de modelos · Stream Monitor</p><p className="text-xs text-muted-foreground">Exemplos ilustrativos. As artes finais usam os jogos reais e a sua logo padrão.</p></div>
   </div>
   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" role="group" aria-label="Modelos disponíveis">
-   {MODELS.filter(model=>!hidden.includes(model.id as FootballModel)).map(model=>{
+   {MODELS.filter(model=>!hidden.includes(model.id as FootballModel)&&(model.id!=="gold"||allowGold&&!readOnly)).map(model=>{
     const selected=!readOnly&&value===model.id,src=readOnly?DEMO_POSTERS[model.id]:images[model.id]||DEMO_POSTERS[model.id];
     const state=model.id==="spotlight"?highlight:arenas;
     const assetPending=logo.isPending||(model.id==="spotlight"?spotlight.isPending:model.id.startsWith("arena")?arena.isPending:false);
