@@ -15,7 +15,7 @@ import {FootballPlayerSpotlightLab} from "@/components/vitrine/football-player-s
 import {renderCardsPlayerPoster,splitCardsGames} from "@/lib/vitrine-football-cards-poster";
 import {currentUfcSaturday,availableUfcBouts} from "@/lib/vitrine-ufc-weekly";
 import {groupUfcPreview,renderUfcPremiumPreview} from "@/lib/vitrine-ufc-premium-preview";
-import {renderFootballDiaPoster,renderBasketballAgendaPoster} from "@/lib/vitrine-sports-feature-posters";
+import {renderFootballDiaPoster,renderBasketballAgendaPoster,renderFootballGoldPoster} from "@/lib/vitrine-sports-feature-posters";
 import {pickCardsFeatured,CARDS_THEMES,type CardsColor} from "@/lib/vitrine-football-cards-player";
 import {pickSpotlightMatches} from "@/components/vitrine/football-player-spotlight-lab";
 import {vitrineSession} from "@/lib/backend/selected/vitrine-session";
@@ -116,14 +116,15 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     return ()=>{window.clearInterval(timer);window.removeEventListener("focus",update);};
   },[ufcPremium]);
   const basketball=sport!=="football"; // shared fixed-background arena workflow
-  const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia">(()=>readPosterPreference(preferenceKey).layout);
+  const [todayLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia"|"gold">(()=>readPosterPreference(preferenceKey).layout);
   const [posterMode,setPosterMode]=useState<"today"|"finished">(adminPreview?"finished":"today");
   const footballArena=sport==="football"&&posterMode==="today"&&(todayLayout==="arena"||todayLayout==="arena-purple"||todayLayout==="arena-red");
   const spotlight=sport==="football"&&posterMode==="today"&&todayLayout==="spotlight";
   const cardsArt=sport==="football"&&posterMode==="today"&&todayLayout==="cards";
   // Modelo 8 (futebol "Jogos do Dia") and the basketball "Agenda": front-facing player chosen automatically.
   // Both football Model 8 and basketball Agenda are available behind PremiumVitrineGate.
-  const diaArt=sport==="football"&&posterMode==="today"&&todayLayout==="dia";
+  const goldArt=sport==="football"&&posterMode==="today"&&todayLayout==="gold";
+  const diaArt=sport==="football"&&posterMode==="today"&&(todayLayout==="dia"||goldArt);
   const agendaArt=sport==="basketball";
   const [cardsColor,setCardsColor]=useState<CardsColor>(()=>readPosterPreference(preferenceKey).color);
   useEffect(()=>{savePosterPreference(preferenceKey,todayLayout,cardsColor);},[preferenceKey,todayLayout,cardsColor]);
@@ -393,14 +394,17 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     }
     if(diaArt||agendaArt){
       const ordered=pickSpotlightMatches(group);
-      const {player}=await pickCardsFeatured(ordered.length?ordered:group,(await vitrineSession()).headers,{sport:agendaArt?"basketball":"soccer"});
+      const candidates=ordered.length?ordered:group;
+      const headers=(await vitrineSession()).headers;
+      const chosen=await pickCardsFeatured(candidates,headers,{sport:agendaArt?"basketball":"soccer"});
+      const player=goldArt&&!chosen.player?(await pickCardsFeatured(candidates,headers,{sport:"soccer",kind:"render"})).player:chosen.player;
       const look=CARDS_THEMES[cardsColor];
       const opts={games:group,day,accent:look.accent,logo:transparentLogo,contact:brand.contact,crestImages:crestMedia.images,player,
         background:agendaArt?look.basketBackground:look.background,scale:2,format:"image/png" as const};
-      const png=await (agendaArt?renderBasketballAgendaPoster:renderFootballDiaPoster)(opts);
+      const png=await (goldArt?renderFootballGoldPoster:agendaArt?renderBasketballAgendaPoster:renderFootballDiaPoster)(opts);
       const bin=atob(png.slice(png.indexOf(",")+1)),bytes=new Uint8Array(bin.length);
       for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
-      return {file:new File([new Blob([bytes],{type:"image/png"})],"stream-monitor-"+(agendaArt?"basquete-agenda":"futebol-jogos-do-dia")+"-"+day+"-arte-"+(index+1)+(agendaArt?"-2160x2880.png":"-2160x3200.png"),{type:"image/png"})};
+      return {file:new File([new Blob([bytes],{type:"image/png"})],"stream-monitor-"+(goldArt?"futebol-gold":agendaArt?"basquete-agenda":"futebol-jogos-do-dia")+"-"+day+"-arte-"+(index+1)+(goldArt?"-2160x2700.png":agendaArt?"-2160x2880.png":"-2160x3200.png"),{type:"image/png"})};
     }
     const featured=squareArt||posterMode==="finished"?undefined:group.find(match=>!!match.playerPhoto&&validatedPhotos[match.playerPhoto]===true);
     const trustedAsset=async(src:string,label:string)=>{
