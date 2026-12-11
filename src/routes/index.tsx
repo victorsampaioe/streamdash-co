@@ -1,4 +1,4 @@
-import { PremiumHomeHeader, PremiumHomeHero, PremiumHowItWorks, PremiumServices, PremiumProofIntro } from "@/components/landing/premium-home";
+import { PremiumHomeHeader, PremiumHomeHero, PremiumHowItWorks, PremiumServices, PremiumProofIntro, PremiumBrandStudio, usePremiumScrollEffects } from "@/components/landing/premium-home";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useState, useRef } from "react";
 import { Activity, ArrowRight, ServerIcon, Bell, Globe, Zap, ShieldCheck, LineChart, Send, BookOpen, UserCheck, TrendingUp, Search, Film, Tv, CheckCircle2, Cpu, PlayCircle, Play, Pause, Volume2, VolumeX, MessageCircle } from "lucide-react";
@@ -47,6 +47,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Landing() {
+  usePremiumScrollEffects();
   return (
     <div className="sm-landing sm-premium-home min-h-screen bg-[#060b14] text-white">
       <PremiumHomeHeader />
@@ -54,6 +55,7 @@ function Landing() {
         <PremiumHomeHero />
         <PremiumServices />
         <PremiumHowItWorks />
+        <PremiumBrandStudio />
               {isChristmasQuarterlyPromoActive() && (
         <section aria-label="Promoção de Natal" className="border-y border-emerald-400/30 bg-gradient-to-r from-red-950 via-slate-950 to-emerald-950 px-4 py-7 text-white sm:py-10">
           <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-5 text-center sm:flex-row sm:text-left">
