@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS api_renewals_v1 (id TEXT PRIMARY KEY,name TEXT NOT NULL,service TEXT NOT NULL,renewal_date TEXT,cost_cents INTEGER,channel_id TEXT,provider_date TEXT,checked_ms INTEGER,health TEXT,detail TEXT,enabled INTEGER NOT NULL DEFAULT 1,updated_ms INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS api_renewal_meta_v1 (key TEXT PRIMARY KEY,value TEXT NOT NULL);
+INSERT OR IGNORE INTO api_renewals_v1(id,name,service) VALUES ('whapi','Whapi Cloud — canal principal','WhatsApp e atendimento'),('tropa','TROPA API Sport','Futebol e UFC'),('ftwb','FTWB','Basquete'),('tmdb','TMDB','Filmes e séries'),('asaas','Asaas','Ativações e carteira'),('mercadopago','Mercado Pago','Assinaturas e pagamentos'),('cloudflare','Cloudflare','Workers e infraestrutura');

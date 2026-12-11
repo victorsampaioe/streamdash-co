@@ -1,3 +1,4 @@
+import {ApiRenewalsPanel} from "@/components/admin/api-renewals-panel";
 import { NewsVitrinePanel } from "@/components/admin/news-vitrine-panel";
 import { useNavigate, redirect, Link } from "@tanstack/react-router";
 import { ShoppingBag } from "lucide-react";
@@ -400,6 +401,7 @@ export default function AdminPage() {
             <TabsTrigger value="storage" className="px-4">Armazenamento</TabsTrigger>
             <TabsTrigger value="acquisition" className="px-4">Aquisição de Clientes</TabsTrigger>
             <TabsTrigger value="signup-security" className="px-4">Segurança de Cadastro</TabsTrigger>
+            <TabsTrigger value="api-renewals" className="px-4">Central de APIs</TabsTrigger>
             <TabsTrigger value="news-vitrine" className="px-4">Vitrine de Notícias · Beta</TabsTrigger>
 
           </TabsList>
@@ -407,6 +409,7 @@ export default function AdminPage() {
 
 
 
+        <TabsContent value="api-renewals" className="space-y-6"><ApiRenewalsPanel /></TabsContent>
         <TabsContent value="news-vitrine" className="space-y-6"><NewsVitrinePanel /></TabsContent>
         <TabsContent value="acquisition" className="space-y-6">
           <AcquisitionPanel />

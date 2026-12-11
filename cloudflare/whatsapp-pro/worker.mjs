@@ -1,3 +1,4 @@
+import {apiRenewalsAdmin,runApiRenewals} from "./api-renewals.mjs";
 // Stream Monitor — WhatsApp IA PRO (white label).
 // One WhatsApp channel per paying reseller, each with its own AI and CRM.
 //
@@ -798,6 +799,7 @@ async function handleApi(request, env, url, origin) {
 
 async function adminApi(env, path, method, body) {
   const db = env.WAPRO_DB, now = Date.now();
+  if(path.startsWith("/v1/pro/admin/api-renewals"))return apiRenewalsAdmin(env,path,method,body);
   if (method === "POST" && path === "/v1/pro/admin/config") {
     const put = (k, v) => setCfg(db, k, v);
     if (typeof body.salesEnabled === "boolean") await put("sales_enabled", body.salesEnabled ? "true" : "false");
@@ -884,7 +886,7 @@ export default {
     ctx.waitUntil((async () => {
       const db = env.WAPRO_DB;
       const out = {};
-      for (const [k, f] of [["partner", partnerCheck], ["orders", reconcileOrders], ["pulled", pullPaidOrders], ["prov", runProvisions], ["health", healthChecks], ["expiry", expiryAndReminders]]) {
+      for (const [k, f] of [["partner", partnerCheck], ["orders", reconcileOrders], ["pulled", pullPaidOrders], ["prov", runProvisions], ["health", healthChecks], ["expiry", expiryAndReminders], ["apiRenewals", runApiRenewals]]) {
         try { out[k] = await f(env); } catch (e) { out[k] = "err:" + String(e?.message || e).slice(0, 80); await audit(db, null, "cron_" + k, String(e?.message || e)); }
       }
       await setCfg(db, "last_cron", JSON.stringify({ at: new Date().toISOString(), ...out })).catch(() => {});
