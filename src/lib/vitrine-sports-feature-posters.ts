@@ -321,37 +321,56 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
   const gold="#f5bc38";
   await paintBackground(ctx,{...opts,accent:gold},true,H);
   const g=ctx.createLinearGradient(0,0,W,H);
-  g.addColorStop(0,"rgba(36,20,0,.45)");g.addColorStop(.55,"rgba(70,37,0,.12)");g.addColorStop(1,"rgba(0,0,0,.85)");
+  g.addColorStop(0,"rgba(16,10,2,.22)");g.addColorStop(.55,"rgba(54,29,0,.04)");g.addColorStop(1,"rgba(0,0,0,.8)");
   ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // Gold rim light and stadium spotlights, behind the player and the fixture cards.
+  for(const [x,y,r] of [[100,70,235],[550,35,190],[1030,125,260],[900,840,430]]){
+    const glow=ctx.createRadialGradient(x,y,0,x,y,r);
+    glow.addColorStop(0,"rgba(255,217,117,.33)");glow.addColorStop(.22,"rgba(255,168,33,.17)");glow.addColorStop(1,"rgba(255,167,25,0)");
+    ctx.fillStyle=glow;ctx.fillRect(x-r,y-r,r*2,r*2);
+  }
+  ctx.save();ctx.globalAlpha=.5;ctx.strokeStyle="#f9c65a";ctx.lineWidth=2;ctx.shadowColor="#ffb82e";ctx.shadowBlur=15;
+  for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(-70,1190+i*22);ctx.bezierCurveTo(300,1100+i*22,820,1370+i*22,1130,1030+i*22);ctx.stroke();}
+  ctx.restore();
   if(!opts.player?.image)throw Error("Não há foto de jogador disponível para este modelo. Tente novamente ou escolha outra arte.");
-  await paintCutout(ctx,k,opts.player,635,1155,18,1190);
-  const veil=ctx.createLinearGradient(0,0,820,0);veil.addColorStop(0,"rgba(0,0,0,.56)");veil.addColorStop(1,"rgba(0,0,0,0)");ctx.fillStyle=veil;ctx.fillRect(0,0,W,H);
+  await decode(opts.player.image); // do not silently export an empty player area
+  await paintCutout(ctx,k,opts.player,625,1070,25,1158);
+  const veil=ctx.createLinearGradient(0,0,810,0);veil.addColorStop(0,"rgba(0,0,0,.34)");veil.addColorStop(1,"rgba(0,0,0,0)");ctx.fillStyle=veil;ctx.fillRect(0,0,W,H);
   ctx.textAlign="left";ctx.textBaseline="middle";
-  ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=12;ctx.shadowOffsetY=5;
-  const title=ctx.createLinearGradient(0,28,0,152);title.addColorStop(0,"#fff08c");title.addColorStop(.55,"#ffcb37");title.addColorStop(1,"#b56a06");
-  ctx.fillStyle=title;ctx.font="italic 900 145px Arial, sans-serif";ctx.fillText("JOGOS",33,108,695);
-  ctx.fillStyle="#fff";ctx.font="italic 900 91px Arial, sans-serif";ctx.fillText("DO DIA",36,218,415);ctx.restore();
-  const date=dayParts(opts.day);ctx.fillStyle="#392000";rr(ctx,452,174,280,73,24);ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=3;ctx.stroke();
-  ctx.fillStyle="#fff4bc";ctx.font="900 35px Arial";ctx.textAlign="center";ctx.fillText(date.weekday+" • "+date.dayNum,592,211,252);
-  const games=opts.games.slice(0,5),top=290,rowH=151,pitch=169;
+  ctx.save();ctx.shadowColor="#000b";ctx.shadowBlur=15;ctx.shadowOffsetY=8;
+  const title=ctx.createLinearGradient(0,45,0,185);title.addColorStop(0,"#fff5b2");title.addColorStop(.25,"#ffe46f");title.addColorStop(.53,"#ffca38");title.addColorStop(1,"#a66409");
+  ctx.font="italic 900 150px Arial, sans-serif";
+  ctx.strokeStyle="#6d3c06";ctx.lineWidth=5;ctx.strokeText("JOGOS",41,128,655);ctx.fillStyle=title;ctx.fillText("JOGOS",41,128,655);
+  ctx.fillStyle="#fff9e9";ctx.font="italic 900 97px Arial, sans-serif";ctx.fillText("DO DIA",45,240,430);ctx.restore();
+  const date=dayParts(opts.day);const dateFill=ctx.createLinearGradient(0,205,0,278);dateFill.addColorStop(0,"#6b440d");dateFill.addColorStop(1,"#1c1104");
+  ctx.fillStyle=dateFill;rr(ctx,455,205,265,71,24);ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=2.5;ctx.stroke();
+  ctx.fillStyle="#fff4bc";ctx.font="900 35px Arial";ctx.textAlign="center";ctx.fillText(date.weekday+" • "+date.dayNum,587,242,239);
+  const games=opts.games.slice(0,5),rowH=138,pitch=154,top=380+(5-games.length)*35;
   for(const [i,m] of games.entries()){
     const y=top+i*pitch;
-    ctx.save();ctx.shadowColor="#0009";ctx.shadowBlur=15;ctx.shadowOffsetY=5;
-    ctx.fillStyle=lightFill(ctx,y,rowH);rr(ctx,30,y,724,rowH,25);ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=3;ctx.stroke();ctx.restore();
+    const edge=ctx.createLinearGradient(30,y,756,y+rowH);edge.addColorStop(0,"#fff4b0");edge.addColorStop(.4,"#eab34a");edge.addColorStop(.72,"#9d650b");edge.addColorStop(1,"#ffdd73");
+    ctx.save();ctx.shadowColor="#ffb82e50";ctx.shadowBlur=15;
+    ctx.fillStyle=edge;rr(ctx,30,y,724,rowH,26);ctx.fill();ctx.restore();
+    ctx.save();ctx.shadowColor="#0007";ctx.shadowBlur=8;ctx.shadowOffsetY=3;
+    const card=ctx.createLinearGradient(0,y,0,y+rowH);card.addColorStop(0,"#fffef9");card.addColorStop(.5,"#fff9ed");card.addColorStop(1,"#e9dfcc");
+    ctx.fillStyle=card;rr(ctx,34,y+4,716,rowH-8,22);ctx.fill();ctx.restore();
+    ctx.strokeStyle="#ffffffc0";ctx.lineWidth=1.5;rr(ctx,38,y+8,708,rowH-16,19);ctx.stroke();
     const [hc,ac]=await Promise.all([crestOf(m,"home",opts.crestImages),crestOf(m,"away",opts.crestImages)]);
-    if(hc)drawContain(ctx,hc,45,y+24,92,102);if(ac)drawContain(ctx,ac,166,y+24,92,102);
-    ctx.textAlign="center";ctx.fillStyle="#906312";ctx.font="900 25px Arial";ctx.fillText("×",151,y+75);
-    ctx.textAlign="left";ctx.fillStyle="#40414a";ctx.font="600 20px Arial";ctx.fillText(leaguePt(m.league),278,y+31,272);
-    ctx.fillStyle="#101117";const a=footballTeamNamePtBR(m.home).toUpperCase()+" ×",b=footballTeamNamePtBR(m.away).toUpperCase();
-    const fs=Math.min(fitText(ctx,a,272,32),fitText(ctx,b,272,32));ctx.font="900 "+fs+"px Arial";ctx.fillText(a,278,y+68,272);ctx.fillText(b,278,y+105,272);
-    ctx.fillStyle="#402400";rr(ctx,566,y+14,174,58,15);ctx.fill();ctx.strokeStyle="#b78924";ctx.lineWidth=2;ctx.stroke();
-    ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="900 40px Arial";ctx.fillText(timeOf(m),653,y+44);
-    ctx.fillStyle="#fff";rr(ctx,566,y+83,174,52,13);ctx.fill();ctx.strokeStyle="#d5c293";ctx.stroke();
-    const ch=fitChannel(ctx,m,154,23);ctx.fillStyle="#141414";ctx.font="900 "+ch.size+"px Arial";ctx.fillText(ch.text,653,y+109,154);
+    if(hc)drawContain(ctx,hc,49,y+18,87,101);if(ac)drawContain(ctx,ac,166,y+18,87,101);
+    ctx.textAlign="center";ctx.fillStyle="#9b6b1c";ctx.font="italic 900 27px Arial";ctx.fillText("×",151,y+69);
+    ctx.textAlign="left";ctx.fillStyle="#544638";ctx.font="600 19px Arial";ctx.fillText(leaguePt(m.league),275,y+29,272);
+    ctx.fillStyle="#12141b";const a=footballTeamNamePtBR(m.home).toUpperCase()+" ×",b=footballTeamNamePtBR(m.away).toUpperCase();
+    const fs=Math.min(fitText(ctx,a,270,31),fitText(ctx,b,270,31));ctx.font="900 "+fs+"px Arial";ctx.fillText(a,275,y+64,270);ctx.fillText(b,275,y+99,270);
+    ctx.strokeStyle="#bc965b80";ctx.beginPath();ctx.moveTo(554,y+21);ctx.lineTo(554,y+117);ctx.stroke();
+    const time=ctx.createLinearGradient(0,y+12,0,y+66);time.addColorStop(0,"#805514");time.addColorStop(.55,"#4d2c04");time.addColorStop(1,"#251504");
+    ctx.fillStyle=time;rr(ctx,567,y+12,170,55,15);ctx.fill();ctx.strokeStyle="#cda44d";ctx.lineWidth=1.5;ctx.stroke();
+    ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="900 38px Arial";ctx.fillText(timeOf(m),652,y+40);
+    ctx.fillStyle="#fff";rr(ctx,567,y+77,170,49,13);ctx.fill();ctx.strokeStyle="#d5c293";ctx.stroke();
+    const ch=fitChannel(ctx,m,152,22);ctx.fillStyle="#161616";ctx.font="900 "+ch.size+"px Arial";ctx.fillText(ch.text,652,y+102,152);
   }
-  const foot=ctx.createLinearGradient(0,H-210,0,H);foot.addColorStop(0,"rgba(0,0,0,0)");foot.addColorStop(1,"#160d02");ctx.fillStyle=foot;ctx.fillRect(0,H-210,W,210);
-  ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(34,1190);ctx.lineTo(1046,1190);ctx.stroke();
-  ctx.textAlign="left";ctx.fillStyle="#f5db98";ctx.font="600 18px Arial";ctx.fillText("CANAIS E HORÁRIOS PODEM SOFRER ALTERAÇÕES.",38,1214,670);
+  const foot=ctx.createLinearGradient(0,1150,0,H);foot.addColorStop(0,"rgba(0,0,0,0)");foot.addColorStop(1,"#120b02");ctx.fillStyle=foot;ctx.fillRect(0,1150,W,H-1150);
+  ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(40,1203);ctx.lineTo(1040,1203);ctx.stroke();
+  ctx.textAlign="left";ctx.fillStyle="#f5db98";ctx.font="600 18px Arial";ctx.fillText("CANAIS E HORÁRIOS PODEM SOFRER ALTERAÇÕES.",40,1225,670);
   await paintFooter(ctx,opts,{x:785,y:1210,w:255,h:112},355,H);
   return out(c,opts);
 }
