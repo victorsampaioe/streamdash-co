@@ -180,7 +180,7 @@ const ART_LINES = [
 ];
 export function artCaption(sport, day, i, n) {
   const [y, m, d] = day.split("-");
-  const head = sport === "football" ? "⚽ *Jogos de hoje*" : sport === "basketball" ? "🏀 *Basquete hoje*" : "🥊 *UFC hoje*";
+  const head = sport === "football" ? "⚽ *Jogos de hoje*" : sport === "basketball" ? "🏀 *Basquete hoje*" : "🥊 *UFC — Agenda de sábado*";
   // Vary the wording so the same text is not sent to many numbers at once.
   const line = ART_LINES[Math.floor(Math.random() * ART_LINES.length)];
   const stop = i === 0 ? "\n\n_Não quer mais receber? Responda *PARAR*._" : "";
@@ -407,6 +407,9 @@ async function dispatch(env) {
     "SELECT 1 FROM wa_settings s WHERE s.owner_id=wa_outbox.owner_id AND s.enabled=1 AND s.phone=wa_outbox.phone)"
   ).run();
 
+  // Respect sport opt-out and never send the UFC card after Saturday.
+  await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='ufc_opted_out_or_expired' WHERE status='queued' AND kind='art' AND dedupe_key LIKE 'art:%:ufc:%' AND (substr(dedupe_key,instr(dedupe_key,':ufc:')+5,10)<? OR NOT EXISTS(SELECT 1 FROM wa_settings s WHERE s.owner_id=wa_outbox.owner_id AND s.enabled=1 AND s.art_ufc=1))").bind(brDay(now)).run();
+
   // Admin receipts only go to the current admin number.
   await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='admin_changed' WHERE status='queued' AND kind='admin' AND phone IS NOT (SELECT value FROM wa_state WHERE key='admin_phone')").run();
 
@@ -569,23 +572,44 @@ function dataUrlBytes(dataUrl) {
 }
 
 /** Create today's jobs (07h–11h) for active subscribers that chose arts. */
+function ufcEventDay(now) {
+  const d = new Date(brDay(now) + "T12:00:00Z");
+  const weekday = d.getUTCDay();
+  if (!weekday) return null;
+  d.setUTCDate(d.getUTCDate() + 6 - weekday);
+  return d.toISOString().slice(0,10);
+}
+function ufcWeekStart(day) {
+  const d = new Date(day + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate()-5);
+  return d.toISOString().slice(0,10);
+}
 async function seedArtJobs(env, now) {
   const db = env.WA_DB, day = brDay(now), h = brHour(now);
-  if (h < LIMITS.artFromHour || h >= LIMITS.artUntilHour) return 0;
+  const eventDay = ufcEventDay(now);
+  const dailyWindow = h >= LIMITS.artFromHour && h < LIMITS.artUntilHour;
+  const ufcWindow = !!eventDay && h >= LIMITS.artFromHour && h < 21;
+  if (!dailyWindow && !ufcWindow) return 0;
   const active = new Set(JSON.parse((await getState(db, "art_active_owners")) || "[]"));
   const rows = (await db.prepare("SELECT owner_id,art_football,art_basketball,art_ufc FROM wa_settings WHERE enabled=1 AND (art_football=1 OR art_basketball=1 OR art_ufc=1)").all()).results || [];
   let n = 0;
   for (const r of rows) {
     if (!active.has(r.owner_id)) continue;
-    if ((h - LIMITS.artFromHour) * 60 + brMinute(now) < artStartOffset(r.owner_id)) continue; // not this owner's turn yet
     for (const [sport, on] of [["football", r.art_football], ["basketball", r.art_basketball], ["ufc", r.art_ufc]]) {
       if (!on) continue;
+      const weekly = sport === "ufc";
+      if (weekly ? !ufcWindow : !dailyWindow || (h - LIMITS.artFromHour) * 60 + brMinute(now) < artStartOffset(r.owner_id)) continue;
+      const jobDay = weekly ? eventDay : day;
+      if (weekly) {
+        const prior = await db.prepare("SELECT 1 FROM wa_outbox WHERE owner_id=? AND kind='art' AND dedupe_key LIKE ? AND substr(dedupe_key,instr(dedupe_key,':ufc:')+5,10) BETWEEN ? AND ? AND status IN('sent','queued','merged') LIMIT 1").bind(r.owner_id, "art:"+r.owner_id+":ufc:%", ufcWeekStart(jobDay), jobDay).first();
+        if (prior) continue;
+      }
       // A finished test job for the same day must not block the real daily job.
       const x = await db.prepare(
         "INSERT INTO wa_art_jobs(owner_id,sport,day,status,attempts,test,created_ms,updated_ms) VALUES(?,?,?,'pending',0,0,?,?) " +
         "ON CONFLICT(owner_id,sport,day) DO UPDATE SET status='pending',attempts=0,test=0,theme=NULL,phone=NULL,error=NULL,updated_ms=excluded.updated_ms " +
-        "WHERE wa_art_jobs.test=1 AND wa_art_jobs.status NOT IN('pending','running')"
-      ).bind(r.owner_id, sport, day, now, now).run();
+        "WHERE (wa_art_jobs.test=1 AND wa_art_jobs.status NOT IN('pending','running')) OR (wa_art_jobs.sport='ufc' AND wa_art_jobs.status IN('empty','error') AND wa_art_jobs.updated_ms < excluded.updated_ms - 21600000)"
+      ).bind(r.owner_id, sport, jobDay, now, now).run();
       n += x.meta?.changes || 0;
     }
   }
@@ -598,9 +622,11 @@ async function runArtJobs(env) {
   const seeded = await seedArtJobs(env, now);
   // Daily jobs only inside the morning window; test jobs any time.
   const inWindow = brHour(now) >= LIMITS.artFromHour && brHour(now) < LIMITS.artUntilHour;
+  const eventDay = ufcEventDay(now);
+  const ufcWindow = !!eventDay && brHour(now) >= LIMITS.artFromHour && brHour(now) < 21;
   const jobs = (await db.prepare(
-    "SELECT owner_id,sport,day,attempts,test,theme,phone FROM wa_art_jobs WHERE status='pending' AND (test=1 OR (day=? AND ?=1)) ORDER BY test DESC,created_ms LIMIT ?"
-  ).bind(brDay(now), inWindow ? 1 : 0, LIMITS.artJobsPerRun).all()).results || [];
+    "SELECT owner_id,sport,day,attempts,test,theme,phone FROM wa_art_jobs WHERE status='pending' AND (test=1 OR (sport<>'ufc' AND day=? AND ?=1) OR (sport='ufc' AND day=? AND ?=1)) ORDER BY test DESC,created_ms LIMIT ?"
+  ).bind(brDay(now), inWindow ? 1 : 0, eventDay, ufcWindow ? 1 : 0, LIMITS.artJobsPerRun).all()).results || [];
   if (!jobs.length) return { seeded, rendered: 0 };
   await db.prepare("INSERT OR IGNORE INTO wa_state(key,value,updated_ms) VALUES('art_lock','0',?)").bind(now).run();
   const lock = await db.prepare("UPDATE wa_state SET value=?,updated_ms=? WHERE key='art_lock' AND CAST(value AS INTEGER)<?")
@@ -618,7 +644,9 @@ async function runArtJobs(env) {
         const phone = job.phone || s?.phone;
         if (!phone) throw new Error("no_phone");
         const theme = THEMES.includes(job.theme) ? job.theme : THEMES.includes(s?.art_theme) ? s.art_theme : "purple";
-        const token = await artToken(env, { o: job.owner_id, s: job.sport, th: theme, d: job.day, exp: Date.now() + 15 * 60_000 });
+        const renderDay = job.sport === "ufc" ? ufcEventDay(Date.now()) : job.day;
+        if (!renderDay) throw Error("no_ufc_event");
+        const token = await artToken(env, { o: job.owner_id, s: job.sport, th: theme, d: renderDay, exp: Date.now() + 15 * 60_000 });
         const r = await renderArt(cdp, `${SITE}/render/whatsapp-art?t=${encodeURIComponent(token)}`);
         if (r.status === "ok" && r.images.length) {
           const n = r.images.length;
