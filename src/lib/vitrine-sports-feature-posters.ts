@@ -313,3 +313,45 @@ export async function renderBasketballAgendaPoster(opts: Opts): Promise<string> 
   ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(255,255,255,.55)"; rr(ctx, 26, 26, W - 52, H - 52, 22); ctx.stroke(); ctx.restore();
   return out(c, opts);
 }
+
+/** Modelo 9 — gold stadium, bright compact fixture cards, large right-side player. */
+export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
+  const H=1350;
+  const {c,ctx,k}=await canvasFor(opts,H);
+  const gold="#f5bc38";
+  await paintBackground(ctx,{...opts,accent:gold},true,H);
+  const g=ctx.createLinearGradient(0,0,W,H);
+  g.addColorStop(0,"rgba(36,20,0,.45)");g.addColorStop(.55,"rgba(70,37,0,.12)");g.addColorStop(1,"rgba(0,0,0,.85)");
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  if(!opts.player?.image)throw Error("Não há foto de jogador disponível para este modelo. Tente novamente ou escolha outra arte.");
+  await paintCutout(ctx,k,opts.player,635,1155,18,1190);
+  const veil=ctx.createLinearGradient(0,0,820,0);veil.addColorStop(0,"rgba(0,0,0,.56)");veil.addColorStop(1,"rgba(0,0,0,0)");ctx.fillStyle=veil;ctx.fillRect(0,0,W,H);
+  ctx.textAlign="left";ctx.textBaseline="middle";
+  ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=12;ctx.shadowOffsetY=5;
+  const title=ctx.createLinearGradient(0,28,0,152);title.addColorStop(0,"#fff08c");title.addColorStop(.55,"#ffcb37");title.addColorStop(1,"#b56a06");
+  ctx.fillStyle=title;ctx.font="italic 900 145px Arial, sans-serif";ctx.fillText("JOGOS",33,108,695);
+  ctx.fillStyle="#fff";ctx.font="italic 900 91px Arial, sans-serif";ctx.fillText("DO DIA",36,218,415);ctx.restore();
+  const date=dayParts(opts.day);ctx.fillStyle="#392000";rr(ctx,452,174,280,73,24);ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=3;ctx.stroke();
+  ctx.fillStyle="#fff4bc";ctx.font="900 35px Arial";ctx.textAlign="center";ctx.fillText(date.weekday+" • "+date.dayNum,592,211,252);
+  const games=opts.games.slice(0,5),top=290,rowH=151,pitch=169;
+  for(const [i,m] of games.entries()){
+    const y=top+i*pitch;
+    ctx.save();ctx.shadowColor="#0009";ctx.shadowBlur=15;ctx.shadowOffsetY=5;
+    ctx.fillStyle=lightFill(ctx,y,rowH);rr(ctx,30,y,724,rowH,25);ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=3;ctx.stroke();ctx.restore();
+    const [hc,ac]=await Promise.all([crestOf(m,"home",opts.crestImages),crestOf(m,"away",opts.crestImages)]);
+    if(hc)drawContain(ctx,hc,45,y+24,92,102);if(ac)drawContain(ctx,ac,166,y+24,92,102);
+    ctx.textAlign="center";ctx.fillStyle="#906312";ctx.font="900 25px Arial";ctx.fillText("×",151,y+75);
+    ctx.textAlign="left";ctx.fillStyle="#40414a";ctx.font="600 20px Arial";ctx.fillText(leaguePt(m.league),278,y+31,272);
+    ctx.fillStyle="#101117";const a=footballTeamNamePtBR(m.home).toUpperCase()+" ×",b=footballTeamNamePtBR(m.away).toUpperCase();
+    const fs=Math.min(fitText(ctx,a,272,32),fitText(ctx,b,272,32));ctx.font="900 "+fs+"px Arial";ctx.fillText(a,278,y+68,272);ctx.fillText(b,278,y+105,272);
+    ctx.fillStyle="#402400";rr(ctx,566,y+14,174,58,15);ctx.fill();ctx.strokeStyle="#b78924";ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="900 40px Arial";ctx.fillText(timeOf(m),653,y+44);
+    ctx.fillStyle="#fff";rr(ctx,566,y+83,174,52,13);ctx.fill();ctx.strokeStyle="#d5c293";ctx.stroke();
+    const ch=fitChannel(ctx,m,154,23);ctx.fillStyle="#141414";ctx.font="900 "+ch.size+"px Arial";ctx.fillText(ch.text,653,y+109,154);
+  }
+  const foot=ctx.createLinearGradient(0,H-210,0,H);foot.addColorStop(0,"rgba(0,0,0,0)");foot.addColorStop(1,"#160d02");ctx.fillStyle=foot;ctx.fillRect(0,H-210,W,210);
+  ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(34,1190);ctx.lineTo(1046,1190);ctx.stroke();
+  ctx.textAlign="left";ctx.fillStyle="#f5db98";ctx.font="600 18px Arial";ctx.fillText("CANAIS E HORÁRIOS PODEM SOFRER ALTERAÇÕES.",38,1214,670);
+  await paintFooter(ctx,opts,{x:785,y:1210,w:255,h:112},355,H);
+  return out(c,opts);
+}
