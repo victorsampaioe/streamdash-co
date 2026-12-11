@@ -330,7 +330,7 @@ async function paintGoldPlayer(ctx:CanvasRenderingContext2D,k:number,src:string)
   }
   const median=(a:number[],fallback:number)=>a.length?a.sort((x,y)=>x-y)[Math.floor(a.length/2)]:fallback;
   const headW=Math.max(b.w*.11,median(widths,b.w*.44)),headCx=median(centers,b.w/2);
-  const scale=Math.min(880/b.w,1800/b.h,Math.max(850/b.h,235/headW));
+  const scale=Math.min(910/b.w,1850/b.h,Math.max(880/b.h,245/headW));
   const dw=b.w*scale,dh=b.h*scale,px=885-headCx*scale,py=232;
   const layer=document.createElement("canvas");layer.width=W*k;layer.height=1190*k;
   const l=layer.getContext("2d")!;l.scale(k,k);l.imageSmoothingQuality="high";
@@ -354,6 +354,7 @@ function paintGoldHeadline(ctx:CanvasRenderingContext2D,value:string,x:number,y:
   ctx.strokeStyle=metal?"#fff1a088":"#ffffff66";ctx.lineWidth=1;ctx.strokeText(value,0,0,max);
   ctx.restore();
 }
+export const GOLD_MAX_GAMES = 6;
 export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
   const H=1350;
   const {c,ctx,k}=await canvasFor(opts,H);
@@ -380,9 +381,13 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
   const date=dayParts(opts.day);const dateFill=ctx.createLinearGradient(0,205,0,278);dateFill.addColorStop(0,"#6b440d");dateFill.addColorStop(1,"#1c1104");
   ctx.fillStyle=dateFill;rr(ctx,455,205,265,71,24);ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=2.5;ctx.stroke();
   ctx.fillStyle="#fff4bc";ctx.font="900 35px Arial";ctx.textAlign="center";ctx.fillText(date.weekday+" • "+date.dayNum,587,242,239);
-  const games=opts.games.slice(0,5),rowH=138,pitch=154,top=380+(5-games.length)*35;
+  const games=opts.games.slice(0,GOLD_MAX_GAMES),rowH=138;
+  // Six cards use the full content area; fewer games get larger cards, not empty slots.
+  const count=games.length,actualH=count>=6?138:count===5?151:count===4?164:174;
+  const pitch=actualH+12,top=Math.max(308,1148-(count*actualH+Math.max(0,count-1)*12));
   for(const [i,m] of games.entries()){
-    const y=top+i*pitch;
+    const cardY=top+i*pitch,y=0;
+    ctx.save();ctx.translate(30,cardY);ctx.scale(1.025,actualH/rowH);ctx.translate(-30,0);
     const edge=ctx.createLinearGradient(30,y,756,y+rowH);edge.addColorStop(0,"#fff4b0");edge.addColorStop(.4,"#eab34a");edge.addColorStop(.72,"#9d650b");edge.addColorStop(1,"#ffdd73");
     ctx.save();ctx.shadowColor="#ffb82e50";ctx.shadowBlur=15;
     ctx.fillStyle=edge;rr(ctx,30,y,724,rowH,26);ctx.fill();ctx.restore();
@@ -402,12 +407,13 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
     ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="900 38px Arial";ctx.fillText(timeOf(m),652,y+40);
     ctx.fillStyle="#fff";rr(ctx,567,y+77,170,49,13);ctx.fill();ctx.strokeStyle="#d5c293";ctx.stroke();
     const ch=fitChannel(ctx,m,152,22);ctx.fillStyle="#161616";ctx.font="900 "+ch.size+"px Arial";ctx.fillText(ch.text,652,y+102,152);
+    ctx.restore();
   }
   const foot=ctx.createLinearGradient(0,1150,0,H);foot.addColorStop(0,"rgba(0,0,0,0)");foot.addColorStop(1,"#120b02");ctx.fillStyle=foot;ctx.fillRect(0,1150,W,H-1150);
   ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(40,1203);ctx.lineTo(1040,1203);ctx.stroke();
   ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#f5db98";ctx.font="600 18px Arial";ctx.fillText("CANAIS E HORÁRIOS PODEM SOFRER ALTERAÇÕES.",W/2,1225,960);
   // The logo belongs over the lower torso, not in the bottom contact row.
-  if(opts.logo){const logo=await decode(opts.logo).catch(()=>null);if(logo){const b=opaqueBox(logo),s=Math.min(286/b.w,172/b.h),dw=b.w*s,dh=b.h*s;const x=910-dw/2,y=1076-dh/2;ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=23;ctx.shadowOffsetY=5;ctx.drawImage(logo,b.x,b.y,b.w,b.h,x,y,dw,dh);ctx.restore();}}
+  if(opts.logo){const logo=await decode(opts.logo).catch(()=>null);if(logo){const b=opaqueBox(logo),s=Math.min(286/b.w,172/b.h),dw=b.w*s,dh=b.h*s;const x=925-dw/2,y=1076-dh/2;ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=23;ctx.shadowOffsetY=5;ctx.drawImage(logo,b.x,b.y,b.w,b.h,x,y,dw,dh);ctx.restore();}}
   const phone=opts.contact?formatBrazilianWhatsApp(opts.contact):"";
   if(phone){const fs=fitText(ctx,phone,680,51);ctx.font="900 "+fs+"px Arial, sans-serif";const tw=ctx.measureText(phone).width,bw=Math.max(400,Math.min(825,tw+126)),bh=84,bx=(W-bw)/2,by=1249;const badge=ctx.createLinearGradient(0,by,0,by+bh);badge.addColorStop(0,"#21372be8");badge.addColorStop(1,"#080e0ce8");ctx.save();ctx.shadowColor="#000a";ctx.shadowBlur=15;ctx.fillStyle=badge;rr(ctx,bx,by,bw,bh,42);ctx.fill();ctx.strokeStyle="#3b8f61";ctx.lineWidth=2;ctx.stroke();ctx.restore();whatsappBadge(ctx,bx+47,by+bh/2,31);ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.font="900 "+fs+"px Arial, sans-serif";ctx.fillText(phone,bx+89+(bw-110)/2,by+bh/2+1,bw-110);}
   return out(c,opts);
