@@ -315,6 +315,45 @@ export async function renderBasketballAgendaPoster(opts: Opts): Promise<string> 
 }
 
 /** Modelo 9 — gold stadium, bright compact fixture cards, large right-side player. */
+/** Gold-only player framing. Normalize apparent head size instead of fitting the entire cutout. */
+async function paintGoldPlayer(ctx:CanvasRenderingContext2D,k:number,src:string){
+  const img=await decode(src),b=opaqueBox(img);
+  const sample=document.createElement("canvas");sample.width=Math.max(1,Math.round(220*b.w/Math.max(b.w,b.h)));sample.height=Math.max(1,Math.round(220*b.h/Math.max(b.w,b.h)));
+  const sx=sample.getContext("2d",{willReadFrequently:true})!;sx.drawImage(img,b.x,b.y,b.w,b.h,0,0,sample.width,sample.height);
+  const rgba=sx.getImageData(0,0,sample.width,sample.height).data;
+  const widths:number[]=[],centers:number[]=[];
+  // Upper portion of the real alpha bounds estimates the head, for busts and full-body cutouts alike.
+  for(let y=Math.floor(sample.height*.05);y<Math.max(1,Math.ceil(sample.height*.17));y++){
+    let l=sample.width,r=-1;
+    for(let x=0;x<sample.width;x++)if(rgba[(y*sample.width+x)*4+3]>60){l=Math.min(l,x);r=Math.max(r,x);}
+    if(r>=l){widths.push((r-l+1)*b.w/sample.width);centers.push((l+r+1)/2*b.w/sample.width);}
+  }
+  const median=(a:number[],fallback:number)=>a.length?a.sort((x,y)=>x-y)[Math.floor(a.length/2)]:fallback;
+  const headW=Math.max(b.w*.11,median(widths,b.w*.44)),headCx=median(centers,b.w/2);
+  const scale=Math.min(880/b.w,1800/b.h,Math.max(850/b.h,235/headW));
+  const dw=b.w*scale,dh=b.h*scale,px=885-headCx*scale,py=232;
+  const layer=document.createElement("canvas");layer.width=W*k;layer.height=1190*k;
+  const l=layer.getContext("2d")!;l.scale(k,k);l.imageSmoothingQuality="high";
+  l.drawImage(img,b.x,b.y,b.w,b.h,px,py,dw,dh);
+  // Keep the head high and visible; only crop/fade the lower torso.
+  const fadeStart=Math.min(1025,py+dh*.82),fadeEnd=Math.min(1190,py+dh);
+  if(fadeEnd>fadeStart){const fade=l.createLinearGradient(0,fadeStart,0,fadeEnd);fade.addColorStop(0,"#0000");fade.addColorStop(1,"#000");l.globalCompositeOperation="destination-out";l.fillStyle=fade;l.fillRect(0,fadeStart,W,1190-fadeStart);}
+  ctx.save();ctx.shadowColor="#0008";ctx.shadowBlur=26;ctx.drawImage(layer,0,0,W,1190);ctx.restore();
+}
+/** Layered metallic sports headline, with a condensed heavy display face and bevel. */
+function paintGoldHeadline(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,size:number,max:number,metal:boolean){
+  ctx.save();ctx.translate(x,y);ctx.transform(1,0,-.13,1,0,0);
+  ctx.textAlign="left";ctx.textBaseline="middle";ctx.font='900 '+size+'px "Arial Black", Impact, Arial, sans-serif';
+  ctx.lineJoin="round";
+  for(let depth=10;depth>=2;depth-=2){ctx.fillStyle=metal?"#714008":"#70572f";ctx.fillText(value,depth*.44,depth,max);}
+  const fill=ctx.createLinearGradient(0,-size*.55,0,size*.55);
+  if(metal){fill.addColorStop(0,"#fff9c3");fill.addColorStop(.22,"#ffe16b");fill.addColorStop(.48,"#ffc62d");fill.addColorStop(.53,"#e5a01a");fill.addColorStop(.82,"#ffdb63");fill.addColorStop(1,"#ad670b");}
+  else{fill.addColorStop(0,"#fff");fill.addColorStop(.55,"#fffef4");fill.addColorStop(1,"#d9c7a1");}
+  ctx.shadowColor="#000b";ctx.shadowBlur=10;ctx.shadowOffsetY=5;ctx.strokeStyle=metal?"#a96c12":"#b59d6e";ctx.lineWidth=3;ctx.strokeText(value,0,0,max);
+  ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.fillStyle=fill;ctx.fillText(value,0,0,max);
+  ctx.strokeStyle=metal?"#fff1a088":"#ffffff66";ctx.lineWidth=1;ctx.strokeText(value,0,0,max);
+  ctx.restore();
+}
 export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
   const H=1350;
   const {c,ctx,k}=await canvasFor(opts,H);
@@ -333,15 +372,11 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
   for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(-70,1190+i*22);ctx.bezierCurveTo(300,1100+i*22,820,1370+i*22,1130,1030+i*22);ctx.stroke();}
   ctx.restore();
   if(!opts.player?.image)throw Error("Não há foto de jogador disponível para este modelo. Tente novamente ou escolha outra arte.");
-  await decode(opts.player.image); // do not silently export an empty player area
-  await paintCutout(ctx,k,opts.player,625,1070,25,1158);
+  await paintGoldPlayer(ctx,k,opts.player.image);
   const veil=ctx.createLinearGradient(0,0,810,0);veil.addColorStop(0,"rgba(0,0,0,.34)");veil.addColorStop(1,"rgba(0,0,0,0)");ctx.fillStyle=veil;ctx.fillRect(0,0,W,H);
   ctx.textAlign="left";ctx.textBaseline="middle";
-  ctx.save();ctx.shadowColor="#000b";ctx.shadowBlur=15;ctx.shadowOffsetY=8;
-  const title=ctx.createLinearGradient(0,45,0,185);title.addColorStop(0,"#fff5b2");title.addColorStop(.25,"#ffe46f");title.addColorStop(.53,"#ffca38");title.addColorStop(1,"#a66409");
-  ctx.font="italic 900 150px Arial, sans-serif";
-  ctx.strokeStyle="#6d3c06";ctx.lineWidth=5;ctx.strokeText("JOGOS",41,128,655);ctx.fillStyle=title;ctx.fillText("JOGOS",41,128,655);
-  ctx.fillStyle="#fff9e9";ctx.font="italic 900 97px Arial, sans-serif";ctx.fillText("DO DIA",45,240,430);ctx.restore();
+  paintGoldHeadline(ctx,"JOGOS",46,125,155,647,true);
+  paintGoldHeadline(ctx,"DO DIA",47,241,101,410,false);
   const date=dayParts(opts.day);const dateFill=ctx.createLinearGradient(0,205,0,278);dateFill.addColorStop(0,"#6b440d");dateFill.addColorStop(1,"#1c1104");
   ctx.fillStyle=dateFill;rr(ctx,455,205,265,71,24);ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=2.5;ctx.stroke();
   ctx.fillStyle="#fff4bc";ctx.font="900 35px Arial";ctx.textAlign="center";ctx.fillText(date.weekday+" • "+date.dayNum,587,242,239);
@@ -370,7 +405,10 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
   }
   const foot=ctx.createLinearGradient(0,1150,0,H);foot.addColorStop(0,"rgba(0,0,0,0)");foot.addColorStop(1,"#120b02");ctx.fillStyle=foot;ctx.fillRect(0,1150,W,H-1150);
   ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(40,1203);ctx.lineTo(1040,1203);ctx.stroke();
-  ctx.textAlign="left";ctx.fillStyle="#f5db98";ctx.font="600 18px Arial";ctx.fillText("CANAIS E HORÁRIOS PODEM SOFRER ALTERAÇÕES.",40,1225,670);
-  await paintFooter(ctx,opts,{x:785,y:1210,w:255,h:112},355,H);
+  ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#f5db98";ctx.font="600 18px Arial";ctx.fillText("CANAIS E HORÁRIOS PODEM SOFRER ALTERAÇÕES.",W/2,1225,960);
+  // The logo belongs over the lower torso, not in the bottom contact row.
+  if(opts.logo){const logo=await decode(opts.logo).catch(()=>null);if(logo){const b=opaqueBox(logo),s=Math.min(286/b.w,172/b.h),dw=b.w*s,dh=b.h*s;const x=910-dw/2,y=1076-dh/2;ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=23;ctx.shadowOffsetY=5;ctx.drawImage(logo,b.x,b.y,b.w,b.h,x,y,dw,dh);ctx.restore();}}
+  const phone=opts.contact?formatBrazilianWhatsApp(opts.contact):"";
+  if(phone){const fs=fitText(ctx,phone,680,51);ctx.font="900 "+fs+"px Arial, sans-serif";const tw=ctx.measureText(phone).width,bw=Math.max(400,Math.min(825,tw+126)),bh=84,bx=(W-bw)/2,by=1249;const badge=ctx.createLinearGradient(0,by,0,by+bh);badge.addColorStop(0,"#21372be8");badge.addColorStop(1,"#080e0ce8");ctx.save();ctx.shadowColor="#000a";ctx.shadowBlur=15;ctx.fillStyle=badge;rr(ctx,bx,by,bw,bh,42);ctx.fill();ctx.strokeStyle="#3b8f61";ctx.lineWidth=2;ctx.stroke();ctx.restore();whatsappBadge(ctx,bx+47,by+bh/2,31);ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.font="900 "+fs+"px Arial, sans-serif";ctx.fillText(phone,bx+89+(bw-110)/2,by+bh/2+1,bw-110);}
   return out(c,opts);
 }
