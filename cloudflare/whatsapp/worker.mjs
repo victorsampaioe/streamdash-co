@@ -16,7 +16,7 @@ const AUTH_BASE = "https://yiwyfiaqehhmngqngxvx.supabase.co";
 const SITE = "https://streammonitor.site";
 const WHAPI = "https://gate.whapi.cloud";
 const SPORTS = ["football", "basketball", "ufc"];
-const THEMES = ["blue", "purple", "red", "cards-red", "cards-blue", "cards-purple", "dia-red", "dia-blue", "dia-purple"];
+const THEMES = ["blue", "purple", "red", "cards-red", "cards-blue", "cards-purple", "dia-red", "dia-blue", "dia-purple", "gold-red", "gold-blue", "gold-purple"];
 const ORIGINS = new Set(["https://streammonitor.site", "https://www.streammonitor.site"]);
 
 export const LIMITS = {
