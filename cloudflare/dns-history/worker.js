@@ -636,6 +636,27 @@ async function pingHistory(request,env,origin){
  }catch{return output({error:"ping_unavailable"},503,origin);}
 }
 
+async function dualCheckHistory(request,env,origin){
+ const id=new URL(request.url).searchParams.get("serverId")||"";
+ if(!DOH_UUID.test(id))return output({error:"invalid_server_id"},400,origin);
+ const jwt=request.headers.get("authorization")||"",key=request.headers.get("x-sm-public-key")||"";
+ if(!/^Bearer [A-Za-z0-9._-]{30,8192}$/.test(jwt)||!/^[A-Za-z0-9._-]{15,4096}$/.test(key))return output({error:"login_required"},401,origin);
+ try{
+  const user=await remote(DB_ORIGIN+"/auth/v1/user",jwt,key);
+  if(!DOH_UUID.test(user?.id||""))return output({error:"login_required"},401,origin);
+  const entitled=await remote(DB_ORIGIN+"/rest/v1/rpc/radar_current_user_entitled",jwt,key);
+  if(entitled!==true)return output({error:"subscription_required"},403,origin);
+  const owned=await remote(DB_ORIGIN+"/rest/v1/servers?select=id,owner_id,host,dns_enabled,monitoring_paused&id=eq."+id+"&owner_id=eq."+user.id,jwt,key);
+  if(!Array.isArray(owned)||owned.length!==1||owned[0].owner_id!==user.id)return output({error:"server_not_authorized"},403,origin);
+  const host=dohHost(owned[0].host);
+  if(!host||owned[0].dns_enabled!==true||owned[0].monitoring_paused===true)return output({state:"paused",items:[]},200,origin);
+  const target=await env.DNS_DB.prepare("SELECT host,active,updated_at_ms FROM dns_targets WHERE server_id=?").bind(id).first();
+  if(!target||target.active!==1||dohHost(target.host)!==host||Date.now()-Number(target.updated_at_ms)>180000)return output({state:"pending",items:[]},200,origin);
+  const rows=await env.DNS_DB.prepare("SELECT checked_ms,location,dns_status,dns_ms,tcp_ms,http_status,http_ms,container_status,edge_status,edge_ms,comparison,error FROM dual_check_samples WHERE server_id=? AND checked_ms>=? ORDER BY checked_ms DESC LIMIT 40").bind(id,Date.now()-86400000).all();
+  const items=(rows.results||[]).map(r=>({checkedAt:new Date(r.checked_ms).toISOString(),location:r.location,dnsStatus:r.dns_status,dnsMs:r.dns_ms,tcpMs:r.tcp_ms,httpStatus:r.http_status,httpMs:r.http_ms,status:r.container_status,edgeStatus:r.edge_status,edgeAt:r.edge_ms?new Date(r.edge_ms).toISOString():null,comparison:r.comparison}));
+  return output({state:items.length&&Date.now()-Date.parse(items[0].checkedAt)<=600000?"available":items.length?"stale":"pending",items},200,origin);
+ }catch{return output({error:"dual_check_unavailable"},503,origin);}
+}
 export default {
  async fetch(request,env){
   const url=new URL(request.url),origin=request.headers.get("origin")||"";
@@ -647,6 +668,7 @@ export default {
   if(url.pathname==="/v1/radar/mine"&&request.method==="GET")return radarResellerMine(request,env,origin);
   if(url.pathname==="/v1/radar/doh/compare"&&request.method==="POST")return radarDohCompare(request,env,origin);
   if(url.pathname==="/v1/history/ping"&&request.method==="GET")return pingHistory(request,env,origin);
+  if(url.pathname==="/v1/history/dual"&&request.method==="GET")return dualCheckHistory(request,env,origin);
   if(url.pathname==="/v1/diagnosis"&&request.method==="GET")return monitorDiagnosis(request,env,origin);
   const isHttp=url.pathname==="/v1/history/http";
   if((url.pathname!=="/v1/history"&&!isHttp)||request.method!=="GET")return output({error:"not_found"},404,origin);
