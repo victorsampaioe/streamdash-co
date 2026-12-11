@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import {useDualCheck,freshDualSample,dualDivergence} from "@/hooks/use-dual-check";
 import { Network, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
 
 type Overview = {
@@ -56,6 +57,7 @@ function fmtDuration(seconds: number | null) {
 }
 
 export function CorrelationPanel({ serverId }: { serverId: string }) {
+  const dual=useDualCheck(serverId),divergence=dualDivergence(freshDualSample(dual.data));
   const { data: overview } = useQuery({
     queryKey: ["correlation-overview", serverId],
     queryFn: async () => {
@@ -77,7 +79,8 @@ export function CorrelationPanel({ serverId }: { serverId: string }) {
   });
 
   if (!overview) return null;
-  const ui = VERDICT_UI[overview.verdict] ?? VERDICT_UI.healthy!;
+  const unconfirmed=overview.verdict==="server_down"&&(overview.total<2||divergence);
+  const ui = unconfirmed?{label:"Queda total não confirmada",cls:"text-warning border-warning/40 bg-warning/10",icon:<AlertTriangle className="h-4 w-4"/>,text:divergence?"As sondas apresentam respostas diferentes. A sonda complementar recebeu HTTP; isso não comprova disponibilidade IPTV.":"A única DNS do grupo apresentou falha. Não há comparação suficiente para concluir que toda a infraestrutura caiu."}:VERDICT_UI[overview.verdict] ?? VERDICT_UI.healthy!;
 
   return (
     <Card className="p-5 space-y-4">
@@ -101,7 +104,7 @@ export function CorrelationPanel({ serverId }: { serverId: string }) {
 
       <div>
         <p className="text-sm text-muted-foreground">{ui.text}</p>
-        <p className="text-xs text-muted-foreground mt-1">
+        {!unconfirmed&&<p className="text-xs text-muted-foreground mt-1">
           Confiança do diagnóstico:{" "}
           <strong className="text-foreground">
             {Math.max(30, Math.min(99, Math.round(
@@ -110,7 +113,8 @@ export function CorrelationPanel({ serverId }: { serverId: string }) {
             )))}%
           </strong>
           {overview.offline > 0 && ` · ${overview.offline} DNS do mesmo servidor offline`}
-        </p>
+        </p>}
+        {unconfirmed&&<p className="mt-1 text-xs text-muted-foreground">Contadores acima refletem o monitoramento principal; o Dual Check está em validação.</p>}
       </div>
 
 
