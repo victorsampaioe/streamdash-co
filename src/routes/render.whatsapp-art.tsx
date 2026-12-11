@@ -10,7 +10,7 @@ import type { FootballMatch } from "@/lib/vitrine-football.functions";
 import { pickSpotlightMatches, renderFootballSpotlightPoster, SPOTLIGHT_BACKGROUND_ENDPOINT } from "@/components/vitrine/football-player-spotlight-lab";
 import { footballTeamNamePtBR } from "@/lib/vitrine-football-ptbr";
 import { renderCardsPlayerPoster, splitCardsGames } from "@/lib/vitrine-football-cards-poster";
-import { pickCardsFeatured, CARDS_THEMES, cardsColorOf, diaColorOf } from "@/lib/vitrine-football-cards-player";
+import { pickCardsFeatured, CARDS_THEMES, cardsColorOf, diaColorOf, themeColorOf } from "@/lib/vitrine-football-cards-player";
 import {groupUfcPreview,renderUfcPremiumPreview} from "@/lib/vitrine-ufc-premium-preview";
 import { renderFootballDiaPoster, renderBasketballAgendaPoster } from "@/lib/vitrine-sports-feature-posters";
 
@@ -86,6 +86,11 @@ function WhatsappArtRender() {
       const ufc = b.sport === "ufc";
       if(ufc&&!b.matches.length)return done({status:"empty"});
       const arenaSport = b.sport === "football" ? "football-arena" : b.sport;
+      const basketball = b.sport === "basketball";
+      const cardsColor = b.sport === "football" ? cardsColorOf(b.theme) : null;
+      const featureColor = basketball ? themeColorOf(b.theme) : b.sport === "football" ? diaColorOf(b.theme) : null;
+      const cards = !!cardsColor;
+      const feature = !!featureColor;
       const [logo, background] = await Promise.all([
         (async () => {
           for (const src of [b.brand.logo, b.brand.logoUrl]) {
@@ -95,7 +100,7 @@ function WhatsappArtRender() {
           return "";
         })(),
         (async () => {
-          if(ufc)return "";
+          if(ufc || cards || feature)return "";
           const res = await fetch(BG + arenaSport + "-background-v2?image=1", { cache: "no-store", headers: { authorization: "WA " + t } });
           if (!res.ok) throw Error("background");
           return URL.createObjectURL(await res.blob());
@@ -105,12 +110,7 @@ function WhatsappArtRender() {
       await Promise.all(Object.entries(b.images).map(async ([url, data]) => { crest[url] = ufc ? await toPngDataUrl(data,720).catch(()=>"") : await compactCrest(data); }));
       const matches = ufc ? (b.matches as FootballMatch[]) : resolveMatchesWithAvailableBadges(b.matches as FootballMatch[], crest).visible;
       if (!matches.length) return done({ status: "empty" });
-      const cardsColor = b.sport === "football" ? cardsColorOf(b.theme) : null;
-      const cards = !!cardsColor;
-      // Player models: football "Jogos do Dia" (dia-*) and the basketball Agenda (any theme, by its color).
-      // Basketball Agenda stays off in WhatsApp until approved (admin-only in the studio for now).
-      const featureColor = b.sport === "football" ? diaColorOf(b.theme) : null;
-      const feature = !!featureColor;
+      // Use the same player-based Agenda as the studio for every basketball theme.
       const size = cards ? 5 : b.sport === "football" ? 8 : 3;
       const groups: FootballMatch[][] = [];
       if (ufc) groups.push(...groupUfcPreview(matches).slice(0,2));
@@ -120,21 +120,28 @@ function WhatsappArtRender() {
         : /^#[0-9a-f]{6}$/i.test(b.brand.color || "") ? b.brand.color : "#146df2";
       const draw = b.sport === "basketball" ? drawBasketballPng : drawFootballArenaPng;
       const images: string[] = [];
+      const playerFor = async (group: FootballMatch[], sport: "soccer" | "basketball") => {
+        const ordered = pickSpotlightMatches(group);
+        const candidates = ordered.length ? ordered : group;
+        const headers = { authorization: "WA " + t };
+        const cutout = await pickCardsFeatured(candidates, headers, { sport });
+        if (cutout.player) return cutout;
+        // Some teams only have a full-body render; never substitute an unrelated player.
+        return pickCardsFeatured(candidates.slice(0, 1), headers, { sport, kind: "render" });
+      };
       for (const [i, group] of groups.entries()) {
         if(ufc){images.push(await toJpeg(await renderUfcPremiumPreview({games:group,day:b.day,logo,contact:b.brand.whatsapp||"",images:crest,page:i+1,pages:groups.length})));continue;}
         if (cards) {
           // "Cards com Jogador": main game of the art + its main player, chosen automatically.
-          const ordered = pickSpotlightMatches(group);
-          const { featured: top, player } = await pickCardsFeatured(ordered.length ? ordered : group, { authorization: "WA " + t });
+          const { featured: top, player } = await playerFor(group, "soccer");
           const look = CARDS_THEMES[cardsColor];
           images.push(await renderCardsPlayerPoster({ games: group, day: b.day, accent: look.accent, logo, contact: b.brand.whatsapp || "",
             crestImages: crest, featured: top, player, background: look.background, scale: 1, format: "image/jpeg" }));
           continue;
         }
         if (feature) {
-          const ordered = pickSpotlightMatches(group);
-          const basket = b.sport === "basketball";
-          const { player } = await pickCardsFeatured(ordered.length ? ordered : group, { authorization: "WA " + t }, { sport: basket ? "basketball" : "soccer" });
+          const basket = basketball;
+          const { player } = await playerFor(group, basket ? "basketball" : "soccer");
           const look = CARDS_THEMES[featureColor];
           images.push(await (basket ? renderBasketballAgendaPoster : renderFootballDiaPoster)({ games: group, day: b.day, accent: look.accent, logo,
             contact: b.brand.whatsapp || "", crestImages: crest, player, background: basket ? look.basketBackground : look.background, scale: 1, format: "image/jpeg" }));
