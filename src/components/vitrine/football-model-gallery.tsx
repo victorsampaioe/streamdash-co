@@ -8,7 +8,7 @@ import {readArenaBackground} from "@/lib/vitrine-basketball-background-client";
 import {renderFootballSpotlightPoster,readFootballSpotlightDemoBackground} from "./football-player-spotlight-lab";
 import type {FootballMatch} from "@/lib/vitrine-football.functions";
 
-export type FootballModel="classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia";
+export type FootballModel="classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia"|"gold";
 const MODELS=[
  {id:"arena",name:"Modelo 3 · Arena Premium",description:"8 jogos por arte · 2 colunas.",color:"#38bdf8"},
  {id:"arena-purple",name:"Modelo 4 · Arena Roxa",description:"8 jogos por arte · 2 colunas.",color:"#d65bff"},
@@ -16,6 +16,7 @@ const MODELS=[
  {id:"spotlight",name:"Modelo 6 · Destaque da Rodada",description:"Artes individuais · 4 cores.",color:"#a78bfa"},
  {id:"cards",name:"Modelo 7 · Cards com Jogador",description:"Até 5 jogos · craque do jogo principal.",color:"#ff404c"},
  {id:"dia",name:"Modelo 8 · Jogos do Dia",description:"Até 5 jogos · jogador em destaque.",color:"#8a2be2"},
+ {id:"gold",name:"Modelo 9 · Jogos do Dia Gold",description:"5 jogos · cards claros · jogador à direita.",color:"#f5bc38"},
 ] as const;
 const DEMO_POSTERS:Record<Exclude<FootballModel,"classic"|"grid">,string>={
  arena:"/examples/demo-arena-premium.jpg",
@@ -24,6 +25,7 @@ const DEMO_POSTERS:Record<Exclude<FootballModel,"classic"|"grid">,string>={
  spotlight:"/examples/demo-destaque.jpg",
  cards:"/examples/demo-cards-jogador.jpg",
  dia:"/examples/demo-jogos-do-dia.jpg",
+ gold:"",
 };
 export const OFFICIAL_LOGO="/__l5e/assets-v1/6c2c6658-faca-42c7-9e11-89b20a23a3dd/logo-official.png";
 const DEMO_DAY="2026-11-17";
@@ -115,7 +117,7 @@ export function FootballModelGallery({value,onChange,readOnly=false,hidden=[]}:{
      className="min-w-0 overflow-hidden rounded-2xl border bg-background/50 p-2 text-left transition-colors hover:bg-sky-500/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 sm:p-3"
      style={{borderColor:selected?model.color:undefined,boxShadow:selected?"0 0 0 1px "+model.color:undefined}}>
       <span className="relative mb-3 flex aspect-[4/5] items-center justify-center overflow-hidden rounded-xl bg-slate-950">
-       {src?<img src={src} alt={"Exemplo de arte "+model.name+" com a logo oficial do Stream Monitor"} className="h-full w-full object-contain" decoding="async"/>:
+       {model.id==="gold"?<span className="flex h-full w-full flex-col justify-center gap-2 bg-gradient-to-br from-amber-950 via-yellow-900 to-black p-3 text-left"><span className="text-lg font-black italic text-amber-300">JOGOS DO DIA</span><span className="text-[9px] text-amber-100">GOLD · ILUSTRATIVO</span>{[1,2,3,4,5].map(n=><span key={n} className="flex h-7 items-center justify-between rounded-md border border-amber-400 bg-white px-2 text-[8px] font-bold text-black"><span>TIME A × TIME B</span><span className="rounded bg-amber-900 px-1 text-white">19:00</span></span>)}</span>:src?<img src={src} alt={"Exemplo de arte "+model.name+" com a logo oficial do Stream Monitor"} className="h-full w-full object-contain" decoding="async"/>:
         <span className="px-3 text-center text-xs text-slate-300">{assetPending||state.isFetching?"Preparando exemplo…":"Exemplo indisponível"}</span>}
        <span className="absolute right-2 top-2 rounded-full bg-black/75 px-2 py-1 text-[10px] font-semibold text-white">{selected?"Selecionado":"Exemplo"}</span>
       </span>
