@@ -383,8 +383,8 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
   ctx.fillStyle="#fff4bc";ctx.font="900 35px Arial";ctx.textAlign="center";ctx.fillText(date.weekday+" • "+date.dayNum,587,242,239);
   const games=opts.games.slice(0,GOLD_MAX_GAMES),rowH=138;
   // Six cards use the full content area; fewer games get larger cards, not empty slots.
-  const count=games.length,actualH=count>=6?138:count===5?151:count===4?164:174;
-  const pitch=actualH+12,top=Math.max(308,1148-(count*actualH+Math.max(0,count-1)*12));
+  const count=games.length,actualH=count>=6?135:count===5?151:count===4?177:174;
+  const pitch=actualH+12,top=Math.max(308,Math.min(430,1148-(count*actualH+Math.max(0,count-1)*12)));
   for(const [i,m] of games.entries()){
     const cardY=top+i*pitch,y=0;
     ctx.save();ctx.translate(30,cardY);ctx.scale(1.025,actualH/rowH);ctx.translate(-30,0);
@@ -409,7 +409,7 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
     const ch=fitChannel(ctx,m,152,22);ctx.fillStyle="#161616";ctx.font="900 "+ch.size+"px Arial";ctx.fillText(ch.text,652,y+102,152);
     ctx.restore();
   }
-  const foot=ctx.createLinearGradient(0,1150,0,H);foot.addColorStop(0,"rgba(0,0,0,0)");foot.addColorStop(1,"#120b02");ctx.fillStyle=foot;ctx.fillRect(0,1150,W,H-1150);
+  const foot=ctx.createLinearGradient(0,1182,0,H);foot.addColorStop(0,"rgba(0,0,0,0)");foot.addColorStop(1,"#120b02");ctx.fillStyle=foot;ctx.fillRect(0,1182,W,H-1182);
   ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(40,1203);ctx.lineTo(1040,1203);ctx.stroke();
   ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#f5db98";ctx.font="600 18px Arial";ctx.fillText("CANAIS E HORÁRIOS PODEM SOFRER ALTERAÇÕES.",W/2,1225,960);
   // The logo belongs over the lower torso, not in the bottom contact row.
