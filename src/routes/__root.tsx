@@ -192,6 +192,14 @@ function RootComponent() {
 
   useEffect(() => installChunkRecovery(), []);
 
+  // Visual preview only: the public production hostname stays unchanged.
+  useEffect(() => {
+    const host = window.location.hostname;
+    const preview = host === "staging.streammonitor.site" || host === "streammonitor-cloudflare-preview.pages.dev" || host.endsWith(".streammonitor-cloudflare-preview.pages.dev");
+    document.documentElement.classList.toggle("sm-next-preview", preview);
+    return () => document.documentElement.classList.remove("sm-next-preview");
+  }, []);
+
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   // Keep the dock mounted after the first authenticated/video route, so ongoing video jobs survive navigation.
   const [hasVisitedPanel, setHasVisitedPanel] = useState(false);
