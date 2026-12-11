@@ -39,12 +39,12 @@ export function sessionPosterCache(session:object,owner:string){
   previous?.cache.clear();
   const cache=new PosterExportCache();sessions.set(session,{owner,cache});return cache;
 }
-export type PosterLayout="arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia";
+export type PosterLayout="arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia"|"gold";
 export type PosterColor="red"|"blue"|"purple";
 export function readPosterPreference(key:string):{layout:PosterLayout;color:PosterColor}{
   try{
     const p=JSON.parse(sessionStorage.getItem(key)||"null");
-    const layouts:PosterLayout[]=["arena","arena-purple","arena-red","spotlight","cards","dia"];
+    const layouts:PosterLayout[]=["arena","arena-purple","arena-red","spotlight","cards","dia","gold"];
     const colors:PosterColor[]=["red","blue","purple"];
     return {layout:layouts.includes(p?.layout)?p.layout:"arena",color:colors.includes(p?.color)?p.color:"red"};
   }catch{return {layout:"arena",color:"red"};}
