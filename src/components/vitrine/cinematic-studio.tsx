@@ -79,6 +79,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   const [query,setQuery]=useState("");
   const [selectedId,setSelectedId]=useState<number|null>(null);
   const [format,setFormat]=useState<CinematicFormat>("portrait");
+  const [bannerTemplate,setBannerTemplate]=useState<"classic"|"premium">("classic");
   const qc=useQueryClient();
   const [savingLogo,setSavingLogo]=useState(false);
   const [brandId,setBrandId]=useState("");
@@ -235,7 +236,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
 
   const dims=cinematicFormats[format];
   const options=useMemo<Omit<CinematicOptions,"video">>(()=>({
-    mode,width:dims.width,height:dims.height,
+    mode,width:dims.width,height:dims.height,template:mode==="banner"?bannerTemplate:"classic",mediaType:media,
     title:movie?.title||"Selecione um filme ou série",
     overview:description,year:movie?.release_date?.slice(0,4)||"",
     genre:movie?.genres?.slice(0,2)?.join(" · ")||"",
@@ -245,7 +246,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
     deviceBanner:mode==="banner"?{enabled:deviceEnabled,title:deviceTitle,background:deviceBackground,accent:deviceAccent,text:deviceText,icons:deviceIcons}:undefined,
     background:assets.background,backgroundIsPoster:!!selectedPoster&&selectedBackground===selectedPoster,
     poster:assets.poster,logo:assets.logo,
-  }),[mode,dims.width,dims.height,movie?.title,movie?.release_date,movie?.genres,description,extra?.classification,label,brand.name,brand.whatsapp,color,deviceEnabled,deviceTitle,deviceBackground,deviceAccent,deviceText,deviceIcons,logoPosition,lighting,posterVisible,assets,selectedPoster,selectedBackground]);
+  }),[mode,bannerTemplate,media,dims.width,dims.height,movie?.title,movie?.release_date,movie?.genres,description,extra?.classification,label,brand.name,brand.whatsapp,color,deviceEnabled,deviceTitle,deviceBackground,deviceAccent,deviceText,deviceIcons,logoPosition,lighting,posterVisible,assets,selectedPoster,selectedBackground]);
   useEffect(()=>{
     if(!canvasRef.current)return;
     const canvas=canvasRef.current,ctx=canvas.getContext("2d",{alpha:false});
@@ -549,6 +550,14 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
                 className="border-blue-500/20 bg-slate-950 text-xs file:text-blue-200"
                 onChange={e=>uploadLogo(e.target.files?.[0])}/>
             </label>
+            {mode==="banner"&&<section className="space-y-3 rounded-xl border border-blue-400/30 bg-slate-950/70 p-4">
+              <p className="text-sm font-bold text-white">Modelo da arte</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button type="button" variant={bannerTemplate==="classic"?"default":"outline"} onClick={()=>setBannerTemplate("classic")}>Clássico</Button>
+                <Button type="button" variant={bannerTemplate==="premium"?"default":"outline"} onClick={()=>{setBannerTemplate("premium");setFormat("portrait");setColor("#4f85ff");}}>Premium</Button>
+              </div>
+              {bannerTemplate==="premium"&&<><p className="text-xs text-slate-300">Pôster à esquerda, título, ano, gênero e sinopse à direita. Feed 1080 × 1350.</p><div className="flex flex-wrap gap-2">{[["Azul","#4f85ff"],["Roxo","#a855f7"],["Vermelho","#ef4444"],["Dourado","#d69c27"],["Verde","#22c55e"]].map(([name,value])=><button type="button" key={value} aria-pressed={color===value} onClick={()=>setColor(value)} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs text-white" style={{borderColor:color===value?value:"#334155"}}><span className="h-3 w-3 rounded-full" style={{background:value}}/>{name}</button>)}</div></>}
+            </section>}
             <div className="grid grid-cols-2 gap-2">
               <label className="space-y-1 text-xs text-slate-300">Etiqueta
                 <select className={"w-full "+inputClass} value={label} onChange={e=>setLabel(e.target.value)}>
@@ -556,7 +565,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
                 </select>
               </label>
               <label className="space-y-1 text-xs text-slate-300">Formato
-                <select className={"w-full "+inputClass} value={format} onChange={e=>setFormat(e.target.value as CinematicFormat)}>
+                <select className={"w-full "+inputClass} value={format} disabled={mode==="banner"&&bannerTemplate==="premium"} onChange={e=>setFormat(e.target.value as CinematicFormat)}>
                   {Object.entries(cinematicFormats).filter(([key])=>mode==="banner"||key==="portrait"||key==="story")
                     .map(([key,x])=><option key={key} value={key}>{x.label}</option>)}
                 </select>
