@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS dual_check_runs(run_id TEXT PRIMARY KEY,started_ms INTEGER NOT NULL,finished_ms INTEGER,status TEXT NOT NULL,checked INTEGER NOT NULL DEFAULT 0,error TEXT);
+CREATE TABLE IF NOT EXISTS dual_check_samples(server_id TEXT NOT NULL,checked_ms INTEGER NOT NULL,location TEXT,dns_status TEXT NOT NULL,dns_ms INTEGER,tcp_ms INTEGER,http_status INTEGER,http_ms INTEGER,container_status TEXT NOT NULL,edge_status TEXT,edge_ms INTEGER,comparison TEXT NOT NULL,error TEXT,PRIMARY KEY(server_id,checked_ms));
+CREATE INDEX IF NOT EXISTS dual_check_samples_time ON dual_check_samples(checked_ms);
+CREATE TABLE IF NOT EXISTS dual_check_current(server_id TEXT PRIMARY KEY,checked_ms INTEGER NOT NULL,location TEXT,dns_status TEXT NOT NULL,dns_ms INTEGER,tcp_ms INTEGER,http_status INTEGER,http_ms INTEGER,container_status TEXT NOT NULL,edge_status TEXT,edge_ms INTEGER,comparison TEXT NOT NULL,error TEXT);
