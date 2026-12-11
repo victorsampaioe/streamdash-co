@@ -355,6 +355,11 @@ function paintGoldHeadline(ctx:CanvasRenderingContext2D,value:string,x:number,y:
   ctx.restore();
 }
 export const GOLD_MAX_GAMES = 6;
+export function splitGoldGames<T>(list:T[],maxArts=Infinity):T[][]{
+  const selected=list.slice(0,maxArts*GOLD_MAX_GAMES);if(!selected.length)return [];
+  const size=Math.ceil(selected.length/Math.ceil(selected.length/GOLD_MAX_GAMES));
+  const groups:T[][]=[];for(let i=0;i<selected.length;i+=size)groups.push(selected.slice(i,i+size));return groups;
+}
 export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
   const H=1350;
   const {c,ctx,k}=await canvasFor(opts,H);
