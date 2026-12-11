@@ -6,7 +6,7 @@ export class DualProbe extends DurableObject {
 }
 async function run(env){const db=env.DNS_DB,now=Date.now(),id=crypto.randomUUID();await db.prepare("INSERT INTO dual_check_runs(run_id,started_ms,status) VALUES(?,?,'running')").bind(id,now).run();try{
  const select="SELECT t.server_id,t.host FROM dns_targets t LEFT JOIN dual_check_current d ON d.server_id=t.server_id LEFT JOIN dns_current n ON n.server_id=t.server_id WHERE t.active=1 AND (d.checked_ms IS NULL OR d.checked_ms<?) ";
- const priority=(await db.prepare(select+"AND n.checked_at_ms>? AND n.status NOT IN ('up','online','resolved','ok') ORDER BY COALESCE(d.checked_ms,0),t.server_id LIMIT 12").bind(now-240000,now-600000).all()).results;
+ const priority=(await db.prepare(select+"AND (EXISTS (SELECT 1 FROM dual_check_priority p WHERE p.host=t.host AND p.enabled=1) OR (n.checked_at_ms>? AND n.status NOT IN ('up','online','resolved','ok'))) ORDER BY CASE WHEN EXISTS (SELECT 1 FROM dual_check_priority p WHERE p.host=t.host AND p.enabled=1) THEN 0 ELSE 1 END,COALESCE(d.checked_ms,0),t.server_id LIMIT 12").bind(now-240000,now-600000).all()).results;
  const others=(await db.prepare(select+"AND t.server_id NOT IN (SELECT value FROM json_each(?)) ORDER BY COALESCE(d.checked_ms,0),t.server_id LIMIT ?").bind(now-240000,JSON.stringify(priority.map(t=>t.server_id)),24-priority.length).all()).results;
  const targets=[...priority,...others];if(!targets.length){await db.prepare("UPDATE dual_check_runs SET status='empty',finished_ms=? WHERE run_id=?").bind(Date.now(),id).run();return;}
  const rows=await env.PROBE.getByName("shadow-v1").probe(targets);if(!Array.isArray(rows)||rows.length!==targets.length)throw Error("invalid_result");
