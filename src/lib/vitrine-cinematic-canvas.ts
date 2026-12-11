@@ -338,8 +338,11 @@ function renderPremiumBanner(ctx:CanvasRenderingContext2D,opt:CinematicOptions){
   const text=(s:string,x:number,y:number,size:number,color:string,weight=700,max=480)=>{ctx.textAlign="left";ctx.textBaseline="middle";ctx.fillStyle=color;ctx.font=weight+" "+size+"px Arial, sans-serif";ctx.fillText(s,x,y,max);};
   const lines=(s:string,max:number,size:number,weight=400,maxLines=6)=>{ctx.font=weight+" "+size+"px Arial,sans-serif";const result:string[]=[];let line="";for(const word of s.trim().split(/\s+/)){const next=line?line+" "+word:word;if(line&&ctx.measureText(next).width>max){result.push(line);line=word;}else line=next;}if(line)result.push(line);if(result.length>maxLines){const last=result[maxLines-1];result.splice(maxLines);let clipped=last;while(clipped&&ctx.measureText(clipped+"…").width>max)clipped=clipped.slice(0,-1);result[maxLines-1]=clipped+"…";}return result;};
   const pill=(x:number,y:number,pw:number,ph:number,fill:string,stroke:string)=>{ctx.fillStyle=fill;roundRect(ctx,x,y,pw,ph,ph/2);ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();};
-  if(opt.logo)contain(ctx,opt.logo,36,30,220,143);else text(opt.brand||"Stream Monitor",40,85,36,"#fff",900,300);
-  text("SEU CONTEÚDO",275,67,22,"#fff",700,300);text("EM UM SÓ LUGAR",275,99,22,"#fff",700,300);
+  // Align the logo and slogan on a shared centerline with a slim gold separator.
+  if(opt.logo)contain(ctx,opt.logo,40,42,205,130);else text(opt.brand||"Stream Monitor",40,106,34,"#fff",900,205);
+  const separator=ctx.createLinearGradient(0,70,0,142);separator.addColorStop(0,gold+"22");separator.addColorStop(.5,gold);separator.addColorStop(1,gold+"22");
+  ctx.fillStyle=separator;ctx.fillRect(267,70,2,72);
+  text("SEU CONTEÚDO",288,91,23,"#fff",800,330);text("EM UM SÓ LUGAR",288,121,23,"#f0e9d9",600,330);
   pill(697,47,346,63,"#080d1be6",gold);text("NOVIDADE NA GRADE",724,78,25,gold,900,292);
   const px=40,py=235,pw=490,ph=770;
   ctx.save();ctx.shadowColor=accent+"99";ctx.shadowBlur=24;ctx.fillStyle="#091322";roundRect(ctx,px,py,pw,ph,18);ctx.fill();ctx.restore();
@@ -358,10 +361,15 @@ function renderPremiumBanner(ctx:CanvasRenderingContext2D,opt:CinematicOptions){
   const sy=metaY+166,step=32,maxLines=Math.max(2,Math.floor((1055-sy)/step));
   lines(opt.overview||"Sinopse não disponível.",max,25,500,maxLines).forEach((l,i)=>text(l,x,sy+i*step,25,"#f1f4ff",500,max));
   ctx.strokeStyle=gold+"b0";ctx.beginPath();ctx.moveTo(40,1122);ctx.lineTo(1040,1122);ctx.stroke();
-  text("DISPONÍVEL NO NOSSO APP",45,1170,32,gold,900,620);
-  text("Filmes e séries para assistir onde quiser.",45,1216,24,"#f2f6ff",500,620);
-  pill(685,1150,355,75,gold,gold);text("ASSINE AGORA  →",715,1188,28,"#131524",900,295);
-  const phone=formatCinematicWhatsApp(opt.whatsapp);if(phone)text("WhatsApp: "+phone,45,1280,26,"#fff",800,990);
+  text("DISPONÍVEL NO NOSSO APP",45,1163,32,gold,900,620);
+  text("Filmes e séries para assistir onde quiser.",45,1203,24,"#f2f6ff",500,620);
+  // Lower the CTA and align it with the contact badge; keep clear of the bottom edge.
+  const ctaY=1244,ctaH=74;
+  const cta=ctx.createLinearGradient(685,ctaY,1040,ctaY+ctaH);cta.addColorStop(0,"#dca52c");cta.addColorStop(.5,"#ffdd80");cta.addColorStop(1,"#f5bb40");
+  ctx.save();ctx.shadowColor="#ffbd3850";ctx.shadowBlur=18;ctx.fillStyle=cta;roundRect(ctx,685,ctaY,355,ctaH,37);ctx.fill();ctx.restore();
+  ctx.strokeStyle="#ffe6a0";ctx.lineWidth=2;roundRect(ctx,686,ctaY+1,353,ctaH-2,36);ctx.stroke();
+  ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#131524";ctx.font="900 28px Arial, sans-serif";ctx.fillText("ASSINE AGORA  →",862.5,ctaY+ctaH/2,305);
+  const phone=formatCinematicWhatsApp(opt.whatsapp);if(phone)drawContactBadge(ctx,45,1243,phone,610,true);
   ctx.restore();
 }
 
