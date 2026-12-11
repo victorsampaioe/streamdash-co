@@ -5,21 +5,10 @@ import { Button } from "@/components/ui/button";
 import { isChristmasQuarterlyPromoActive } from "@/lib/payments";
 import {RxPurplePartnership} from "@/components/landing/rx-purple-partnership";
 import {SportsVitrineUpdates} from "@/components/landing/sports-vitrine-updates";
-import {DnsCustomerAlertCase} from "@/components/landing/dns-customer-alert-case";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { hreflangLinks } from "@/lib/i18n/public-pages";
 
-import heroVideoAsset from "@/assets/hero-video.mp4.asset.json";
-import { telegramAlertExample, maintenanceNoticeExample } from "@/assets/alert-examples";
-import { clienteFeedbackWhatsapp } from "@/assets/cliente-feedback-whatsapp";
-import poster_duneAsset from "@/assets/radar/dune.jpg.asset.json";
-import poster_godzillaAsset from "@/assets/radar/godzilla.jpg.asset.json";
-import poster_madamewebAsset from "@/assets/radar/madameweb.jpg.asset.json";
-import poster_apesAsset from "@/assets/radar/apes.jpg.asset.json";
-import poster_theboysAsset from "@/assets/radar/theboys.jpg.asset.json";
-import poster_hotdAsset from "@/assets/radar/hotd.jpg.asset.json";
-import poster_tlouAsset from "@/assets/radar/tlou.jpg.asset.json";
-import poster_stAsset from "@/assets/radar/st.jpg.asset.json";
+import { FIRST_MONTH_OFFER } from "@/lib/first-month-offer";
 
 
 export const Route = createFileRoute("/")({
@@ -74,6 +63,7 @@ function Landing() {
         </div>
       </header>
 
+
       {/* Novidade: avisos e artes do dia no WhatsApp. */}
       <section id="novidade-whatsapp" aria-labelledby="novidade-whatsapp-titulo" className="relative isolate overflow-hidden border-b border-emerald-400/30 bg-gradient-to-r from-[#032b1f] via-[#06261f] to-[#0b1d33] px-4 py-7 text-white sm:py-9">
         <div aria-hidden="true" className="pointer-events-none absolute -left-20 -top-24 h-72 w-72 rounded-full bg-emerald-400/20 blur-[100px]" />
@@ -89,14 +79,7 @@ function Landing() {
           <Link to="/app/whatsapp" className="shrink-0 rounded-xl bg-[#25d366] px-6 py-3 font-extrabold text-slate-950 hover:bg-emerald-400">Ativar no WhatsApp</Link>
         </div>
       </section>
-      {isChristmasQuarterlyPromoActive() && (
-        <section aria-label="Promoção de Natal" className="border-y border-emerald-400/30 bg-gradient-to-r from-red-950 via-slate-950 to-emerald-950 px-4 py-7 text-white sm:py-10">
-          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-5 text-center sm:flex-row sm:text-left">
-            <div><p className="text-xs font-extrabold uppercase tracking-widest text-amber-300">🎄 Especial de Natal · Stream Monitor</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">3 meses por apenas R$ 50,00</h2><p className="mt-2 text-sm text-slate-200"><span className="line-through">De R$ 65,00</span> · Economize R$ 15,00. Para clientes novos, ativos e inativos. Até 15/12/2026 às 23h59 (Brasília).</p></div>
-            <Link to="/app/subscription" className="shrink-0 rounded-xl bg-emerald-500 px-6 py-3 font-extrabold text-slate-950 hover:bg-emerald-400">Aproveitar promoção</Link>
-          </div>
-        </section>
-      )}
+
       {/* Novidade comercial na abertura, com logos e preços confirmados no catálogo. */}
       <section id="novidade-ativacao-aplicativos" aria-labelledby="novidade-ativacao-aplicativos-titulo" className="relative isolate overflow-hidden border-y border-blue-400/20 bg-gradient-to-b from-[#050c1c] via-[#0a1e3c] to-[#07152c] py-14 text-white sm:py-20">
         <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 h-[420px] w-[420px] rounded-full bg-blue-500/15 blur-[110px]" />
@@ -104,7 +87,7 @@ function Landing() {
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mx-auto max-w-3xl text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-4 py-2 text-xs font-extrabold uppercase tracking-[.16em] text-cyan-200"><Zap size={15} /> Novidade no Stream Monitor</span>
-            <h2 id="novidade-ativacao-aplicativos-titulo" className="mt-5 text-3xl font-black leading-tight tracking-tight sm:text-4xl lg:text-5xl">Ativação de aplicativos IPTV com <span className="bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">Pix pelo site ou Telegram.</span></h2>
+            <h1 id="novidade-ativacao-aplicativos-titulo" className="mt-5 text-3xl font-black leading-tight tracking-tight sm:text-4xl lg:text-5xl">Ativação de aplicativos IPTV com <span className="bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">Pix pelo site ou Telegram.</span></h1>
             <p className="mt-4 text-sm leading-7 text-slate-300 sm:text-base">Escolha o reprodutor, informe o MAC do dispositivo e solicite o Pix pelo site ou diretamente no bot do Telegram. Após a confirmação do pagamento, a solicitação de ativação é enviada automaticamente.</p>
           </div>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -149,229 +132,14 @@ function Landing() {
         </div>
       </section>
 
-      <section className="sm-hero sm-landing-hero relative isolate overflow-hidden border-b border-blue-400/10">
-        <div aria-hidden="true" className="sm-hero-grid pointer-events-none absolute inset-0" />
-        <div aria-hidden="true" className="pointer-events-none absolute -right-32 -top-28 h-[500px] w-[500px] rounded-full bg-blue-500/15 blur-[110px]" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-9 px-4 pb-14 pt-12 sm:gap-12 sm:px-8 sm:pb-20 sm:pt-20 lg:grid-cols-[1fr_1fr] lg:gap-14 lg:py-24">
-          <div className="sm-hero-copy min-w-0">
-            <div className="sm-hero-badge mb-6 inline-flex max-w-full items-center gap-2 rounded-full border border-blue-400/25 bg-blue-500/10 px-3.5 py-2 text-[10px] font-bold uppercase tracking-[.12em] text-blue-300 sm:text-xs">
-              <Activity className="h-4 w-4 shrink-0" /> <span>Inteligência para sua operação</span>
-            </div>
-            <h1 className="sm-hero-heading max-w-[730px] text-[clamp(2.65rem,7.8vw,5rem)] font-black leading-[1.045] tracking-[-.065em] text-foreground">
-              Seu servidor caiu?
-              <span className="mt-2 block bg-gradient-to-r from-blue-400 via-blue-500 to-cyan-300 bg-clip-text text-transparent">Descubra antes que seus clientes reclamem.</span>
-            </h1>
-            <p className="mt-6 max-w-xl text-[15px] leading-7 text-muted-foreground sm:text-lg sm:leading-8">
-              Monitore DNS, disponibilidade e latência dos seus servidores. Receba alertas no Telegram quando uma falha for confirmada — tudo em um painel criado para revendedores, por R$ 25/mês.
-            </p>
-            <div className="sm-hero-actions mt-8 grid gap-3 sm:flex sm:flex-wrap">
-              <Link to="/auth" search={{tab:"signup"}} className="block">
-                <Button size="lg" className="sm-primary-cta h-13 w-full rounded-xl bg-blue-600 px-7 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-500 sm:w-auto sm:text-base">
-                  Criar minha conta <ArrowRight className="ml-1 h-4 w-4" />
-                </Button>
-              </Link>
-              <Link to="/revendedor-stream-monitor" className="block">
-                <Button variant="outline" size="lg" className="h-13 w-full rounded-xl border-blue-300/20 bg-white/[.035] px-6 text-sm font-semibold hover:bg-blue-500/10 sm:w-auto sm:text-base">
-                  Soluções para revendedores
-                </Button>
-              </Link>
-            </div>
-            <div className="sm-hero-capabilities mt-8 grid grid-cols-3 gap-2 border-t border-blue-400/15 pt-6 sm:gap-4">
-              {[
-                { icon: <Globe className="h-4 w-4" />, label: "DNS", detail: "Disponibilidade" },
-                { icon: <Zap className="h-4 w-4" />, label: "HTTP", detail: "Latência" },
-                { icon: <Activity className="h-4 w-4" />, label: "IPTV", detail: "Diagnóstico" },
-              ].map((item) => (
-                <div key={item.label} className="min-w-0 rounded-xl border border-blue-400/10 bg-blue-500/[.035] p-3 sm:p-4">
-                  <div className="mb-2 flex items-center gap-1.5 text-blue-400">{item.icon}<span className="text-sm font-bold text-foreground">{item.label}</span></div>
-                  <p className="text-[11px] leading-snug text-muted-foreground sm:text-xs">{item.detail}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="sm-hero-preview min-w-0">
-            <div className="mb-3 flex items-center justify-between gap-3 px-1">
-              <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.13em] text-blue-300"><span className="h-2 w-2 rounded-full bg-blue-400" /> Conheça a plataforma</span>
-              <span className="text-[11px] text-muted-foreground">Vídeo demonstrativo</span>
-            </div>
-            <PresentationVideo />
-          </div>
-        </div>
-      </section>
-
-
-      {/* Parceria RX Purple preservada abaixo do destaque de aplicativos e da apresentação. */}
-      <RxPurplePartnership />
-
-      <DnsCustomerAlertCase />
-
-      {/* Real-world timing example supplied by a user. DNS status and platform
-          availability remain separate signals; never equate DNS failure with
-          an independently verified service outage. */}
-      <section id="alerta-antecipado" aria-labelledby="alerta-antecipado-title" className="relative overflow-hidden border-b border-blue-400/20 bg-[#061326] py-16 text-white sm:py-24">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-28 top-24 h-96 w-96 rounded-full bg-blue-600/15 blur-3xl"/>
-        <div className="relative mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="mx-auto max-w-4xl text-center">
-            <span className="inline-flex items-center gap-2 rounded-full border border-blue-400/35 bg-blue-500/10 px-4 py-2 text-xs font-bold uppercase tracking-[.13em] text-blue-200">
-              <Bell size={15}/> Veja o alerta antes de receber o comunicado
-            </span>
-            <h2 id="alerta-antecipado-title" className="mt-5 text-3xl font-black tracking-tight sm:text-4xl lg:text-5xl">
-              O problema aconteceu. <span className="text-blue-400">Você já sabia.</span>
-            </h2>
-            <p className="mx-auto mt-5 max-w-3xl text-sm leading-7 text-slate-300 sm:text-lg">
-              Em um exemplo real compartilhado com a gente, o Stream Monitor identificou uma falha de resolução DNS e enviou o alerta no Telegram às <strong className="text-white">06:02:07</strong>. O comunicado do serviço sobre manutenção apareceu às <strong className="text-white">08:38</strong>.
-            </p>
-          </div>
-
-          <div className="mx-auto my-9 flex max-w-4xl flex-col items-center justify-center gap-3 sm:flex-row sm:gap-6">
-            <div className="w-full rounded-2xl border border-blue-400/40 bg-blue-500/10 p-5 text-center sm:w-[38%]">
-              <p className="text-[11px] font-extrabold uppercase tracking-[.13em] text-blue-200">Alerta Stream Monitor</p>
-              <p className="mt-2 text-4xl font-black tabular-nums tracking-tight text-white sm:text-5xl">06:02<span className="ml-1 text-xl text-blue-200">:07</span></p>
-              <p className="mt-2 text-xs text-slate-300">12 de novembro de 2026 · Telegram</p>
-            </div>
-            <div className="flex shrink-0 flex-col items-center gap-1 text-center">
-              <span className="rounded-full border border-cyan-400/40 bg-cyan-400/10 px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-cyan-200">cerca de 2h36 de diferença</span>
-              <span className="hidden h-px w-10 bg-blue-400/50 sm:block"/>
-              <ArrowRight className="h-5 w-5 rotate-90 text-blue-400 sm:rotate-0"/>
-            </div>
-            <div className="w-full rounded-2xl border border-slate-600/50 bg-slate-800/30 p-5 text-center sm:w-[38%]">
-              <p className="text-[11px] font-extrabold uppercase tracking-[.13em] text-slate-300">Comunicado posterior do serviço</p>
-              <p className="mt-2 text-4xl font-black tabular-nums tracking-tight text-white sm:text-5xl">08:38</p>
-              <p className="mt-2 text-xs text-slate-300">Mensagem de manutenção no WhatsApp</p>
-            </div>
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            <article className="rounded-3xl border border-blue-400/30 bg-[#0a1b34] p-4 shadow-2xl shadow-blue-950/30 sm:p-6">
-              <div className="mb-4 flex items-center justify-between gap-3">
-                <div><p className="text-xs font-bold uppercase tracking-widest text-blue-300">01 · Aviso antecipado</p><h3 className="mt-1 text-lg font-extrabold sm:text-xl">Telegram · Stream Monitor</h3></div>
-                <span className="shrink-0 rounded-lg border border-blue-400/40 bg-blue-400/10 px-3 py-1.5 text-sm font-extrabold tabular-nums text-blue-200">06:02:07</span>
-              </div>
-              {telegramAlertExample ? <img src={telegramAlertExample} alt="Captura real do alerta Stream Monitor no Telegram às 06:02:07 em 12/11/2026, apontando falha de resolução DNS confirmada em resolvedores diferentes" className="mx-auto max-h-[600px] w-auto max-w-full rounded-2xl border border-white/10 object-contain" loading="lazy" decoding="async" fetchPriority="low"/> :
-                <div className="rounded-2xl border border-blue-400/20 bg-[#0b1426] p-6 text-sm leading-7 text-slate-100"><strong>🚨 STREAM MONITOR — DNS OFFLINE CONFIRMADO</strong><p className="mt-3">Status DNS: 🔴 Não resolve</p><p>Confirmação: falhas consecutivas em resolvedores independentes</p><p>Horário: 06:02:07 (12/11/2026)</p></div>}
-              <p className="mt-4 text-xs leading-5 text-slate-300">Exemplo de aviso enviado automaticamente com diagnóstico de DNS. O monitoramento DNS, por si só, não determina a disponibilidade do vídeo.</p>
-            </article>
-            <article className="rounded-3xl border border-slate-500/30 bg-[#0a1b34] p-4 shadow-2xl shadow-blue-950/30 sm:p-6">
-              <div className="mb-4 flex items-center justify-between gap-3">
-                <div><p className="text-xs font-bold uppercase tracking-widest text-slate-300">02 · Aviso posterior</p><h3 className="mt-1 text-lg font-extrabold sm:text-xl">Comunicado do serviço</h3></div>
-                <span className="shrink-0 rounded-lg border border-slate-400/40 bg-slate-400/10 px-3 py-1.5 text-sm font-extrabold tabular-nums text-slate-100">08:38</span>
-              </div>
-              {maintenanceNoticeExample ? <img src={maintenanceNoticeExample} alt="Captura de comunicado de manutenção do serviço no WhatsApp publicado às 08:38" className="mx-auto w-full max-w-[520px] rounded-2xl border border-white/10 object-contain" loading="lazy" decoding="async" fetchPriority="low"/> :
-                <div className="rounded-2xl bg-white p-6 text-sm leading-7 text-slate-900"><strong>Olá, bom dia!</strong><p className="mt-3">Informamos que estamos realizando manutenção em nosso sistema.</p><p>Em breve, o sistema estará novamente disponível.</p><p className="mt-3 text-right font-semibold text-slate-600">08:38</p></div>}
-              <p className="mt-4 text-xs leading-5 text-slate-300">Mensagem posterior comunicando uma manutenção. As duas capturas mostram os horários informados neste caso, não um tempo garantido de antecipação para todas as ocorrências.</p>
-            </article>
-          </div>
-          <div className="mt-8 rounded-2xl border border-blue-400/20 bg-blue-400/[.05] p-5 text-center">
-            <p className="font-bold text-white">Receba alertas e se antecipe aos chamados dos clientes.</p>
-            <p className="mt-2 text-sm text-slate-300">Monitore DNS, HTTP, SSL e disponibilidade. Alertas são enviados após confirmação e dependem das condições e integrações de monitoramento.</p>
-          </div>
-        </div>
-      </section>
-
-
-      {/* Relato recebido de cliente no WhatsApp. Trechos publicados sem nome,
-          telefone ou domínio para resguardar a identidade do cliente. */}
-      <section id="depoimento-cliente" aria-labelledby="depoimento-titulo" className="relative overflow-hidden border-b border-blue-400/20 bg-[#071120] py-16 text-white sm:py-24">
-        <div aria-hidden="true" className="pointer-events-none absolute -left-40 top-16 h-96 w-96 rounded-full bg-blue-600/10 blur-3xl"/>
-        <div className="relative mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="mx-auto mb-10 max-w-3xl text-center">
-            <span className="inline-flex items-center gap-2 rounded-full border border-blue-400/30 bg-blue-500/10 px-4 py-2 text-xs font-extrabold uppercase tracking-widest text-blue-200">
-              <UserCheck className="h-4 w-4" /> Depoimento real de cliente
-            </span>
-            <h2 id="depoimento-titulo" className="mt-5 text-3xl font-black tracking-tight sm:text-4xl lg:text-5xl">
-              Enquanto alguns esperam o aviso, <span className="text-blue-400">nossos clientes já agem.</span>
-            </h2>
-            <p className="mt-4 text-sm leading-7 text-slate-300 sm:text-base">
-              Veja como um revendedor descreveu sua experiência com o Stream Monitor em uma mensagem espontânea recebida pelo WhatsApp.
-            </p>
-          </div>
-
-          <div className="grid items-center gap-7 lg:grid-cols-[1.1fr_.9fr] lg:gap-10">
-            <article className="relative rounded-[28px] border border-blue-300/25 bg-gradient-to-br from-[#0d203d] via-[#09172c] to-[#081120] p-5 shadow-[0_25px_70px_rgba(1,8,22,.5)] sm:p-8">
-              <div className="mb-6 flex items-center gap-3 border-b border-white/10 pb-5">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-400/30 bg-blue-500/15">
-                  <UserCheck className="h-6 w-6 text-blue-300" />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold">Cliente do Stream Monitor</h3>
-                  <p className="text-xs text-slate-400">Mensagem espontânea pelo WhatsApp · identidade preservada</p>
-                </div>
-                <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border border-green-400/30 bg-green-400/10 px-2.5 py-1 text-[11px] font-bold text-green-200">
-                  <CheckCircle2 size={13}/> Relato real
-                </span>
-              </div>
-              <figure className="mb-6 rounded-2xl border border-blue-400/30 bg-[#090e17] p-2 sm:p-3">
-                <a href={clienteFeedbackWhatsapp} target="_blank" rel="noopener noreferrer" aria-label="Abrir imagem original do depoimento de cliente no WhatsApp">
-                  <img
-                    src={clienteFeedbackWhatsapp}
-                    width={732}
-                    height={218}
-                    loading="lazy"
-                    decoding="async"
-                    alt="Print real de feedback no WhatsApp: cliente agradece pelo Stream Monitor e relata que recebe aviso de DNS com problema, troca o endereço rapidamente e evita chamados no suporte."
-                    className="mx-auto h-auto w-full max-w-full rounded-xl object-contain transition hover:brightness-110"
-                  />
-                </a>
-                <figcaption className="px-1 pt-3 text-center text-xs text-slate-400">
-                  Print real enviado pelo cliente · toque para ampliar
-                </figcaption>
-              </figure>
-              <div className="space-y-3">
-                <blockquote className="rounded-2xl rounded-tl-sm border border-white/10 bg-[#18283e] p-4 text-sm leading-7 text-slate-100 sm:p-5 sm:text-base">
-                  “venho aqui a agradecer pelo sistema achei você no google .... e no youtube ..”
-                </blockquote>
-                <blockquote className="rounded-2xl rounded-tl-sm border border-blue-400/25 bg-blue-500/10 p-4 text-base font-semibold leading-7 text-white sm:p-5 sm:text-lg">
-                  “sistema me avisa aqui que caiu eu imediatamente mudo a DNS”
-                </blockquote>
-                <blockquote className="rounded-2xl rounded-tl-sm border border-green-400/20 bg-green-500/[.08] p-4 text-sm leading-7 text-slate-100 sm:p-5 sm:text-base">
-                  “meus clientes ZERO PROBLEMA”
-                </blockquote>
-                <blockquote className="rounded-2xl rounded-tl-sm border border-white/10 bg-[#18283e] p-4 text-sm leading-7 text-slate-100 sm:p-5 sm:text-base">
-                  “até mesmo eles la me notificam tarde eu sei em primeira mão”
-                </blockquote>
-              </div>
-              <p className="mt-5 text-xs leading-5 text-slate-400">
-                Trechos de uma mensagem de cliente, com redação original preservada e informações pessoais omitidas. É uma experiência individual, não uma garantia de ausência de falhas.
-              </p>
-            </article>
-
-            <div className="space-y-6">
-              <div className="rounded-[28px] border border-blue-400/30 bg-blue-500/[.07] p-6 sm:p-8">
-                <p className="text-xs font-extrabold uppercase tracking-[.16em] text-blue-200">O diferencial na prática</p>
-                <h3 className="mt-3 text-2xl font-black tracking-tight sm:text-3xl">
-                  Saber primeiro. Corrigir antes. Atender melhor.
-                </h3>
-                <p className="mt-4 text-sm leading-7 text-slate-300 sm:text-base">
-                  Ao receber o alerta de uma DNS com problema, o revendedor pode verificar a situação e, quando necessário, mudar para outro endereço antes de acumular chamados no suporte.
-                </p>
-                <div className="mt-6 space-y-3 text-sm font-semibold text-slate-100">
-                  <div className="flex items-center gap-3"><Bell className="h-5 w-5 shrink-0 text-blue-400"/> Alertas automáticos pelo Telegram</div>
-                  <div className="flex items-center gap-3"><Globe className="h-5 w-5 shrink-0 text-blue-400"/> Monitoramento contínuo de DNS e servidores</div>
-                  <div className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 shrink-0 text-blue-400"/> Mais tempo para agir antes do cliente reclamar</div>
-                </div>
-              </div>
-
-              <div className="rounded-[28px] border border-blue-400/30 bg-[#0c1d37] p-6 text-center sm:p-7">
-                <p className="text-sm font-medium text-slate-200">Comece a monitorar seus servidores por</p>
-                <div className="mt-1 text-4xl font-black tracking-tight sm:text-5xl">R$ 25<span className="ml-1 text-base font-semibold text-slate-400">/mês</span></div>
-                <Link to="/auth" search={{tab:"signup"}} className="mt-5 block">
-                  <Button size="lg" className="min-h-14 w-full rounded-2xl bg-blue-500 text-base font-extrabold text-white shadow-lg shadow-blue-500/20 hover:bg-blue-400">
-                    Cadastre-se agora mesmo <ArrowRight size={19} className="ml-2"/>
-                  </Button>
-                </Link>
-                <p className="mt-3 text-xs text-slate-400">Crie sua conta e contrate o plano dentro da plataforma.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <SportsVitrineUpdates />
 
       <section id="precos" aria-labelledby="plano-mensal-title" className="relative overflow-hidden border-b border-blue-500/15 bg-gradient-to-br from-[#091930] via-[#0b2042] to-[#081120] py-16 text-white sm:py-20">
         <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 sm:px-6 lg:grid-cols-[1fr_0.9fr]">
           <div>
             <span className="inline-flex rounded-full border border-cyan-400/30 bg-cyan-500/10 px-4 py-1.5 text-xs font-black uppercase tracking-wider text-cyan-200">Plano mensal Stream Monitor</span>
-            <h2 id="plano-mensal-title" className="mt-5 text-3xl font-black tracking-tight sm:text-4xl">Monitoramento profissional sem complicar seu orçamento.</h2>
-            <p className="mt-4 max-w-xl text-base leading-7 text-slate-300">Controle seus servidores e receba alertas de queda e recuperação em um único painel. Descubra falhas antes que a situação vire uma enxurrada de mensagens no suporte.</p>
+            <h2 id="plano-mensal-title" className="mt-5 text-3xl font-black tracking-tight sm:text-4xl">Seu primeiro mês por apenas R$ 15,00.</h2>
+            <p className="mt-4 max-w-xl text-base leading-7 text-slate-300">Faça seu primeiro cadastro e aproveite a oferta de boas-vindas no plano mensal. Ativações de aplicativos, vitrines e monitoramento em uma única plataforma.</p>
             <div className="mt-6 grid gap-3 text-sm text-slate-200 sm:grid-cols-2">
               {["Monitoramento DNS e disponibilidade","Alertas automáticos no Telegram","Histórico de incidentes e diagnósticos","Painel leve para revendedores"].map(item=>
                 <p key={item} className="flex items-center gap-2"><CheckCircle2 size={17} className="shrink-0 text-cyan-400"/>{item}</p>
@@ -379,25 +147,24 @@ function Landing() {
             </div>
           </div>
           <div className="rounded-[28px] border border-blue-400/40 bg-[#061225] p-6 shadow-[0_22px_65px_rgba(25,90,220,.26)] sm:p-8">
-            <p className="text-xs font-bold uppercase tracking-[.18em] text-blue-200">Acesso à plataforma · mensal</p>
-            <div className="mt-4 flex items-end gap-2">
+            <p className="text-xs font-bold uppercase tracking-[.18em] text-blue-200">Oferta de boas-vindas · primeiro mês</p>
+            <div className="mt-4 flex flex-wrap items-center gap-3"><span className="text-lg font-semibold text-slate-400 line-through">R$ 25,00</span><span className="rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-black text-emerald-300">40% OFF</span></div>
+            <div className="mt-2 flex items-end gap-2">
               <span className="text-xl font-semibold text-white">R$</span>
-              <span className="text-6xl font-black tabular-nums tracking-tight text-white sm:text-7xl">25</span>
+              <span className="text-6xl font-black tabular-nums tracking-tight text-white sm:text-7xl">{FIRST_MONTH_OFFER.priceCents / 100}</span>
               <span className="mb-2 text-2xl font-bold text-white">,00</span>
-              <span className="mb-2 text-sm font-semibold text-slate-300">/mês</span>
+              <span className="mb-2 text-sm font-semibold text-slate-300">no primeiro mês</span>
             </div>
-            <p className="mt-3 text-sm text-slate-300">Plano mensal de 30 dias. Contratação e pagamento pelo painel da conta.</p>
+            <p className="mt-3 text-sm text-slate-300">Primeiros 30 dias por R$ 15,00. Depois, R$ 25,00/mês. Oferta para novos cadastros elegíveis, sem assinatura paga anterior.</p>
             <Link to="/auth" search={{tab:"signup"}} className="mt-7 block">
               <Button size="lg" className="min-h-14 w-full rounded-2xl bg-blue-500 px-4 text-sm font-extrabold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-400 sm:text-lg">
-                Cadastre-se agora por R$ 25/mês <ArrowRight size={20} className="ml-2"/>
+                Cadastre-se · primeiro mês R$ 15 <ArrowRight size={20} className="ml-2"/>
               </Button>
             </Link>
-            <p className="mt-3 text-center text-xs leading-5 text-slate-400">Crie sua conta gratuitamente e escolha o plano mensal dentro do painel. Não é um teste gratuito automático.</p>
+            <p className="mt-3 text-center text-xs leading-5 text-slate-400">A elegibilidade e o valor final são confirmados no painel antes do pagamento.</p>
           </div>
         </div>
       </section>
-
-      <SportsVitrineUpdates />
 
       <section id="novidades-vitrines" aria-labelledby="titulo-novas-vitrines" className="relative overflow-hidden border-y border-blue-400/20 bg-gradient-to-b from-[#07172d] via-[#0a1935] to-background py-14 sm:py-20">
         <div aria-hidden="true" className="pointer-events-none absolute -top-36 right-0 h-96 w-96 rounded-full bg-blue-600/15 blur-3xl" />
@@ -450,7 +217,55 @@ function Landing() {
         </div>
       </section>
 
-      <RadarShowcase />
+      <section className="sm-hero sm-landing-hero relative isolate overflow-hidden border-b border-blue-400/10">
+        <div aria-hidden="true" className="sm-hero-grid pointer-events-none absolute inset-0" />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-32 -top-28 h-[500px] w-[500px] rounded-full bg-blue-500/15 blur-[110px]" />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-9 px-4 pb-14 pt-12 sm:gap-12 sm:px-8 sm:pb-20 sm:pt-20 lg:grid-cols-[1fr_1fr] lg:gap-14 lg:py-24">
+          <div className="sm-hero-copy min-w-0">
+            <div className="sm-hero-badge mb-6 inline-flex max-w-full items-center gap-2 rounded-full border border-blue-400/25 bg-blue-500/10 px-3.5 py-2 text-[10px] font-bold uppercase tracking-[.12em] text-blue-300 sm:text-xs">
+              <Activity className="h-4 w-4 shrink-0" /> <span>Inteligência para sua operação</span>
+            </div>
+            <h2 className="sm-hero-heading max-w-[730px] text-[clamp(2.65rem,7.8vw,5rem)] font-black leading-[1.045] tracking-[-.065em] text-foreground">
+              Seu servidor caiu?
+              <span className="mt-2 block bg-gradient-to-r from-blue-400 via-blue-500 to-cyan-300 bg-clip-text text-transparent">Descubra antes que seus clientes reclamem.</span>
+            </h2>
+            <p className="mt-6 max-w-xl text-[15px] leading-7 text-muted-foreground sm:text-lg sm:leading-8">
+              Monitore DNS, disponibilidade e latência dos seus servidores. Receba alertas no Telegram quando uma falha for confirmada — tudo em um painel criado para revendedores, com primeiro mês por R$ 15 para novos assinantes elegíveis e R$ 25/mês nas renovações.
+            </p>
+            <div className="sm-hero-actions mt-8 grid gap-3 sm:flex sm:flex-wrap">
+              <Link to="/auth" search={{tab:"signup"}} className="block">
+                <Button size="lg" className="sm-primary-cta h-13 w-full rounded-xl bg-blue-600 px-7 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-500 sm:w-auto sm:text-base">
+                  Criar minha conta <ArrowRight className="ml-1 h-4 w-4" />
+                </Button>
+              </Link>
+              <Link to="/revendedor-stream-monitor" className="block">
+                <Button variant="outline" size="lg" className="h-13 w-full rounded-xl border-blue-300/20 bg-white/[.035] px-6 text-sm font-semibold hover:bg-blue-500/10 sm:w-auto sm:text-base">
+                  Soluções para revendedores
+                </Button>
+              </Link>
+            </div>
+            <div className="sm-hero-capabilities mt-8 grid grid-cols-3 gap-2 border-t border-blue-400/15 pt-6 sm:gap-4">
+              {[
+                { icon: <Globe className="h-4 w-4" />, label: "DNS", detail: "Disponibilidade" },
+                { icon: <Zap className="h-4 w-4" />, label: "HTTP", detail: "Latência" },
+                { icon: <Activity className="h-4 w-4" />, label: "IPTV", detail: "Diagnóstico" },
+              ].map((item) => (
+                <div key={item.label} className="min-w-0 rounded-xl border border-blue-400/10 bg-blue-500/[.035] p-3 sm:p-4">
+                  <div className="mb-2 flex items-center gap-1.5 text-blue-400">{item.icon}<span className="text-sm font-bold text-foreground">{item.label}</span></div>
+                  <p className="text-[11px] leading-snug text-muted-foreground sm:text-xs">{item.detail}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="sm-hero-preview min-w-0">
+            <div className="mb-3 flex items-center justify-between gap-3 px-1">
+              <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.13em] text-blue-300"><span className="h-2 w-2 rounded-full bg-blue-400" /> Conheça a plataforma</span>
+              <span className="text-[11px] text-muted-foreground">Vídeo demonstrativo</span>
+            </div>
+            <PresentationVideo />
+          </div>
+        </div>
+      </section>
 
       <section aria-labelledby="solucoes-monitoramento" className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
         <div className="mb-7">
@@ -501,6 +316,17 @@ function Landing() {
         </div>
       </section>
 
+      {isChristmasQuarterlyPromoActive() && (
+        <section aria-label="Promoção de Natal" className="border-y border-emerald-400/30 bg-gradient-to-r from-red-950 via-slate-950 to-emerald-950 px-4 py-7 text-white sm:py-10">
+          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-5 text-center sm:flex-row sm:text-left">
+            <div><p className="text-xs font-extrabold uppercase tracking-widest text-amber-300">🎄 Especial de Natal · Stream Monitor</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">3 meses por apenas R$ 50,00</h2><p className="mt-2 text-sm text-slate-200"><span className="line-through">De R$ 65,00</span> · Economize R$ 15,00. Para clientes novos, ativos e inativos. Até 15/12/2026 às 23h59 (Brasília).</p></div>
+            <Link to="/app/subscription" className="shrink-0 rounded-xl bg-emerald-500 px-6 py-3 font-extrabold text-slate-950 hover:bg-emerald-400">Aproveitar promoção</Link>
+          </div>
+        </section>
+      )}
+
+      <RxPurplePartnership />
+
       <section className="max-w-4xl mx-auto px-4 sm:px-6 py-16 sm:py-20 border-t border-border/60" itemScope itemType="https://schema.org/FAQPage">
         <h2 className="text-3xl font-bold text-center mb-12 text-primary">Perguntas Frequentes (FAQ)</h2>
         <div className="space-y-6">
@@ -508,8 +334,8 @@ function Landing() {
           <FaqItem question="Como funciona o monitoramento IPTV?" answer="O sistema verifica a disponibilidade da API, status de fluxos e gera um Health Score exclusivo de 0 a 100%, alertando sobre qualquer instabilidade detectada." />
           <FaqItem question="Recebo alertas no Telegram?" answer="Sim! O Stream Monitor envia notificações em tempo real no Telegram, ajudando você a identificar problemas e organizar a resposta da sua operação." />
           <FaqItem question="Posso usar para revenda?" answer="Sim, oferecemos um sistema completo para revendedores gerenciarem suas próprias redes de monitoramento com autonomia e lucratividade." />
-          <FaqItem question="Quanto custa o plano mensal?" answer="O plano mensal de acesso ao Stream Monitor custa R$ 25 por 30 dias. Cadastre-se e contrate no painel; planos e créditos de revenda podem ter preços diferentes." />
-          <FaqItem question="Como contratar?" answer="Crie sua conta gratuitamente, acesse Minha Assinatura e escolha o plano mensal de R$ 25 ou outra opção disponível no painel." />
+          <FaqItem question="Quanto custa o plano mensal?" answer="O primeiro mês custa R$ 15 para novos cadastros elegíveis sem assinatura paga anterior. Depois, o plano mensal custa R$ 25 por 30 dias. Consulte sua elegibilidade no painel." />
+          <FaqItem question="Como contratar?" answer="Crie sua conta gratuitamente, acesse Minha Assinatura e escolha o plano mensal ou outra opção disponível no painel. A oferta do primeiro mês aparece para contas elegíveis." />
         </div>
       </section>
 
@@ -672,10 +498,10 @@ function PresentationVideo() {
             <div className="absolute left-[12%] top-[15%] h-36 w-36 rounded-full bg-blue-600/20 blur-[70px]" />
             <div className="absolute bottom-[10%] right-[12%] h-44 w-44 rounded-full bg-cyan-500/15 blur-[70px]" />
           </div>
-          <div className="relative w-[min(46%,176px)] sm:w-[min(50%,215px)] overflow-hidden rounded-[1.5rem] border-[5px] border-slate-700/75 bg-slate-950 shadow-[0_15px_60px_rgba(0,0,0,0.7)]" style={{ aspectRatio: "9 / 16" }}>
+          <div className="relative w-[min(75%,240px)] sm:w-[min(70%,280px)] overflow-hidden rounded-[1.5rem] border-[5px] border-slate-700/75 bg-slate-950 shadow-[0_15px_60px_rgba(0,0,0,0.7)]" style={{ aspectRatio: "9 / 16" }}>
             <video
               ref={videoRef}
-              src={heroVideoAsset.url}
+              src="/home-media/presentation-v3.mp4"
               preload="none"
               playsInline
               controls={started}
@@ -724,226 +550,6 @@ function PresentationVideo() {
         </div>
       </div>
     </div>
-  );
-}
-
-function RadarShowcase() {
-  const films = [
-    {
-      title: "Duna: Parte Dois",
-      image: poster_duneAsset.url,
-      status: "Novo conteúdo detectado",
-      detected: "Hoje 14:32",
-      servers: 8,
-      available: true,
-      tag: "⚡ Detectado agora"
-    },
-    {
-      title: "Godzilla e Kong: O Novo Império",
-      image: poster_godzillaAsset.url,
-      status: "Disponível",
-      detected: "Hoje 12:15",
-      servers: 12,
-      available: true
-    },
-    {
-      title: "Madame Teia",
-      image: poster_madamewebAsset.url,
-      status: "Disponível",
-      detected: "Ontem",
-      servers: 5,
-      available: true
-    },
-    {
-      title: "Planeta dos Macacos: O Reinado",
-      image: poster_apesAsset.url,
-      status: "Detectado recentemente",
-      detected: "Há 2 horas",
-      servers: 15,
-      available: true
-    }
-  ];
-
-  const series = [
-    {
-      title: "The Boys",
-      image: poster_theboysAsset.url,
-      info: "Temporada 4",
-      status: "Atualização: Agora",
-      servers: 7,
-      tag: "⚡ Detectado agora"
-    },
-    {
-      title: "House of the Dragon",
-      image: poster_hotdAsset.url,
-      info: "Temporada 2",
-      status: "Nova temporada detectada",
-      servers: 11
-    },
-    {
-      title: "The Last of Us",
-      image: poster_tlouAsset.url,
-      info: "S02 E01",
-      status: "Novo episódio encontrado",
-      servers: 4
-    },
-    {
-      title: "Stranger Things",
-      image: poster_stAsset.url,
-      info: "Temporada 5",
-      status: "Atualização recente",
-      servers: 9
-    }
-  ];
-
-  return (
-    <section className="relative overflow-hidden border-y border-border/40 bg-card/20 py-20">
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
-        <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[600px] h-[400px] bg-primary/5 blur-[120px] rounded-full" />
-      </div>
-
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 relative text-center">
-        <div className="mb-16">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent text-primary text-xs font-semibold mb-4 border border-primary/20 animate-pulse">
-            <Cpu className="h-3.5 w-3.5" />
-            <span>Inteligência de Conteúdo IPTV</span>
-          </div>
-          <h2 className="text-3xl sm:text-4xl font-bold mb-4 tracking-tight">
-            Radar de Conteúdo IPTV
-          </h2>
-          <p className="text-muted-foreground text-lg max-w-2xl mx-auto mb-4 leading-relaxed">
-            Nossa inteligência encontra filmes e séries disponíveis nos seus servidores.
-          </p>
-        </div>
-
-
-        {/* Filmes Section */}
-        <div className="mb-16 text-left">
-          <div className="flex items-center gap-3 mb-8">
-            <div className="p-2 rounded-lg bg-primary/10 text-primary">
-              <Film className="h-6 w-6" />
-            </div>
-            <h3 className="text-2xl font-bold tracking-tight">🎬 Filmes encontrados recentemente</h3>
-          </div>
-          
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
-            {films.map((item, idx) => (
-              <div key={idx} className="group relative rounded-xl border border-border/60 bg-card/40 overflow-hidden transition-all hover:border-primary/40 hover:-translate-y-1 hover:shadow-2xl hover:shadow-primary/10">
-                <div className="aspect-[2/3] relative overflow-hidden">
-                  <img src={item.image} alt={item.title} width={300} height={450} loading="lazy" decoding="async" fetchPriority="low" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-60" />
-                  
-                  {item.tag && (
-                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-primary text-[9px] font-bold text-black animate-pulse uppercase tracking-tighter">
-                      {item.tag}
-                    </div>
-                  )}
-                  
-                  {item.available && (
-                    <div className="absolute bottom-2 left-2 flex items-center gap-1 text-[10px] font-bold text-success drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse" />
-                      🟢 DISPONÍVEL
-                    </div>
-                  )}
-                </div>
-                
-                <div className="p-3 sm:p-4">
-                  <h4 className="font-bold text-sm sm:text-base mb-1 truncate">{item.title}</h4>
-                  <div className="text-[10px] text-primary/80 mb-2 font-medium uppercase tracking-wider">{item.status}</div>
-                  
-                  <div className="flex flex-col gap-1.5 text-[10px] text-muted-foreground">
-                    <div className="flex items-center justify-between">
-                      <span>Detectado</span>
-                      <span className="text-foreground">{item.detected}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span>Rede</span>
-                      <span className="text-primary font-medium flex items-center gap-1">
-                        <Globe className="h-2.5 w-2.5" /> 🌎 {item.servers} servidores
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                {idx === 0 && (
-                  <div className="absolute bottom-0 left-0 w-full h-[2px] overflow-hidden">
-                    <div className="h-full w-full bg-primary/50 animate-scan" />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Séries Section */}
-        <div className="mb-16 text-left">
-          <div className="flex items-center gap-3 mb-8">
-            <div className="p-2 rounded-lg bg-primary/10 text-primary">
-              <Tv className="h-6 w-6" />
-            </div>
-            <h3 className="text-2xl font-bold tracking-tight">📺 Séries atualizadas</h3>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
-            {series.map((item, idx) => (
-              <div key={idx} className="group relative rounded-xl border border-border/60 bg-card/40 overflow-hidden transition-all hover:border-primary/40 hover:-translate-y-1 hover:shadow-2xl hover:shadow-primary/10">
-                <div className="aspect-[2/3] relative overflow-hidden">
-                  <img src={item.image} alt={item.title} width={300} height={450} loading="lazy" decoding="async" fetchPriority="low" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-60" />
-                  
-                  {item.tag && (
-                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-primary text-[9px] font-bold text-black animate-pulse uppercase tracking-tighter">
-                      {item.tag}
-                    </div>
-                  )}
-                  
-                  <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/60 border border-white/20 text-[10px] font-bold text-white backdrop-blur-md">
-                    {item.info}
-                  </div>
-                  
-                  <div className="absolute bottom-2 left-2 flex items-center gap-1 text-[10px] font-bold text-success drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse" />
-                    🟢 DISPONÍVEL
-                  </div>
-                </div>
-                
-                <div className="p-3 sm:p-4">
-                  <h4 className="font-bold text-sm sm:text-base mb-1 truncate">{item.title}</h4>
-                  <div className="text-[10px] text-primary/80 mb-2 font-medium uppercase tracking-wider">{item.status}</div>
-                  
-                  <div className="flex flex-col gap-1.5 text-[10px] text-muted-foreground">
-                    <div className="flex items-center justify-between">
-                      <span>Rede</span>
-                      <span className="text-primary font-medium flex items-center gap-1">
-                        <Globe className="h-2.5 w-2.5" /> 🌎 {item.servers} servidores
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                {idx === 0 && (
-                  <div className="absolute bottom-0 left-0 w-full h-[2px] overflow-hidden">
-                    <div className="h-full w-full bg-primary/50 animate-[scan_3s_infinite_linear_reverse]" />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-8">
-          <Link to="/auth" search={{tab:"signup"}}>
-            <Button size="lg" className="glow-primary px-8 gap-2 h-12 text-base">
-              <Search className="h-5 w-5" />
-              Conhecer Inteligência de Conteúdo
-            </Button>
-          </Link>
-          <p className="mt-6 text-xs text-muted-foreground italic flex items-center justify-center gap-2">
-            <ShieldCheck className="h-3 w-3" />
-            * Demonstração com dados fictícios para fins de marketing.
-          </p>
-        </div>
-      </div>
-    </section>
   );
 }
 
