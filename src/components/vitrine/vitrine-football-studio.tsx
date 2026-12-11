@@ -342,7 +342,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const canPrepare=(selectedLayout!=="gold"||canUseGold)&&crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&(!ufcPremium||!!weekSaturday&&games.isSuccess&&sourceMatches.length>0);
   // Scope never crosses account, date, model, color or reseller identity.
   // The group key excludes transient provider metadata for the player models.
-  const viewScope=JSON.stringify({version:goldArt?"gold-premium-v2":ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-bg-v3":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,ufcPremium});
+  const viewScope=JSON.stringify({version:goldArt?"gold-premium-v3":ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-bg-v3":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,ufcPremium});
   const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,transparentLogo,logoWarning:logoResult.data?.warning||""});
   const signatureOf=(group:FootballMatch[])=>{
     const inputs=(cardsArt||diaArt||agendaArt)?group.map(m=>({
