@@ -15,7 +15,7 @@ import {FootballPlayerSpotlightLab} from "@/components/vitrine/football-player-s
 import {renderCardsPlayerPoster,splitCardsGames} from "@/lib/vitrine-football-cards-poster";
 import {currentUfcSaturday,availableUfcBouts} from "@/lib/vitrine-ufc-weekly";
 import {groupUfcPreview,renderUfcPremiumPreview} from "@/lib/vitrine-ufc-premium-preview";
-import {renderFootballDiaPoster,renderBasketballAgendaPoster,renderFootballGoldPoster} from "@/lib/vitrine-sports-feature-posters";
+import {renderFootballDiaPoster,renderBasketballAgendaPoster,renderFootballGoldPoster,GOLD_MAX_GAMES} from "@/lib/vitrine-sports-feature-posters";
 import {pickCardsFeatured,CARDS_THEMES,type CardsColor} from "@/lib/vitrine-football-cards-player";
 import {pickSpotlightMatches} from "@/components/vitrine/football-player-spotlight-lab";
 import {vitrineSession} from "@/lib/backend/selected/vitrine-session";
@@ -327,13 +327,14 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     if(squareArt&&(!basketballBackground||!games.isSuccess))return []; // Keep the last successful fixtures while a background refresh runs.
     if(squareArt&&games.isSuccess&&sourceMatches.length===0)return [[]] as FootballMatch[][];
     if(agendaArt)return splitCardsGames(completeAgenda.visible);
+    if(goldArt){const list=selectedBadges.visible;if(!list.length)return [];const size=Math.ceil(list.length/Math.ceil(list.length/GOLD_MAX_GAMES));const chunks:FootballMatch[][]=[];for(let i=0;i<list.length;i+=size)chunks.push(list.slice(i,i+size));return chunks;}
     if(cardsArt||diaArt)return splitCardsGames(selectedBadges.visible);
     const chunkSize=footballArena?8:basketball?3:todayLayout==="grid"?10:4;
     const chunks:FootballMatch[][]=[];
     for(let i=0;i<selectedBadges.visible.length;i+=chunkSize)
       chunks.push(selectedBadges.visible.slice(i,i+chunkSize));
     return chunks;
-  },[spotlight,ufcPremium,sourceMatches,squareArt,footballArena,basketball,cardsArt,diaArt,agendaArt,basketballBackground,games.isSuccess,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible,completeAgenda.visible]);
+  },[spotlight,ufcPremium,sourceMatches,squareArt,footballArena,basketball,cardsArt,diaArt,goldArt,agendaArt,basketballBackground,games.isSuccess,sourceMatches.length,posterMode,selectedFinal,todayLayout,selectedBadges.visible,completeAgenda.visible]);
   // Object URLs are mount-local. A versioned background's bytes and revision
   // identify it across remounts; unversioned backgrounds stay mount-specific.
   const backgroundIdentity=basketballBackground?(basketballTemplate.data?.updatedAt?[basketballTemplate.data.updatedAt,basketballTemplate.data.bytes,basketballTemplate.data.background?.type]:basketballBackground):"";
@@ -342,7 +343,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const canPrepare=(selectedLayout!=="gold"||canUseGold)&&crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&(!ufcPremium||!!weekSaturday&&games.isSuccess&&sourceMatches.length>0);
   // Scope never crosses account, date, model, color or reseller identity.
   // The group key excludes transient provider metadata for the player models.
-  const viewScope=JSON.stringify({version:goldArt?"gold-premium-v3":ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-bg-v3":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,ufcPremium});
+  const viewScope=JSON.stringify({version:goldArt?"gold-premium-v4":ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-bg-v3":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,ufcPremium});
   const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,transparentLogo,logoWarning:logoResult.data?.warning||""});
   const signatureOf=(group:FootballMatch[])=>{
     const inputs=(cardsArt||diaArt||agendaArt)?group.map(m=>({
@@ -572,7 +573,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         <details className="group rounded-xl border border-sky-400/15 bg-slate-950/20 px-3 py-2 text-xs text-slate-300">
           <summary className="cursor-pointer font-semibold text-sky-200">Detalhes da ferramenta</summary>
           <p className="mt-2 leading-relaxed">
-            {ufcPremium?"Agenda UFC da semana, até 4 lutas por arte. PNG em 2160 × 2880 pixels.":spotlight?"Artes individuais dos principais confrontos. PNG em 2160 × 2880 pixels.":cardsArt?"Modelo Cards com Jogador: até 5 jogos por arte, com o craque do jogo principal colocado automaticamente. PNG em 2160 × 3200 pixels.":goldArt?"Modelo 9 Gold · teste exclusivo admin. Até 5 jogos por arte. PNG em 2160 × 2700 pixels.":diaArt?"Modelo Jogos do Dia: até 5 jogos por arte, com o jogador do jogo principal de frente e em destaque. PNG em 2160 × 3200 pixels.":agendaArt?"Agenda de Jogos: até 5 jogos por arte, com um jogador do jogo principal. PNG em 2160 × 2880 pixels.":footballArena?"Até 8 jogos por arte. PNG em 3240 × 3546 pixels.":basketball?"Até 3 eventos por arte. PNG em 3240 × 3240 pixels.":posterMode==="finished"
+            {ufcPremium?"Agenda UFC da semana, até 4 lutas por arte. PNG em 2160 × 2880 pixels.":spotlight?"Artes individuais dos principais confrontos. PNG em 2160 × 2880 pixels.":cardsArt?"Modelo Cards com Jogador: até 5 jogos por arte, com o craque do jogo principal colocado automaticamente. PNG em 2160 × 3200 pixels.":goldArt?"Modelo 9 Gold · teste exclusivo admin. Até 6 jogos por arte. PNG em 2160 × 2700 pixels.":diaArt?"Modelo Jogos do Dia: até 5 jogos por arte, com o jogador do jogo principal de frente e em destaque. PNG em 2160 × 3200 pixels.":agendaArt?"Agenda de Jogos: até 5 jogos por arte, com um jogador do jogo principal. PNG em 2160 × 2880 pixels.":footballArena?"Até 8 jogos por arte. PNG em 3240 × 3546 pixels.":basketball?"Até 3 eventos por arte. PNG em 3240 × 3240 pixels.":posterMode==="finished"
               ?"A arte usa um placar final confirmado e identifica os dois times."
               :todayLayout==="grid"
                 ?"Modelo Grade: até 10 jogos em duas colunas. A arte PNG tem 2160 × 2700 pixels."
