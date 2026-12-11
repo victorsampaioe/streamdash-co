@@ -64,6 +64,38 @@ function Landing() {
       </header>
 
 
+      <section className="sm-next-hero" aria-labelledby="sm-next-title">
+        <div className="sm-next-hero-inner">
+          <div className="sm-next-copy">
+            <div className="sm-next-kicker"><span/> STREAM MONITOR · PLATAFORMA PARA REVENDAS</div>
+            <h2 id="sm-next-title">Sua revenda.<br/> <span>Em outro nível.</span></h2>
+            <p>Ative aplicativos, crie artes profissionais e acompanhe seus servidores. Tudo em uma única plataforma, com a praticidade do WhatsApp e Telegram.</p>
+            <div className="sm-next-actions">
+              <Link to="/auth" search={{tab:"signup"}} className="sm-next-primary">Criar minha conta <ArrowRight size={19}/></Link>
+              <Link to="/ativacao-de-aplicativos" className="sm-next-secondary">Explorar aplicativos</Link>
+            </div>
+            <div className="sm-next-trust"><span><CheckCircle2 size={15}/> Pagamentos via Pix</span><span><CheckCircle2 size={15}/> Alertas automáticos</span></div>
+          </div>
+          <div className="sm-next-console">
+            <div className="sm-next-console-top"><span><Activity size={20}/> <strong>stream<span>monitor</span></strong></span><small>SEU ESPAÇO DE TRABALHO</small></div>
+            <div className="sm-next-console-body">
+              <div className="sm-next-console-head"><p>Central de soluções</p><span>01 — EXPLORE</span></div>
+              <div className="sm-next-modules">
+                <Link to="/ativacao-de-aplicativos" className="sm-next-module sm-next-module-main"><span className="sm-next-icon"><Tv size={25}/></span><span><strong>Ativação de aplicativos</strong><small>Licenças · Pix · Carteira</small></span><ArrowRight size={18}/></Link>
+                <Link to="/app/whatsapp" className="sm-next-module sm-next-green"><span className="sm-next-icon"><MessageCircle size={23}/></span><span><strong>WhatsApp</strong><small>Alertas e artes</small></span><ArrowRight size={16}/></Link>
+                <Link to="/vitrine-banner" className="sm-next-module sm-next-violet"><span className="sm-next-icon"><Film size={23}/></span><span><strong>Vitrines</strong><small>Artes com sua marca</small></span><ArrowRight size={16}/></Link>
+                <Link to="/monitoramento-dns" className="sm-next-module"><span className="sm-next-icon"><Globe size={23}/></span><span><strong>DNS Radar</strong><small>Diagnóstico e alertas</small></span><ArrowRight size={16}/></Link>
+                <Link to="/app/tvplus-express" className="sm-next-module sm-next-gold"><span className="sm-next-icon"><Zap size={23}/></span><span><strong>TV+ Express</strong><small>Central de códigos</small></span><ArrowRight size={16}/></Link>
+              </div>
+              <div className="sm-next-console-foot"><ShieldCheck size={17}/> Recursos integrados para sua operação <span>SM / 2.0</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <nav className="sm-next-jump" aria-label="Conheça os recursos">
+        <a href="#novidade-ativacao-aplicativos"><Tv size={18}/> Aplicativos</a><a href="#novidade-whatsapp"><MessageCircle size={18}/> WhatsApp</a><a href="#novidades-vitrines"><Film size={18}/> Vitrines</a><a href="#recursos"><Activity size={18}/> Monitoramento</a><a href="#precos"><Zap size={18}/> Planos</a>
+      </nav>
+
       {/* Novidade: avisos e artes do dia no WhatsApp. */}
       <section id="novidade-whatsapp" aria-labelledby="novidade-whatsapp-titulo" className="relative isolate overflow-hidden border-b border-emerald-400/30 bg-gradient-to-r from-[#032b1f] via-[#06261f] to-[#0b1d33] px-4 py-7 text-white sm:py-9">
         <div aria-hidden="true" className="pointer-events-none absolute -left-20 -top-24 h-72 w-72 rounded-full bg-emerald-400/20 blur-[100px]" />
