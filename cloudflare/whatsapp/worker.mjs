@@ -26,10 +26,11 @@ export const LIMITS = {
   perPhoneHour: 12,
   perPhoneDay: 25,
   perPhoneGapMs: 5 * 60_000, // no mínimo 5 min entre duas mensagens ao mesmo número
-  artGapMs: 120_000, // artes do dia: uma imagem a cada ~2 min (com variação aleatória)
+  artGapMs: 5 * 60_000, // minimum gap for arts to the same number
+  globalGapMs: 5 * 60_000, // minimum gap for all queued outbound attempts, across numbers
   gapJitter: 0.35,      // +0–35% aleatório em todo intervalo por número (não parece robô)
   artSpreadMin: 120,    // artes do dia: cada cliente começa num minuto diferente entre 7h e 9h
-  recipientsPerRun: 5,
+  recipientsPerRun: 1,
   minGapMs: 6000,        // intervalo aleatório entre duas mensagens
   maxGapMs: 10000,
   runBudgetMs: 48000,    // cada execução (1/min) para antes disso
@@ -420,6 +421,9 @@ async function dispatch(env) {
 
 async function dispatchLocked(env, now) {
   const db = env.WA_DB;
+  const lastGlobalSent = Number((await db.prepare("SELECT MAX(sent_ms) t FROM wa_outbox WHERE status='sent'").first())?.t || 0);
+  const lastGlobalAttempt = Number(await getState(db, "last_global_attempt_ms")) || 0;
+  if (now - Math.max(lastGlobalSent, lastGlobalAttempt) < LIMITS.globalGapMs) return { sent: 0, reason: "global_gap" };
   const dayCap = Number(await getState(db, "daily_cap")) || LIMITS.perDayDefault;
   let budget = Math.min(
     LIMITS.recipientsPerRun,
@@ -462,7 +466,9 @@ async function dispatchLocked(env, now) {
       await db.prepare(`UPDATE wa_outbox SET status='dead',last_error='not_on_whatsapp' WHERE id IN (${rows.map(() => "?").join(",")})`).bind(...rows.map((x) => x.id)).run();
       continue;
     }
-    if (sent > 0) await sleep(LIMITS.minGapMs + Math.floor(Math.random() * (LIMITS.maxGapMs - LIMITS.minGapMs)));
+    // Reserve the slot before calling the provider, including uncertain failures.
+    await setState(db, "last_global_attempt_ms", Date.now());
+    budget = 0;
     let r;
     try { r = rows[0].media_key ? await sendImage(env, to, rows[0].media_key, rows[0].text) : await sendText(env, to, mergeTexts(rows)); }
     catch (e) { r = { status: 0, ok: false }; }
