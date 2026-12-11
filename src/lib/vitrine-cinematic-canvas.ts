@@ -2,6 +2,8 @@ export type CinematicFormat="portrait"|"square"|"story"|"landscape";
 export type CinematicMode="banner"|"video";
 export type CinematicOptions={
   mode:CinematicMode;
+  template?:"classic"|"premium";
+  mediaType?:"movie"|"tv";
   width:number;
   height:number;
   title:string;
@@ -320,7 +322,51 @@ export function paintCinematicVideoFrame(
   contain(ctx,video,x,y,width,height);
   ctx.restore();
 }
+
+/** Cinematic premium — official poster on the left, editorial details on the right. */
+function renderPremiumBanner(ctx:CanvasRenderingContext2D,opt:CinematicOptions){
+  const {width:w,height:h}=opt, W=1080,H=1350;
+  const accent=/^#[0-9a-f]{6}$/i.test(opt.color)?opt.color:"#4f85ff";
+  ctx.save();ctx.clearRect(0,0,w,h);ctx.scale(w/W,h/H);
+  ctx.fillStyle="#080d1b";ctx.fillRect(0,0,W,H);
+  const bg=opt.background??opt.poster;
+  if(bg)cover(ctx,bg,0,0,W,H);
+  const shade=ctx.createLinearGradient(0,0,0,H);shade.addColorStop(0,"#06102077");shade.addColorStop(.45,"#080e209c");shade.addColorStop(1,"#05091afc");ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
+  const side=ctx.createLinearGradient(0,0,W,0);side.addColorStop(0,"#080e1c40");side.addColorStop(1,"#080e1ce0");ctx.fillStyle=side;ctx.fillRect(0,0,W,H);
+  const glow=ctx.createRadialGradient(1050,800,0,1050,800,850);glow.addColorStop(0,accent+"66");glow.addColorStop(1,accent+"00");ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+  const gold="#ffcf63";
+  const text=(s:string,x:number,y:number,size:number,color:string,weight=700,max=480)=>{ctx.textAlign="left";ctx.textBaseline="middle";ctx.fillStyle=color;ctx.font=weight+" "+size+"px Arial, sans-serif";ctx.fillText(s,x,y,max);};
+  const lines=(s:string,max:number,size:number,weight=400,maxLines=6)=>{ctx.font=weight+" "+size+"px Arial,sans-serif";const result:string[]=[];let line="";for(const word of s.trim().split(/\s+/)){const next=line?line+" "+word:word;if(line&&ctx.measureText(next).width>max){result.push(line);line=word;}else line=next;}if(line)result.push(line);if(result.length>maxLines){const last=result[maxLines-1];result.splice(maxLines);let clipped=last;while(clipped&&ctx.measureText(clipped+"…").width>max)clipped=clipped.slice(0,-1);result[maxLines-1]=clipped+"…";}return result;};
+  const pill=(x:number,y:number,pw:number,ph:number,fill:string,stroke:string)=>{ctx.fillStyle=fill;roundRect(ctx,x,y,pw,ph,ph/2);ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();};
+  if(opt.logo)contain(ctx,opt.logo,36,30,220,143);else text(opt.brand||"Stream Monitor",40,85,36,"#fff",900,300);
+  text("SEU CONTEÚDO",275,67,22,"#fff",700,300);text("EM UM SÓ LUGAR",275,99,22,"#fff",700,300);
+  pill(697,47,346,63,"#080d1be6",gold);text("NOVIDADE NA GRADE",724,78,25,gold,900,292);
+  const px=40,py=235,pw=490,ph=770;
+  ctx.save();ctx.shadowColor=accent+"99";ctx.shadowBlur=24;ctx.fillStyle="#091322";roundRect(ctx,px,py,pw,ph,18);ctx.fill();ctx.restore();
+  ctx.save();roundRect(ctx,px,py,pw,ph,18);ctx.clip();if(opt.poster)cover(ctx,opt.poster,px,py,pw,ph);else if(bg)cover(ctx,bg,px,py,pw,ph);ctx.restore();
+  ctx.strokeStyle=gold;ctx.lineWidth=3;roundRect(ctx,px,py,pw,ph,18);ctx.stroke();
+  const x=565,max=470;
+  pill(x,314,174,46,gold,gold);text(opt.mediaType==="tv"?"SÉRIE":"FILME",x+30,337,24,"#121624",900,112);
+  let titleSize=55;let titleLines=lines(opt.title.toUpperCase(),max,titleSize,900,3);
+  if(titleLines.length>=3){titleSize=46;titleLines=lines(opt.title.toUpperCase(),max,titleSize,900,3);}
+  titleLines.forEach((l,i)=>text(l,x,420+i*(titleSize+8),titleSize,"#fff",900,max));
+  const metaY=Math.max(610,440+titleLines.length*(titleSize+8));
+  if(opt.year){pill(x,metaY,122,48,"#0c1626",gold);text(opt.year,x+20,metaY+24,29,"#fff",900,84);}
+  text(opt.genre.toUpperCase(),opt.year?x+142:x,metaY+24,20,gold,800,opt.year?max-142:max);
+  ctx.strokeStyle=gold+"88";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,metaY+80);ctx.lineTo(1040,metaY+80);ctx.stroke();
+  text("SINOPSE",x,metaY+119,29,gold,900,max);
+  const sy=metaY+166,step=32,maxLines=Math.max(2,Math.floor((1055-sy)/step));
+  lines(opt.overview||"Sinopse não disponível.",max,25,500,maxLines).forEach((l,i)=>text(l,x,sy+i*step,25,"#f1f4ff",500,max));
+  ctx.strokeStyle=gold+"b0";ctx.beginPath();ctx.moveTo(40,1122);ctx.lineTo(1040,1122);ctx.stroke();
+  text("DISPONÍVEL NO NOSSO APP",45,1170,32,gold,900,620);
+  text("Filmes e séries para assistir onde quiser.",45,1216,24,"#f2f6ff",500,620);
+  pill(685,1150,355,75,gold,gold);text("ASSINE AGORA  →",715,1188,28,"#131524",900,295);
+  const phone=formatCinematicWhatsApp(opt.whatsapp);if(phone)text("WhatsApp: "+phone,45,1280,26,"#fff",800,990);
+  ctx.restore();
+}
+
 export function renderCinematic(ctx:CanvasRenderingContext2D,opt:CinematicOptions){
+  if(opt.mode==="banner"&&opt.template==="premium"){renderPremiumBanner(ctx,opt);return;}
   const {width:w,height:h}=opt;
   const wide=w>h;
   const accent=/^#[0-9a-f]{6}$/i.test(opt.color)?opt.color:"#60a5fa";
