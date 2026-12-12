@@ -173,7 +173,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
     staleTime:600_000,retry:1,
   });
   const showcaseDetail=useQuery({queryKey:["cinematic-showcase-detail",user.id,media,selectedId],enabled:showcaseMode&&selectedId!==null,queryFn:()=>getShowcase({data:{media,id:selectedId!}}),staleTime:300000,retry:1});
-  const showcaseData=showcaseDetail.data;
+  const showcaseData=showcaseDetail.data?.id===selectedId&&showcaseDetail.data?.media===media?showcaseDetail.data:undefined;
   const showcaseKey=showcaseMode&&showcaseData?user.id+":"+media+":"+showcaseData.id:"";
   const movie=detail.data?.detail;
   const extra=detail.data?.extras;
@@ -194,9 +194,9 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
     }
   },[movie?.tmdb_id,media]);
   useEffect(()=>{
-    if(brand.color&&/^#[\da-f]{6}$/i.test(brand.color)&&!brandOverrides.color)
+    if(!showcaseMode&&brand.color&&/^#[\da-f]{6}$/i.test(brand.color)&&!brandOverrides.color)
       setColor(brand.color);
-  },[brand.color,brandOverrides.color]);
+  },[brand.color,brandOverrides.color,showcaseMode]);
 
   useEffect(()=>{
     if(!movie||(showcaseMode&&!showcaseData))return;
@@ -249,7 +249,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   },[movie?.tmdb_id,format,clipSeconds,clipStart,audio,mp4Preset,videoUrl,description,color,lighting,label,logoPosition,posterVisible,brand.name,brand.whatsapp,logoSource]);
 
   const dims=cinematicFormats[showcaseMode?"story":format];
-  const validShowcase=showcaseMode&&!!showcaseKey&&assets.showcaseKey===showcaseKey&&!!assets.showcaseMeta&&!!assets.poster;
+  const validShowcase=showcaseMode&&brands.isSuccess&&!!showcaseKey&&assets.showcaseKey===showcaseKey&&!!assets.showcaseMeta&&!!assets.poster;
   const options=useMemo<Omit<CinematicOptions,"video">>(()=>({
     mode,width:dims.width,height:dims.height,template:mode==="banner"?(showcaseMode?"showcase":bannerTemplate==="premium"?"premium":"classic"):"classic",mediaType:media,showcase:validShowcase?assets.showcaseMeta:undefined,
     title:(showcaseMode?showcaseData?.title:movie?.title)||"Selecione um filme ou série",
@@ -570,7 +570,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
             {mode==="banner"&&<section className="space-y-3 rounded-xl border border-blue-400/30 bg-slate-950/70 p-4">
               <p className="text-sm font-bold text-white">Modelo da arte</p>
               <div className="grid grid-cols-2 gap-2">
-                <Button type="button" variant={bannerTemplate==="classic"?"default":"outline"} onClick={()=>{setBannerTemplate("classic");setFormat("portrait");}}>Clássico</Button>
+                <Button type="button" variant={bannerTemplate==="classic"?"default":"outline"} onClick={()=>{setBannerTemplate("classic");if(bannerTemplate==="showcase")setFormat("portrait");}}>Clássico</Button>
                 <Button type="button" variant={bannerTemplate==="premium"?"default":"outline"} onClick={()=>{setBannerTemplate("premium");setFormat("portrait");setColor("#4f85ff");}}>Premium</Button>
                 {canShowcase&&<Button type="button" className="col-span-full border-amber-400/40" variant={showcaseMode?"default":"outline"} onClick={()=>{setBannerTemplate("showcase");setFormat("story");setColor("#ef4444");}}>★ Super Destaque · teste admin</Button>}
               </div>
