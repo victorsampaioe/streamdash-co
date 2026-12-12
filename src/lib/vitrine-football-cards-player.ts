@@ -66,7 +66,7 @@ async function fullBodyAspect(src:string):Promise<number>{
   return lower.length>0&&lower.reduce((a,b)=>a+b,0)/lower.length<max*.82?h/w:0;
  }catch{return 0;}
 }
-export type PlayerOpts = { sport?: "soccer" | "basketball"; kind?: "cutout" | "render"; fullBody?:boolean };
+export type PlayerOpts = { sport?: "soccer" | "basketball"; kind?: "cutout" | "render"; fullBody?:boolean; timeoutMs?:number; attempts?:number; skipCutoutFallback?:boolean };
 export async function pickCardsFeatured(ordered: FootballMatch[], headers: Record<string, string>, opts: PlayerOpts = {}) {
   if(opts.fullBody){
     let best:{featured:FootballMatch;player:NonNullable<Awaited<ReturnType<typeof fetchCardsPlayer>>>}|null=null;
@@ -87,15 +87,15 @@ export async function pickCardsFeatured(ordered: FootballMatch[], headers: Recor
 export async function fetchCardsPlayer(match: FootballMatch, headers: Record<string, string>, opts: PlayerOpts = {}): Promise<{ image: string; name: string; team: string; fullBodyAspect?:number } | null> {
   const sport = opts.sport || "soccer", kind = opts.kind || "cutout";
   let reject = "";
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < (opts.attempts??4); attempt++) {
     try {
       const q = new URLSearchParams({ home: match.home, away: match.away });
       if (reject) q.set("reject", reject);
       if (sport !== "soccer") q.set("sport", sport);
       if (kind !== "cutout") q.set("kind", kind);
-      const res = await fetch(`${ENDPOINT}?${q}`, { headers, cache: "no-store", signal: AbortSignal.timeout(25000) });
+      const res = await fetch(`${ENDPOINT}?${q}`, { headers, cache: "no-store", signal: AbortSignal.timeout(opts.timeoutMs??25000) });
       const type = res.headers.get("content-type") || "";
-      if (!res.ok || !/^image\//.test(type)) return kind === "render" && !opts.fullBody ? fetchCardsPlayer(match, headers, { sport, kind: "cutout" }) : null;
+      if (!res.ok || !/^image\//.test(type)) return kind === "render" && !opts.fullBody && !opts.skipCutoutFallback ? fetchCardsPlayer(match, headers, { ...opts, sport, kind: "cutout" }) : null;
       const image = await toDataUrl(await res.blob());
       const aspect=opts.fullBody?await fullBodyAspect(image):undefined;
       if(opts.fullBody&&!aspect)return null;
@@ -115,7 +115,7 @@ export async function pickGoldPlayer(group:FootballMatch[],sameDay:FootballMatch
  const extra=sameDay.filter(m=>!ids.has(m.id)).slice(0,3);
  for(const [list,kind] of [[own,"cutout"],[own,"render"],[extra,"cutout"],[extra,"render"]] as const){
    if(!list.length)continue;
-   const results=await Promise.all(list.map(m=>fetchCardsPlayer(m,headers,{sport:"soccer",kind})));
+   const results=await Promise.all(list.map(m=>fetchCardsPlayer(m,headers,{sport:"soccer",kind,timeoutMs:6500,attempts:2,skipCutoutFallback:true})));
    const player=results.find(Boolean);
    if(player)return player;
  }
