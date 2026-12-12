@@ -429,28 +429,41 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
 export async function renderBasketballSidePoster(opts:Opts):Promise<string>{
  const H=HB,{c,ctx,k}=await canvasFor(opts,H),a=/^#[0-9a-f]{6}$/i.test(opts.accent)?opts.accent:"#8a2be2";
  const x=408,w=648,cx=x+w/2,top=303;
- const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,"#05050d");bg.addColorStop(.36,shade(a,.16));bg.addColorStop(.68,"#08070f");bg.addColorStop(1,shade(a,.23));ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
- const glow=(px:number,py:number,r:number,color:string)=>{const g=ctx.createRadialGradient(px,py,0,px,py,r);g.addColorStop(0,color);g.addColorStop(1,a+"00");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);};
- glow(115,170,510,a+"86");glow(1000,1260,540,a+"62");glow(255,1040,340,a+"56");
- // Arena floor and distant backboard, with restrained highlights behind the information.
- ctx.save();ctx.strokeStyle=a+"44";ctx.lineWidth=2;ctx.shadowColor=a;ctx.shadowBlur=15;
- for(let i=0;i<8;i++){ctx.beginPath();ctx.moveTo(540,860);ctx.lineTo(-1050+i*480,H);ctx.stroke();}
- for(let i=0;i<7;i++){ctx.beginPath();ctx.moveTo(0,1080+i*i*8);ctx.lineTo(W,1080+i*i*8);ctx.stroke();}
- ctx.strokeStyle=a+"55";ctx.lineWidth=6;ctx.strokeRect(830,-65,300,190);ctx.beginPath();ctx.ellipse(986,130,76,15,0,0,Math.PI*2);ctx.stroke();ctx.lineWidth=2;
- for(let i=0;i<8;i++){ctx.beginPath();ctx.moveTo(918+i*18,132);ctx.lineTo(950+i*10,211);ctx.stroke();}ctx.restore();
- ctx.save();for(let i=0;i<4;i++){const g=ctx.createLinearGradient(0,0,W,0);g.addColorStop(0,a+"00");g.addColorStop(.21,shade(a,1.55));g.addColorStop(.65,a+"55");g.addColorStop(1,a+"00");ctx.strokeStyle=g;ctx.shadowColor=a;ctx.shadowBlur=i===0?28:9;ctx.lineWidth=i===0?5:2;ctx.beginPath();ctx.moveTo(-60,200+i*35);ctx.bezierCurveTo(410,-120+i*30,610,305+i*22,1140,50+i*28);ctx.stroke();}ctx.restore();
+ const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,"#06060f");bg.addColorStop(.45,shade(a,.19));bg.addColorStop(.78,"#06060c");bg.addColorStop(1,shade(a,.28));ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ // Integrate the existing themed basketball artwork instead of a flat gradient.
+ const arena=opts.background?await decode(opts.background).catch(()=>null):null;
+ if(arena){const s=Math.max(W/arena.naturalWidth,H/arena.naturalHeight),dw=arena.naturalWidth*s,dh=arena.naturalHeight*s;ctx.save();ctx.globalAlpha=.56;ctx.drawImage(arena,(W-dw)/2,(H-dh)/2,dw,dh);ctx.restore();}
+ const dark=ctx.createLinearGradient(0,0,0,H);dark.addColorStop(0,"#02030a55");dark.addColorStop(.45,"#02030a88");dark.addColorStop(.75,"#02030a66");dark.addColorStop(1,"#02030acc");ctx.fillStyle=dark;ctx.fillRect(0,0,W,H);
+ const glow=(px:number,py:number,r:number,color:string)=>{const g=ctx.createRadialGradient(px,py,0,px,py,r);g.addColorStop(0,color);g.addColorStop(.45,a+"25");g.addColorStop(1,a+"00");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);};
+ glow(40,170,610,a+"c4");glow(1040,1070,610,a+"99");glow(210,1190,380,a+"92");
+ // Stadium trusses, banks of floodlights and angled beams.
+ ctx.save();ctx.lineWidth=3;ctx.strokeStyle="#dce6ff20";ctx.beginPath();ctx.moveTo(-20,130);ctx.quadraticCurveTo(540,-120,1100,120);ctx.stroke();
+ for(let i=0;i<9;i++){const lx=38+i*125,ly=25+Math.abs(i-4)*14;ctx.strokeStyle="#dce6ff14";ctx.beginPath();ctx.moveTo(lx-60,ly-42);ctx.lineTo(lx+48,ly+45);ctx.stroke();}
+ for(const [lx,ly,dir] of [[56,92,1],[1009,92,-1]] as const){
+  const beam=ctx.createLinearGradient(lx,ly,lx+dir*310,790);beam.addColorStop(0,"#e9edff30");beam.addColorStop(1,a+"00");ctx.fillStyle=beam;ctx.beginPath();ctx.moveTo(lx-32,ly);ctx.lineTo(lx+32,ly);ctx.lineTo(lx+dir*530+170,920);ctx.lineTo(lx+dir*140-170,920);ctx.closePath();ctx.fill();
+  for(let j=0;j<3;j++)for(let i=0;i<4;i++){const px=lx-36+i*24,py=ly-19+j*18;ctx.shadowColor=shade(a,1.8);ctx.shadowBlur=23;ctx.fillStyle="#f8f6ff";ctx.beginPath();ctx.arc(px,py,4.5,0,Math.PI*2);ctx.fill();}
+ }ctx.restore();
+ // Layered spectator stands and faint crowd lights, behind the hero.
+ ctx.save();for(let row=0;row<5;row++){const yy=475+row*91;ctx.strokeStyle=a+"27";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-40,yy+60);ctx.quadraticCurveTo(550,yy-96,1120,yy+60);ctx.stroke();
+ for(let j=0;j<64;j++){const xx=(j*79+row*31)%W,py=yy+((j*31)%23)-Math.sin(xx/W*Math.PI)*82;ctx.fillStyle=j%7===0?"#f0f4ff36":a+"35";ctx.beginPath();ctx.arc(xx,py,j%7===0?2:1,0,Math.PI*2);ctx.fill();}}ctx.restore();
+ // Reflective parquet, court markings, and basketball texture in the lower corner.
+ const floor=ctx.createLinearGradient(0,1040,0,H);floor.addColorStop(0,"#08081000");floor.addColorStop(.3,"#11121c88");floor.addColorStop(1,"#03040be8");ctx.fillStyle=floor;ctx.fillRect(0,1040,W,H-1040);
+ ctx.save();ctx.strokeStyle=a+"55";ctx.lineWidth=1.8;for(let i=0;i<13;i++){ctx.beginPath();ctx.moveTo(540,960);ctx.lineTo(-1700+i*375,H);ctx.stroke();}for(let i=0;i<12;i++){const y=1050+i*i*3;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}ctx.strokeStyle="#ffffff35";ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(520,1220,420,85,0,0,Math.PI*2);ctx.stroke();ctx.restore();
+ ctx.save();const bx=1115,by=1450,br=220;ctx.beginPath();ctx.arc(bx,by,br,0,Math.PI*2);ctx.clip();const ball=ctx.createRadialGradient(bx-110,by-120,15,bx,by,br);ball.addColorStop(0,shade(a,1.5));ball.addColorStop(.65,shade(a,.65));ball.addColorStop(1,"#090711");ctx.fillStyle=ball;ctx.fillRect(bx-br,by-br,br*2,br*2);
+ for(let yy=by-br;yy<by+br;yy+=7)for(let xx=bx-br;xx<bx+br;xx+=7){ctx.fillStyle=((xx+yy)%3===0?"#ffffff18":"#00000022");ctx.beginPath();ctx.arc(xx+(yy%2)*3,yy,1.3,0,Math.PI*2);ctx.fill();}ctx.strokeStyle="#08060f";ctx.lineWidth=10;ctx.beginPath();ctx.ellipse(bx,by,90,br,-.7,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(bx-br,by);ctx.quadraticCurveTo(bx,by-130,bx+br,by);ctx.stroke();ctx.restore();
+ ctx.save();ctx.strokeStyle=shade(a,1.4);ctx.shadowColor=a;ctx.shadowBlur=18;ctx.lineWidth=3;ctx.beginPath();ctx.arc(1115,1450,220,Math.PI,Math.PI*1.5);ctx.stroke();ctx.restore();
  // The full render is contained from head to shoes. Never stretch a torso or erase its legs.
  let hasPlayer=false;
- if(opts.player?.image){const img=await decode(opts.player.image).catch(()=>null);if(img){const b=opaqueBox(img);const s=Math.min(408/b.w,1135/b.h),dw=b.w*s,dh=b.h*s,px=214-dw/2,py=1138-dh;hasPlayer=true;
+ if(opts.player?.image){const img=await decode(opts.player.image).catch(()=>null);if(img){const b=opaqueBox(img);const s=Math.min(510/b.w,1150/b.h),dw=b.w*s,dh=b.h*s,px=Math.max(8,214-dw/2),py=1160-dh;hasPlayer=true;
  const floor=ctx.createRadialGradient(211,1141,5,211,1141,220);floor.addColorStop(0,a+"90");floor.addColorStop(1,a+"00");ctx.fillStyle=floor;ctx.save();ctx.translate(0,1141);ctx.scale(1,.13);ctx.translate(0,-1141);ctx.fillRect(0,0,W,H);ctx.restore();
- ctx.save();ctx.shadowColor=shade(a,1.6);ctx.shadowBlur=26;ctx.drawImage(img,b.x,b.y,b.w,b.h,px,py,dw,dh);ctx.restore();
+ ctx.save();ctx.shadowColor=shade(a,1.6);ctx.shadowBlur=38;ctx.drawImage(img,b.x,b.y,b.w,b.h,px,py,dw,dh);ctx.restore();
  }}
  // If no verified tall render exists, use an abstract court/ball motif rather than fabricate an athlete.
  if(!hasPlayer){ctx.save();ctx.strokeStyle=a+"90";ctx.lineWidth=5;ctx.shadowColor=a;ctx.shadowBlur=22;const bx=190,by=690,r=145;ctx.beginPath();ctx.arc(bx,by,r,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.ellipse(bx,by,70,r,-.65,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(bx-r,by);ctx.quadraticCurveTo(bx,by-100,bx+r,by);ctx.stroke();ctx.restore();}
  const metallic=(y:number,h:number)=>{const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,"#fff");g.addColorStop(.42,"#f2f0f8");g.addColorStop(.51,"#c7c5d5");g.addColorStop(1,"#faf9ff");return g;};
  const txt=(v:string,px:number,py:number,size:number,color:string,max:number,italic=false)=>{ctx.textAlign="center";ctx.textBaseline="middle";ctx.font=(italic?"italic ":"")+"900 "+fitText(ctx,v,max,size,"900",italic?"italic":"")+"px Arial,sans-serif";ctx.fillStyle=color;ctx.fillText(v,px,py,max);};
- const title=(v:string,y:number,size:number,colored:boolean)=>{ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.font='italic 900 '+size+'px "Arial Black",Arial,sans-serif';const sw=Math.min(1,(w-12)/Math.max(ctx.measureText(v).width,1));ctx.translate(cx,y);ctx.scale(sw,1);ctx.lineJoin="round";ctx.shadowColor=colored?a:"#000";ctx.shadowBlur=colored?23:8;ctx.strokeStyle=colored?"#fcf6ff":"#16121f";ctx.lineWidth=colored?5:2;ctx.strokeText(v,0,0);const g=ctx.createLinearGradient(0,-size/2,0,size/2);g.addColorStop(0,colored?shade(a,1.65):"#fff");g.addColorStop(.5,colored?a:"#f0eff9");g.addColorStop(1,colored?shade(a,.48):"#a7a6b5");ctx.fillStyle=g;ctx.fillText(v,0,0);ctx.restore();};
- title("AGENDA DE JOGOS",81,61,false);title("BASQUETE",174,126,true);
+ const title=(v:string,y:number,size:number,colored:boolean)=>{ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.font='900 '+size+'px Impact, "Arial Narrow", "Arial Black", sans-serif';const sw=(w-24)/Math.max(ctx.measureText(v).width,1);ctx.translate(cx,y);ctx.transform(sw,0,-.15,1,0,0);ctx.lineJoin="round";ctx.shadowColor=colored?a:"#000";ctx.shadowBlur=colored?23:8;ctx.strokeStyle=colored?"#fcf6ff":"#16121f";ctx.lineWidth=colored?5:2;ctx.strokeText(v,0,0);const g=ctx.createLinearGradient(0,-size/2,0,size/2);g.addColorStop(0,colored?shade(a,1.65):"#fff");g.addColorStop(.5,colored?a:"#f0eff9");g.addColorStop(1,colored?shade(a,.48):"#a7a6b5");ctx.fillStyle=g;ctx.fillText(v,0,0);ctx.restore();};
+ title("AGENDA DE JOGOS",70,82,false);title("BASQUETE",170,145,true);
  ctx.save();ctx.strokeStyle=shade(a,1.65);ctx.shadowColor=a;ctx.shadowBlur=18;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x+12,234);ctx.quadraticCurveTo(cx,214,x+w-12,234);ctx.stroke();ctx.restore();
  const {weekday,dayNum}=dayParts(opts.day);ctx.save();ctx.shadowColor=a;ctx.shadowBlur=18;rr(ctx,cx-157,247,314,45,23);ctx.fillStyle=metallic(247,45);ctx.fill();ctx.restore();txt(weekday+" · "+dayNum,cx,270,28,"#15121e",294,true);
  const games=opts.games.slice(0,5),pitch=games.length===4?245:198,rowH=pitch-16,stripH=43,bodyH=rowH-stripH;
