@@ -1,4 +1,4 @@
-import { handleWebhook, handleAdminApi, sweepPixMessages } from "./assistant.mjs";
+import { handleWebhook, handleAdminApi, sweepPixMessages, readActivationPhoto, activationPhotoAccess } from "./assistant.mjs";
 /**
  * Stream Monitor — avisos pelo WhatsApp (Whapi.Cloud)
  *
@@ -733,6 +733,17 @@ async function handleApi(request, env, origin, url) {
   try { owner = await userFromRequest(request); } catch { return respond({ error: "auth_unavailable" }, 503, origin); }
   if (!owner) return respond({ error: "Sessão expirada. Entre novamente." }, 401, origin);
   const db = env.WA_DB;
+
+  if(request.method==="POST"&&url.pathname==="/v1/activation/read-mac"){
+    if(!await activationPhotoAccess(env,assistantDeps(env),owner))return respond({error:"Recurso disponível para assinantes ativos e revendas com acesso."},403,origin);
+    const mime=(request.headers.get("content-type")||"").split(";")[0].toLowerCase();
+    if(!["image/jpeg","image/png","image/webp"].includes(mime)||!request.body)return respond({error:"Envie uma foto JPG, PNG ou WebP."},400,origin);
+    const reader=request.body.getReader(),parts=[];let n=0;
+    for(;;){const x=await reader.read();if(x.done)break;n+=x.value.length;if(n>4*1024*1024){await reader.cancel();return respond({error:"Foto acima de 4 MB."},413,origin);}parts.push(x.value);}
+    const bytes=new Uint8Array(n);let at=0;for(const p of parts){bytes.set(p,at);at+=p.length;}
+    try{const mac=await readActivationPhoto(env,owner,bytes,mime);return mac?respond({mac},200,origin):respond({error:"MAC único e legível não encontrado. Digite ou envie outra foto."},422,origin);}
+    catch{return respond({error:"Leitura indisponível ou limite diário atingido. Digite o MAC manualmente."},503,origin);}
+  }
 
   if (url.pathname.startsWith("/v1/admin/ai/")) {
     if (!(await isAdmin(request, owner).catch(() => false))) return respond({ error: "Acesso exclusivo da administração." }, 403, origin);
