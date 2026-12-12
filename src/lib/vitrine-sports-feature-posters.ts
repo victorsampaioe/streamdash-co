@@ -538,7 +538,7 @@ export async function renderBasketballSidePoster(opts:Opts):Promise<string>{
 
 /** Christmas special: independently styled admin preview, five real fixtures per poster. */
 export async function renderFootballChristmasPoster(opts:Opts):Promise<string>{
- const H=1350,{c,ctx,k}=await canvasFor(opts,H),gold="#ffcf63",red="#b6202c";
+ const H=1350,{c,ctx,k}=await canvasFor(opts,H),gold="#ffcf63";
  const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,"#240508");bg.addColorStop(.4,"#9e101e");bg.addColorStop(.75,"#5a0910");bg.addColorStop(1,"#240407");ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
  const glow=(x:number,y:number,r:number,color:string)=>{const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,"#ffb35a00");ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);};
  glow(300,260,650,"#ff413c35");glow(920,630,470,"#ffb34c28");glow(200,1240,390,"#ff503e40");
@@ -577,7 +577,7 @@ export async function renderFootballChristmasPoster(opts:Opts):Promise<string>{
  }
  // Side disclaimer is separate from the match column.
  ctx.save();ctx.translate(43,750);ctx.rotate(-Math.PI/2);label("CANAIS E HORÁRIOS PODEM SOFRER ALTERAÇÕES",0,0,17,"#fff1dd",690,"700");ctx.restore();
- if(opts.logo){const logo=await decode(opts.logo).catch(()=>null);if(logo){const b=opaqueBox(logo),s=Math.min(300/Math.max(1,b.w),150/Math.max(1,b.h)),dw=b.w*s,dh=b.h*s;ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=15;ctx.drawImage(logo,b.x,b.y,b.w,b.h,(hasPlayer?895:895)-dw/2,(hasPlayer?1070:244)-dh/2,dw,dh);ctx.restore();}}
+ if(opts.logo){const logo=await decode(opts.logo).catch(()=>null);if(logo){const b=opaqueBox(logo),s=Math.min(300/Math.max(1,b.w),150/Math.max(1,b.h)),dw=b.w*s,dh=b.h*s;ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=15;ctx.drawImage(logo,b.x,b.y,b.w,b.h,895-dw/2,(hasPlayer?1070:244)-dh/2,dw,dh);ctx.restore();}}
  // Snow bank, wrapped gifts and pine accents at bottom corners.
  const snow=ctx.createLinearGradient(0,1302,0,H);snow.addColorStop(0,"#f7f0e9");snow.addColorStop(1,"#cfd6dd");ctx.fillStyle=snow;ctx.beginPath();ctx.moveTo(0,1321);for(let i=0;i<=18;i++)ctx.lineTo(i*60,1322+Math.sin(i*1.7)*11);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fill();
  const gift=(x:number,y:number,w:number,h:number)=>{ctx.save();ctx.shadowColor="#0007";ctx.shadowBlur=12;const g=ctx.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,"#eb4a4d");g.addColorStop(.6,"#ab1525");g.addColorStop(1,"#5b0710");rr(ctx,x,y,w,h,9);ctx.fillStyle=g;ctx.fill();ctx.shadowBlur=0;const ribbon=ctx.createLinearGradient(x+w*.38,0,x+w*.62,0);ribbon.addColorStop(0,"#a46b1d");ribbon.addColorStop(.5,"#ffe5a4");ribbon.addColorStop(1,"#bc832b");ctx.fillStyle=ribbon;ctx.fillRect(x+w*.4,y,w*.19,h);ctx.fillRect(x,y+h*.24,w,h*.16);ctx.strokeStyle="#e6b85f";ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(x+w/2,y);ctx.bezierCurveTo(x-w*.15,y-57,x+w*.37,y-68,x+w/2,y);ctx.bezierCurveTo(x+w*.65,y-68,x+w*1.15,y-57,x+w/2,y);ctx.stroke();ctx.restore();};
