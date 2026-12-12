@@ -129,6 +129,9 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const goldArt=sport==="football"&&posterMode==="today"&&todayLayout==="gold";
   const christmasArt=sport==="football"&&posterMode==="today"&&todayLayout==="christmas"&&canChristmas;
   const diaArt=sport==="football"&&posterMode==="today"&&(todayLayout==="dia"||goldArt||christmasArt);
+  const christmasTemplate=useQuery({queryKey:["football-christmas-background-v2",authenticatedUser.id],queryFn:()=>readArenaBackground("football-christmas"),enabled:christmasArt,staleTime:60000,retry:1});
+  const [christmasBackground,setChristmasBackground]=useState("");
+  useEffect(()=>{const blob=christmasTemplate.data?.background;if(!christmasArt||!blob){setChristmasBackground("");return;}const url=URL.createObjectURL(blob);setChristmasBackground(url);return()=>URL.revokeObjectURL(url);},[christmasArt,christmasTemplate.data?.background]);
   const agendaArt=sport==="basketball";
   const basketSide=agendaArt;
   const [basketClock,setBasketClock]=useState(()=>Date.now());
@@ -345,11 +348,11 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const backgroundIdentity=basketballBackground?(basketballTemplate.data?.updatedAt?[basketballTemplate.data.updatedAt,basketballTemplate.data.bytes,basketballTemplate.data.background?.type]:basketballBackground):"";
   const finalIdentity=finalBackground?(finalTemplate.data?.updatedAt?[finalTemplate.data.updatedAt,finalTemplate.data.bytes,finalTemplate.data.background?.type]:finalBackground):"";
   const relevantPhotos=(!squareArt&&!cardsArt&&!diaArt&&!agendaArt&&!finalMode)?validatedPhotos:null;
-  const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&(!ufcPremium||!!weekSaturday&&games.isSuccess&&sourceMatches.length>0);
+  const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&(!christmasArt||christmasTemplate.isSuccess&&(!christmasTemplate.data.available||!!christmasBackground)&&!savingBackground)&&(!ufcPremium||!!weekSaturday&&games.isSuccess&&sourceMatches.length>0);
   // Scope never crosses account, date, model, color or reseller identity.
   // The group key excludes transient provider metadata for the player models.
-  const viewScope=JSON.stringify({version:christmasArt?"christmas-admin-v1":goldArt?"gold-premium-v5-photo-fallback":ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-premium-v7":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,basketSide,ufcPremium});
-  const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,transparentLogo,logoWarning:logoResult.data?.warning||""});
+  const viewScope=JSON.stringify({version:christmasArt?"christmas-admin-v2-original":goldArt?"gold-premium-v5-photo-fallback":ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-premium-v7":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,basketSide,ufcPremium});
+  const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,christmasIdentity:christmasArt?(christmasBackground||"fallback"):"",transparentLogo,logoWarning:logoResult.data?.warning||""});
   const signatureOf=(group:FootballMatch[])=>{
     const inputs=(cardsArt||diaArt||agendaArt)?group.map(m=>({
       id:m.id,home:m.home,away:m.away,homeBadge:crestMedia.images["home:"+m.id]||crestMedia.images[m.homeBadge]||m.homeBadge,
@@ -409,7 +412,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       const player=(goldArt||christmasArt)?await pickGoldPlayer([...candidates,...group],groups.flat(),headers):basketSide?(await pickCardsFeatured(candidates,headers,{sport:"basketball",kind:"render",fullBody:true})).player:(await pickCardsFeatured(candidates,headers,{sport:"soccer"})).player;
       const look=CARDS_THEMES[cardsColor];
       const opts={games:group,day,accent:look.accent,logo:transparentLogo,contact:brand.contact,crestImages:crestMedia.images,player,
-        background:agendaArt?look.basketBackground:look.background,scale:2,format:"image/png" as const};
+        background:christmasArt?christmasBackground:agendaArt?look.basketBackground:look.background,scale:2,format:"image/png" as const};
       const png=await (christmasArt?renderFootballChristmasPoster:goldArt?renderFootballGoldPoster:agendaArt?renderBasketballSidePoster:renderFootballDiaPoster)(opts);
       const bin=atob(png.slice(png.indexOf(",")+1)),bytes=new Uint8Array(bin.length);
       for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
@@ -635,6 +638,16 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
           <p className="mt-1 text-xs text-muted-foreground">Escolha pelo exemplo da arte. O modelo selecionado não altera os jogos.</p>
         </div>
         <FootballModelGallery value={todayLayout} allowGold allowChristmas={canChristmas} onChange={id=>{if(id!=="christmas"||canChristmas)setTodayLayout(id);}}/>
+        {christmasArt&&<div className="space-y-3 rounded-xl border border-amber-500/30 bg-red-950/20 p-4">
+          <h3 className="font-bold text-amber-200">Fundo original · Especial de Natal</h3>
+          <p className="text-xs text-muted-foreground">{christmasBackground?"Fundo original cadastrado na Cloudflare.":"Selecione a imagem natalina aprovada. Ela substituirá as decorações desenhadas, sem alterar os jogos."}</p>
+          {christmasTemplate.isError&&<p role="alert" className="text-xs text-amber-300">Não foi possível consultar o fundo. <button type="button" className="underline" onClick={()=>void christmasTemplate.refetch()}>Tentar novamente</button></p>}
+          <label className="block text-sm font-semibold">Cadastrar fundo de Natal (JPG, PNG ou WebP)
+            <input type="file" accept="image/jpeg,image/png,image/webp" disabled={savingBackground} className="mt-2 block w-full text-xs" onChange={async e=>{const file=e.target.files?.[0];e.target.value="";if(!file)return;setSavingBackground(true);try{await saveArenaBackground(file,"football-christmas");const result=await christmasTemplate.refetch();if(result.isError||!result.data?.available)throw Error("Fundo ainda não confirmado.");toast.success("Fundo original de Natal salvo.");}catch(error){toast.error(error instanceof Error?error.message:"Erro ao salvar o fundo.");}finally{setSavingBackground(false);}}}/>
+          </label>
+          {savingBackground&&<p className="text-xs">Salvando na Cloudflare…</p>}
+          {christmasBackground&&<details><summary className="cursor-pointer text-sm">Ver fundo cadastrado</summary><img src={christmasBackground} alt="Fundo original do Especial de Natal" className="mx-auto mt-2 w-full max-w-xs rounded-lg"/></details>}
+        </div>}
         {(todayLayout==="cards"||todayLayout==="dia")&&<div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cor do modelo Cards com Jogador">
           <span className="text-sm font-semibold">Cor do fundo:</span>
           {(Object.keys(CARDS_THEMES) as CardsColor[]).map(c=><button key={c} type="button" aria-pressed={cardsColor===c} onClick={()=>setCardsColor(c)}
