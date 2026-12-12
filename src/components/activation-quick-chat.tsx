@@ -7,7 +7,7 @@ import {activationIdentifierKind} from "@/lib/activation-identifier";
 type App={id:string;name:string;module:string|null;priceCents:number|null;logoUrl:string|null};
 export function extractChatMac(text:string){
  const found=text.match(/(?<![0-9a-z])(?:[0-9a-f]{2}(?:[:-])){5}[0-9a-f]{2}(?![0-9a-z])|(?<![0-9a-z])[0-9a-f]{12}(?![0-9a-z])/gi)||[];
- return [...new Set(found.map(v=>v.replace(/[:-]/g,"").toUpperCase()).filter(v=>!/^0{12}$|^F{12}$/.test(v)).map(v=>v.match(/.{2}/g)!.join(":"))];
+ return [...new Set(found.map(v=>v.replace(/[:-]/g,"").toUpperCase()).filter(v=>!/^0{12}$|^F{12}$/.test(v)).map(v=>v.match(/.{2}/g)!.join(":")))];
 }
 const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const brl=(n:number|null)=>n==null?"Indisponível":(n/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
