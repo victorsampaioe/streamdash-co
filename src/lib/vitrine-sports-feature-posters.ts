@@ -377,8 +377,8 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
   ctx.save();ctx.globalAlpha=.5;ctx.strokeStyle="#f9c65a";ctx.lineWidth=2;ctx.shadowColor="#ffb82e";ctx.shadowBlur=15;
   for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(-70,1190+i*22);ctx.bezierCurveTo(300,1100+i*22,820,1370+i*22,1130,1030+i*22);ctx.stroke();}
   ctx.restore();
-  if(!opts.player?.image)throw Error("Não há foto de jogador disponível para este modelo. Tente novamente ou escolha outra arte.");
-  await paintGoldPlayer(ctx,k,opts.player.image);
+  let hasPlayer=false;
+  if(opts.player?.image){try{await paintGoldPlayer(ctx,k,opts.player.image);hasPlayer=true;}catch{/* A missing or invalid photo must not block a daily agenda. */}}
   const veil=ctx.createLinearGradient(0,0,810,0);veil.addColorStop(0,"rgba(0,0,0,.34)");veil.addColorStop(1,"rgba(0,0,0,0)");ctx.fillStyle=veil;ctx.fillRect(0,0,W,H);
   ctx.textAlign="left";ctx.textBaseline="middle";
   paintGoldHeadline(ctx,"JOGOS",46,125,155,647,true);
@@ -392,7 +392,7 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
   const pitch=actualH+12,top=Math.max(308,Math.min(430,1148-(count*actualH+Math.max(0,count-1)*12)));
   for(const [i,m] of games.entries()){
     const cardY=top+i*pitch,y=0;
-    ctx.save();ctx.translate(30,cardY);ctx.scale(1.025,actualH/rowH);ctx.translate(-30,0);
+    ctx.save();ctx.translate(30,cardY);ctx.scale(hasPlayer?1.025:1020/724,actualH/rowH);ctx.translate(-30,0);
     const edge=ctx.createLinearGradient(30,y,756,y+rowH);edge.addColorStop(0,"#fff4b0");edge.addColorStop(.4,"#eab34a");edge.addColorStop(.72,"#9d650b");edge.addColorStop(1,"#ffdd73");
     ctx.save();ctx.shadowColor="#ffb82e50";ctx.shadowBlur=15;
     ctx.fillStyle=edge;rr(ctx,30,y,724,rowH,26);ctx.fill();ctx.restore();
@@ -418,7 +418,7 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
   ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(40,1203);ctx.lineTo(1040,1203);ctx.stroke();
   ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#f5db98";ctx.font="600 18px Arial";ctx.fillText("CANAIS E HORÁRIOS PODEM SOFRER ALTERAÇÕES.",W/2,1225,960);
   // The logo belongs over the lower torso, not in the bottom contact row.
-  if(opts.logo){const logo=await decode(opts.logo).catch(()=>null);if(logo){const b=opaqueBox(logo),s=Math.min(286/b.w,172/b.h),dw=b.w*s,dh=b.h*s;const x=925-dw/2,y=1076-dh/2;ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=23;ctx.shadowOffsetY=5;ctx.drawImage(logo,b.x,b.y,b.w,b.h,x,y,dw,dh);ctx.restore();}}
+  if(opts.logo){const logo=await decode(opts.logo).catch(()=>null);if(logo){const b=opaqueBox(logo),s=Math.min(286/b.w,172/b.h),dw=b.w*s,dh=b.h*s;const x=925-dw/2,y=(hasPlayer?1076:155)-dh/2;ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=23;ctx.shadowOffsetY=5;ctx.drawImage(logo,b.x,b.y,b.w,b.h,x,y,dw,dh);ctx.restore();}}
   const phone=opts.contact?formatBrazilianWhatsApp(opts.contact):"";
   if(phone){const fs=fitText(ctx,phone,680,51);ctx.font="900 "+fs+"px Arial, sans-serif";const tw=ctx.measureText(phone).width,bw=Math.max(400,Math.min(825,tw+126)),bh=84,bx=(W-bw)/2,by=1249;const badge=ctx.createLinearGradient(0,by,0,by+bh);badge.addColorStop(0,"#21372be8");badge.addColorStop(1,"#080e0ce8");ctx.save();ctx.shadowColor="#000a";ctx.shadowBlur=15;ctx.fillStyle=badge;rr(ctx,bx,by,bw,bh,42);ctx.fill();ctx.strokeStyle="#3b8f61";ctx.lineWidth=2;ctx.stroke();ctx.restore();whatsappBadge(ctx,bx+47,by+bh/2,31);ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.font="900 "+fs+"px Arial, sans-serif";ctx.fillText(phone,bx+89+(bw-110)/2,by+bh/2+1,bw-110);}
   return out(c,opts);
