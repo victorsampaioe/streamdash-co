@@ -118,8 +118,8 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   },[ufcPremium]);
   const basketball=sport!=="football"; // shared fixed-background arena workflow
   const [selectedLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia"|"gold"|"christmas">(()=>readPosterPreference(preferenceKey).layout);
-  const canChristmas=adminAccess.isSuccess&&adminAccess.data===true;
-  const todayLayout=selectedLayout==="christmas"&&!canChristmas?"arena":selectedLayout;
+  const canManageChristmas=adminAccess.isSuccess&&adminAccess.data===true;
+  const todayLayout=selectedLayout;
   const [posterMode,setPosterMode]=useState<"today"|"finished">(adminPreview?"finished":"today");
   const footballArena=sport==="football"&&posterMode==="today"&&(todayLayout==="arena"||todayLayout==="arena-purple"||todayLayout==="arena-red");
   const spotlight=sport==="football"&&posterMode==="today"&&todayLayout==="spotlight";
@@ -127,7 +127,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   // Modelo 8 (futebol "Jogos do Dia") and the basketball "Agenda": front-facing player chosen automatically.
   // Both football Model 8 and basketball Agenda are available behind PremiumVitrineGate.
   const goldArt=sport==="football"&&posterMode==="today"&&todayLayout==="gold";
-  const christmasArt=sport==="football"&&posterMode==="today"&&todayLayout==="christmas"&&canChristmas;
+  const christmasArt=sport==="football"&&posterMode==="today"&&todayLayout==="christmas";
   const diaArt=sport==="football"&&posterMode==="today"&&(todayLayout==="dia"||goldArt||christmasArt);
   const christmasTemplate=useQuery({queryKey:["football-christmas-background-v2",authenticatedUser.id],queryFn:()=>readArenaBackground("football-christmas"),enabled:christmasArt,staleTime:60000,retry:1});
   const [christmasBackground,setChristmasBackground]=useState("");
@@ -136,7 +136,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const basketSide=agendaArt;
   const [basketClock,setBasketClock]=useState(()=>Date.now());
   const [cardsColor,setCardsColor]=useState<CardsColor>(()=>readPosterPreference(preferenceKey).color);
-  useEffect(()=>{if(selectedLayout!=="christmas")savePosterPreference(preferenceKey,selectedLayout,cardsColor);},[preferenceKey,selectedLayout,cardsColor]);
+  useEffect(()=>{savePosterPreference(preferenceKey,selectedLayout,cardsColor);},[preferenceKey,selectedLayout,cardsColor]);
   const arenaTheme=todayLayout==="arena-purple"?"purple":todayLayout==="arena-red"?"red":"blue";
   const arenaLabel=arenaTheme==="purple"?"Modelo 4 · Arena Roxa":arenaTheme==="red"?"Modelo 5 · Arena Vermelha":"Modelo 3 · Arena Premium";
   const squareArt=(basketball&&!agendaArt&&!ufcPremium)||footballArena;
@@ -348,10 +348,10 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const backgroundIdentity=basketballBackground?(basketballTemplate.data?.updatedAt?[basketballTemplate.data.updatedAt,basketballTemplate.data.bytes,basketballTemplate.data.background?.type]:basketballBackground):"";
   const finalIdentity=finalBackground?(finalTemplate.data?.updatedAt?[finalTemplate.data.updatedAt,finalTemplate.data.bytes,finalTemplate.data.background?.type]:finalBackground):"";
   const relevantPhotos=(!squareArt&&!cardsArt&&!diaArt&&!agendaArt&&!finalMode)?validatedPhotos:null;
-  const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&(!christmasArt||christmasTemplate.isSuccess&&(!christmasTemplate.data.available||!!christmasBackground)&&!savingBackground)&&(!ufcPremium||!!weekSaturday&&games.isSuccess&&sourceMatches.length>0);
+  const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&(!christmasArt||(christmasTemplate.isError||christmasTemplate.isSuccess&&(!christmasTemplate.data.available||!!christmasBackground))&&!savingBackground)&&(!ufcPremium||!!weekSaturday&&games.isSuccess&&sourceMatches.length>0);
   // Scope never crosses account, date, model, color or reseller identity.
   // The group key excludes transient provider metadata for the player models.
-  const viewScope=JSON.stringify({version:christmasArt?"christmas-admin-v2-original":goldArt?"gold-premium-v5-photo-fallback":ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-premium-v7":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,basketSide,ufcPremium});
+  const viewScope=JSON.stringify({version:christmasArt?"christmas-public-v3":goldArt?"gold-premium-v5-photo-fallback":ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-premium-v7":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,basketSide,ufcPremium});
   const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,christmasIdentity:christmasArt?(christmasBackground||"fallback"):"",transparentLogo,logoWarning:logoResult.data?.warning||""});
   const signatureOf=(group:FootballMatch[])=>{
     const inputs=(cardsArt||diaArt||agendaArt)?group.map(m=>({
@@ -383,7 +383,6 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     previewUrls.current=previewUrls.current.filter(url=>{if(live.has(url))return true;URL.revokeObjectURL(url);return false;});
   },[preparedExports]);
   async function createPngFile(index:number):Promise<{file:File}>{
-    if(selectedLayout==="christmas"&&!canChristmas)throw Error("Modelo exclusivo de administrador.");
     if(!globalBrand.isSuccess||!logoReady||savingLogo)throw Error("Aguarde a identidade padrão da revenda.");
     const group=groups[index];
     if(!group||(!squareArt&&!group.length))throw new Error("Nenhum jogo disponível para esta arte.");
@@ -637,8 +636,8 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
           <h2 className="text-base font-bold">Escolha o modelo da arte</h2>
           <p className="mt-1 text-xs text-muted-foreground">Escolha pelo exemplo da arte. O modelo selecionado não altera os jogos.</p>
         </div>
-        <FootballModelGallery value={todayLayout} allowGold allowChristmas={canChristmas} onChange={id=>{if(id!=="christmas"||canChristmas)setTodayLayout(id);}}/>
-        {christmasArt&&<div className="space-y-3 rounded-xl border border-amber-500/30 bg-red-950/20 p-4">
+        <FootballModelGallery value={todayLayout} allowGold allowChristmas onChange={setTodayLayout}/>
+        {christmasArt&&canManageChristmas&&<div className="space-y-3 rounded-xl border border-amber-500/30 bg-red-950/20 p-4">
           <h3 className="font-bold text-amber-200">Fundo original · Especial de Natal</h3>
           <p className="text-xs text-muted-foreground">{christmasBackground?"Fundo original cadastrado na Cloudflare.":"Selecione a imagem natalina aprovada. Ela substituirá as decorações desenhadas, sem alterar os jogos."}</p>
           {christmasTemplate.isError&&<p role="alert" className="text-xs text-amber-300">Não foi possível consultar o fundo. <button type="button" className="underline" onClick={()=>void christmasTemplate.refetch()}>Tentar novamente</button></p>}
