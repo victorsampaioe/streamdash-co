@@ -145,8 +145,9 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const [finalBackground,setFinalBackground]=useState("");
   useEffect(()=>{const blob=finalTemplate.data?.background;if(!finalMode||!blob){setFinalBackground("");return;}const url=URL.createObjectURL(blob);setFinalBackground(url);return()=>URL.revokeObjectURL(url);},[finalMode,finalTemplate.data?.background]);
   const [selectedDay, setDay] = useState(today);
-  const day=ufcPremium?(weekSaturday||today()):selectedDay;
-  useEffect(()=>{if(!agendaArt)return;const tick=()=>{setBasketClock(Date.now());setDay(today());};tick();const timer=window.setInterval(tick,15000);window.addEventListener("focus",tick);return()=>{window.clearInterval(timer);window.removeEventListener("focus",tick);};},[agendaArt]);
+  const canPreviewTomorrow=adminAccess.isSuccess&&adminAccess.data===true;
+  const day=ufcPremium?(weekSaturday||today()):agendaArt&&(!canPreviewTomorrow||![today(),tomorrow()].includes(selectedDay))?today():selectedDay;
+  useEffect(()=>{if(!agendaArt)return;const tick=()=>{setBasketClock(Date.now());setDay(previous=>canPreviewTomorrow&&previous===tomorrow()?previous:today());};tick();const timer=window.setInterval(tick,15000);window.addEventListener("focus",tick);return()=>{window.clearInterval(timer);window.removeEventListener("focus",tick);};},[agendaArt,canPreviewTomorrow]);
 
   const [selectedFinalId,setSelectedFinalId]=useState("");
 
@@ -643,9 +644,10 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       </Card>}
     {spotlight&&games.isSuccess&&crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&<FootballPlayerSpotlightLab key={authenticatedUser.id} matches={matchesToShow} day={day} logo={transparentLogo} contact={brand.contact} brandName={brand.name} accent={accent} crestImages={crestMedia.images}/>}
     {spotlight&&games.isSuccess&&(!crestsReady||!globalBrand.isSuccess||!logoReady||savingLogo)&&<Card className="p-4 text-sm text-muted-foreground">Preparando escudos e identidade da revenda…</Card>}
+    {agendaArt&&canPreviewTomorrow&&<div className="grid grid-cols-2 gap-2"><Button variant={day===today()?"default":"outline"} onClick={()=>setDay(today())}>🏀 Jogos de hoje</Button><Button variant={day===tomorrow()?"default":"outline"} onClick={()=>setDay(tomorrow())}>📅 Jogos de amanhã</Button></div>}
     {agendaArt&&adminAccess.isSuccess&&adminAccess.data===true&&<Card className="space-y-3 border-amber-400/30 p-4"><h2 className="font-bold text-amber-300">Novo design · teste exclusivo admin</h2><p className="text-xs text-muted-foreground">Jogador à esquerda, confrontos à direita. O modelo anterior permanece disponível aos assinantes.</p><div className="grid grid-cols-2 gap-2"><Button variant={basketSide?"default":"outline"} onClick={()=>setBasketPreview(true)}>Agenda Premium</Button><Button variant={!basketSide?"default":"outline"} onClick={()=>setBasketPreview(false)}>Modelo anterior</Button></div></Card>}
     {agendaArt&&<Card className="flex flex-wrap items-center gap-2 p-4" role="group" aria-label="Cor da Agenda de Basquete">
-      <span className="text-sm font-semibold">Cor da Agenda de Basquete:</span><p className="w-full text-xs text-muted-foreground">Somente jogos de hoje que ainda não começaram, no horário de Brasília.</p>
+      <span className="text-sm font-semibold">Cor da Agenda de Basquete:</span><p className="w-full text-xs text-muted-foreground">{day===tomorrow()?"Prévia de amanhã · somente partidas com data confirmada pela fonte.":"Somente jogos de hoje que ainda não começaram, no horário de Brasília."}</p>
       {(Object.keys(CARDS_THEMES) as CardsColor[]).map(c=><button key={c} type="button" aria-pressed={cardsColor===c} onClick={()=>setCardsColor(c)}
         className={"flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm "+(cardsColor===c?"ring-2 ring-offset-1 ring-offset-background":"")}
         style={{borderColor:CARDS_THEMES[c].accent,...(cardsColor===c?{boxShadow:"0 0 0 2px "+CARDS_THEMES[c].accent}:{})}}>
@@ -734,7 +736,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       {games.error instanceof Error?games.error.message:"Não foi possível consultar os jogos de hoje."}
     </Card>}
     {!ufcPremium&&!spotlight&&(!squareArt||footballArena&&!!basketballBackground)&&games.isSuccess&&crestsReady&&posterMode==="today"&&displayCount===0&&<Card className="p-8 text-center">
-      {agendaArt?"Nenhum jogo restante hoje com os dois escudos e transmissão confirmada. Os jogos já iniciados ou encerrados não aparecem.":"A fonte de jogos não retornou partidas das competições selecionadas para esta data. Toque em Atualizar eventos para consultar novamente."}
+      {agendaArt?(day===tomorrow()?"Nenhuma partida de amanhã com data, escudos e transmissão confirmados pela fonte ainda.":"Nenhum jogo restante hoje com os dois escudos e transmissão confirmada. Os jogos já iniciados ou encerrados não aparecem."):"A fonte de jogos não retornou partidas das competições selecionadas para esta data. Toque em Atualizar eventos para consultar novamente."}
     </Card>}
     {games.isSuccess&&posterMode==="finished"&&finishedMatches.length>0&&!selectedFinal&&
       <Card className="p-8 text-center text-muted-foreground">
