@@ -794,9 +794,41 @@ async function handleApi(request, env, origin, url) {
   return respond({ error: "not_found" }, 404, origin);
 }
 
+
+/** Telegram server-to-server bridge. Only the official bot token is accepted.
+ * The site resolves the linked chat before calling; the shared paid-access check
+ * and OCR quotas are rechecked here. No bot token, file path or photo is logged.
+ */
+async function telegramMacPhoto(request,env){
+ const fail=(error,status=400)=>Response.json({error},{status,headers:{"cache-control":"no-store"}});
+ if(request.method!=="POST"||request.headers.has("origin"))return fail("not_found",404);
+ const token=request.headers.get("authorization")?.replace(/^Bearer /,"")||"";
+ if(!/^\d{5,20}:[A-Za-z0-9_-]{20,100}$/.test(token))return fail("unauthorized",401);
+ const raw=await request.text();if(raw.length>1500)return fail("invalid_input",400);
+ let p;try{p=JSON.parse(raw);}catch{return fail("invalid_input",400);}
+ if(!/^[0-9a-f-]{36}$/i.test(p?.owner||"")||!/^[A-Za-z0-9_-]{10,250}$/.test(p?.fileId||""))return fail("invalid_input",400);
+ try{
+  const base="https://api.telegram.org/bot"+token;
+  const me=await fetch(base+"/getMe",{redirect:"error",signal:AbortSignal.timeout(7000)});const identity=await me.json();
+  if(!me.ok||identity?.ok!==true||identity.result?.is_bot!==true||String(identity.result?.username||"").toLowerCase()!=="monitordefluxobot")return fail("unauthorized",401);
+  if(!await activationPhotoAccess(env,assistantDeps(env),p.owner))return fail("not_entitled",403);
+  const meta=await fetch(base+"/getFile",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({file_id:p.fileId}),redirect:"error",signal:AbortSignal.timeout(8000)});
+  const data=await meta.json(),file=data?.result?.file_path;
+  if(!meta.ok||!data.ok||typeof file!=="string"||!/^photos\/[A-Za-z0-9_.-]+\.(jpg|jpeg|png|webp)$/i.test(file)||Number(data.result.file_size)>4*1024*1024)return fail("invalid_photo",422);
+  const image=await fetch("https://api.telegram.org/file/bot"+token+"/"+file,{redirect:"error",signal:AbortSignal.timeout(12000)});
+  if(!image.ok||!image.body)return fail("photo_unavailable",503);
+  const reader=image.body.getReader(),parts=[];let n=0;for(;;){const x=await reader.read();if(x.done)break;n+=x.value.length;if(n>4*1024*1024){await reader.cancel();return fail("invalid_photo",413);}parts.push(x.value);}
+  const bytes=new Uint8Array(n);let at=0;for(const b of parts){bytes.set(b,at);at+=b.length;}
+  const mime=/\.png$/i.test(file)?"image/png":/\.webp$/i.test(file)?"image/webp":"image/jpeg";
+  const mac=await readActivationPhoto(env,p.owner,bytes,mime);
+  return mac?Response.json({mac},{headers:{"cache-control":"no-store"}}):fail("mac_not_readable",422);
+ }catch{return fail("photo_unavailable",503);}
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if(url.pathname==="/internal/telegram/read-mac")return telegramMacPhoto(request,env);
     // Whapi webhook (server-to-server, no Origin). Authenticity is checked per message via the Whapi API.
     if (url.pathname === "/v1/whapi/webhook") {
       try { return await handleWebhook(request, env, ctx, assistantDeps(env)); }
