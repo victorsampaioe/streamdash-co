@@ -16,7 +16,7 @@ import {FootballPlayerSpotlightLab} from "@/components/vitrine/football-player-s
 import {renderCardsPlayerPoster,splitCardsGames} from "@/lib/vitrine-football-cards-poster";
 import {currentUfcSaturday,availableUfcBouts} from "@/lib/vitrine-ufc-weekly";
 import {groupUfcPreview,renderUfcPremiumPreview} from "@/lib/vitrine-ufc-premium-preview";
-import {renderFootballDiaPoster,renderBasketballAgendaPoster,renderBasketballSidePoster,renderFootballGoldPoster,splitGoldGames} from "@/lib/vitrine-sports-feature-posters";
+import {renderFootballDiaPoster,renderBasketballSidePoster,renderFootballGoldPoster,splitGoldGames} from "@/lib/vitrine-sports-feature-posters";
 import {pickCardsFeatured,CARDS_THEMES,type CardsColor} from "@/lib/vitrine-football-cards-player";
 import {pickSpotlightMatches} from "@/components/vitrine/football-player-spotlight-lab";
 import {vitrineSession} from "@/lib/backend/selected/vitrine-session";
@@ -128,8 +128,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const goldArt=sport==="football"&&posterMode==="today"&&todayLayout==="gold";
   const diaArt=sport==="football"&&posterMode==="today"&&(todayLayout==="dia"||goldArt);
   const agendaArt=sport==="basketball";
-  const [basketPreview,setBasketPreview]=useState(true);
-  const basketSide=agendaArt&&basketPreview&&adminAccess.isSuccess&&adminAccess.data===true;
+  const basketSide=agendaArt;
   const [basketClock,setBasketClock]=useState(()=>Date.now());
   const [cardsColor,setCardsColor]=useState<CardsColor>(()=>readPosterPreference(preferenceKey).color);
   useEffect(()=>{savePosterPreference(preferenceKey,selectedLayout,cardsColor);},[preferenceKey,selectedLayout,cardsColor]);
@@ -347,7 +346,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&(!ufcPremium||!!weekSaturday&&games.isSuccess&&sourceMatches.length>0);
   // Scope never crosses account, date, model, color or reseller identity.
   // The group key excludes transient provider metadata for the player models.
-  const viewScope=JSON.stringify({version:goldArt?"gold-premium-v4":ufcPremium?"ufc-premium-weekly-v9":agendaArt?(basketSide?"basket-side-admin-v6-soft-fit":"basket-agenda-bg-v4"):"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,basketSide,ufcPremium});
+  const viewScope=JSON.stringify({version:goldArt?"gold-premium-v4":ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-premium-v7":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,basketSide,ufcPremium});
   const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,transparentLogo,logoWarning:logoResult.data?.warning||""});
   const signatureOf=(group:FootballMatch[])=>{
     const inputs=(cardsArt||diaArt||agendaArt)?group.map(m=>({
@@ -409,10 +408,10 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       const look=CARDS_THEMES[cardsColor];
       const opts={games:group,day,accent:look.accent,logo:transparentLogo,contact:brand.contact,crestImages:crestMedia.images,player,
         background:agendaArt?look.basketBackground:look.background,scale:2,format:"image/png" as const};
-      const png=await (goldArt?renderFootballGoldPoster:basketSide?renderBasketballSidePoster:agendaArt?renderBasketballAgendaPoster:renderFootballDiaPoster)(opts);
+      const png=await (goldArt?renderFootballGoldPoster:agendaArt?renderBasketballSidePoster:renderFootballDiaPoster)(opts);
       const bin=atob(png.slice(png.indexOf(",")+1)),bytes=new Uint8Array(bin.length);
       for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
-      return {file:new File([new Blob([bytes],{type:"image/png"})],"stream-monitor-"+(goldArt?"futebol-gold":agendaArt?(basketSide?"basquete-agenda-premium-teste":"basquete-agenda"):"futebol-jogos-do-dia")+"-"+day+"-arte-"+(index+1)+(goldArt?"-2160x2700.png":agendaArt?"-2160x2880.png":"-2160x3200.png"),{type:"image/png"})};
+      return {file:new File([new Blob([bytes],{type:"image/png"})],"stream-monitor-"+(goldArt?"futebol-gold":agendaArt?"basquete-agenda-premium":"futebol-jogos-do-dia")+"-"+day+"-arte-"+(index+1)+(goldArt?"-2160x2700.png":agendaArt?"-2160x2880.png":"-2160x3200.png"),{type:"image/png"})};
     }
     const featured=squareArt||posterMode==="finished"?undefined:group.find(match=>!!match.playerPhoto&&validatedPhotos[match.playerPhoto]===true);
     const trustedAsset=async(src:string,label:string)=>{
@@ -645,7 +644,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     {spotlight&&games.isSuccess&&crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&<FootballPlayerSpotlightLab key={authenticatedUser.id} matches={matchesToShow} day={day} logo={transparentLogo} contact={brand.contact} brandName={brand.name} accent={accent} crestImages={crestMedia.images}/>}
     {spotlight&&games.isSuccess&&(!crestsReady||!globalBrand.isSuccess||!logoReady||savingLogo)&&<Card className="p-4 text-sm text-muted-foreground">Preparando escudos e identidade da revenda…</Card>}
     {agendaArt&&canPreviewTomorrow&&<div className="grid grid-cols-2 gap-2"><Button variant={day===today()?"default":"outline"} onClick={()=>setDay(today())}>🏀 Jogos de hoje</Button><Button variant={day===tomorrow()?"default":"outline"} onClick={()=>setDay(tomorrow())}>📅 Jogos de amanhã</Button></div>}
-    {agendaArt&&adminAccess.isSuccess&&adminAccess.data===true&&<Card className="space-y-3 border-amber-400/30 p-4"><h2 className="font-bold text-amber-300">Novo design · teste exclusivo admin</h2><p className="text-xs text-muted-foreground">Novo visual neon: jogador de corpo inteiro quando disponível, cards metálicos e arena iluminada. O modelo anterior permanece disponível aos assinantes.</p><div className="grid grid-cols-2 gap-2"><Button variant={basketSide?"default":"outline"} onClick={()=>setBasketPreview(true)}>Agenda Premium</Button><Button variant={!basketSide?"default":"outline"} onClick={()=>setBasketPreview(false)}>Modelo anterior</Button></div></Card>}
+    {agendaArt&&<Card className="space-y-1 border-blue-400/25 p-4"><h2 className="font-bold text-blue-300">Agenda Premium · Basquete</h2><p className="text-xs text-muted-foreground">Novo design automático com jogador de corpo inteiro quando disponível, arena cinematográfica e confrontos com escudos e canais confirmados.</p></Card>}
     {agendaArt&&<Card className="flex flex-wrap items-center gap-2 p-4" role="group" aria-label="Cor da Agenda de Basquete">
       <span className="text-sm font-semibold">Cor da Agenda de Basquete:</span><p className="w-full text-xs text-muted-foreground">{day===tomorrow()?"Prévia de amanhã · apenas jogos com os dois escudos e canais confirmados.":"Somente jogos de hoje que ainda não começaram, no horário de Brasília."}</p>
       {(Object.keys(CARDS_THEMES) as CardsColor[]).map(c=><button key={c} type="button" aria-pressed={cardsColor===c} onClick={()=>setCardsColor(c)}
@@ -747,7 +746,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       {Array.from({length:displayCount},(_,index)=><Card className="min-w-0 overflow-hidden p-3 sm:p-4"
         key={viewScope+":"+index}>
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-          <strong className="text-base">{ufcPremium?`UFC Premium · Arte ${index+1} de ${displayCount}`:agendaArt?`${basketSide?"Agenda Premium · teste admin":"Agenda de Jogos · Basquete"} · Arte ${index+1} de ${displayCount}`:squareArt?`${footballArena?arenaLabel:"Modelo Arena"} · Arte ${index+1} de ${displayCount}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":cardsArt?`Modelo 7 · Cards com Jogador · Arte ${index+1} de ${displayCount}`:goldArt?`Modelo 9 · Jogos do Dia Gold · Arte ${index+1} de ${displayCount}`:diaArt?`Modelo 8 · Jogos do Dia · Arte ${index+1} de ${displayCount}`:todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${displayCount}`:`Modelo 1 · Clássico · Arte ${index+1} de ${displayCount}`}</strong>
+          <strong className="text-base">{ufcPremium?`UFC Premium · Arte ${index+1} de ${displayCount}`:agendaArt?`Agenda Premium · Basquete · Arte ${index+1} de ${displayCount}`:squareArt?`${footballArena?arenaLabel:"Modelo Arena"} · Arte ${index+1} de ${displayCount}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":cardsArt?`Modelo 7 · Cards com Jogador · Arte ${index+1} de ${displayCount}`:goldArt?`Modelo 9 · Jogos do Dia Gold · Arte ${index+1} de ${displayCount}`:diaArt?`Modelo 8 · Jogos do Dia · Arte ${index+1} de ${displayCount}`:todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${displayCount}`:`Modelo 1 · Clássico · Arte ${index+1} de ${displayCount}`}</strong>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={retrying!==null} onClick={()=>exportPoster(index,"download")}>
               <Download size={16} className="mr-2"/>{readyFile(index)?"Baixar PNG":prepareErrors[index]?"Tentar gerar PNG":"Preparando PNG…"}
