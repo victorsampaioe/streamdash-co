@@ -4,7 +4,7 @@ import { z } from "zod";
 import { useServerFn } from "@tanstack/react-start";
 import { getWhatsappArtBundle } from "@/lib/vitrine-football.functions";
 import { prepareTransparentLogo } from "@/lib/vitrine-image";
-import { resolveMatchesWithAvailableBadges } from "@/lib/vitrine-football-verified-badges";
+import { resolveMatchesWithAvailableBadges, selectCompleteBasketballAgenda } from "@/lib/vitrine-football-verified-badges";
 import { drawBasketballPng, drawFootballArenaPng } from "@/lib/vitrine-football-canvas-fallback";
 import type { FootballMatch } from "@/lib/vitrine-football.functions";
 import { pickSpotlightMatches, renderFootballSpotlightPoster, SPOTLIGHT_BACKGROUND_ENDPOINT } from "@/components/vitrine/football-player-spotlight-lab";
@@ -12,7 +12,7 @@ import { footballTeamNamePtBR } from "@/lib/vitrine-football-ptbr";
 import { renderCardsPlayerPoster, splitCardsGames } from "@/lib/vitrine-football-cards-poster";
 import { pickCardsFeatured, CARDS_THEMES, cardsColorOf, diaColorOf, themeColorOf } from "@/lib/vitrine-football-cards-player";
 import {groupUfcPreview,renderUfcPremiumPreview} from "@/lib/vitrine-ufc-premium-preview";
-import { renderFootballDiaPoster, renderBasketballAgendaPoster, renderFootballGoldPoster, splitGoldGames } from "@/lib/vitrine-sports-feature-posters";
+import { renderFootballDiaPoster, renderBasketballSidePoster, renderFootballGoldPoster, splitGoldGames } from "@/lib/vitrine-sports-feature-posters";
 
 /**
  * Headless renderer for the daily WhatsApp arts. Opened only by the
@@ -109,7 +109,7 @@ function WhatsappArtRender() {
       ]);
       const crest: Record<string, string> = {};
       await Promise.all(Object.entries(b.images).map(async ([url, data]) => { crest[url] = ufc ? await toPngDataUrl(data,720).catch(()=>"") : await compactCrest(data); }));
-      const matches = ufc ? (b.matches as FootballMatch[]) : resolveMatchesWithAvailableBadges(b.matches as FootballMatch[], crest).visible;
+      const matches = ufc ? (b.matches as FootballMatch[]) : basketball ? selectCompleteBasketballAgenda(b.matches as FootballMatch[], crest).visible : resolveMatchesWithAvailableBadges(b.matches as FootballMatch[], crest).visible;
       if (!matches.length) return done({ status: "empty" });
       // Use the same player-based Agenda as the studio for every basketball theme.
       const size = cards ? 5 : b.sport === "football" ? 8 : 3;
@@ -126,6 +126,7 @@ function WhatsappArtRender() {
         const ordered = pickSpotlightMatches(group);
         const candidates = ordered.length ? ordered : group;
         const headers = { authorization: "WA " + t };
+        if (sport === "basketball") return pickCardsFeatured(candidates, headers, { sport, kind: "render", fullBody: true });
         const cutout = await pickCardsFeatured(candidates, headers, { sport });
         if (cutout.player) return cutout;
         // Some teams only have a full-body render; never substitute an unrelated player.
@@ -151,7 +152,7 @@ function WhatsappArtRender() {
           const basket = basketball;
           const { player } = await playerFor(group, basket ? "basketball" : "soccer");
           const look = CARDS_THEMES[featureColor];
-          images.push(await (basket ? renderBasketballAgendaPoster : renderFootballDiaPoster)({ games: group, day: b.day, accent: look.accent, logo,
+          images.push(await (basket ? renderBasketballSidePoster : renderFootballDiaPoster)({ games: group, day: b.day, accent: look.accent, logo,
             contact: b.brand.whatsapp || "", crestImages: crest, player, background: basket ? look.basketBackground : look.background, scale: 1, format: "image/jpeg" }));
           continue;
         }
