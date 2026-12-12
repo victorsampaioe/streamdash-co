@@ -1,3 +1,4 @@
+import {getAdminMonthlyReceipts} from "@/lib/operations-finance.functions";
 import {ApiRenewalsPanel} from "@/components/admin/api-renewals-panel";
 import { NewsVitrinePanel } from "@/components/admin/news-vitrine-panel";
 import { useNavigate, redirect, Link } from "@tanstack/react-router";
@@ -135,6 +136,44 @@ type StatsRow = {
 };
 
 type FilterKey = "all" | "paid" | "trial" | "expired" | "admin" | "reseller" | "client";
+
+function MonthlyReceipts(){
+  const currentYear=Number(new Intl.DateTimeFormat("en",{timeZone:"America/Fortaleza",year:"numeric"}).format(new Date()));
+  const [year,setYear]=useState(currentYear);
+  const load=useServerFn(getAdminMonthlyReceipts);
+  const q=useQuery({queryKey:["admin-monthly-receipts",year],queryFn:()=>load({data:{year}}),staleTime:15000,refetchInterval:60000,refetchOnWindowFocus:true,retry:1});
+  const d=q.data;
+  const monthName=(value:string)=>new Intl.DateTimeFormat("pt-BR",{month:"long",timeZone:"UTC"}).format(new Date(value+"-15T12:00:00Z"));
+  const current=d?.months.find(m=>m.month===d.currentMonth);
+  const max=Math.max(1,...(d?.months.map(m=>m.receivedCents)??[]));
+  return <Card className="space-y-5 border-primary/25 p-4 sm:p-6">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><h2 className="flex items-center gap-2 text-lg font-bold"><CircleDollarSign className="h-5 w-5 text-emerald-400"/> Recebimentos por mês</h2><p className="mt-1 text-xs text-muted-foreground">Assinaturas pagas por mês-calendário · horário de Brasília</p></div>
+      <div className="flex items-center gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={year<=2020} aria-label="Ano anterior" onClick={()=>setYear(v=>v-1)}>‹</Button>
+        <select aria-label="Ano dos recebimentos" className="rounded-lg border bg-background px-3 py-2 text-sm font-semibold" value={year} onChange={e=>setYear(Number(e.target.value))}>{Array.from({length:currentYear+2-2020},(_,i)=>currentYear+1-i).map(y=><option key={y} value={y}>{y}</option>)}</select>
+        <Button type="button" variant="outline" size="sm" disabled={year>=currentYear+1} aria-label="Próximo ano" onClick={()=>setYear(v=>v+1)}>›</Button>
+        <Button type="button" variant="outline" size="sm" disabled={q.isFetching} onClick={()=>void q.refetch()}>{q.isFetching?"Atualizando…":"Atualizar"}</Button>
+      </div>
+    </div>
+    {q.isPending?<p role="status" className="text-sm text-muted-foreground">Consultando pagamentos confirmados...</p>:q.isError?<p role="alert" className="text-sm text-destructive">Não foi possível carregar os recebimentos. Tente atualizar.</p>:d&&<>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4"><p className="text-xs text-muted-foreground">{current?"Recebido em "+monthName(current.month):"Total recebido em "+year}</p><p className="mt-1 text-3xl font-bold tabular-nums text-emerald-400">{formatBRL(current?.receivedCents??d.totalCents)}</p><p className="mt-1 text-xs text-muted-foreground">{current?.paymentCount??d.paymentCount} pagamentos confirmados</p></div>
+        <div className="rounded-xl border bg-muted/20 p-4"><p className="text-xs text-muted-foreground">Acumulado no ano · {year}</p><p className="mt-1 text-2xl font-bold tabular-nums">{formatBRL(d.totalCents)}</p><p className="mt-1 text-xs text-muted-foreground">{d.paymentCount} pagamentos confirmados</p></div>
+      </div>
+      <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {d.months.map(m=>{const future=m.month>d.currentMonth,active=m.month===d.currentMonth;return <div key={m.month} className={cn("min-w-0 space-y-2 rounded-xl border p-3",active?"border-emerald-500/50 bg-emerald-500/5":"bg-background/50")}>
+          <div className="flex items-center justify-between gap-2"><span className="capitalize text-sm font-semibold">{monthName(m.month)}</span>{active&&<span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">Atual</span>}</div>
+          <div className="text-lg font-bold tabular-nums">{future?"—":formatBRL(m.receivedCents)}</div>
+          <p className="text-xs text-muted-foreground">{future?"Mês futuro":m.paymentCount+" pagamentos"}</p>
+          <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-emerald-500/70" style={{width:(m.receivedCents/max*100)+"%"}}/></div>
+        </div>})}
+      </div>
+      {d.invalidRows>0&&<p role="alert" className="text-xs text-amber-400">Atenção: {d.invalidRows} registros inválidos foram excluídos. Consulte o histórico de pagamentos.</p>}
+      <p className="text-xs leading-5 text-muted-foreground">Valores brutos efetivamente pagos em assinaturas aprovadas, antes de taxas do gateway. Não inclui ativações de aplicativos, créditos de carteira ou pagamentos pendentes. Meses futuros não representam previsão. Atualizado em {new Date(d.updatedAt).toLocaleString("pt-BR",{timeZone:"America/Fortaleza"})}.</p>
+    </>}
+  </Card>;
+}
 
 export default function AdminPage() {
   const navigate = useNavigate();
@@ -367,6 +406,8 @@ export default function AdminPage() {
         <Kpi icon={TrendingUp} label="Receita total" value={s ? formatBRL(s.revenue_cents_total) : undefined} tone="primary" sub={s ? `${s.payments_approved_total} pagamentos` : undefined} />
         <Kpi icon={ServerCog} label="✅ Monitorando agora" value={s ? (s.servers_online + s.servers_warning + s.servers_offline) : undefined} tone="success" sub="Com verificação HTTP nos últimos 15 minutos" />
       </div>
+
+      <MonthlyReceipts />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Kpi icon={ServerCog} label="🟢 Online" value={s?.servers_online} tone="success" />
