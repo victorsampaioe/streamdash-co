@@ -205,3 +205,18 @@ export async function fetchUpcomingVitrineTitles(media:TmdbMediaType):Promise<Tm
  const data=await tmdb<{results:RawItem[]}>(`/discover/${media}`,params);
  return (data.results??[]).map(raw=>toCard(raw,media)).filter(x=>x.title&&x.release_date&&x.release_date>=today&&x.release_date<=future&&(x.backdrop_path||x.poster_path)).slice(0,12);
 }
+
+
+/** Official detail and cast for the admin-only Showcase template. */
+export async function fetchCinematicShowcase(media:TmdbMediaType,id:number){
+  type Raw=RawItem&{genres?:{name:string}[];vote_count?:number;popularity?:number;number_of_seasons?:number;number_of_episodes?:number;runtime?:number;credits?:{cast?:{name?:string;character?:string;profile_path?:string|null}[]};images?:{backdrops?:{file_path?:string}[]}};
+  const raw=await tmdb<Raw>(`/${media}/${id}`,{append_to_response:"credits,images",include_image_language:"pt,null,en"});
+  const path=(v:unknown)=>typeof v==="string"&&/^\/[a-z0-9/_.-]+$/i.test(v)?v:null;
+  const poster=path(raw.poster_path);
+  const backgrounds=[raw.backdrop_path,...(raw.images?.backdrops??[]).map(x=>x.file_path)].map(path).filter((v):v is string=>!!v&&v!==poster);
+  return {id,media,poster,backdrops:[...new Set(backgrounds)].slice(0,8),title:raw.title??raw.name??"",overview:raw.overview??"",year:(raw.release_date||raw.first_air_date||"").slice(0,4),genres:(raw.genres??[]).map(x=>x.name).slice(0,4),
+    rating:typeof raw.vote_average==="number"&&raw.vote_average>0&&raw.vote_average<=10&&(raw.vote_count??0)>0?raw.vote_average:null,
+    popularity:typeof raw.popularity==="number"&&Number.isFinite(raw.popularity)&&raw.popularity>=0?raw.popularity:null,
+    seasons:media==="tv"?raw.number_of_seasons??null:null,episodes:media==="tv"?raw.number_of_episodes??null:null,runtime:media==="movie"?raw.runtime??null:null,
+    cast:(raw.credits?.cast??[]).filter(x=>!!x.name).slice(0,5).map(x=>({name:x.name!,character:x.character??"",profile:path(x.profile_path)}))};
+}
