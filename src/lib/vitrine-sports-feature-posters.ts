@@ -428,7 +428,7 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
 /** Admin-only experimental basketball layout. Existing Agenda and WhatsApp stay unchanged. */
 export async function renderBasketballSidePoster(opts:Opts):Promise<string>{
  const H=HB,{c,ctx,k}=await canvasFor(opts,H),a=/^#[0-9a-f]{6}$/i.test(opts.accent)?opts.accent:"#8a2be2";
- const x=408,w=648,cx=x+w/2,top=303,pitch=198;
+ const x=408,w=648,cx=x+w/2,top=303;
  const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,"#05050d");bg.addColorStop(.36,shade(a,.16));bg.addColorStop(.68,"#08070f");bg.addColorStop(1,shade(a,.23));ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
  const glow=(px:number,py:number,r:number,color:string)=>{const g=ctx.createRadialGradient(px,py,0,px,py,r);g.addColorStop(0,color);g.addColorStop(1,a+"00");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);};
  glow(115,170,510,a+"86");glow(1000,1260,540,a+"62");glow(255,1040,340,a+"56");
@@ -441,7 +441,7 @@ export async function renderBasketballSidePoster(opts:Opts):Promise<string>{
  ctx.save();for(let i=0;i<4;i++){const g=ctx.createLinearGradient(0,0,W,0);g.addColorStop(0,a+"00");g.addColorStop(.21,shade(a,1.55));g.addColorStop(.65,a+"55");g.addColorStop(1,a+"00");ctx.strokeStyle=g;ctx.shadowColor=a;ctx.shadowBlur=i===0?28:9;ctx.lineWidth=i===0?5:2;ctx.beginPath();ctx.moveTo(-60,200+i*35);ctx.bezierCurveTo(410,-120+i*30,610,305+i*22,1140,50+i*28);ctx.stroke();}ctx.restore();
  // The full render is contained from head to shoes. Never stretch a torso or erase its legs.
  let hasPlayer=false;
- if(opts.player?.image){const img=await decode(opts.player.image).catch(()=>null);if(img){const b=opaqueBox(img);const s=Math.min(467/b.w,1135/b.h),dw=b.w*s,dh=b.h*s,px=211-dw/2,py=1138-dh;hasPlayer=true;
+ if(opts.player?.image){const img=await decode(opts.player.image).catch(()=>null);if(img){const b=opaqueBox(img);const s=Math.min(408/b.w,1135/b.h),dw=b.w*s,dh=b.h*s,px=214-dw/2,py=1138-dh;hasPlayer=true;
  const floor=ctx.createRadialGradient(211,1141,5,211,1141,220);floor.addColorStop(0,a+"90");floor.addColorStop(1,a+"00");ctx.fillStyle=floor;ctx.save();ctx.translate(0,1141);ctx.scale(1,.13);ctx.translate(0,-1141);ctx.fillRect(0,0,W,H);ctx.restore();
  ctx.save();ctx.shadowColor=shade(a,1.6);ctx.shadowBlur=26;ctx.drawImage(img,b.x,b.y,b.w,b.h,px,py,dw,dh);ctx.restore();
  }}
@@ -453,7 +453,7 @@ export async function renderBasketballSidePoster(opts:Opts):Promise<string>{
  title("AGENDA DE JOGOS",81,61,false);title("BASQUETE",174,126,true);
  ctx.save();ctx.strokeStyle=shade(a,1.65);ctx.shadowColor=a;ctx.shadowBlur=18;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x+12,234);ctx.quadraticCurveTo(cx,214,x+w-12,234);ctx.stroke();ctx.restore();
  const {weekday,dayNum}=dayParts(opts.day);ctx.save();ctx.shadowColor=a;ctx.shadowBlur=18;rr(ctx,cx-157,247,314,45,23);ctx.fillStyle=metallic(247,45);ctx.fill();ctx.restore();txt(weekday+" · "+dayNum,cx,270,28,"#15121e",294,true);
- const games=opts.games.slice(0,5),rowH=182,bodyH=139,stripH=43;
+ const games=opts.games.slice(0,5),pitch=games.length===4?245:198,rowH=pitch-16,stripH=43,bodyH=rowH-stripH;
  // Keep card size and alignment consistent, even on the last art with fewer fixtures.
  for(const [i,m] of games.entries()){
   const y=top+i*pitch;
@@ -467,9 +467,9 @@ export async function renderBasketballSidePoster(opts:Opts):Promise<string>{
   const badge=(img:HTMLImageElement|null,name:string,bx:number)=>{if(img){ctx.save();ctx.shadowColor="#0009";ctx.shadowBlur=8;drawContain(ctx,img,bx,y+15,136,bodyH-30);ctx.restore();}else txt(name.slice(0,3).toUpperCase(),bx+68,y+bodyH/2,28,"#fff",130);};
   badge(home,m.home,x+92);badge(away,m.away,x+280);ctx.save();ctx.shadowColor=a;ctx.shadowBlur=12;txt("VS",x+254,y+bodyH/2,34,"#fff",49,true);ctx.restore();
   // Clock and TV pictograms drawn natively, with no fabricated channel logos.
-  const ix=x+447,tc=x+552;ctx.strokeStyle="#201929";ctx.lineWidth=3.2;ctx.beginPath();ctx.arc(ix,y+41,13,0,Math.PI*2);ctx.moveTo(ix,y+32);ctx.lineTo(ix,y+41);ctx.lineTo(ix+6,y+45);ctx.stroke();
-  txt(timeOf(m),tc,y+42,43,"#15121e",165,true);
-  rr(ctx,ix-12,y+91,25,17,3);ctx.stroke();ctx.beginPath();ctx.moveTo(ix-7,y+86);ctx.lineTo(ix,y+91);ctx.lineTo(ix+7,y+86);ctx.stroke();const ch=fitChannel(ctx,m,160,24);txt(ch.text,tc,y+101,ch.size,"#282132",160);
+  const ix=x+447,tc=x+552;ctx.strokeStyle="#201929";ctx.lineWidth=3.2;ctx.beginPath();ctx.arc(ix,y+bodyH*.30,13,0,Math.PI*2);ctx.moveTo(ix,y+bodyH*.30-9);ctx.lineTo(ix,y+bodyH*.30);ctx.lineTo(ix+6,y+bodyH*.30+4);ctx.stroke();
+  txt(timeOf(m),tc,y+bodyH*.30,43,"#15121e",165,true);
+  const tvY=y+bodyH*.72-9;rr(ctx,ix-12,tvY,25,17,3);ctx.stroke();ctx.beginPath();ctx.moveTo(ix-7,tvY-5);ctx.lineTo(ix,tvY);ctx.lineTo(ix+7,tvY-5);ctx.stroke();const ch=fitChannel(ctx,m,160,24);txt(ch.text,tc,y+bodyH*.72,ch.size,"#282132",160);
   ctx.fillStyle="#ffffff70";ctx.fillRect(x+10,y+bodyH,w-20,1.5);
   txt((m.home+" X "+m.away).toUpperCase(),cx,y+bodyH+stripH/2,24,"#161322",w-24,true);
  }
