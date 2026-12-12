@@ -270,6 +270,33 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
         const chatId = msg?.chat?.id;
         if (!chatId) return Response.json({ ok: true, ignored: true });
 
+        // Photos are handled only in a verified private conversation, never in groups.
+        if(Array.isArray(msg.photo)&&msg.photo.length){
+          if(msg.chat?.type!=="private"||String(msg.from?.id)!==String(chatId))return Response.json({ok:true,ignored:true});
+          // Never reprocess edits to a photo or create a payment from image recognition.
+          if(!update.message)return Response.json({ok:true,ignored:true});
+          try{
+            const {resolveUserByChatId}=await import("@/lib/telegram-commands.server");
+            const owner=await resolveUserByChatId(String(chatId));
+            if(!owner){await send(token,chatId,"🔒 Vincule seu Telegram à sua conta no painel, em Alertas.");return Response.json({ok:true});}
+            const {canCreateActivationOrder}=await import("@/lib/telegram-activation-pix.server");
+            if(!(await canCreateActivationOrder(owner)).allowed){await send(token,chatId,"Leitura de MAC disponível para assinantes ativos e revendas com acesso.");return Response.json({ok:true});}
+            const photo=[...msg.photo].filter((v:any)=>typeof v?.file_id==="string"&&Number(v.file_size||0)<=4*1024*1024).sort((a:any,b:any)=>(b.width||0)*(b.height||0)-(a.width||0)*(a.height||0))[0];
+            if(!photo){await send(token,chatId,"Envie uma foto nítida de até 4 MB ou digite o MAC.");return Response.json({ok:true});}
+            const r=await fetch("https://streammonitor-whatsapp.victorsampaio133.workers.dev/internal/telegram/read-mac",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({owner,fileId:photo.file_id}),redirect:"error",signal:AbortSignal.timeout(50000)});
+            const result=await r.json().catch(()=>null),mac=String(result?.mac||"");
+            if(!r.ok||!/^([A-F0-9]{2}:){5}[A-F0-9]{2}$/.test(mac)){await send(token,chatId,"⚠️ Não consegui ler um MAC único na foto. Envie outra imagem mais próxima ou digite o MAC.");return Response.json({ok:true});}
+            const replyTo=msg.reply_to_message;
+            if(replyTo&&String(replyTo.from?.id)===token.split(":")[0]){
+              const {reviewActivationMacReply}=await import("@/lib/telegram-activations.server");
+              const review=await reviewActivationMacReply(chatId,mac,String(replyTo.text||""));
+              if(review){await send(token,chatId,"📷 MAC lido da foto. Confira cuidadosamente antes de confirmar.\n\n"+review.text,false,review.keyboard);return Response.json({ok:true});}
+            }
+            await send(token,chatId,"📷 <b>MAC encontrado:</b> <code>"+mac+"</code>\nConfira na tela do dispositivo. Envie /ativacaoAplicativo, escolha o aplicativo e responda à mensagem com este MAC ou com a foto.");
+          }catch{await send(token,chatId,"⚠️ A leitura da foto está indisponível. Você ainda pode digitar o MAC normalmente.");}
+          return Response.json({ok:true});
+        }
+
         const originalText=String(msg?.text??"").trim();
         const text=originalText.toLowerCase();
         const first = String(msg?.from?.first_name ?? "").trim();
