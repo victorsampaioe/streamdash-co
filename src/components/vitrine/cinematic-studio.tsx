@@ -209,7 +209,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
         if(!bgUrl)throw new Error("A TMDB não forneceu backdrop nem pôster oficial.");
         let bgPath=selectedBackground;
         let background:HTMLImageElement|null=null;
-        for(const path of showcaseMode?[...new Set([...(showcaseData?.backdrops??[]),selectedPoster].filter(Boolean))]:[selectedBackground]){try{background=await loadImage(tmdbPath(path,showcaseMode?"w1280":"original"));bgPath=path;break;}catch{/* Try another image of this same title only. */}}
+        for(const path of showcaseMode?[...new Set([...(showcaseData?.backdrops??[]),selectedPoster].filter(Boolean))]:[selectedBackground]){try{background=await loadImage(tmdbPath(path,"original"));bgPath=path;break;}catch{/* Try another image of this same title only. */}}
         if(!background)throw new Error("Não foi possível carregar a imagem oficial deste título.");
         const poster=selectedPoster?await loadImage(tmdbPath(selectedPoster,"w500")).catch(()=>null):null;
         if(showcaseMode&&!poster)throw new Error("Capa oficial indisponível para este título.");
@@ -248,7 +248,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
     setReadyMp4Bytes(0);
   },[movie?.tmdb_id,format,clipSeconds,clipStart,audio,mp4Preset,videoUrl,description,color,lighting,label,logoPosition,posterVisible,brand.name,brand.whatsapp,logoSource]);
 
-  const dims=cinematicFormats[showcaseMode?"portrait":format];
+  const dims=cinematicFormats[showcaseMode?"story":format];
   const validShowcase=showcaseMode&&brands.isSuccess&&!!showcaseKey&&assets.showcaseKey===showcaseKey&&!!assets.showcaseMeta&&!!assets.poster;
   const options=useMemo<Omit<CinematicOptions,"video">>(()=>({
     mode,width:dims.width,height:dims.height,template:mode==="banner"?(showcaseMode?"showcase":bannerTemplate==="premium"?"premium":"classic"):"classic",mediaType:media,showcase:validShowcase?assets.showcaseMeta:undefined,
@@ -572,9 +572,9 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
               <div className="grid grid-cols-2 gap-2">
                 <Button type="button" variant={bannerTemplate==="classic"?"default":"outline"} onClick={()=>{setBannerTemplate("classic");if(bannerTemplate==="showcase")setFormat("portrait");}}>Clássico</Button>
                 <Button type="button" variant={bannerTemplate==="premium"?"default":"outline"} onClick={()=>{setBannerTemplate("premium");setFormat("portrait");setColor("#4f85ff");}}>Premium</Button>
-                {canShowcase&&<Button type="button" className="col-span-full border-amber-400/40" variant={showcaseMode?"default":"outline"} onClick={()=>{setBannerTemplate("showcase");setFormat("portrait");setColor("#ef4444");}}>★ Super Destaque · teste admin</Button>}
+                {canShowcase&&<Button type="button" className="col-span-full border-amber-400/40" variant={showcaseMode?"default":"outline"} onClick={()=>{setBannerTemplate("showcase");setFormat("story");setColor("#ef4444");}}>★ Super Destaque · teste admin</Button>}
               </div>
-              {showcaseMode&&<p className="text-xs text-amber-300">Apenas escolha a obra e a cor. Capa, fundo, dados, elenco e logo cadastrada são automáticos. Post / Feed 1080 × 1350.</p>}
+              {showcaseMode&&<p className="text-xs text-amber-300">Apenas escolha a obra e a cor. Capa, fundo, dados, elenco e logo cadastrada são automáticos. Stories 1080 × 1920.</p>}
               {(bannerTemplate==="premium"||showcaseMode)&&<>{!showcaseMode&&<p className="text-xs text-slate-300">Pôster à esquerda, título, ano, gênero e sinopse à direita. Feed 1080 × 1350.</p>}<div className="flex flex-wrap gap-2">{[["Azul","#4f85ff"],["Roxo","#a855f7"],["Vermelho","#ef4444"],["Dourado","#d69c27"],["Verde","#22c55e"]].map(([name,value])=><button type="button" key={value} aria-pressed={color===value} onClick={()=>setColor(value)} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs text-white" style={{borderColor:color===value?value:"#334155"}}><span className="h-3 w-3 rounded-full" style={{background:value}}/>{name}</button>)}</div></>}
             </section>}
             {!showcaseMode&&<><div className="grid grid-cols-2 gap-2">
