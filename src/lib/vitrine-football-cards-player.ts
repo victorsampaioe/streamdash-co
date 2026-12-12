@@ -49,7 +49,24 @@ export async function looksHeadOnly(src: string): Promise<boolean> {
 /** Main player (PNG without background) of the featured game, or null: the art then goes out without a player.
  * The worker keeps the choice fixed per game; a head-only cutout is reported once and replaced for everybody. */
 /** Featured game = the most important game of the art that has a good player photo (up to 3 tried). */
-export type PlayerOpts = { sport?: "soccer" | "basketball"; kind?: "cutout" | "render" };
+/** A tall transparent render is a candidate for full-body composition, not proof of pose. */
+async function looksLikeFullBody(src:string):Promise<boolean>{
+ try{
+  const img=new Image();img.src=src;await img.decode();
+  const scale=Math.min(1,240/Math.max(img.naturalWidth,img.naturalHeight));
+  const c=document.createElement("canvas");c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  const ctx=c.getContext("2d",{willReadFrequently:true});if(!ctx)return false;
+  ctx.drawImage(img,0,0,c.width,c.height);const pixels=ctx.getImageData(0,0,c.width,c.height).data;
+  let x0=c.width,x1=0,y0=c.height,y1=0,count=0;const rows:number[]=[];
+  for(let y=0;y<c.height;y++){let n=0;for(let x=0;x<c.width;x++){if(pixels[(y*c.width+x)*4+3]>40){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);n++;count++;}}rows.push(n);}
+  const w=x1-x0+1,h=y1-y0+1;
+  if(!count||w<12||h/w<1.65||count/(c.width*c.height)>.93)return false;
+  const body=rows.slice(y0,y1+1),max=Math.max(...body);
+  const lower=body.slice(Math.floor(h*.76),Math.floor(h*.96));
+  return lower.length>0&&lower.reduce((a,b)=>a+b,0)/lower.length<max*.82;
+ }catch{return false;}
+}
+export type PlayerOpts = { sport?: "soccer" | "basketball"; kind?: "cutout" | "render"; fullBody?:boolean };
 export async function pickCardsFeatured(ordered: FootballMatch[], headers: Record<string, string>, opts: PlayerOpts = {}) {
   for (const m of ordered.slice(0, 3)) {
     const player = await fetchCardsPlayer(m, headers, opts);
@@ -68,8 +85,9 @@ export async function fetchCardsPlayer(match: FootballMatch, headers: Record<str
       if (kind !== "cutout") q.set("kind", kind);
       const res = await fetch(`${ENDPOINT}?${q}`, { headers, cache: "no-store", signal: AbortSignal.timeout(25000) });
       const type = res.headers.get("content-type") || "";
-      if (!res.ok || !/^image\//.test(type)) return kind === "render" ? fetchCardsPlayer(match, headers, { sport, kind: "cutout" }) : null;
+      if (!res.ok || !/^image\//.test(type)) return kind === "render" && !opts.fullBody ? fetchCardsPlayer(match, headers, { sport, kind: "cutout" }) : null;
       const image = await toDataUrl(await res.blob());
+      if(opts.fullBody&&!(await looksLikeFullBody(image)))return null;
       const id = res.headers.get("x-player-id") || "";
       if (id && kind === "cutout" && await looksHeadOnly(image)) { reject = id; continue; }
       return { image, name: decodeURIComponent(res.headers.get("x-player") || ""), team: "" };
