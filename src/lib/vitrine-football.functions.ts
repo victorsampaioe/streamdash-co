@@ -243,13 +243,28 @@ function basketballPriority(m:FootballMatch):number{
   return -1;
 }
 async function fillBasketballBroadcasts(matches:FootballMatch[],date:string,forceRefresh:boolean){
-  const missing=matches.filter(m=>!m.broadcasts?.length);
-  if(!missing.length)return;
+  const missing=matches.filter(m=>!cleanVerifiedBroadcasts(m.broadcasts).length);
+  // Dated official NBB schedule; exact team identity, date and time only.
+  const officialDate="2026-12-12";
+  const identity=(s:string)=>simplify(s);
+  const verified=[
+    {time:"16:00",home:["sao jose","sao jose basketball","sao jose basquete","farma conde sao jose"],away:["flamengo","clube de regatas do flamengo"],channels:["XSPORTS","Flamengo TV"]},
+    {time:"20:00",home:["mogi basquete","mogi","mogi das cruzes"],away:["botafogo","botafogo de futebol e regatas"],channels:["NBB (YouTube)","Botafogo TV"]}
+  ];
+  // https://lnb.com.br/noticias/onde-assistir-ao-nbb-caixa-2026-27-agenda-de-transmissoes-da-semana-7/
+  if(date===officialDate)for(const m of missing){
+    if(!/\bnbb\b/.test(identity(m.league)))continue;
+    const h=identity(m.home),a=identity(m.away);
+    const entry=verified.find(v=>v.time===m.time&&((v.home.includes(h)&&v.away.includes(a))||(v.away.includes(h)&&v.home.includes(a))));
+    if(entry)m.broadcasts=[...entry.channels];
+  }
+  const unresolved=missing.filter(m=>!m.broadcasts?.length);
+  if(!unresolved.length)return;
   const authorization=getRequest()?.headers.get("authorization")||"";
   const apikey=process.env.SUPABASE_PUBLISHABLE_KEY||"";
   if(!authorization.startsWith("Bearer ")||!apikey)return;
   const batches:FootballMatch[][]=[];
-  for(let i=0;i<missing.length;i+=4)batches.push(missing.slice(i,i+4));
+  for(let i=0;i<unresolved.length;i+=4)batches.push(unresolved.slice(i,i+4));
   await Promise.allSettled(batches.map(async batch=>{
     const response=await fetch("https://streammonitor-football-broadcast.victorsampaio133.workers.dev/basketball-broadcasts",{
       method:"POST",headers:{authorization,apikey,"content-type":"application/json"},
