@@ -441,7 +441,8 @@ async function basketballBackgroundV2(request,env){
   if(auth.ok){const user=await auth.json();if(user?.id){const role=await fetch(SUPABASE+"/rest/v1/rpc/has_role",{method:"POST",headers,body:JSON.stringify({_user_id:user.id,_role:"admin"}),signal:AbortSignal.timeout(5000)});admin=role.ok&&await role.json()===true;}}
  }catch{}
  const path=new URL(request.url).pathname;
- const key=path==="/price-table-background-v2"?"price-table/christmas/original-v1":path==="/football-final-background-v2"?"football/final-blue/original-v2":path==="/football-arena-background-v2"?"football/arena-gold/original-v2":path==="/ufc-background-v2"?"ufc/octagon/original-v2":"basketball/arena/original-v2";
+ if(path==="/football-christmas-background-v2"&&!admin)return json({error:"admin_only"},403);
+ const key=path==="/football-christmas-background-v2"?"football/christmas/original-v1":path==="/price-table-background-v2"?"price-table/christmas/original-v1":path==="/football-final-background-v2"?"football/final-blue/original-v2":path==="/football-arena-background-v2"?"football/arena-gold/original-v2":path==="/ufc-background-v2"?"ufc/octagon/original-v2":"basketball/arena/original-v2";
  if(!env.VITRINE_ASSETS)return json({error:"storage_unavailable"},503);
  if(request.method==="GET"){
   if(new URL(request.url).searchParams.get("image")==="1"){
@@ -675,7 +676,7 @@ if(request.method==="GET"&&(url.pathname==="/showcase/basketball-20261127.png"||
 if(request.method==="GET"&&url.pathname==="/health")
 return Response.json({ok:true,service:"streammonitor-football-broadcast",ai:!!env.AI,search:"RSS sources"});
 
-if(url.pathname==="/basketball-background-v2"||url.pathname==="/ufc-background-v2"||url.pathname==="/football-arena-background-v2"||url.pathname==="/football-final-background-v2"||url.pathname==="/price-table-background-v2")return basketballBackgroundV2(request,env);
+if(url.pathname==="/football-christmas-background-v2"||url.pathname==="/basketball-background-v2"||url.pathname==="/ufc-background-v2"||url.pathname==="/football-arena-background-v2"||url.pathname==="/football-final-background-v2"||url.pathname==="/price-table-background-v2")return basketballBackgroundV2(request,env);
 if(url.pathname==="/basketball-background"&&(request.method==="GET"||request.method==="PUT")){
  if(!await authorized(request))return Response.json({error:"unauthorized"},{status:401});
  const headers={authorization:request.headers.get("authorization")||"",apikey:request.headers.get("apikey")||"","content-type":"application/json"};
