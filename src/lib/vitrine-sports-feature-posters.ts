@@ -427,34 +427,55 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
 
 /** Admin-only experimental basketball layout. Existing Agenda and WhatsApp stay unchanged. */
 export async function renderBasketballSidePoster(opts:Opts):Promise<string>{
- const H=HB,{c,ctx,k}=await canvasFor(opts,H),a=/^#[0-9a-f]{6}$/i.test(opts.accent)?opts.accent:"#8b32d5";
- ctx.fillStyle="#070711";ctx.fillRect(0,0,W,H);
- const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,"#090811");bg.addColorStop(.52,shade(a,.25));bg.addColorStop(1,"#06060b");ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
- const halo=ctx.createRadialGradient(310,480,20,310,480,650);halo.addColorStop(0,a+"80");halo.addColorStop(1,a+"00");ctx.fillStyle=halo;ctx.fillRect(0,0,W,H);
- ctx.save();ctx.strokeStyle=a+"66";ctx.lineWidth=5;ctx.shadowColor=a;ctx.shadowBlur=22;for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(-50,1070+i*34);ctx.bezierCurveTo(320,1290+i*20,750,430+i*46,1130,340+i*28);ctx.stroke();}ctx.restore();
- // Anchor the actual player's head at the upper left, rather than centering a tiny full-body cutout.
- if(opts.player?.image){const img=await decode(opts.player.image).catch(()=>null);if(img){const b=opaqueBox(img);const scale=Math.min(820/b.w,1900/b.h,Math.max(1230/b.h,545/b.w)),dw=b.w*scale,dh=b.h*scale;
- const layer=document.createElement("canvas");layer.width=W*k;layer.height=H*k;const l=layer.getContext("2d")!;l.scale(k,k);l.imageSmoothingQuality="high";l.drawImage(img,b.x,b.y,b.w,b.h,248-dw/2,65,dw,dh);
- const fade=l.createLinearGradient(0,1110,0,1360);fade.addColorStop(0,"#0000");fade.addColorStop(1,"#000");l.globalCompositeOperation="destination-out";l.fillStyle=fade;l.fillRect(0,1110,W,H-1110);ctx.drawImage(layer,0,0,W,H);}}
- const x=475,w=570,cx=x+w/2;
- const head=(label:string,y:number,size:number,col:string)=>{ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.font='italic 900 '+fitText(ctx,label,w-12,size,"900","italic")+'px Arial,sans-serif';ctx.lineJoin="round";ctx.shadowColor="#000";ctx.shadowBlur=15;ctx.strokeStyle="#fff";ctx.lineWidth=4;ctx.strokeText(label,cx,y,w-12);ctx.fillStyle=col;ctx.fillText(label,cx,y,w-12);ctx.restore();};
- head("AGENDA DE JOGOS",125,52,"#ffffff");head("BASQUETE",217,111,shade(a,1.3));
- const {weekday,dayNum}=dayParts(opts.day);ctx.fillStyle="#f4f3f7";rr(ctx,cx-135,268,270,47,23);ctx.fill();ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#17131d";ctx.font="900 26px Arial";ctx.fillText(weekday+" · "+dayNum,cx,292,245);
- const games=opts.games.slice(0,5),n=games.length,pitch=Math.min(203,Math.floor(990/Math.max(1,n))),top=342+Math.max(0,Math.floor((5-n)*18)),strip=35,h=pitch-strip-13;
+ const H=HB,{c,ctx,k}=await canvasFor(opts,H),a=/^#[0-9a-f]{6}$/i.test(opts.accent)?opts.accent:"#8a2be2";
+ const x=408,w=648,cx=x+w/2,top=303,pitch=198;
+ const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,"#05050d");bg.addColorStop(.36,shade(a,.16));bg.addColorStop(.68,"#08070f");bg.addColorStop(1,shade(a,.23));ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ const glow=(px:number,py:number,r:number,color:string)=>{const g=ctx.createRadialGradient(px,py,0,px,py,r);g.addColorStop(0,color);g.addColorStop(1,a+"00");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);};
+ glow(115,170,510,a+"86");glow(1000,1260,540,a+"62");glow(255,1040,340,a+"56");
+ // Arena floor and distant backboard, with restrained highlights behind the information.
+ ctx.save();ctx.strokeStyle=a+"44";ctx.lineWidth=2;ctx.shadowColor=a;ctx.shadowBlur=15;
+ for(let i=0;i<8;i++){ctx.beginPath();ctx.moveTo(540,860);ctx.lineTo(-1050+i*480,H);ctx.stroke();}
+ for(let i=0;i<7;i++){ctx.beginPath();ctx.moveTo(0,1080+i*i*8);ctx.lineTo(W,1080+i*i*8);ctx.stroke();}
+ ctx.strokeStyle=a+"55";ctx.lineWidth=6;ctx.strokeRect(830,-65,300,190);ctx.beginPath();ctx.ellipse(986,130,76,15,0,0,Math.PI*2);ctx.stroke();ctx.lineWidth=2;
+ for(let i=0;i<8;i++){ctx.beginPath();ctx.moveTo(918+i*18,132);ctx.lineTo(950+i*10,211);ctx.stroke();}ctx.restore();
+ ctx.save();for(let i=0;i<4;i++){const g=ctx.createLinearGradient(0,0,W,0);g.addColorStop(0,a+"00");g.addColorStop(.21,shade(a,1.55));g.addColorStop(.65,a+"55");g.addColorStop(1,a+"00");ctx.strokeStyle=g;ctx.shadowColor=a;ctx.shadowBlur=i===0?28:9;ctx.lineWidth=i===0?5:2;ctx.beginPath();ctx.moveTo(-60,200+i*35);ctx.bezierCurveTo(410,-120+i*30,610,305+i*22,1140,50+i*28);ctx.stroke();}ctx.restore();
+ // The full render is contained from head to shoes. Never stretch a torso or erase its legs.
+ let hasPlayer=false;
+ if(opts.player?.image){const img=await decode(opts.player.image).catch(()=>null);if(img){const b=opaqueBox(img);const s=Math.min(467/b.w,1135/b.h),dw=b.w*s,dh=b.h*s,px=211-dw/2,py=1138-dh;hasPlayer=true;
+ const floor=ctx.createRadialGradient(211,1141,5,211,1141,220);floor.addColorStop(0,a+"90");floor.addColorStop(1,a+"00");ctx.fillStyle=floor;ctx.save();ctx.translate(0,1141);ctx.scale(1,.13);ctx.translate(0,-1141);ctx.fillRect(0,0,W,H);ctx.restore();
+ ctx.save();ctx.shadowColor=shade(a,1.6);ctx.shadowBlur=26;ctx.drawImage(img,b.x,b.y,b.w,b.h,px,py,dw,dh);ctx.restore();
+ }}
+ // If no verified tall render exists, use an abstract court/ball motif rather than fabricate an athlete.
+ if(!hasPlayer){ctx.save();ctx.strokeStyle=a+"90";ctx.lineWidth=5;ctx.shadowColor=a;ctx.shadowBlur=22;const bx=190,by=690,r=145;ctx.beginPath();ctx.arc(bx,by,r,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.ellipse(bx,by,70,r,-.65,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(bx-r,by);ctx.quadraticCurveTo(bx,by-100,bx+r,by);ctx.stroke();ctx.restore();}
+ const metallic=(y:number,h:number)=>{const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,"#fff");g.addColorStop(.42,"#f2f0f8");g.addColorStop(.51,"#c7c5d5");g.addColorStop(1,"#faf9ff");return g;};
+ const txt=(v:string,px:number,py:number,size:number,color:string,max:number,italic=false)=>{ctx.textAlign="center";ctx.textBaseline="middle";ctx.font=(italic?"italic ":"")+"900 "+fitText(ctx,v,max,size,"900",italic?"italic":"")+"px Arial,sans-serif";ctx.fillStyle=color;ctx.fillText(v,px,py,max);};
+ const title=(v:string,y:number,size:number,colored:boolean)=>{ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.font='italic 900 '+size+'px "Arial Black",Arial,sans-serif';const sw=Math.min(1,(w-12)/Math.max(ctx.measureText(v).width,1));ctx.translate(cx,y);ctx.scale(sw,1);ctx.lineJoin="round";ctx.shadowColor=colored?a:"#000";ctx.shadowBlur=colored?23:8;ctx.strokeStyle=colored?"#fcf6ff":"#16121f";ctx.lineWidth=colored?5:2;ctx.strokeText(v,0,0);const g=ctx.createLinearGradient(0,-size/2,0,size/2);g.addColorStop(0,colored?shade(a,1.65):"#fff");g.addColorStop(.5,colored?a:"#f0eff9");g.addColorStop(1,colored?shade(a,.48):"#a7a6b5");ctx.fillStyle=g;ctx.fillText(v,0,0);ctx.restore();};
+ title("AGENDA DE JOGOS",81,61,false);title("BASQUETE",174,126,true);
+ ctx.save();ctx.strokeStyle=shade(a,1.65);ctx.shadowColor=a;ctx.shadowBlur=18;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x+12,234);ctx.quadraticCurveTo(cx,214,x+w-12,234);ctx.stroke();ctx.restore();
+ const {weekday,dayNum}=dayParts(opts.day);ctx.save();ctx.shadowColor=a;ctx.shadowBlur=18;rr(ctx,cx-157,247,314,45,23);ctx.fillStyle=metallic(247,45);ctx.fill();ctx.restore();txt(weekday+" · "+dayNum,cx,270,28,"#15121e",294,true);
+ const games=opts.games.slice(0,5),rowH=182,bodyH=139,stripH=43;
+ // Keep card size and alignment consistent, even on the last art with fewer fixtures.
  for(const [i,m] of games.entries()){
-  const y=top+i*pitch;ctx.save();ctx.shadowColor="#000b";ctx.shadowBlur=14;ctx.fillStyle=lightFill(ctx,y,h);rr(ctx,x,y,w,h,13);ctx.fill();ctx.restore();
-  const team=ctx.createLinearGradient(0,y,0,y+h);team.addColorStop(0,shade(a,.75));team.addColorStop(1,shade(a,.43));ctx.fillStyle=team;rr(ctx,x+83,y+3,282,h-6,11);ctx.fill();
+  const y=top+i*pitch;
+  ctx.save();ctx.shadowColor=a;ctx.shadowBlur=17;ctx.fillStyle=metallic(y,rowH);rr(ctx,x,y,w,rowH,19);ctx.fill();ctx.restore();
+  rr(ctx,x,y,w,rowH,19);ctx.strokeStyle="#fdf8ff";ctx.lineWidth=2;ctx.stroke();
+  const g=ctx.createLinearGradient(x+83,y,x+421,y+bodyH);g.addColorStop(0,shade(a,.43));g.addColorStop(.48,shade(a,.8));g.addColorStop(1,shade(a,.35));ctx.fillStyle=g;rr(ctx,x+84,y+5,340,bodyH-9,14);ctx.fill();
+  ctx.save();ctx.strokeStyle="#ffffff38";ctx.lineWidth=1;rr(ctx,x+84,y+5,340,bodyH-9,14);ctx.stroke();ctx.strokeStyle=shade(a,1.5);ctx.shadowColor=a;ctx.shadowBlur=12;ctx.beginPath();ctx.moveTo(x+270,y+14);ctx.lineTo(x+237,y+bodyH-14);ctx.stroke();ctx.restore();
   const [home,away]=await Promise.all([crestOf(m,"home",opts.crestImages),crestOf(m,"away",opts.crestImages)]);
   const lg=m.leagueBadge?await decode(m.leagueBadge).catch(()=>null):null;
-  if(lg)drawContain(ctx,lg,x+12,y+14,59,h-28);else{ctx.fillStyle="#15131c";ctx.font="900 "+fitText(ctx,leaguePt(m.league).toUpperCase(),68,22)+"px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(leaguePt(m.league).toUpperCase(),x+41,y+h/2,68);}
-  const badge=(img:HTMLImageElement|null,name:string,bx:number)=>{if(img)drawContain(ctx,img,bx,y+11,119,h-22);else{ctx.fillStyle="#fff";ctx.font="900 27px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(name.slice(0,3).toUpperCase(),bx+59,y+h/2);}};
-  badge(home,m.home,x+94);badge(away,m.away,x+235);ctx.fillStyle="#fff";ctx.font="italic 900 28px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("VS",x+224,y+h/2);
-  ctx.fillStyle="#15131c";ctx.font="900 42px Arial";ctx.fillText(timeOf(m),x+467,y+h*.32,180);
-  ctx.fillStyle="#30243e";const ch=fitChannel(ctx,m,184,22);ctx.font="900 "+ch.size+"px Arial";ctx.fillText(ch.text,x+467,y+h*.74,184);
-  ctx.fillStyle=lightFill(ctx,y+h+5,strip);rr(ctx,x,y+h+5,w,strip,7);ctx.fill();const name=(m.home+" X "+m.away).toUpperCase();ctx.fillStyle="#17131c";ctx.font="italic 900 "+fitText(ctx,name,w-22,23,"900","italic")+"px Arial";ctx.fillText(name,cx,y+h+5+strip/2,w-18);
+  if(lg)drawContain(ctx,lg,x+10,y+20,65,bodyH-40);else txt(leaguePt(m.league).toUpperCase(),x+42,y+bodyH/2,24,"#171323",74,true);
+  const badge=(img:HTMLImageElement|null,name:string,bx:number)=>{if(img){ctx.save();ctx.shadowColor="#0009";ctx.shadowBlur=8;drawContain(ctx,img,bx,y+15,136,bodyH-30);ctx.restore();}else txt(name.slice(0,3).toUpperCase(),bx+68,y+bodyH/2,28,"#fff",130);};
+  badge(home,m.home,x+92);badge(away,m.away,x+280);ctx.save();ctx.shadowColor=a;ctx.shadowBlur=12;txt("VS",x+254,y+bodyH/2,34,"#fff",49,true);ctx.restore();
+  // Clock and TV pictograms drawn natively, with no fabricated channel logos.
+  const ix=x+447,tc=x+552;ctx.strokeStyle="#201929";ctx.lineWidth=3.2;ctx.beginPath();ctx.arc(ix,y+41,13,0,Math.PI*2);ctx.moveTo(ix,y+32);ctx.lineTo(ix,y+41);ctx.lineTo(ix+6,y+45);ctx.stroke();
+  txt(timeOf(m),tc,y+42,43,"#15121e",165,true);
+  rr(ctx,ix-12,y+91,25,17,3);ctx.stroke();ctx.beginPath();ctx.moveTo(ix-7,y+86);ctx.lineTo(ix,y+91);ctx.lineTo(ix+7,y+86);ctx.stroke();const ch=fitChannel(ctx,m,160,24);txt(ch.text,tc,y+101,ch.size,"#282132",160);
+  ctx.fillStyle="#ffffff70";ctx.fillRect(x+10,y+bodyH,w-20,1.5);
+  txt((m.home+" X "+m.away).toUpperCase(),cx,y+bodyH+stripH/2,24,"#161322",w-24,true);
  }
- if(opts.logo){const img=await decode(opts.logo).catch(()=>null);if(img){const b=opaqueBox(img),s=Math.min(340/b.w,155/b.h);ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=18;ctx.drawImage(img,b.x,b.y,b.w,b.h,244-b.w*s/2,1140-b.h*s/2,b.w*s,b.h*s);ctx.restore();}}
- const phone=opts.contact?formatBrazilianWhatsApp(opts.contact):"";if(phone){ctx.font="900 30px Arial";const pw=Math.min(490,ctx.measureText(phone).width+84),px=Math.max(20,244-pw/2);ctx.fillStyle="#05070bdc";rr(ctx,px,1235,pw,63,31);ctx.fill();whatsappBadge(ctx,px+31,1267,21);ctx.textAlign="left";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.fillText(phone,px+61,1267,pw-72);}
- ctx.fillStyle="#ffffffa0";ctx.textAlign="center";ctx.font="600 17px Arial";ctx.fillText("HORÁRIOS DE BRASÍLIA · PROGRAMAÇÃO SUJEITA A ALTERAÇÕES",W/2,H-25,W-42);
+ // Brand sits in the left column, aligned beneath the full-body player; no dead band below.
+ if(opts.logo){const img=await decode(opts.logo).catch(()=>null);if(img){const b=opaqueBox(img),s=Math.min(336/b.w,120/b.h);ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=12;ctx.drawImage(img,b.x,b.y,b.w,b.h,211-b.w*s/2,1207-b.h*s/2,b.w*s,b.h*s);ctx.restore();}}
+ const phone=opts.contact?formatBrazilianWhatsApp(opts.contact):"";if(phone){ctx.font="900 29px Arial";const pw=Math.min(383,ctx.measureText(phone).width+74),px=211-pw/2;ctx.save();ctx.shadowColor=a;ctx.shadowBlur=14;rr(ctx,px,1277,pw,57,28);ctx.fillStyle="#070711";ctx.fill();ctx.lineWidth=1.6;ctx.strokeStyle=shade(a,1.4);ctx.stroke();ctx.restore();whatsappBadge(ctx,px+27,1305,19);ctx.textAlign="left";ctx.textBaseline="middle";ctx.font="900 29px Arial";ctx.fillStyle="#fff";ctx.fillText(phone,px+53,1305,pw-62);}
+ ctx.fillStyle=shade(a,1.4);ctx.fillRect(24,1391,126,2);ctx.fillRect(W-150,1391,126,2);txt("HORÁRIOS DE BRASÍLIA · PROGRAMAÇÃO SUJEITA A ALTERAÇÕES",W/2,1392,19,"#f6f3fc",750);
  return out(c,opts);
 }
