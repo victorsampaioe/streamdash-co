@@ -142,7 +142,7 @@ export function VideoTemplateLibrary(){
         </div>
         <h1 className="mt-5 max-w-2xl text-[clamp(1.65rem,5vw,2.65rem)] font-black leading-[1.12] tracking-tight">Seu vídeo. <span className="text-[#8dc0ff]">Sua marca.</span></h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base sm:leading-7">
-          Escolha um modelo, confira a prévia e personalize o MP4 com a logo e o WhatsApp da sua revenda.
+          Escolha um modelo. A logo e o WhatsApp cadastrados entram automaticamente na prévia e no MP4.
         </p>
         <div className="mt-5 flex flex-wrap gap-2 text-[11px] font-semibold text-blue-100 sm:text-xs">
           <span className="rounded-full border border-blue-300/20 bg-white/[.07] px-3 py-2">01 <span className="ml-1 text-slate-200">Escolher</span></span>
@@ -294,7 +294,8 @@ export function VideoTemplateLibrary(){
               </div>
             </div>
           </div>
-          <div className="mt-4 space-y-4">
+          <div className="mt-4 space-y-4"><p className="text-xs text-emerald-300">Identidade automática · {formatCinematicWhatsApp(phone)||"WhatsApp não cadastrado"}</p>
+            <details className="space-y-3 rounded-xl border border-white/10 p-3"><summary className="cursor-pointer text-xs font-semibold text-slate-200">Personalizar identidade (opcional)</summary>
             <label className="block text-xs font-semibold text-slate-200">
               WhatsApp de contato
               <div className="relative mt-2">
@@ -316,6 +317,7 @@ export function VideoTemplateLibrary(){
                 }}/>
               <span className="mt-1 block text-[11px] font-normal text-slate-500">PNG transparente recomendado · até 3 MB · salva na conta</span>
             </label>
+            </details>
             {logoError&&<p role="alert" className="text-xs text-amber-300">{logoError}</p>}
             <label className="flex min-h-11 items-center gap-3 rounded-xl border border-white/10 bg-[#07101f] px-3 py-2 text-xs font-semibold text-slate-200">
               <input type="checkbox" checked={audio} onChange={e=>setAudio(e.target.checked)}
