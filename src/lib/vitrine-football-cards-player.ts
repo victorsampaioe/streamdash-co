@@ -106,3 +106,18 @@ export async function fetchCardsPlayer(match: FootballMatch, headers: Record<str
   }
   return null;
 }
+
+// Gold must not fail when smaller competitions lack an athlete image.
+// Search every fixture in its own group first, then a small same-day fallback.
+export async function pickGoldPlayer(group:FootballMatch[],sameDay:FootballMatch[],headers:Record<string,string>){
+ const own=[...new Map(group.map(m=>[m.id,m])).values()].slice(0,6);
+ const ids=new Set(own.map(m=>m.id));
+ const extra=sameDay.filter(m=>!ids.has(m.id)).slice(0,3);
+ for(const [list,kind] of [[own,"cutout"],[own,"render"],[extra,"cutout"],[extra,"render"]] as const){
+   if(!list.length)continue;
+   const results=await Promise.all(list.map(m=>fetchCardsPlayer(m,headers,{sport:"soccer",kind})));
+   const player=results.find(Boolean);
+   if(player)return player;
+ }
+ return null;
+}
