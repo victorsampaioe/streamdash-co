@@ -316,7 +316,7 @@ export async function renderBasketballAgendaPoster(opts: Opts): Promise<string> 
 
 /** Modelo 9 — gold stadium, bright compact fixture cards, large right-side player. */
 /** Gold-only player framing. Normalize apparent head size instead of fitting the entire cutout. */
-async function paintGoldPlayer(ctx:CanvasRenderingContext2D,k:number,src:string){
+async function paintGoldPlayer(ctx:CanvasRenderingContext2D,k:number,src:string,top=232){
   const img=await decode(src),b=opaqueBox(img);
   const sample=document.createElement("canvas");sample.width=Math.max(1,Math.round(220*b.w/Math.max(b.w,b.h)));sample.height=Math.max(1,Math.round(220*b.h/Math.max(b.w,b.h)));
   const sx=sample.getContext("2d",{willReadFrequently:true})!;sx.drawImage(img,b.x,b.y,b.w,b.h,0,0,sample.width,sample.height);
@@ -331,7 +331,7 @@ async function paintGoldPlayer(ctx:CanvasRenderingContext2D,k:number,src:string)
   const median=(a:number[],fallback:number)=>a.length?a.sort((x,y)=>x-y)[Math.floor(a.length/2)]:fallback;
   const headW=Math.max(b.w*.11,median(widths,b.w*.44)),headCx=median(centers,b.w/2);
   const scale=Math.min(910/b.w,1850/b.h,Math.max(880/b.h,245/headW));
-  const dw=b.w*scale,dh=b.h*scale,px=885-headCx*scale,py=232;
+  const dw=b.w*scale,dh=b.h*scale,px=885-headCx*scale,py=top;
   const layer=document.createElement("canvas");layer.width=W*k;layer.height=1190*k;
   const l=layer.getContext("2d")!;l.scale(k,k);l.imageSmoothingQuality="high";
   l.drawImage(img,b.x,b.y,b.w,b.h,px,py,dw,dh);
@@ -532,5 +532,56 @@ export async function renderBasketballSidePoster(opts:Opts):Promise<string>{
  if(opts.logo){const img=await decode(opts.logo).catch(()=>null);if(img){const b=opaqueBox(img),s=Math.min(336/b.w,120/b.h);ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=12;ctx.drawImage(img,b.x,b.y,b.w,b.h,211-b.w*s/2,1207-b.h*s/2,b.w*s,b.h*s);ctx.restore();}}
  const phone=opts.contact?formatBrazilianWhatsApp(opts.contact):"";if(phone){ctx.font="900 29px Arial";const pw=Math.min(383,ctx.measureText(phone).width+74),px=211-pw/2;ctx.save();ctx.shadowColor=a;ctx.shadowBlur=14;rr(ctx,px,1277,pw,57,28);ctx.fillStyle="#070711";ctx.fill();ctx.lineWidth=1.6;ctx.strokeStyle=shade(a,1.4);ctx.stroke();ctx.restore();whatsappBadge(ctx,px+27,1305,19);ctx.textAlign="left";ctx.textBaseline="middle";ctx.font="900 29px Arial";ctx.fillStyle="#fff";ctx.fillText(phone,px+53,1305,pw-62);}
  ctx.fillStyle=shade(a,1.4);ctx.fillRect(24,1391,126,2);ctx.fillRect(W-150,1391,126,2);txt("HORÁRIOS DE BRASÍLIA · PROGRAMAÇÃO SUJEITA A ALTERAÇÕES",W/2,1392,19,"#f6f3fc",750);
+ return out(c,opts);
+}
+
+
+/** Christmas special: independently styled admin preview, five real fixtures per poster. */
+export async function renderFootballChristmasPoster(opts:Opts):Promise<string>{
+ const H=1350,{c,ctx,k}=await canvasFor(opts,H),gold="#ffcf63",red="#b6202c";
+ const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,"#240508");bg.addColorStop(.4,"#9e101e");bg.addColorStop(.75,"#5a0910");bg.addColorStop(1,"#240407");ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ const glow=(x:number,y:number,r:number,color:string)=>{const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,color);g.addColorStop(1,"#ffb35a00");ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);};
+ glow(300,260,650,"#ff413c35");glow(920,630,470,"#ffb34c28");glow(200,1240,390,"#ff503e40");
+ // Fine festive texture and gold bokeh without obscuring the matches.
+ for(let i=0;i<155;i++){const x=(i*197+21)%W,y=(i*113+89)%H,r=i%9===0?4:1.7;ctx.fillStyle=i%4===0?"#ffe2aa70":"#fff2e337";ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+ ctx.save();ctx.strokeStyle="#ffd07718";ctx.lineWidth=2;for(let i=0;i<9;i++){ctx.beginPath();ctx.moveTo(-30,1100+i*46);ctx.lineTo(1110,250+i*76);ctx.stroke();}ctx.restore();
+ // Real player in the right column. If no source photo is available, widen the cards.
+ let hasPlayer=false;if(opts.player?.image){try{await paintGoldPlayer(ctx,k,opts.player.image,82);hasPlayer=true;}catch{/* Keep all games visible. */}}
+ const veil=ctx.createLinearGradient(0,0,790,0);veil.addColorStop(0,"#23050a55");veil.addColorStop(1,"#23050a00");ctx.fillStyle=veil;ctx.fillRect(0,0,W,H);
+ // Pine branches with individually layered needles, drawn at the border.
+ const pine=(x:number,y:number,angle:number,length:number)=>{ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.strokeStyle="#79512b";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(length,0);ctx.stroke();for(let i=0;i<36;i++){const t=i/36,px=t*length,l=(1-t*.72)*(42+(i%4)*8);for(const sign of [-1,1]){ctx.strokeStyle=["#143c28","#2a6336","#477b43","#76964b"][i%4];ctx.lineWidth=2.6;ctx.beginPath();ctx.moveTo(px,0);ctx.quadraticCurveTo(px+12,sign*l*.52,px+25,sign*l);ctx.stroke();}}ctx.restore();};
+ for(let i=0;i<8;i++){pine(-24+i*80,-12+i%2*12,.35+i*.045,205-i*7);pine(W+25-i*63,-10,Math.PI-.34-i*.035,190-i*4);}
+ for(let i=0;i<11;i++){const x=22+i*103,y=17+Math.sin(i*.8)*14;glow(x,y,32,"#ffc45b75");ctx.fillStyle="#fff4c5";ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill();}
+ const ornament=(x:number,y:number,r:number)=>{ctx.strokeStyle="#c5a468";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,y-r);ctx.stroke();ctx.fillStyle="#c6a76a";rr(ctx,x-9,y-r-9,18,13,3);ctx.fill();const g=ctx.createRadialGradient(x-r*.35,y-r*.48,2,x,y,r);g.addColorStop(0,"#ffd0be");g.addColorStop(.25,"#d83b40");g.addColorStop(.8,"#8e0b17");g.addColorStop(1,"#4d0610");ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.strokeStyle="#f7d5aa80";ctx.lineWidth=1.5;ctx.stroke();};
+ ornament(46,119,30);ornament(1038,145,34);
+ const label=(v:string,x:number,y:number,size:number,color:string,max:number,weight="900",align:CanvasTextAlign="center")=>{ctx.textAlign=align;ctx.textBaseline="middle";ctx.font=weight+" "+fitText(ctx,v,max,size,weight)+"px Arial,sans-serif";ctx.fillStyle=color;ctx.fillText(v,x,y,max);};
+ paintGoldHeadline(ctx,"JOGOS",132,150,154,570,true);
+ paintGoldHeadline(ctx,"DO DIA",137,247,82,345,false);
+ const d=dayParts(opts.day);ctx.save();ctx.shadowColor="#0008";ctx.shadowBlur=9;rr(ctx,483,213,221,60,14);ctx.fillStyle="#fff8ef";ctx.fill();ctx.restore();label(d.weekday+" • "+d.dayNum,593,243,29,"#260b10",205);
+ label("ESPECIAL DE NATAL",139,298,23,gold,510,"800","left");
+ const games=opts.games.slice(0,5),x=100,w=hasPlayer?610:880,top=332,pitch=174,bodyH=117;
+ for(const [i,m] of games.entries()){
+   const y=top+i*pitch;ctx.save();ctx.shadowColor="#250005a0";ctx.shadowBlur=14;ctx.shadowOffsetY=5;
+   rr(ctx,x-5,y-5,w+10,bodyH+10,55);ctx.fillStyle="#e53b43";ctx.fill();ctx.restore();
+   const white=ctx.createLinearGradient(0,y,0,y+bodyH);white.addColorStop(0,"#ffffff");white.addColorStop(.7,"#fffdf8");white.addColorStop(1,"#e3ded8");ctx.fillStyle=white;rr(ctx,x,y,w,bodyH,53);ctx.fill();ctx.strokeStyle="#ffe5bc";ctx.lineWidth=1.4;ctx.stroke();
+   const [home,away]=await Promise.all([crestOf(m,"home",opts.crestImages),crestOf(m,"away",opts.crestImages)]);
+   if(home)drawContain(ctx,home,x+27,y+18,77,79);if(away)drawContain(ctx,away,x+144,y+18,77,79);
+   ctx.save();ctx.translate(x+123,y+60);ctx.rotate(-.1);label("VS",0,0,37,"#16121a",47);ctx.restore();
+   const tx=x+235,tw=w-251;label(leaguePt(m.league),tx+tw/2,y+25,18,"#51464a",tw-10,"600");
+   label(footballTeamNamePtBR(m.home).toUpperCase()+" ×",tx+tw/2,y+58,32,"#160f15",tw-8);
+   label(footballTeamNamePtBR(m.away).toUpperCase(),tx+tw/2,y+89,32,"#160f15",tw-8);
+   const cw=Math.min(300,w*.46),cy=y+100,ch=52;
+   ctx.save();ctx.shadowColor="#35000988";ctx.shadowBlur=8;rr(ctx,x+35,cy,cw,ch,26);ctx.fillStyle=white;ctx.fill();ctx.strokeStyle="#dfc9bd";ctx.lineWidth=1.2;ctx.stroke();ctx.restore();
+   const channel=fitChannel(ctx,m,cw-24,25);label(channel.text,x+35+cw/2,cy+ch/2,channel.size,"#a21b27",cw-24);
+   const timex=x+cw+54,timew=w-cw-77;const t=ctx.createLinearGradient(0,cy,0,cy+ch);t.addColorStop(0,"#750810");t.addColorStop(1,"#400309");rr(ctx,timex,cy,timew,ch,25);ctx.fillStyle=t;ctx.fill();ctx.strokeStyle="#ffc96b60";ctx.stroke();label(timeOf(m),timex+timew/2,cy+26,43,"#fff8e9",timew-18);
+ }
+ // Side disclaimer is separate from the match column.
+ ctx.save();ctx.translate(43,750);ctx.rotate(-Math.PI/2);label("CANAIS E HORÁRIOS PODEM SOFRER ALTERAÇÕES",0,0,17,"#fff1dd",690,"700");ctx.restore();
+ if(opts.logo){const logo=await decode(opts.logo).catch(()=>null);if(logo){const b=opaqueBox(logo),s=Math.min(300/Math.max(1,b.w),150/Math.max(1,b.h)),dw=b.w*s,dh=b.h*s;ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=15;ctx.drawImage(logo,b.x,b.y,b.w,b.h,(hasPlayer?895:895)-dw/2,(hasPlayer?1070:244)-dh/2,dw,dh);ctx.restore();}}
+ // Snow bank, wrapped gifts and pine accents at bottom corners.
+ const snow=ctx.createLinearGradient(0,1302,0,H);snow.addColorStop(0,"#f7f0e9");snow.addColorStop(1,"#cfd6dd");ctx.fillStyle=snow;ctx.beginPath();ctx.moveTo(0,1321);for(let i=0;i<=18;i++)ctx.lineTo(i*60,1322+Math.sin(i*1.7)*11);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fill();
+ const gift=(x:number,y:number,w:number,h:number)=>{ctx.save();ctx.shadowColor="#0007";ctx.shadowBlur=12;const g=ctx.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,"#eb4a4d");g.addColorStop(.6,"#ab1525");g.addColorStop(1,"#5b0710");rr(ctx,x,y,w,h,9);ctx.fillStyle=g;ctx.fill();ctx.shadowBlur=0;const ribbon=ctx.createLinearGradient(x+w*.38,0,x+w*.62,0);ribbon.addColorStop(0,"#a46b1d");ribbon.addColorStop(.5,"#ffe5a4");ribbon.addColorStop(1,"#bc832b");ctx.fillStyle=ribbon;ctx.fillRect(x+w*.4,y,w*.19,h);ctx.fillRect(x,y+h*.24,w,h*.16);ctx.strokeStyle="#e6b85f";ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(x+w/2,y);ctx.bezierCurveTo(x-w*.15,y-57,x+w*.37,y-68,x+w/2,y);ctx.bezierCurveTo(x+w*.65,y-68,x+w*1.15,y-57,x+w/2,y);ctx.stroke();ctx.restore();};
+ gift(4,1222,155,112);gift(914,1231,160,108);pine(-18,1338,-.42,220);pine(W+20,1344,Math.PI+.43,210);
+ const phone=opts.contact?formatBrazilianWhatsApp(opts.contact):"";if(phone){const fs=fitText(ctx,phone,540,42),bw=Math.min(690,Math.max(430,phone.length*fs*.57+100)),bx=(W-bw)/2,by=1250;ctx.save();ctx.shadowColor="#250006";ctx.shadowBlur=14;rr(ctx,bx,by,bw,76,38);ctx.fillStyle="#fffdf5";ctx.fill();ctx.strokeStyle="#e4b968";ctx.lineWidth=2;ctx.stroke();ctx.restore();whatsappBadge(ctx,bx+42,by+38,28);label(phone,bx+75+(bw-87)/2,by+39,fs,"#18141a",bw-100);}
  return out(c,opts);
 }
