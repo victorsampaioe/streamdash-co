@@ -1,3 +1,4 @@
+import {ActivationQuickChat,MacPhotoButton} from "@/components/activation-quick-chat";
 import { Link,useNavigate,useSearch,useRouteContext } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -236,6 +237,24 @@ export default function AppActivationPage() {
   const giftPromo=useQuery({queryKey:["smartone-gift-promo"],queryFn:()=>edge<{active:boolean;remaining:number;gift:{status:string}|null}>("/v1/tvplus/smartone-gift",undefined,PAYMENTS_API),refetchInterval:15000,staleTime:5000,retry:false});
   const live = !error && catalog?.live === true;
   const list = catalog?.items ?? [];
+  async function readMacPhoto(file:File){
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>12*1024*1024)throw Error("Envie uma foto JPG, PNG ou WebP de até 12 MB.");
+    const {data:{session}}=await supabase.auth.getSession();if(!session?.access_token)throw Error("Entre na conta novamente.");
+    const url=URL.createObjectURL(file);
+    let blob:Blob;
+    try{const img=new Image();await new Promise<void>((resolve,reject)=>{img.onload=()=>resolve();img.onerror=()=>reject(Error("Imagem inválida."));img.src=url;});
+      const s=Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.naturalWidth*s));canvas.height=Math.max(1,Math.round(img.naturalHeight*s));const ctx=canvas.getContext("2d");if(!ctx)throw Error("Imagem indisponível.");ctx.drawImage(img,0,0,canvas.width,canvas.height);
+      blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("Não foi possível preparar a foto.")),"image/jpeg",.9));
+    }finally{URL.revokeObjectURL(url);}
+    const response=await fetch("https://streammonitor-whatsapp.victorsampaio133.workers.dev/v1/activation/read-mac",{method:"POST",headers:{authorization:"Bearer "+session.access_token,"x-sm-public-key":import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,"content-type":"image/jpeg"},body:blob,signal:AbortSignal.timeout(45000)});
+    const result=await response.json().catch(()=>null);if(!response.ok||!/^([A-F0-9]{2}:){5}[A-F0-9]{2}$/.test(result?.mac||""))throw Error(result?.error||"Não consegui ler o MAC. Digite manualmente.");
+    return String(result.mac);
+  }
+  function reviewChat(app:CatalogApp,id:string){
+    if(!canActivate||!live||sending||checkoutInFlight.current||selected||pixOrder){toast.info("Conclua ou consulte o pedido anterior antes de iniciar outro.");return;}
+    const latest=list.find(a=>a.id===app.id);if(!latest||!latest.priceCents||!isNormalizedActivationIdentifier(latest.id,id))return;
+    setSelected(latest);setMac(id);setAppPassword("");setAck(false);setReviewing(false);setPixOrder(null);setPurchaseId("");paymentAttempt.current=null;
+  }
   const count = (app: CatalogApp) => Number.isSafeInteger(app.activationCount) && (app.activationCount ?? 0) > 0 ? app.activationCount! : 0;
   const popular = list.filter(a => count(a)>0 && (a.priceCents ?? 0)>0).sort((a,b)=>count(b)-count(a)||a.name.localeCompare(b.name,"pt-BR")||a.id.localeCompare(b.id)).slice(0,8);
   const popularIds = new Set(popular.map(a=>a.id));
@@ -326,6 +345,7 @@ export default function AppActivationPage() {
         </div>
       </div>
     </header>
+    <ActivationQuickChat key={user.id} apps={list} read={readMacPhoto} onReview={reviewChat} enabled={canActivate&&live&&!entitlement.isError}/>
     {wallet&&<ActivationWallet key={user.id} summary={wallet} canRecharge={access?.kind==="paid"&&access.allowed&&!walletQuery.isError} open={walletOpen} onOpenChange={setWalletOpen} refresh={()=>walletQuery.refetch()} createTopup={(amountCents,requestId)=>edge<WalletTopup>("/v1/wallet/topup",{method:"POST",body:JSON.stringify({amountCents,requestId})},PAYMENTS_API)}/>}
 
     {!wallet&&<Card className="rounded-2xl border-cyan-400/30 p-5"><p className="font-bold">Minha carteira de ativações</p><p className="mt-2 text-sm text-muted-foreground">{walletQuery.isError?"Não foi possível consultar o saldo agora.":"Consultando seu saldo..."}</p>{walletQuery.isError&&<Button className="mt-3" variant="outline" onClick={()=>void walletQuery.refetch()}>Tentar novamente</Button>}</Card>}
@@ -456,6 +476,7 @@ export default function AppActivationPage() {
           </> : <>
             <label htmlFor="activation-mac" className="text-xs font-bold uppercase tracking-wider">MAC do dispositivo</label>
             <Input id="activation-mac" placeholder="AA:BB:CC:DD:EE:FF" autoComplete="off" className="h-12 font-mono text-base tracking-wider" value={mac} disabled={!!pixOrder} onChange={e => { setMac(macFormat(e.target.value)); setReviewing(false); }}/>
+            {!pixOrder&&<MacPhotoButton key={selected.id} read={readMacPhoto} disabled={sending} onMac={value=>{setMac(value);setAck(false);setReviewing(false);}}/>}
             <p className="text-xs text-muted-foreground">Informe somente o MAC exibido no aplicativo. Não é necessária Device KEY.</p>
           </>}
         </div>
