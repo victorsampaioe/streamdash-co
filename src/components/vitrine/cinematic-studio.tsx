@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {useRouteContext} from "@tanstack/react-router";
+import {Link,useRouteContext} from "@tanstack/react-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
 import {useServerFn} from "@tanstack/react-start";
@@ -7,7 +7,7 @@ import {fetchHasAdminRole} from "@/lib/backend/selected/shell-access";
 import {toast} from "sonner";
 import {
   Film,Clapperboard,Search,Download,Upload,RefreshCw,Play,Pause,
-  ImageIcon,ShieldCheck,Clock3,AlertTriangle,CheckCircle2,Palette,Music2,Share2
+  ImageIcon,ShieldCheck,Clock3,AlertTriangle,CheckCircle2,Palette,Music2,Share2,X,ArrowLeft
 } from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
@@ -28,7 +28,7 @@ type SearchItem={
 type StudioAssets={
   background:HTMLImageElement|null;poster:HTMLImageElement|null;
   logo:HTMLImageElement|null;error:string;warning:string;
-  showcaseKey?:string;showcaseMeta?:CinematicOptions["showcase"];backgroundIsPoster?:boolean;
+  assetKey?:string;showcaseKey?:string;showcaseMeta?:CinematicOptions["showcase"];backgroundIsPoster?:boolean;
 };
 const brandFallback:CinematicBrand={
   owner_id:"",name:"Minha Revenda",logo_url:"",whatsapp:"",color:"#2563eb",
@@ -61,7 +61,7 @@ function slug(value:string){
     .replace(/[^a-zA-Z0-9_-]+/g,"-").replace(/^-|-$/g,"").slice(0,50)||"vitrine";
 }
 const inputClass="h-10 rounded-lg border border-blue-400/20 bg-slate-950/75 px-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500";
-const panelClass="rounded-2xl border border-blue-500/20 bg-[#081628]/90 p-4 sm:p-5";
+const panelClass="rounded-2xl border border-slate-700/80 bg-[#0d1729] p-4 shadow-lg shadow-black/20 sm:p-5";
 
 export function CinematicStudio({mode}:{mode:CinematicMode}){
   const {user}=useRouteContext({from:"/_authenticated"});
@@ -85,6 +85,8 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   const adminAccess=useQuery({queryKey:["cinematic-showcase-admin",user.id],queryFn:()=>fetchHasAdminRole(user.id),enabled:mode==="banner",staleTime:30000,retry:1});
   const canShowcase=adminAccess.isSuccess&&adminAccess.data===true;
   const showcaseMode=mode==="banner"&&bannerTemplate==="showcase"&&canShowcase;
+  const [manualBanner,setManualBanner]=useState(false);
+  const automaticBanner=mode==="banner"&&(!manualBanner||showcaseMode);
   const getShowcase=useServerFn(getCinematicShowcaseDetail);
   useEffect(()=>{if(bannerTemplate==="showcase"&&!canShowcase&&(adminAccess.isError||adminAccess.isSuccess)){setBannerTemplate("classic");setFormat("portrait");}},[bannerTemplate,canShowcase,adminAccess.isError,adminAccess.isSuccess]);
   const qc=useQueryClient();
@@ -153,7 +155,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   const selectedBrand=brandList.find(x=>x.owner_id===brandId)
     ??brandList.find(x=>x.owner_id===brands.data?.currentOwner)
     ??brandFallback;
-  const brand=showcaseMode?(brandList.find(x=>x.owner_id===brands.data?.currentOwner)??brandFallback):{...selectedBrand,...brandOverrides};
+  const brand=automaticBanner?(brandList.find(x=>x.owner_id===brands.data?.currentOwner)??brandFallback):{...selectedBrand,...brandOverrides};
   const ownerId=brand.owner_id||user.id;
   useEffect(()=>{
     if(!usage.data)return;
@@ -177,12 +179,14 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   const showcaseKey=showcaseMode&&showcaseData?user.id+":"+media+":"+showcaseData.id:"";
   const movie=detail.data?.detail;
   const extra=detail.data?.extras;
-  const selectedBackground=showcaseMode?(showcaseData?.backdrops[0]||showcaseData?.poster||""):(backdropChoice||extra?.backdrops?.[0]||movie?.backdrop_path||movie?.poster_path||"");
   const selectedPoster=showcaseMode?(showcaseData?.poster||""):(extra?.poster_path||movie?.poster_path||"");
-  const logoSource=(showcaseMode?"":localLogo)||brand.logo_url||(
+  const autoBackdrops=showcaseMode?(showcaseData?.backdrops??[]):[...(extra?.backdrops??[]),movie?.backdrop_path||""].filter(p=>p&&p!==selectedPoster);
+  const selectedBackground=automaticBanner?(autoBackdrops[0]||selectedPoster):(backdropChoice||extra?.backdrops?.[0]||movie?.backdrop_path||movie?.poster_path||"");
+  const logoSource=(automaticBanner?"":localLogo)||brand.logo_url||(
     mode==="video"&&brand.owner_id===brands.data?.currentOwner?defaultLogo:""
   );
 
+  const assetKey=movie&&movie.tmdb_id===selectedId&&movie.media_type===media?[user.id,mode,media,selectedId,bannerTemplate,automaticBanner,selectedBackground,selectedPoster,logoSource].join("|"):"";
   useEffect(()=>{
     if(movie){
       setDescription(movie.overview||"");
@@ -194,12 +198,12 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
     }
   },[movie?.tmdb_id,media]);
   useEffect(()=>{
-    if(!showcaseMode&&brand.color&&/^#[\da-f]{6}$/i.test(brand.color)&&!brandOverrides.color)
+    if(!automaticBanner&&brand.color&&/^#[\da-f]{6}$/i.test(brand.color)&&!brandOverrides.color)
       setColor(brand.color);
-  },[brand.color,brandOverrides.color,showcaseMode]);
+  },[brand.color,brandOverrides.color,automaticBanner]);
 
   useEffect(()=>{
-    if(!movie||(showcaseMode&&!showcaseData))return;
+    if(!assetKey||(showcaseMode&&!showcaseData)){setLoadingAssets(false);return;}
     let cancelled=false;
     setLoadingAssets(true);
     setAssets({background:null,poster:null,logo:null,error:"",warning:""});
@@ -209,15 +213,15 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
         if(!bgUrl)throw new Error("A TMDB não forneceu backdrop nem pôster oficial.");
         let bgPath=selectedBackground;
         let background:HTMLImageElement|null=null;
-        for(const path of showcaseMode?[...new Set([...(showcaseData?.backdrops??[]),selectedPoster].filter(Boolean))]:[selectedBackground]){try{background=await loadImage(tmdbPath(path,"original"));bgPath=path;break;}catch{/* Try another image of this same title only. */}}
+        for(const path of automaticBanner?[...new Set([...autoBackdrops,selectedPoster].filter(Boolean))]:[selectedBackground]){try{background=await loadImage(tmdbPath(path,"original"));bgPath=path;break;}catch{/* Try another image of this same title only. */}}
         if(!background)throw new Error("Não foi possível carregar a imagem oficial deste título.");
         const poster=selectedPoster?await loadImage(tmdbPath(selectedPoster,"w500")).catch(()=>null):null;
         if(showcaseMode&&!poster)throw new Error("Capa oficial indisponível para este título.");
         const logo=logoSource?await loadImage(logoSource).then(normalizeCinematicLogoPng).catch(()=>null):null;
         const showcaseMeta=showcaseMode&&showcaseData?{rating:showcaseData.rating,popularity:showcaseData.popularity,seasons:showcaseData.seasons,episodes:showcaseData.episodes,runtime:showcaseData.runtime,genres:showcaseData.genres,cast:await Promise.all(showcaseData.cast.map(async p=>({name:p.name,character:p.character,photo:p.profile?await loadImage(tmdbPath(p.profile,"w185")).catch(()=>null):null})))}:undefined;
         if(!cancelled)setAssets({
-          background,poster,logo,error:"",showcaseKey,showcaseMeta,backgroundIsPoster:!!selectedPoster&&bgPath===selectedPoster,
-          warning:showcaseMode&&bgPath===selectedPoster?"Sem fundo distinto disponível: usando capa desfocada do mesmo título.":logoSource&&!logo?"Não foi possível preparar a logo em PNG. Envie um PNG transparente pelo dispositivo.":"",
+          background,poster,logo,error:"",assetKey,showcaseKey,showcaseMeta,backgroundIsPoster:!!selectedPoster&&bgPath===selectedPoster,
+          warning:automaticBanner&&bgPath===selectedPoster?"Sem fundo distinto disponível: usando capa desfocada do mesmo título.":logoSource&&!logo?"Não foi possível preparar a logo em PNG. Envie um PNG transparente pelo dispositivo.":"",
         });
       }catch(e){
         if(!cancelled)setAssets({
@@ -228,7 +232,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
       }finally{if(!cancelled)setLoadingAssets(false);}
     })();
     return()=>{cancelled=true;};
-  },[movie?.tmdb_id,selectedBackground,selectedPoster,logoSource,showcaseMode,showcaseData,showcaseKey]);
+  },[assetKey,showcaseMode,showcaseData,showcaseKey]);
   useEffect(()=>{
     if(!videoFile){
       setVideoUrl(activeVideoLink);
@@ -248,20 +252,21 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
     setReadyMp4Bytes(0);
   },[movie?.tmdb_id,format,clipSeconds,clipStart,audio,mp4Preset,videoUrl,description,color,lighting,label,logoPosition,posterVisible,brand.name,brand.whatsapp,logoSource]);
 
-  const dims=cinematicFormats[showcaseMode?"story":format];
-  const validShowcase=showcaseMode&&brands.isSuccess&&!!showcaseKey&&assets.showcaseKey===showcaseKey&&!!assets.showcaseMeta&&!!assets.poster;
+  const dims=cinematicFormats[showcaseMode?"story":automaticBanner?"portrait":format];
+  const validAssets=!!assetKey&&assets.assetKey===assetKey&&!!assets.background;
+  const validShowcase=showcaseMode&&validAssets&&brands.isSuccess&&!!showcaseKey&&assets.showcaseKey===showcaseKey&&!!assets.showcaseMeta&&!!assets.poster;
   const options=useMemo<Omit<CinematicOptions,"video">>(()=>({
     mode,width:dims.width,height:dims.height,template:mode==="banner"?(showcaseMode?"showcase":bannerTemplate==="premium"?"premium":"classic"):"classic",mediaType:media,showcase:validShowcase?assets.showcaseMeta:undefined,
     title:(showcaseMode?showcaseData?.title:movie?.title)||"Selecione um filme ou série",
-    overview:showcaseMode?showcaseData?.overview||"":description,year:showcaseMode?showcaseData?.year||"":movie?.release_date?.slice(0,4)||"",
+    overview:showcaseMode?showcaseData?.overview||"":automaticBanner?movie?.overview||"":description,year:showcaseMode?showcaseData?.year||"":movie?.release_date?.slice(0,4)||"",
     genre:movie?.genres?.slice(0,2)?.join(" · ")||"",
     classification:extra?.classification||"",
-    label,brand:brand.name,whatsapp:brand.whatsapp,color,
-    logoPosition,lighting,posterVisible,
-    deviceBanner:mode==="banner"?{enabled:deviceEnabled,title:deviceTitle,background:deviceBackground,accent:deviceAccent,text:deviceText,icons:deviceIcons}:undefined,
-    background:showcaseMode&&!validShowcase?null:assets.background,backgroundIsPoster:showcaseMode?!!assets.backgroundIsPoster:!!selectedPoster&&selectedBackground===selectedPoster,
-    poster:showcaseMode&&!validShowcase?null:assets.poster,logo:showcaseMode&&!validShowcase?null:assets.logo,
-  }),[mode,bannerTemplate,showcaseMode,showcaseData,validShowcase,media,dims.width,dims.height,movie?.title,movie?.release_date,movie?.genres,description,extra?.classification,label,brand.name,brand.whatsapp,color,deviceEnabled,deviceTitle,deviceBackground,deviceAccent,deviceText,deviceIcons,logoPosition,lighting,posterVisible,assets,selectedPoster,selectedBackground]);
+    label:automaticBanner?(media==="movie"?"NOVO FILME":"NOVA SÉRIE"):label,brand:brand.name,whatsapp:brand.whatsapp,color,
+    logoPosition:automaticBanner?"left":logoPosition,lighting:automaticBanner?"natural":lighting,posterVisible:automaticBanner?true:posterVisible,
+    deviceBanner:mode==="banner"?(automaticBanner?{enabled:true,title:"DISPONÍVEL EM TODOS OS SEUS DISPOSITIVOS",background:"#101521",accent:color,text:"#ffffff",icons:"#e9eef7"}:{enabled:deviceEnabled,title:deviceTitle,background:deviceBackground,accent:deviceAccent,text:deviceText,icons:deviceIcons}):undefined,
+    background:!validAssets||showcaseMode&&!validShowcase?null:assets.background,backgroundIsPoster:!!assets.backgroundIsPoster,
+    poster:!validAssets||showcaseMode&&!validShowcase?null:assets.poster,logo:!validAssets||showcaseMode&&!validShowcase?null:assets.logo,
+  }),[mode,bannerTemplate,showcaseMode,showcaseData,validShowcase,validAssets,automaticBanner,movie?.overview,media,dims.width,dims.height,movie?.title,movie?.release_date,movie?.genres,description,extra?.classification,label,brand.name,brand.whatsapp,color,deviceEnabled,deviceTitle,deviceBackground,deviceAccent,deviceText,deviceIcons,logoPosition,lighting,posterVisible,assets,selectedPoster,selectedBackground]);
   useEffect(()=>{
     if(!canvasRef.current)return;
     const canvas=canvasRef.current,ctx=canvas.getContext("2d",{alpha:false});
@@ -284,7 +289,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
 
   async function downloadStatic(as:"png"|"jpeg"){
     if(bannerTemplate==="showcase"&&(!canShowcase||!validShowcase||loadingAssets)){toast.error("Aguarde a validação administrativa e as imagens oficiais.");return;}
-    if(exporting||!assets.background||!canvasRef.current){toast.error("Escolha uma obra e aguarde as imagens oficiais.");return;}
+    if(exporting||!validAssets||loadingAssets||!canvasRef.current||(automaticBanner&&!brands.isSuccess)){toast.error("Escolha uma obra e aguarde as imagens oficiais.");return;}
     setExporting(true);
     try{
       // A dedicated canvas prevents live video playback from modifying the
@@ -465,7 +470,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
       toast.info("Carregando o MP4. O servidor do arquivo precisa permitir CORS.");
     }catch(error){toast.error(error instanceof Error?error.message:"Link inválido.");}
   }
-  const isReady=!!movie&&!!assets.background&&!loadingAssets&&(bannerTemplate!=="showcase"||validShowcase);
+  const isReady=!!movie&&validAssets&&!loadingAssets&&(!automaticBanner||brands.isSuccess)&&(bannerTemplate!=="showcase"||validShowcase);
   const itemList=((feed.data?.items??[]) as SearchItem[])
     .filter(x=>x.media_type===media&&x.poster_path)
     .slice(0,24);
@@ -482,14 +487,15 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
     ?`https://www.youtube-nocookie.com/embed/${youtubeKey}?playsinline=1&controls=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(typeof window!=="undefined"?window.location.origin:"https://streammonitor.site")}&start=${youtubeClipStart}&end=${youtubeClipEnd}`
     :null;
   const mime=supportedMp4Mime(audio);
-  return <div className="min-h-screen bg-[#050a14] px-3 py-6 text-white sm:px-6 lg:px-8">
-    <div className="mx-auto max-w-[1550px] space-y-6">
+  return <div className="min-h-screen bg-[#050a14] px-3 pb-8 text-white sm:px-6 lg:px-8">
+    <nav aria-label="Navegação da vitrine" className="sticky top-0 z-30 -mx-3 mb-4 flex items-center justify-between gap-3 border-b border-slate-700/80 bg-[#081121]/95 px-3 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"><Link to="/app" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-200 hover:text-white"><ArrowLeft size={18}/> Voltar ao painel</Link><span className="hidden text-xs font-bold uppercase tracking-widest text-blue-300 sm:inline">Stream Monitor · Estúdio criativo</span><Link to="/app" aria-label="Fechar vitrine e voltar ao painel" className="inline-flex items-center gap-2 rounded-xl border border-slate-600 bg-slate-800/90 px-3 py-2 text-sm font-bold hover:border-blue-400 hover:bg-slate-700"><X size={18}/> Fechar</Link></nav>
+    <div className="mx-auto max-w-[1550px] space-y-4">
       <header className="relative overflow-hidden rounded-3xl border border-blue-500/25 bg-gradient-to-r from-[#0b203b] via-[#071526] to-[#08101f] p-6 shadow-xl shadow-blue-950/40 sm:p-8">
         <div className="absolute right-0 top-0 h-64 w-64 rounded-full bg-blue-500/10 blur-3xl"/>
         <div className="relative flex flex-wrap items-start justify-between gap-3">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-400/10 px-3 py-1 text-xs font-bold tracking-wide text-blue-200">
-              <ShieldCheck className="h-4 w-4"/> ADMINISTRADOR · TESTE CONTROLADO
+              <ShieldCheck className="h-4 w-4"/> {mode==="video"?"ADMINISTRADOR · TESTE CONTROLADO":"ESTÚDIO DE ARTES · FILMES E SÉRIES"}
             </span>
             <h1 className="mt-3 flex items-center gap-3 text-3xl font-black sm:text-4xl">
               {mode==="video"?<Clapperboard className="h-9 w-9 text-blue-400"/>:<Film className="h-9 w-9 text-blue-400"/>}
@@ -497,18 +503,18 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
             </h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">
               Artes cinematográficas com fotos oficiais da TMDB, identidade da revenda e conteúdo fiel à obra.
-              {mode==="video"?" Trailer na prévia e exportação MP4 com o vídeo integrado.":" Sem IA gerando fundos, sem players ou elementos de vídeo."}
+              {mode==="video"?" Trailer na prévia e exportação MP4 com o vídeo integrado.":"  Escolha o título, o modelo e a cor. Sua arte será composta automaticamente."}
             </p>
           </div>
           <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-2 text-xs font-bold tracking-wide text-blue-100">
-            {mode==="video"?"APENAS ADMIN · /vitrine-video":"TODOS OS USUÁRIOS · /vitrine-banner"}
+            {mode==="video"?"APENAS ADMIN · /vitrine-video":"GERAÇÃO AUTOMÁTICA · PNG / JPG"}
           </div>
         </div>
       </header>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(370px,510px)_minmax(0,1fr)]">
         <div className="space-y-4">
           <section className={panelClass+" space-y-4"}>
-            <div className="flex items-center gap-2 text-sm font-bold text-blue-200"><Search size={18}/> 1. Filme ou série oficial</div>
+            <div className="flex items-center gap-2 text-sm font-bold text-blue-200"><Search size={18}/> 1. Escolha o filme ou série</div>
             <div className="grid grid-cols-2 gap-2">
               {(["movie","tv"] as const).map(x=><button type="button" key={x}
                 className={"rounded-xl border px-4 py-2 text-sm font-bold "+(media===x?"border-blue-400 bg-blue-600":"border-white/15 bg-white/5")}
@@ -521,18 +527,18 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
               placeholder="Pesquisar títulos na TMDB"/>
             <p className="text-xs text-slate-400">{feed.isLoading?"Consultando TMDB...":"Selecione um título. As imagens serão somente desta obra."}</p>
             {feed.isError&&<p className="text-sm text-amber-300">Não foi possível consultar a TMDB. Verifique a API.</p>}
-            <div className="grid max-h-[320px] grid-cols-3 gap-2 overflow-y-auto pr-1">
+            <div className="grid max-h-[390px] grid-cols-3 gap-3 overflow-y-auto pr-1">
               {itemList.map(item=><button type="button" key={item.media_type+"-"+item.tmdb_id}
                 onClick={()=>{setSelectedId(item.tmdb_id);setBackdropChoice("");}}
                 className={"overflow-hidden rounded-xl border-2 p-1 text-left transition "+(selectedId===item.tmdb_id?"border-blue-400 bg-blue-600/15":"border-white/10 hover:border-blue-400/50")}>
                 <img src={tmdbPath(item.poster_path,"w500")} alt={item.title}
                   className="aspect-[2/3] w-full rounded-lg bg-slate-900 object-contain" loading="lazy"/>
-                <span className="mt-1 block truncate px-1 text-[11px]">{item.title}</span>
+                <span className="mt-1 block truncate px-1 text-[12px] font-medium">{item.title}</span>
               </button>)}
             </div>
             {detail.isLoading&&<p className="text-sm text-sky-300">Carregando sinopse, imagens e vídeos oficiais...</p>}
             {detail.isError&&<p className="text-sm text-amber-300">Dados oficiais indisponíveis para este título.</p>}
-            {!showcaseMode&&extra?.backdrops&&extra.backdrops.length>0&&<div className="space-y-2">
+            {!automaticBanner&&extra?.backdrops&&extra.backdrops.length>0&&<div className="space-y-2">
               <p className="text-xs text-slate-300">Fundo oficial: escolha uma das imagens deste título</p>
               <div className="grid grid-cols-3 gap-2">
                 {extra.backdrops.slice(0,6).map(path=><button type="button" key={path}
@@ -544,8 +550,8 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
             </div>}
           </section>
           <section className={panelClass+" space-y-3"}>
-            <div className="flex items-center gap-2 text-sm font-bold text-blue-200"><Palette size={18}/> 2. Identidade e composição</div>
-            {!showcaseMode&&<><label className="block space-y-1 text-xs text-slate-300">Identidade cadastrada da revenda
+            <div className="flex items-center gap-2 text-sm font-bold text-blue-200"><Palette size={18}/> 2. Modelo e cor</div>
+            {!automaticBanner&&<><label className="block space-y-1 text-xs text-slate-300">Identidade cadastrada da revenda
               <select className={"w-full "+inputClass} value={brandId||brands.data?.currentOwner||""}
                 onChange={e=>{setBrandId(e.target.value);setBrandOverrides({});setLocalLogo("");}}>
                 {brandList.map(x=><option key={x.owner_id} value={x.owner_id}>{x.name}</option>)}
@@ -570,14 +576,16 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
             {mode==="banner"&&<section className="space-y-3 rounded-xl border border-blue-400/30 bg-slate-950/70 p-4">
               <p className="text-sm font-bold text-white">Modelo da arte</p>
               <div className="grid grid-cols-2 gap-2">
-                <Button type="button" variant={bannerTemplate==="classic"?"default":"outline"} onClick={()=>{setBannerTemplate("classic");if(bannerTemplate==="showcase")setFormat("portrait");}}>Clássico</Button>
-                <Button type="button" variant={bannerTemplate==="premium"?"default":"outline"} onClick={()=>{setBannerTemplate("premium");setFormat("portrait");setColor("#4f85ff");}}>Premium</Button>
-                {canShowcase&&<Button type="button" className="col-span-full border-amber-400/40" variant={showcaseMode?"default":"outline"} onClick={()=>{setBannerTemplate("showcase");setFormat("story");setColor("#ef4444");}}>★ Super Destaque · teste admin</Button>}
+                <Button type="button" variant={bannerTemplate==="classic"?"default":"outline"} onClick={()=>{setBannerTemplate("classic");setManualBanner(false);setFormat("portrait");}}>Clássico</Button>
+                <Button type="button" variant={bannerTemplate==="premium"?"default":"outline"} onClick={()=>{setBannerTemplate("premium");setManualBanner(false);setFormat("portrait");}}>Premium</Button>
+                {canShowcase&&<Button type="button" className="col-span-full border-amber-400/40" variant={showcaseMode?"default":"outline"} onClick={()=>{setBannerTemplate("showcase");setManualBanner(false);setFormat("story");setColor("#ef4444");}}>★ Super Destaque · teste admin</Button>}
               </div>
               {showcaseMode&&<p className="text-xs text-amber-300">Apenas escolha a obra e a cor. Capa, fundo, dados, elenco e logo cadastrada são automáticos. Stories 1080 × 1920.</p>}
-              {(bannerTemplate==="premium"||showcaseMode)&&<>{!showcaseMode&&<p className="text-xs text-slate-300">Pôster à esquerda, título, ano, gênero e sinopse à direita. Feed 1080 × 1350.</p>}<div className="flex flex-wrap gap-2">{[["Azul","#4f85ff"],["Roxo","#a855f7"],["Vermelho","#ef4444"],["Dourado","#d69c27"],["Verde","#22c55e"]].map(([name,value])=><button type="button" key={value} aria-pressed={color===value} onClick={()=>setColor(value)} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs text-white" style={{borderColor:color===value?value:"#334155"}}><span className="h-3 w-3 rounded-full" style={{background:value}}/>{name}</button>)}</div></>}
+              {mode==="banner"&&<>{!showcaseMode&&<p className="text-xs text-slate-300">{bannerTemplate==="premium"?"Capa à esquerda · sinopse à direita":"Composição cinematográfica clássica"} · Feed 1080 × 1350.</p>}<div className="flex flex-wrap gap-2">{[["Azul","#4f85ff"],["Roxo","#a855f7"],["Vermelho","#ef4444"],["Dourado","#d69c27"],["Verde","#22c55e"]].map(([name,value])=><button type="button" key={value} aria-pressed={color===value} onClick={()=>setColor(value)} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs text-white" style={{borderColor:color===value?value:"#334155"}}><span className="h-3 w-3 rounded-full" style={{background:value}}/>{name}</button>)}</div></>}
+              {!showcaseMode&&<button type="button" className="text-xs text-slate-400 underline underline-offset-4 hover:text-white" onClick={()=>setManualBanner(v=>!v)}>{manualBanner?"Voltar ao modo automático":"Personalizar manualmente (opcional)"}</button>}
             </section>}
-            {!showcaseMode&&<><div className="grid grid-cols-2 gap-2">
+            {automaticBanner&&<div className="rounded-xl border border-emerald-400/20 bg-emerald-400/5 px-3 py-3 text-xs text-emerald-200"><CheckCircle2 className="mr-2 inline h-4 w-4"/> Composição automática · capa, fundo, sinopse, logo e contato da conta.</div>}
+            {!automaticBanner&&<><div className="grid grid-cols-2 gap-2">
               <label className="space-y-1 text-xs text-slate-300">Etiqueta
                 <select className={"w-full "+inputClass} value={label} onChange={e=>setLabel(e.target.value)}>
                   {labels.map(x=><option key={x}>{x}</option>)}
@@ -787,12 +795,13 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
             <p className="text-[11px] text-slate-500">Registros incluem somente o resultado, formato e tamanho do MP4 exportado no navegador. Nenhum arquivo de vídeo é enviado ao banco.</p>
           </section>}
         </div>
-        <div className="space-y-4 xl:sticky xl:top-4">
+        <div className="space-y-4 xl:sticky xl:top-20">
           <section className={panelClass+" space-y-4"}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-black text-white">Prévia da arte final</h2>
               <span className="rounded-full border border-blue-400/20 bg-blue-500/10 px-3 py-1 text-xs text-blue-200">{dims.width} × {dims.height}</span>
             </div>
+            {mode==="banner"&&<div className="grid grid-cols-2 gap-2"><Button className="bg-blue-600 text-white hover:bg-blue-500" disabled={!isReady||exporting} onClick={()=>void downloadStatic("png")}><ImageIcon size={17} className="mr-2"/>{exporting?"Preparando...":"Baixar PNG"}</Button><Button variant="outline" className="border-slate-600 bg-slate-800 text-white hover:bg-slate-700" disabled={!isReady||exporting} onClick={()=>void downloadStatic("jpeg")}><Download size={17} className="mr-2"/>Baixar JPG</Button></div>}
             <div className="relative mx-auto max-w-[620px] overflow-hidden rounded-xl border border-white/15 bg-slate-950 shadow-2xl shadow-blue-950/50">
               <canvas ref={canvasRef} width={dims.width} height={dims.height}
                 className="block h-auto w-full" aria-label="Prévia cinematográfica com imagens oficiais da TMDB"/>
@@ -822,22 +831,13 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
               }}/>
             {!movie&&<p className="text-center text-sm text-amber-200">Selecione um filme ou uma série para criar a prévia com o fundo oficial.</p>}
             {mode==="video"&&!videoUrl&&<p className="text-center text-xs text-amber-200">O trailer aparece na prévia. Para baixar o post com vídeo, escolha o MP4 ou use um link direto, sem gravar a tela.</p>}
-            <div className="grid gap-2 sm:grid-cols-2">
+            {mode==="video"&&<div className="grid gap-2 sm:grid-cols-2">
               <Button className="bg-blue-600 text-white hover:bg-blue-500" disabled={!isReady||exporting||rendering}
                 onClick={()=>void downloadStatic("png")}>
-                <ImageIcon size={17} className="mr-2"/>{exporting?"Preparando...":mode==="video"?"Banner PNG sem vídeo":"Baixar PNG"}
+                <ImageIcon size={17} className="mr-2"/>{exporting?"Preparando...":"Banner PNG sem vídeo"}
               </Button>
-              {mode==="banner"?<Button className="border border-blue-400/25 bg-blue-900/40 text-white hover:bg-blue-700/40"
-                  disabled={!isReady||exporting}
-                  onClick={()=>void downloadStatic("jpeg")}>
-                  <Download size={17} className="mr-2"/>Baixar JPG
-                </Button>:
-                <Button className="bg-indigo-600 text-white hover:bg-indigo-500"
-                  disabled={!isReady||!videoUrl||!mime||rendering||videoLength<clipStart+clipSeconds-.15}
-                  onClick={()=>void downloadMp4()}>
-                  <Clapperboard size={17} className="mr-2"/>{rendering?"Gerando MP4...":"Gerar MP4"}
-                </Button>}
-            </div>
+              <Button className="bg-indigo-600 text-white hover:bg-indigo-500" disabled={!isReady||!videoUrl||!mime||rendering||videoLength<clipStart+clipSeconds-.15} onClick={()=>void downloadMp4()}><Clapperboard size={17} className="mr-2"/>{rendering?"Gerando MP4...":"Gerar MP4"}</Button>
+            </div>}
             {mode==="video"&&renderProgress.stage&&<div className="space-y-2 rounded-xl border border-blue-400/20 bg-blue-500/5 p-3">
               <div className="flex items-center justify-between text-xs text-blue-100">
                 <span>{renderProgress.stage}</span><span>{renderProgress.percent}%</span>
