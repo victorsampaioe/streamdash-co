@@ -10,7 +10,7 @@ import type { FootballMatch } from "@/lib/vitrine-football.functions";
 import { pickSpotlightMatches, renderFootballSpotlightPoster, SPOTLIGHT_BACKGROUND_ENDPOINT } from "@/components/vitrine/football-player-spotlight-lab";
 import { footballTeamNamePtBR } from "@/lib/vitrine-football-ptbr";
 import { renderCardsPlayerPoster, splitCardsGames } from "@/lib/vitrine-football-cards-poster";
-import { pickCardsFeatured, CARDS_THEMES, cardsColorOf, diaColorOf, themeColorOf } from "@/lib/vitrine-football-cards-player";
+import { pickGoldPlayer, pickCardsFeatured, CARDS_THEMES, cardsColorOf, diaColorOf, themeColorOf } from "@/lib/vitrine-football-cards-player";
 import {groupUfcPreview,renderUfcPremiumPreview} from "@/lib/vitrine-ufc-premium-preview";
 import { renderFootballDiaPoster, renderBasketballSidePoster, renderFootballGoldPoster, splitGoldGames } from "@/lib/vitrine-sports-feature-posters";
 
@@ -135,7 +135,7 @@ function WhatsappArtRender() {
       for (const [i, group] of groups.entries()) {
         if(ufc){images.push(await toJpeg(await renderUfcPremiumPreview({games:group,day:b.day,logo,contact:b.brand.whatsapp||"",images:crest,page:i+1,pages:groups.length})));continue;}
         if (gold) {
-          const { player } = await playerFor(group, "soccer");
+          const player = await pickGoldPlayer(group,matches,{authorization:"WA "+t});
           const look = CARDS_THEMES[themeColorOf(b.theme)];
           images.push(await renderFootballGoldPoster({games:group,day:b.day,accent:"#f5bc38",logo,contact:b.brand.whatsapp||"",crestImages:crest,player,background:look.background,scale:1,format:"image/jpeg"}));
           continue;
