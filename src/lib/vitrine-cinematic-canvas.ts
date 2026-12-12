@@ -447,7 +447,6 @@ function renderShowcaseBanner(ctx:CanvasRenderingContext2D,opt:CinematicOptions)
  let actorEnd=gy+41;
  if(castNames){
    const actorY=gy+54;
-   const castLayout=fullSynopsisLayout(ctx,"Elenco: "+castNames,1038-tx,78,20);
    actorEnd=actorY+drawFullSynopsis(ctx,"Elenco: "+castNames,tx,actorY,1038-tx,78,20,"#e5dce3");
  }
  const synopsisY=Math.max(1125+shift,actorEnd+27),synopsisHeight=1658-(synopsisY+45);
