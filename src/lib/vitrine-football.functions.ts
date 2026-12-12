@@ -279,16 +279,19 @@ export const getVitrineFootballMatches = createServerFn({ method: "POST" })
   .handler(async ({data, context}) => {
     await requirePaidFeature(context);
     if(data.ufcPreview&&data.sport!=="ufc")throw Error("Modalidade inválida.");
+    const localDay=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    const basketTomorrow=data.sport==="basketball"&&data.date!==localDay;
+    if(basketTomorrow)await requireFootballAdmin(context);
     const bearer=getRequest()?.headers.get("authorization")||"";
     const publicKey=process.env.SUPABASE_PUBLISHABLE_KEY||"";
-    return loadVitrineSportMatches({...data,ufcPreview:data.sport==="ufc"},{fixtureHeaders:bearer.startsWith("Bearer ")&&publicKey?{authorization:bearer,apikey:publicKey}:null});
+    return loadVitrineSportMatches({...data,ufcPreview:data.sport==="ufc",basketTomorrow},{fixtureHeaders:bearer.startsWith("Bearer ")&&publicKey?{authorization:bearer,apikey:publicKey}:null});
   });
 
 /** Shared fixture loader: the panel (user session) and the WhatsApp art renderer (signed token). */
-async function loadVitrineSportMatches(data:{date:string;leagues?:string[];refreshTransmissions?:boolean;sport:"football"|"basketball"|"ufc";ufcPreview?:boolean},auth:{fixtureHeaders:Record<string,string>|null}){
+async function loadVitrineSportMatches(data:{date:string;leagues?:string[];refreshTransmissions?:boolean;sport:"football"|"basketball"|"ufc";ufcPreview?:boolean;basketTomorrow?:boolean},auth:{fixtureHeaders:Record<string,string>|null}){
     // Separate providers by sport; never mix fixture lists or research broadcasters.
     const dayInFortaleza=(delta=0)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+delta*86400000));
-    if(data.sport==="basketball"&&data.date!==dayInFortaleza())throw new Error("Os eventos desta modalidade estão disponíveis para hoje.");
+    if(data.sport==="basketball"&&data.date!==dayInFortaleza()&&!(data.basketTomorrow&&data.date===dayInFortaleza(1)))throw new Error("Os eventos desta modalidade estão disponíveis para hoje.");
     if(data.sport==="ufc"&&data.ufcPreview){
       if(data.date!==currentUfcSaturday())throw Error("A agenda UFC está disponível somente para o sábado da semana atual.");
     }else if(![dayInFortaleza(),dayInFortaleza(1)].includes(data.date))throw new Error("A nova API disponibiliza apenas jogos de hoje e amanhã.");
@@ -302,6 +305,8 @@ async function loadVitrineSportMatches(data:{date:string;leagues?:string[];refre
         const url=new URL(FOOTBALL_API_URL);
         // Exact daily basketball endpoint supplied by the provider.
         url.searchParams.set("esporte","basquete");
+        const tomorrowPreview=data.date!==dayInFortaleza();
+        if(tomorrowPreview)url.searchParams.set("data",data.date);
         const response=await fetch(url,{headers:{"x-api-key":key,Accept:"application/json"},redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(15000)});
         if(!response.ok)throw Error("HTTP "+response.status);
         const payload:unknown=await response.json();
@@ -311,7 +316,8 @@ async function loadVitrineSportMatches(data:{date:string;leagues?:string[];refre
         const matches:FootballMatch[]=[];
         let excludedRecords=0;
         for(const [index,row] of items.entries()){
-          const m=apiFixture(row,index,data.date);
+          // Never assign tomorrow to undated records from the daily provider.
+          const m=apiFixture(row,index,tomorrowPreview?"":data.date);
           if(!m){excludedRecords++;continue;}
           const sport=simplify(teamName(pick(row,"esporte","sport","modalidade","categoria")));
           const league=simplify(m.league);
@@ -324,7 +330,7 @@ async function loadVitrineSportMatches(data:{date:string;leagues?:string[];refre
           const homeNba=basketballTeamBadge(m.home,m.league),awayNba=basketballTeamBadge(m.away,m.league);
           matches.push({...m,homeBadge:homeNba||m.homeBadge,awayBadge:awayNba||m.awayBadge,homeBadgeFallback:homeNba&&m.homeBadge!==homeNba?m.homeBadge:undefined,awayBadgeFallback:awayNba&&m.awayBadge!==awayNba?m.awayBadge:undefined,broadcasts:cleanVerifiedBroadcasts(m.broadcasts??[]),playerPhoto:undefined,playerName:undefined});
         }
-        if(items.length&&matches.length===0)throw Error("no_verified_basketball");
+        if(items.length&&matches.length===0&&!tomorrowPreview)throw Error("no_verified_basketball");
         feed={matches,source:"FTWB",sport:"basketball",queriedDate:data.date,checkedAt:new Date().toISOString(),providerRecords:items.length,excludedRecords};
       }catch(error){
         console.warn("[sports-feed] basketball lookup failed",error instanceof Error?error.message:"unknown");
