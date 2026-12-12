@@ -50,31 +50,41 @@ export async function looksHeadOnly(src: string): Promise<boolean> {
  * The worker keeps the choice fixed per game; a head-only cutout is reported once and replaced for everybody. */
 /** Featured game = the most important game of the art that has a good player photo (up to 3 tried). */
 /** A tall transparent render is a candidate for full-body composition, not proof of pose. */
-async function looksLikeFullBody(src:string):Promise<boolean>{
+async function fullBodyAspect(src:string):Promise<number>{
  try{
   const img=new Image();img.src=src;await img.decode();
   const scale=Math.min(1,240/Math.max(img.naturalWidth,img.naturalHeight));
   const c=document.createElement("canvas");c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
-  const ctx=c.getContext("2d",{willReadFrequently:true});if(!ctx)return false;
+  const ctx=c.getContext("2d",{willReadFrequently:true});if(!ctx)return 0;
   ctx.drawImage(img,0,0,c.width,c.height);const pixels=ctx.getImageData(0,0,c.width,c.height).data;
   let x0=c.width,x1=0,y0=c.height,y1=0,count=0;const rows:number[]=[];
   for(let y=0;y<c.height;y++){let n=0;for(let x=0;x<c.width;x++){if(pixels[(y*c.width+x)*4+3]>40){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);n++;count++;}}rows.push(n);}
   const w=x1-x0+1,h=y1-y0+1;
-  if(!count||w<12||h/w<1.65||count/(c.width*c.height)>.93)return false;
+  if(!count||w<12||h/w<1.65||count/(c.width*c.height)>.93)return 0;
   const body=rows.slice(y0,y1+1),max=Math.max(...body);
   const lower=body.slice(Math.floor(h*.76),Math.floor(h*.96));
-  return lower.length>0&&lower.reduce((a,b)=>a+b,0)/lower.length<max*.82;
- }catch{return false;}
+  return lower.length>0&&lower.reduce((a,b)=>a+b,0)/lower.length<max*.82?h/w:0;
+ }catch{return 0;}
 }
 export type PlayerOpts = { sport?: "soccer" | "basketball"; kind?: "cutout" | "render"; fullBody?:boolean };
 export async function pickCardsFeatured(ordered: FootballMatch[], headers: Record<string, string>, opts: PlayerOpts = {}) {
+  if(opts.fullBody){
+    let best:{featured:FootballMatch;player:NonNullable<Awaited<ReturnType<typeof fetchCardsPlayer>>>}|null=null;
+    for(const m of ordered.slice(0,3)){
+      const player=await fetchCardsPlayer(m,headers,opts);
+      if(!player)continue;
+      if(!best||(player.fullBodyAspect??0)>(best.player.fullBodyAspect??0))best={featured:m,player};
+      if((player.fullBodyAspect??0)>=2.35)break;
+    }
+    return best??{featured:ordered[0],player:null};
+  }
   for (const m of ordered.slice(0, 3)) {
     const player = await fetchCardsPlayer(m, headers, opts);
     if (player) return { featured: m, player };
   }
   return { featured: ordered[0], player: null };
 }
-export async function fetchCardsPlayer(match: FootballMatch, headers: Record<string, string>, opts: PlayerOpts = {}): Promise<{ image: string; name: string; team: string } | null> {
+export async function fetchCardsPlayer(match: FootballMatch, headers: Record<string, string>, opts: PlayerOpts = {}): Promise<{ image: string; name: string; team: string; fullBodyAspect?:number } | null> {
   const sport = opts.sport || "soccer", kind = opts.kind || "cutout";
   let reject = "";
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -87,10 +97,11 @@ export async function fetchCardsPlayer(match: FootballMatch, headers: Record<str
       const type = res.headers.get("content-type") || "";
       if (!res.ok || !/^image\//.test(type)) return kind === "render" && !opts.fullBody ? fetchCardsPlayer(match, headers, { sport, kind: "cutout" }) : null;
       const image = await toDataUrl(await res.blob());
-      if(opts.fullBody&&!(await looksLikeFullBody(image)))return null;
+      const aspect=opts.fullBody?await fullBodyAspect(image):undefined;
+      if(opts.fullBody&&!aspect)return null;
       const id = res.headers.get("x-player-id") || "";
       if (id && kind === "cutout" && await looksHeadOnly(image)) { reject = id; continue; }
-      return { image, name: decodeURIComponent(res.headers.get("x-player") || ""), team: "" };
+      return { image, name: decodeURIComponent(res.headers.get("x-player") || ""), team: "",fullBodyAspect:aspect };
     } catch { return null; }
   }
   return null;
