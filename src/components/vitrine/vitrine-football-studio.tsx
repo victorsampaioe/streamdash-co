@@ -17,7 +17,7 @@ import {renderCardsPlayerPoster,splitCardsGames} from "@/lib/vitrine-football-ca
 import {currentUfcSaturday,availableUfcBouts} from "@/lib/vitrine-ufc-weekly";
 import {groupUfcPreview,renderUfcPremiumPreview} from "@/lib/vitrine-ufc-premium-preview";
 import {renderFootballDiaPoster,renderBasketballSidePoster,renderFootballGoldPoster,splitGoldGames} from "@/lib/vitrine-sports-feature-posters";
-import {pickCardsFeatured,CARDS_THEMES,type CardsColor} from "@/lib/vitrine-football-cards-player";
+import {pickGoldPlayer,pickCardsFeatured,CARDS_THEMES,type CardsColor} from "@/lib/vitrine-football-cards-player";
 import {pickSpotlightMatches} from "@/components/vitrine/football-player-spotlight-lab";
 import {vitrineSession} from "@/lib/backend/selected/vitrine-session";
 import {FootballModelGallery,officialLogo,readDataUrl} from "@/components/vitrine/football-model-gallery";
@@ -346,7 +346,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&(!ufcPremium||!!weekSaturday&&games.isSuccess&&sourceMatches.length>0);
   // Scope never crosses account, date, model, color or reseller identity.
   // The group key excludes transient provider metadata for the player models.
-  const viewScope=JSON.stringify({version:goldArt?"gold-premium-v4":ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-premium-v7":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,basketSide,ufcPremium});
+  const viewScope=JSON.stringify({version:goldArt?"gold-premium-v5-photo-fallback":ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-premium-v7":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,basketSide,ufcPremium});
   const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,transparentLogo,logoWarning:logoResult.data?.warning||""});
   const signatureOf=(group:FootballMatch[])=>{
     const inputs=(cardsArt||diaArt||agendaArt)?group.map(m=>({
@@ -403,8 +403,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       const ordered=pickSpotlightMatches(group);
       const candidates=ordered.length?ordered:group;
       const headers=(await vitrineSession()).headers;
-      const chosen=basketSide?await pickCardsFeatured(candidates,headers,{sport:"basketball",kind:"render",fullBody:true}):await pickCardsFeatured(candidates,headers,{sport:agendaArt?"basketball":"soccer"});
-      const player=goldArt&&!chosen.player?(await pickCardsFeatured(candidates,headers,{sport:"soccer",kind:"render"})).player:chosen.player;
+      const player=goldArt?await pickGoldPlayer([...candidates,...group],groups.flat(),headers):basketSide?(await pickCardsFeatured(candidates,headers,{sport:"basketball",kind:"render",fullBody:true})).player:(await pickCardsFeatured(candidates,headers,{sport:"soccer"})).player;
       const look=CARDS_THEMES[cardsColor];
       const opts={games:group,day,accent:look.accent,logo:transparentLogo,contact:brand.contact,crestImages:crestMedia.images,player,
         background:agendaArt?look.basketBackground:look.background,scale:2,format:"image/png" as const};
