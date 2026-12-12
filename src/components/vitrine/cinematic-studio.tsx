@@ -3,7 +3,6 @@ import {Link,useRouteContext} from "@tanstack/react-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
 import {useServerFn} from "@tanstack/react-start";
-import {fetchHasAdminRole} from "@/lib/backend/selected/shell-access";
 import {toast} from "sonner";
 import {
   Film,Clapperboard,Search,Download,Upload,RefreshCw,Play,Pause,
@@ -82,13 +81,11 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   const [selectedId,setSelectedId]=useState<number|null>(null);
   const [format,setFormat]=useState<CinematicFormat>("portrait");
   const [bannerTemplate,setBannerTemplate]=useState<"classic"|"premium"|"showcase">("classic");
-  const adminAccess=useQuery({queryKey:["cinematic-showcase-admin",user.id],queryFn:()=>fetchHasAdminRole(user.id),enabled:mode==="banner",staleTime:30000,retry:1});
-  const canShowcase=adminAccess.isSuccess&&adminAccess.data===true;
+  const canShowcase=mode==="banner"; // PremiumVitrineGate authorizes the route; metadata also checks paid entitlement.
   const showcaseMode=mode==="banner"&&bannerTemplate==="showcase"&&canShowcase;
   const [manualBanner,setManualBanner]=useState(false);
   const automaticBanner=mode==="banner"&&(!manualBanner||showcaseMode);
   const getShowcase=useServerFn(getCinematicShowcaseDetail);
-  useEffect(()=>{if(bannerTemplate==="showcase"&&!canShowcase&&(adminAccess.isError||adminAccess.isSuccess)){setBannerTemplate("classic");setFormat("portrait");}},[bannerTemplate,canShowcase,adminAccess.isError,adminAccess.isSuccess]);
   const qc=useQueryClient();
   const [savingLogo,setSavingLogo]=useState(false);
   const [brandId,setBrandId]=useState("");
@@ -288,7 +285,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   useEffect(()=>()=>{if(readyMp4)URL.revokeObjectURL(readyMp4);},[readyMp4]);
 
   async function downloadStatic(as:"png"|"jpeg"){
-    if(bannerTemplate==="showcase"&&(!canShowcase||!validShowcase||loadingAssets)){toast.error("Aguarde a validação administrativa e as imagens oficiais.");return;}
+    if(bannerTemplate==="showcase"&&(!canShowcase||!validShowcase||loadingAssets)){toast.error("Aguarde as imagens e informações oficiais da obra.");return;}
     if(exporting||!validAssets||loadingAssets||!canvasRef.current||(automaticBanner&&!brands.isSuccess)){toast.error("Escolha uma obra e aguarde as imagens oficiais.");return;}
     setExporting(true);
     try{
@@ -578,7 +575,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
               <div className="grid grid-cols-2 gap-2">
                 {([{id:"classic",name:"Clássico",sub:"Visual cinematográfico",format:"portrait"},{id:"premium",name:"Premium",sub:"Capa e sinopse",format:"portrait"},{id:"showcase",name:"Super Destaque",sub:"Cena, elenco e sinopse",format:"story"}] as const).filter(m=>m.id!=="showcase"||canShowcase).map(m=><button key={m.id} type="button" aria-pressed={bannerTemplate===m.id} onClick={()=>{setBannerTemplate(m.id);setManualBanner(false);setFormat(m.format);if(m.id==="showcase")setColor("#ef4444");}} className={"group flex items-center gap-3 rounded-xl border p-3 text-left transition "+(m.id==="showcase"?"col-span-full ":"")+(bannerTemplate===m.id?"border-blue-400 bg-blue-500/15 ring-1 ring-blue-400/40":"border-slate-700 bg-slate-900/70 hover:border-blue-400/60")}>
                   <span aria-hidden="true" className={"relative h-14 w-10 shrink-0 overflow-hidden rounded-md border border-white/20 "+(m.id==="showcase"?"bg-gradient-to-b from-rose-400 via-rose-900 to-slate-950":"bg-gradient-to-b from-sky-500 via-slate-800 to-slate-950")}><span className="absolute left-1 top-1 h-2 w-5 rounded-sm bg-white/60"/><span className={"absolute rounded-sm border border-white/50 bg-white/25 "+(m.id==="premium"?"bottom-3 left-1 h-7 w-3":m.id==="showcase"?"bottom-4 left-1 h-4 w-3":"left-2 right-2 top-4 h-5")}/><span className="absolute bottom-2 right-1 h-1 w-4 rounded-full bg-white/60"/>{m.id==="showcase"&&<span className="absolute bottom-1 left-1 flex gap-[2px]">{[0,1,2,3].map(i=><span key={i} className="h-1.5 w-1.5 rounded-full bg-amber-200/70"/>)}</span>}</span>
-                  <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-white">{m.name}</span><span className="block text-[11px] text-slate-400">{m.sub}</span>{m.id==="showcase"&&<span className="mt-1 inline-block rounded-full border border-amber-400/30 px-2 text-[10px] font-semibold text-amber-300">Teste admin</span>}</span>{bannerTemplate===m.id&&<CheckCircle2 size={16} className="shrink-0 text-blue-300"/>}
+                  <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-white">{m.name}</span><span className="block text-[11px] text-slate-400">{m.sub}</span>{m.id==="showcase"&&<span className="mt-1 inline-block rounded-full border border-amber-400/30 px-2 text-[10px] font-semibold text-amber-300">Novo modelo</span>}</span>{bannerTemplate===m.id&&<CheckCircle2 size={16} className="shrink-0 text-blue-300"/>}
                 </button>)}
               </div>
               {showcaseMode&&<p className="text-xs text-amber-300">Apenas escolha a obra e a cor. Capa, fundo, dados, rostos dos atores e logo superior automáticos. A arte termina na sinopse. Stories 1080 × 1920.</p>}
