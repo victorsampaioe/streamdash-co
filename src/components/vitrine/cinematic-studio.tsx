@@ -3,6 +3,7 @@ import {useRouteContext} from "@tanstack/react-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {saveGlobalVitrineLogo,refreshGlobalVitrineBrand} from "@/lib/vitrine-global-brand";
 import {useServerFn} from "@tanstack/react-start";
+import {fetchHasAdminRole} from "@/lib/backend/selected/shell-access";
 import {toast} from "sonner";
 import {
   Film,Clapperboard,Search,Download,Upload,RefreshCw,Play,Pause,
@@ -11,7 +12,7 @@ import {
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {getVitrineTmdbFeed} from "@/lib/vitrine-catalog.functions";
-import {getCinematicTmdbDetail,getCinematicBrands,getCinematicBannerDetail,getCinematicBannerBrand,getCinematicRenderControls,saveCinematicRenderControls,recordCinematicRender,type CinematicBrand} from "@/lib/vitrine-cinematic.functions";
+import {getCinematicShowcaseDetail,getCinematicTmdbDetail,getCinematicBrands,getCinematicBannerDetail,getCinematicBannerBrand,getCinematicRenderControls,saveCinematicRenderControls,recordCinematicRender,type CinematicBrand} from "@/lib/vitrine-cinematic.functions";
 import {
   renderCinematic,formatCinematicWhatsApp,cinematicVideoFrameRect,cinematicFormats,type CinematicOptions,
   type CinematicFormat,type CinematicMode
@@ -27,6 +28,7 @@ type SearchItem={
 type StudioAssets={
   background:HTMLImageElement|null;poster:HTMLImageElement|null;
   logo:HTMLImageElement|null;error:string;warning:string;
+  showcaseKey?:string;showcaseMeta?:CinematicOptions["showcase"];backgroundIsPoster?:boolean;
 };
 const brandFallback:CinematicBrand={
   owner_id:"",name:"Minha Revenda",logo_url:"",whatsapp:"",color:"#2563eb",
@@ -79,7 +81,12 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   const [query,setQuery]=useState("");
   const [selectedId,setSelectedId]=useState<number|null>(null);
   const [format,setFormat]=useState<CinematicFormat>("portrait");
-  const [bannerTemplate,setBannerTemplate]=useState<"classic"|"premium">("classic");
+  const [bannerTemplate,setBannerTemplate]=useState<"classic"|"premium"|"showcase">("classic");
+  const adminAccess=useQuery({queryKey:["cinematic-showcase-admin",user.id],queryFn:()=>fetchHasAdminRole(user.id),enabled:mode==="banner",staleTime:30000,retry:1});
+  const canShowcase=adminAccess.isSuccess&&adminAccess.data===true;
+  const showcaseMode=mode==="banner"&&bannerTemplate==="showcase"&&canShowcase;
+  const getShowcase=useServerFn(getCinematicShowcaseDetail);
+  useEffect(()=>{if(bannerTemplate==="showcase"&&!canShowcase&&(adminAccess.isError||adminAccess.isSuccess)){setBannerTemplate("classic");setFormat("portrait");}},[bannerTemplate,canShowcase,adminAccess.isError,adminAccess.isSuccess]);
   const qc=useQueryClient();
   const [savingLogo,setSavingLogo]=useState(false);
   const [brandId,setBrandId]=useState("");
@@ -146,7 +153,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   const selectedBrand=brandList.find(x=>x.owner_id===brandId)
     ??brandList.find(x=>x.owner_id===brands.data?.currentOwner)
     ??brandFallback;
-  const brand={...selectedBrand,...brandOverrides};
+  const brand=showcaseMode?(brandList.find(x=>x.owner_id===brands.data?.currentOwner)??brandFallback):{...selectedBrand,...brandOverrides};
   const ownerId=brand.owner_id||user.id;
   useEffect(()=>{
     if(!usage.data)return;
@@ -165,12 +172,14 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
       :getBannerDetail({data:{media,id:selectedId!}}),
     staleTime:600_000,retry:1,
   });
+  const showcaseDetail=useQuery({queryKey:["cinematic-showcase-detail",user.id,media,selectedId],enabled:showcaseMode&&selectedId!==null,queryFn:()=>getShowcase({data:{media,id:selectedId!}}),staleTime:300000,retry:1});
+  const showcaseData=showcaseDetail.data;
+  const showcaseKey=showcaseMode&&showcaseData?user.id+":"+media+":"+showcaseData.id:"";
   const movie=detail.data?.detail;
   const extra=detail.data?.extras;
-  const selectedBackground=backdropChoice||
-    extra?.backdrops?.[0]||movie?.backdrop_path||movie?.poster_path||"";
-  const selectedPoster=extra?.poster_path||movie?.poster_path||"";
-  const logoSource=localLogo||brand.logo_url||(
+  const selectedBackground=showcaseMode?(showcaseData?.backdrops[0]||showcaseData?.poster||""):(backdropChoice||extra?.backdrops?.[0]||movie?.backdrop_path||movie?.poster_path||"");
+  const selectedPoster=showcaseMode?(showcaseData?.poster||""):(extra?.poster_path||movie?.poster_path||"");
+  const logoSource=(showcaseMode?"":localLogo)||brand.logo_url||(
     mode==="video"&&brand.owner_id===brands.data?.currentOwner?defaultLogo:""
   );
 
@@ -190,7 +199,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   },[brand.color,brandOverrides.color]);
 
   useEffect(()=>{
-    if(!movie)return;
+    if(!movie||(showcaseMode&&!showcaseData))return;
     let cancelled=false;
     setLoadingAssets(true);
     setAssets({background:null,poster:null,logo:null,error:"",warning:""});
@@ -198,12 +207,17 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
       try{
         const bgUrl=tmdbPath(selectedBackground,"original");
         if(!bgUrl)throw new Error("A TMDB não forneceu backdrop nem pôster oficial.");
-        const background=await loadImage(bgUrl);
+        let bgPath=selectedBackground;
+        let background:HTMLImageElement|null=null;
+        for(const path of showcaseMode?[...new Set([...(showcaseData?.backdrops??[]),selectedPoster].filter(Boolean))]:[selectedBackground]){try{background=await loadImage(tmdbPath(path,"original"));bgPath=path;break;}catch{/* Try another image of this same title only. */}}
+        if(!background)throw new Error("Não foi possível carregar a imagem oficial deste título.");
         const poster=selectedPoster?await loadImage(tmdbPath(selectedPoster,"w500")).catch(()=>null):null;
+        if(showcaseMode&&!poster)throw new Error("Capa oficial indisponível para este título.");
         const logo=logoSource?await loadImage(logoSource).then(normalizeCinematicLogoPng).catch(()=>null):null;
+        const showcaseMeta=showcaseMode&&showcaseData?{rating:showcaseData.rating,popularity:showcaseData.popularity,seasons:showcaseData.seasons,episodes:showcaseData.episodes,runtime:showcaseData.runtime,genres:showcaseData.genres,cast:await Promise.all(showcaseData.cast.map(async p=>({name:p.name,character:p.character,photo:p.profile?await loadImage(tmdbPath(p.profile,"w500")).catch(()=>null):null})))}:undefined;
         if(!cancelled)setAssets({
-          background,poster,logo,error:"",
-          warning:logoSource&&!logo?"Não foi possível preparar a logo em PNG. Envie um PNG transparente pelo dispositivo.":"",
+          background,poster,logo,error:"",showcaseKey,showcaseMeta,backgroundIsPoster:!!selectedPoster&&bgPath===selectedPoster,
+          warning:showcaseMode&&bgPath===selectedPoster?"Sem fundo distinto disponível: usando capa desfocada do mesmo título.":logoSource&&!logo?"Não foi possível preparar a logo em PNG. Envie um PNG transparente pelo dispositivo.":"",
         });
       }catch(e){
         if(!cancelled)setAssets({
@@ -214,7 +228,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
       }finally{if(!cancelled)setLoadingAssets(false);}
     })();
     return()=>{cancelled=true;};
-  },[movie?.tmdb_id,selectedBackground,selectedPoster,logoSource]);
+  },[movie?.tmdb_id,selectedBackground,selectedPoster,logoSource,showcaseMode,showcaseData,showcaseKey]);
   useEffect(()=>{
     if(!videoFile){
       setVideoUrl(activeVideoLink);
@@ -234,19 +248,20 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
     setReadyMp4Bytes(0);
   },[movie?.tmdb_id,format,clipSeconds,clipStart,audio,mp4Preset,videoUrl,description,color,lighting,label,logoPosition,posterVisible,brand.name,brand.whatsapp,logoSource]);
 
-  const dims=cinematicFormats[format];
+  const dims=cinematicFormats[showcaseMode?"story":format];
+  const validShowcase=showcaseMode&&!!showcaseKey&&assets.showcaseKey===showcaseKey&&!!assets.showcaseMeta&&!!assets.poster;
   const options=useMemo<Omit<CinematicOptions,"video">>(()=>({
-    mode,width:dims.width,height:dims.height,template:mode==="banner"?bannerTemplate:"classic",mediaType:media,
-    title:movie?.title||"Selecione um filme ou série",
-    overview:description,year:movie?.release_date?.slice(0,4)||"",
+    mode,width:dims.width,height:dims.height,template:mode==="banner"?(showcaseMode?"showcase":bannerTemplate==="premium"?"premium":"classic"):"classic",mediaType:media,showcase:validShowcase?assets.showcaseMeta:undefined,
+    title:(showcaseMode?showcaseData?.title:movie?.title)||"Selecione um filme ou série",
+    overview:showcaseMode?showcaseData?.overview||"":description,year:showcaseMode?showcaseData?.year||"":movie?.release_date?.slice(0,4)||"",
     genre:movie?.genres?.slice(0,2)?.join(" · ")||"",
     classification:extra?.classification||"",
     label,brand:brand.name,whatsapp:brand.whatsapp,color,
     logoPosition,lighting,posterVisible,
     deviceBanner:mode==="banner"?{enabled:deviceEnabled,title:deviceTitle,background:deviceBackground,accent:deviceAccent,text:deviceText,icons:deviceIcons}:undefined,
-    background:assets.background,backgroundIsPoster:!!selectedPoster&&selectedBackground===selectedPoster,
-    poster:assets.poster,logo:assets.logo,
-  }),[mode,bannerTemplate,media,dims.width,dims.height,movie?.title,movie?.release_date,movie?.genres,description,extra?.classification,label,brand.name,brand.whatsapp,color,deviceEnabled,deviceTitle,deviceBackground,deviceAccent,deviceText,deviceIcons,logoPosition,lighting,posterVisible,assets,selectedPoster,selectedBackground]);
+    background:showcaseMode&&!validShowcase?null:assets.background,backgroundIsPoster:showcaseMode?!!assets.backgroundIsPoster:!!selectedPoster&&selectedBackground===selectedPoster,
+    poster:showcaseMode&&!validShowcase?null:assets.poster,logo:showcaseMode&&!validShowcase?null:assets.logo,
+  }),[mode,bannerTemplate,showcaseMode,showcaseData,validShowcase,media,dims.width,dims.height,movie?.title,movie?.release_date,movie?.genres,description,extra?.classification,label,brand.name,brand.whatsapp,color,deviceEnabled,deviceTitle,deviceBackground,deviceAccent,deviceText,deviceIcons,logoPosition,lighting,posterVisible,assets,selectedPoster,selectedBackground]);
   useEffect(()=>{
     if(!canvasRef.current)return;
     const canvas=canvasRef.current,ctx=canvas.getContext("2d",{alpha:false});
@@ -268,6 +283,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   useEffect(()=>()=>{if(readyMp4)URL.revokeObjectURL(readyMp4);},[readyMp4]);
 
   async function downloadStatic(as:"png"|"jpeg"){
+    if(bannerTemplate==="showcase"&&(!canShowcase||!validShowcase||loadingAssets)){toast.error("Aguarde a validação administrativa e as imagens oficiais.");return;}
     if(exporting||!assets.background||!canvasRef.current){toast.error("Escolha uma obra e aguarde as imagens oficiais.");return;}
     setExporting(true);
     try{
@@ -449,7 +465,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
       toast.info("Carregando o MP4. O servidor do arquivo precisa permitir CORS.");
     }catch(error){toast.error(error instanceof Error?error.message:"Link inválido.");}
   }
-  const isReady=!!movie&&!!assets.background&&!loadingAssets;
+  const isReady=!!movie&&!!assets.background&&!loadingAssets&&(bannerTemplate!=="showcase"||validShowcase);
   const itemList=((feed.data?.items??[]) as SearchItem[])
     .filter(x=>x.media_type===media&&x.poster_path)
     .slice(0,24);
@@ -516,7 +532,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
             </div>
             {detail.isLoading&&<p className="text-sm text-sky-300">Carregando sinopse, imagens e vídeos oficiais...</p>}
             {detail.isError&&<p className="text-sm text-amber-300">Dados oficiais indisponíveis para este título.</p>}
-            {extra?.backdrops&&extra.backdrops.length>0&&<div className="space-y-2">
+            {!showcaseMode&&extra?.backdrops&&extra.backdrops.length>0&&<div className="space-y-2">
               <p className="text-xs text-slate-300">Fundo oficial: escolha uma das imagens deste título</p>
               <div className="grid grid-cols-3 gap-2">
                 {extra.backdrops.slice(0,6).map(path=><button type="button" key={path}
@@ -529,7 +545,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
           </section>
           <section className={panelClass+" space-y-3"}>
             <div className="flex items-center gap-2 text-sm font-bold text-blue-200"><Palette size={18}/> 2. Identidade e composição</div>
-            <label className="block space-y-1 text-xs text-slate-300">Identidade cadastrada da revenda
+            {!showcaseMode&&<><label className="block space-y-1 text-xs text-slate-300">Identidade cadastrada da revenda
               <select className={"w-full "+inputClass} value={brandId||brands.data?.currentOwner||""}
                 onChange={e=>{setBrandId(e.target.value);setBrandOverrides({});setLocalLogo("");}}>
                 {brandList.map(x=><option key={x.owner_id} value={x.owner_id}>{x.name}</option>)}
@@ -550,15 +566,18 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
                 className="border-blue-500/20 bg-slate-950 text-xs file:text-blue-200"
                 onChange={e=>uploadLogo(e.target.files?.[0])}/>
             </label>
+            </>}
             {mode==="banner"&&<section className="space-y-3 rounded-xl border border-blue-400/30 bg-slate-950/70 p-4">
               <p className="text-sm font-bold text-white">Modelo da arte</p>
               <div className="grid grid-cols-2 gap-2">
-                <Button type="button" variant={bannerTemplate==="classic"?"default":"outline"} onClick={()=>setBannerTemplate("classic")}>Clássico</Button>
+                <Button type="button" variant={bannerTemplate==="classic"?"default":"outline"} onClick={()=>{setBannerTemplate("classic");setFormat("portrait");}}>Clássico</Button>
                 <Button type="button" variant={bannerTemplate==="premium"?"default":"outline"} onClick={()=>{setBannerTemplate("premium");setFormat("portrait");setColor("#4f85ff");}}>Premium</Button>
+                {canShowcase&&<Button type="button" className="col-span-full border-amber-400/40" variant={showcaseMode?"default":"outline"} onClick={()=>{setBannerTemplate("showcase");setFormat("story");setColor("#ef4444");}}>★ Super Destaque · teste admin</Button>}
               </div>
-              {bannerTemplate==="premium"&&<><p className="text-xs text-slate-300">Pôster à esquerda, título, ano, gênero e sinopse à direita. Feed 1080 × 1350.</p><div className="flex flex-wrap gap-2">{[["Azul","#4f85ff"],["Roxo","#a855f7"],["Vermelho","#ef4444"],["Dourado","#d69c27"],["Verde","#22c55e"]].map(([name,value])=><button type="button" key={value} aria-pressed={color===value} onClick={()=>setColor(value)} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs text-white" style={{borderColor:color===value?value:"#334155"}}><span className="h-3 w-3 rounded-full" style={{background:value}}/>{name}</button>)}</div></>}
+              {showcaseMode&&<p className="text-xs text-amber-300">Apenas escolha a obra e a cor. Capa, fundo, dados, elenco e logo cadastrada são automáticos. Stories 1080 × 1920.</p>}
+              {(bannerTemplate==="premium"||showcaseMode)&&<>{!showcaseMode&&<p className="text-xs text-slate-300">Pôster à esquerda, título, ano, gênero e sinopse à direita. Feed 1080 × 1350.</p>}<div className="flex flex-wrap gap-2">{[["Azul","#4f85ff"],["Roxo","#a855f7"],["Vermelho","#ef4444"],["Dourado","#d69c27"],["Verde","#22c55e"]].map(([name,value])=><button type="button" key={value} aria-pressed={color===value} onClick={()=>setColor(value)} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs text-white" style={{borderColor:color===value?value:"#334155"}}><span className="h-3 w-3 rounded-full" style={{background:value}}/>{name}</button>)}</div></>}
             </section>}
-            <div className="grid grid-cols-2 gap-2">
+            {!showcaseMode&&<><div className="grid grid-cols-2 gap-2">
               <label className="space-y-1 text-xs text-slate-300">Etiqueta
                 <select className={"w-full "+inputClass} value={label} onChange={e=>setLabel(e.target.value)}>
                   {labels.map(x=><option key={x}>{x}</option>)}
@@ -624,6 +643,9 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
               O texto da arte é adaptado automaticamente ao formato Feed ou Stories, sem reticências
               e sem cobrir o vídeo ou o contato. A sinopse original permanece editável aqui.
             </p>
+            </>}
+            {showcaseMode&&showcaseDetail.isError&&<p className="text-xs text-amber-300">Não foi possível consultar os detalhes oficiais exclusivos do modelo.</p>}
+            {showcaseMode&&showcaseDetail.isFetching&&<p className="text-xs text-blue-200">Consultando elenco e imagens oficiais...</p>}
             {loadingAssets&&<p className="flex items-center gap-2 text-xs text-blue-200"><RefreshCw size={15} className="animate-spin"/>Preparando imagens originais...</p>}
             {assets.error&&<p className="text-xs text-amber-300">{assets.error}</p>}
             {assets.warning&&<p className="text-xs text-amber-300">{assets.warning}</p>}
