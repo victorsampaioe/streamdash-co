@@ -330,7 +330,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     if(posterMode==="finished")return selectedFinal&&selectedBadges.visible.length?[selectedBadges.visible]:[];
     if(squareArt&&(!basketballBackground||!games.isSuccess))return []; // Keep the last successful fixtures while a background refresh runs.
     if(squareArt&&games.isSuccess&&sourceMatches.length===0)return [[]] as FootballMatch[][];
-    if(agendaArt)return splitCardsGames(basketSide&&canPreviewTomorrow&&day===tomorrow()?selectedBadges.visible:completeAgenda.visible);
+    if(agendaArt)return splitCardsGames(completeAgenda.visible);
     if(goldArt)return splitGoldGames(selectedBadges.visible);
     if(cardsArt||diaArt)return splitCardsGames(selectedBadges.visible);
     const chunkSize=footballArena?8:basketball?3:todayLayout==="grid"?10:4;
@@ -347,7 +347,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&(!ufcPremium||!!weekSaturday&&games.isSuccess&&sourceMatches.length>0);
   // Scope never crosses account, date, model, color or reseller identity.
   // The group key excludes transient provider metadata for the player models.
-  const viewScope=JSON.stringify({version:goldArt?"gold-premium-v4":ufcPremium?"ufc-premium-weekly-v9":agendaArt?(basketSide?"basket-side-admin-v4-varsity":"basket-agenda-bg-v4"):"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,basketSide,ufcPremium});
+  const viewScope=JSON.stringify({version:goldArt?"gold-premium-v4":ufcPremium?"ufc-premium-weekly-v9":agendaArt?(basketSide?"basket-side-admin-v5-verified":"basket-agenda-bg-v4"):"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,basketSide,ufcPremium});
   const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,transparentLogo,logoWarning:logoResult.data?.warning||""});
   const signatureOf=(group:FootballMatch[])=>{
     const inputs=(cardsArt||diaArt||agendaArt)?group.map(m=>({
@@ -647,7 +647,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     {agendaArt&&canPreviewTomorrow&&<div className="grid grid-cols-2 gap-2"><Button variant={day===today()?"default":"outline"} onClick={()=>setDay(today())}>🏀 Jogos de hoje</Button><Button variant={day===tomorrow()?"default":"outline"} onClick={()=>setDay(tomorrow())}>📅 Jogos de amanhã</Button></div>}
     {agendaArt&&adminAccess.isSuccess&&adminAccess.data===true&&<Card className="space-y-3 border-amber-400/30 p-4"><h2 className="font-bold text-amber-300">Novo design · teste exclusivo admin</h2><p className="text-xs text-muted-foreground">Novo visual neon: jogador de corpo inteiro quando disponível, cards metálicos e arena iluminada. O modelo anterior permanece disponível aos assinantes.</p><div className="grid grid-cols-2 gap-2"><Button variant={basketSide?"default":"outline"} onClick={()=>setBasketPreview(true)}>Agenda Premium</Button><Button variant={!basketSide?"default":"outline"} onClick={()=>setBasketPreview(false)}>Modelo anterior</Button></div></Card>}
     {agendaArt&&<Card className="flex flex-wrap items-center gap-2 p-4" role="group" aria-label="Cor da Agenda de Basquete">
-      <span className="text-sm font-semibold">Cor da Agenda de Basquete:</span><p className="w-full text-xs text-muted-foreground">{day===tomorrow()?"Prévia de amanhã · partidas com data confirmada. Canais ainda não confirmados aparecem como “A definir”.":"Somente jogos de hoje que ainda não começaram, no horário de Brasília."}</p>
+      <span className="text-sm font-semibold">Cor da Agenda de Basquete:</span><p className="w-full text-xs text-muted-foreground">{day===tomorrow()?"Prévia de amanhã · apenas jogos com os dois escudos e canais confirmados.":"Somente jogos de hoje que ainda não começaram, no horário de Brasília."}</p>
       {(Object.keys(CARDS_THEMES) as CardsColor[]).map(c=><button key={c} type="button" aria-pressed={cardsColor===c} onClick={()=>setCardsColor(c)}
         className={"flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm "+(cardsColor===c?"ring-2 ring-offset-1 ring-offset-background":"")}
         style={{borderColor:CARDS_THEMES[c].accent,...(cardsColor===c?{boxShadow:"0 0 0 2px "+CARDS_THEMES[c].accent}:{})}}>
@@ -736,7 +736,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       {games.error instanceof Error?games.error.message:"Não foi possível consultar os jogos de hoje."}
     </Card>}
     {!ufcPremium&&!spotlight&&(!squareArt||footballArena&&!!basketballBackground)&&games.isSuccess&&crestsReady&&posterMode==="today"&&displayCount===0&&<Card className="p-8 text-center">
-      {agendaArt?(day===tomorrow()?"Nenhuma partida com horário de amanhã confirmado pelas fontes consultadas. Atualize os eventos para tentar novamente.":"Nenhum jogo restante hoje com os dois escudos e transmissão confirmada. Os jogos já iniciados ou encerrados não aparecem."):"A fonte de jogos não retornou partidas das competições selecionadas para esta data. Toque em Atualizar eventos para consultar novamente."}
+      {agendaArt?(day===tomorrow()?"Nenhuma partida de amanhã com escudos e transmissão confirmados. Atualize os eventos para consultar novamente.":"Nenhum jogo restante hoje com os dois escudos e transmissão confirmada. Os jogos já iniciados ou encerrados não aparecem."):"A fonte de jogos não retornou partidas das competições selecionadas para esta data. Toque em Atualizar eventos para consultar novamente."}
     </Card>}
     {games.isSuccess&&posterMode==="finished"&&finishedMatches.length>0&&!selectedFinal&&
       <Card className="p-8 text-center text-muted-foreground">
