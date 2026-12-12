@@ -375,44 +375,49 @@ function renderPremiumBanner(ctx:CanvasRenderingContext2D,opt:CinematicOptions){
 }
 
 
-/** Admin Showcase: same official title, distinct scene + cover, 1080x1350. */
+/** Admin Showcase: same official title, distinct scene + cover, 1080x1920. */
 
 function renderShowcaseBanner(ctx:CanvasRenderingContext2D,opt:CinematicOptions){
- const W=1080,H=1350,a=/^#[0-9a-f]{6}$/i.test(opt.color)?opt.color:"#ef4444",data=opt.showcase;
- const light="#f8f7ff",soft="#d5d9e5";ctx.save();ctx.scale(opt.width/W,opt.height/H);ctx.clearRect(0,0,W,H);
- ctx.fillStyle="#111520";ctx.fillRect(0,0,W,H);
- if(opt.background){ctx.save();ctx.beginPath();ctx.rect(0,0,W,750);ctx.clip();if(opt.backgroundIsPoster)ctx.filter="blur(12px)";cover(ctx,opt.background,0,0,W,720);ctx.restore();}
- // Keep the actual scene luminous; fade only around text and the lower information area.
- const shade=ctx.createLinearGradient(0,0,0,750);shade.addColorStop(0,"#070b1a8c");shade.addColorStop(.16,"#080d160d");shade.addColorStop(.45,"#080d1600");shade.addColorStop(.68,"#10152050");shade.addColorStop(.88,"#111520ec");shade.addColorStop(1,"#111520");ctx.fillStyle=shade;ctx.fillRect(0,0,W,750);
- const base=ctx.createLinearGradient(0,670,W,H);base.addColorStop(0,"#111520");base.addColorStop(.55,"#202632");base.addColorStop(1,"#151827");ctx.fillStyle=base;ctx.fillRect(0,750,W,H-750);
- const glow=ctx.createRadialGradient(1030,1050,0,1030,1050,800);glow.addColorStop(0,a+"65");glow.addColorStop(.45,a+"24");glow.addColorStop(1,a+"00");ctx.fillStyle=glow;ctx.fillRect(0,550,W,H-550);
- const rim=ctx.createLinearGradient(0,0,W,0);rim.addColorStop(0,a+"00");rim.addColorStop(.42,a);rim.addColorStop(.6,"#ffffffd0");rim.addColorStop(1,a+"00");ctx.fillStyle=rim;ctx.fillRect(32,20,1016,3);
- // Soft light trails confined to the edge so the reading area remains clear.
- ctx.save();ctx.strokeStyle=a+"45";ctx.lineWidth=2;ctx.shadowColor=a;ctx.shadowBlur=12;for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(710,1350+i*15);ctx.bezierCurveTo(900,1270+i*15,1000,1120+i*15,1100,1130+i*15);ctx.stroke();}ctx.restore();
- const text=(v:string,x:number,y:number,size:number,ink=light,weight=600,max=1000,align:CanvasTextAlign="left",family="Arial, sans-serif")=>{ctx.textAlign=align;ctx.textBaseline="middle";ctx.font=weight+" "+size+"px "+family;ctx.fillStyle=ink;ctx.fillText(v,x,y,max);};
- const glass=(x:number,y:number,w:number,h:number,r:number,stroke="#ffffff35")=>{const g=ctx.createLinearGradient(x,y,x,y+h);g.addColorStop(0,"#252c40cf");g.addColorStop(1,"#111727dc");roundRect(ctx,x,y,w,h,r);ctx.fillStyle=g;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=1.5;ctx.stroke();};
- const pill=(x:number,y:number,w:number,h:number,fill:string,stroke:string)=>{roundRect(ctx,x,y,w,h,h/2);ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=1.5;ctx.stroke();};
- // Header and badge, leaving the hero unobstructed.
- if(opt.logo)contain(ctx,opt.logo,38,32,202,84);else text(opt.brand||"STREAM MONITOR",38,73,29,light,900,204);
- ctx.fillStyle="#ffffff60";ctx.fillRect(253,45,2,58);text("FILMES E SÉRIES",274,62,22,light,800,440);text("QUE CONECTAM EMOÇÕES",274,89,18,soft,500,450);
- ctx.save();ctx.shadowColor=a;ctx.shadowBlur=18;roundRect(ctx,38,137,292,52,26);ctx.fillStyle=a;ctx.fill();ctx.restore();pill(38,137,292,52,a+"e8","#ffffff70");text("★  SUPER DESTAQUE",184,163,23,"#ffffff",900,260,"center");pill(343,137,119,52,"#151827bd","#ffffff60");text(opt.mediaType==="tv"?"SÉRIE":"FILME",402.5,163,23,light,800,100,"center");
- const px=38,py=472,pw=188,ph=282,tx=opt.poster?252:38;
- glass(240,488,802,266,24);
- if(opt.poster){ctx.save();ctx.shadowColor=a;ctx.shadowBlur=26;roundRect(ctx,px,py,pw,ph,17);ctx.fillStyle="#202536";ctx.fill();ctx.shadowBlur=0;ctx.clip();cover(ctx,opt.poster,px,py,pw,ph);ctx.restore();roundRect(ctx,px,py,pw,ph,17);ctx.strokeStyle="#ffffffb0";ctx.lineWidth=2;ctx.stroke();}
- const score=typeof data?.rating==="number"&&data.rating>0&&data.rating<=10,tw=(score?840:1018)-tx-10,title=(opt.title||"Selecione um título").trim();
- let fs=52,lines:string[]=[];for(;fs>=30;fs-=2){ctx.font="800 "+fs+"px Arial, sans-serif";lines=measureSynopsisLines(ctx,title,tw);if(lines.length<=3&&lines.every(l=>ctx.measureText(l).width<=tw))break;}
- const titleLines=lines.slice(0,3);if(lines.length>3)titleLines[2]=titleLines[2].replace(/[.…]+$/,"")+"…";const titleGradient=ctx.createLinearGradient(0,505,0,640);titleGradient.addColorStop(0,"#ffffff");titleGradient.addColorStop(1,"#e3e6f2");ctx.textAlign="left";ctx.textBaseline="middle";ctx.font="800 "+Math.max(30,fs)+"px Arial, sans-serif";ctx.fillStyle=titleGradient;ctx.shadowColor="#0007";ctx.shadowBlur=6;titleLines.forEach((v,i)=>ctx.fillText(v,tx+12,521+i*50,tw));ctx.shadowBlur=0;
- if(score){const cx=947,cy=566,r=59;ctx.lineWidth=9;ctx.strokeStyle="#ffffff22";ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.stroke();ctx.strokeStyle="#43e9b0";ctx.lineCap="round";ctx.shadowColor="#43e9b0";ctx.shadowBlur=12;ctx.beginPath();ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+2*Math.PI*data!.rating!/10);ctx.stroke();ctx.shadowBlur=0;ctx.lineCap="butt";text(Math.round(data!.rating!*10)+"%",cx,560,35,"#72ffcb",900,108,"center");text("NOTA",cx,589,15,light,700,90,"center");}
- const meta=[opt.year,data?.seasons!=null?data.seasons+" temp.":"",data?.episodes!=null?data.episodes+" episódios":"",data?.runtime?data.runtime+" min":"",score?data!.rating!.toFixed(1)+" ★":""].filter(Boolean).join("   ·   ");text(meta,tx+12,665,23,soft,700,1018-tx-12);
- let gx=tx+12;for(const genre of (data?.genres??[]).slice(0,3)){ctx.font="700 20px Arial";const gw=Math.min(1018-gx,ctx.measureText(genre.toUpperCase()).width+34);if(gw<65)break;pill(gx,696,gw,38,"#ffffff0e",a+"99");text(genre.toUpperCase(),gx+gw/2,715,20,light,700,gw-15,"center");gx+=gw+9;}
- const cast=data?.cast??[],pop=data?.popularity,hasPop=typeof pop==="number"&&Number.isFinite(pop);
- const sy=777;ctx.fillStyle=a;roundRect(ctx,39,sy,4,113,2);ctx.fill();text("SINOPSE",54,sy+10,22,light,900,950);ctx.fillStyle=light;ctx.textAlign="left";ctx.textBaseline="top";renderAdaptiveSynopsis(ctx,opt.overview,54,sy+33,980,cast.length||hasPop?84:190,25,22,cast.length||hasPop?3:5);
- let castY=921;
- if(hasPop){const y=908;text("↗  POPULARIDADE",42,y,20,soft,800,310);const g=ctx.createLinearGradient(325,0,790,0);g.addColorStop(0,a+"00");g.addColorStop(.6,a);g.addColorStop(1,"#ffffffb0");ctx.fillStyle=g;roundRect(ctx,325,y-2,465,4,2);ctx.fill();text(pop.toLocaleString("pt-BR",{maximumFractionDigits:1}),1036,y,24,light,900,220,"right");castY=949;}
- if(cast.length){text("ELENCO PRINCIPAL",42,castY,22,light,900,400);ctx.strokeStyle="#ffffff35";ctx.beginPath();ctx.moveTo(311,castY);ctx.lineTo(1037,castY);ctx.stroke();const step=996/cast.length;cast.forEach((p,i)=>{const cx=42+step*(i+.5),cy=castY+65,r=42;ctx.save();ctx.shadowColor=a;ctx.shadowBlur=10;ctx.beginPath();ctx.arc(cx,cy,r+2,0,2*Math.PI);ctx.fillStyle=a;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.clip();ctx.fillStyle="#252b3a";ctx.fillRect(cx-r,cy-r,2*r,2*r);if(p.photo)cover(ctx,p.photo,cx-r,cy-r,2*r,2*r);else text(p.name.split(/\s+/).slice(0,2).map(n=>n[0]).join(""),cx,cy,27,light,800,r*1.8,"center");ctx.restore();text(p.name,cx,castY+124,20,light,800,step-12,"center");if(p.character)text(p.character,cx,castY+148,16,soft,500,step-12,"center");});}
- const fy=1135;glass(38,fy,1004,181,26,a+"a0");ctx.fillStyle=a;roundRect(ctx,38,fy+22,5,137,2);ctx.fill();text("DISPONÍVEL NO",64,fy+39,21,soft,700,440);text("SEU APP FAVORITO",64,fy+72,30,light,900,478);
- const phone=formatCinematicWhatsApp(opt.whatsapp);if(phone){ctx.save();ctx.translate(63,fy+97);ctx.scale(.83,.83);drawContactBadge(ctx,0,0,phone,560,true);ctx.restore();}
- ctx.fillStyle="#ffffff24";ctx.fillRect(600,fy+25,1,131);if(opt.logo)contain(ctx,opt.logo,632,fy+18,376,146);else text(opt.brand||"Minha revenda",819,fy+91,33,light,900,358,"center");
+ const W=1080,H=1920,a=/^#[0-9a-f]{6}$/i.test(opt.color)?opt.color:"#ef4444",gold="#f7d48c",data=opt.showcase;
+ ctx.save();ctx.scale(opt.width/W,opt.height/H);ctx.clearRect(0,0,W,H);
+ ctx.fillStyle="#08070d";ctx.fillRect(0,0,W,H);
+ if(opt.background){ctx.save();ctx.beginPath();ctx.rect(0,0,W,1120);ctx.clip();ctx.filter=opt.backgroundIsPoster?"blur(14px) brightness(1.08)":"brightness(1.08) contrast(1.04) saturate(1.10)";cover(ctx,opt.background,0,0,W,1110);ctx.restore();}
+ const veil=ctx.createLinearGradient(0,0,0,1080);veil.addColorStop(0,"#08070d88");veil.addColorStop(.16,"#08070d08");veil.addColorStop(.49,"#08070d00");veil.addColorStop(.78,"#08070dbb");veil.addColorStop(1,"#08070d");ctx.fillStyle=veil;ctx.fillRect(0,0,W,1080);
+ const tint=ctx.createLinearGradient(0,650,0,H);tint.addColorStop(0,a+"00");tint.addColorStop(.55,a+"24");tint.addColorStop(1,a+"75");ctx.fillStyle=tint;ctx.fillRect(0,650,W,H-650);
+ const glow=ctx.createRadialGradient(970,1620,0,970,1620,900);glow.addColorStop(0,a+"42");glow.addColorStop(1,a+"00");ctx.fillStyle=glow;ctx.fillRect(0,800,W,1120);
+ // Subtle optical flares and warm rim light leave the original scene recognizable.
+ ctx.save();ctx.globalCompositeOperation="screen";
+ for(const [x,y,r,color] of [[1010,360,470,a],[55,645,245,"#ffcf86"],[1080,1735,550,a]] as const){const flare=ctx.createRadialGradient(x,y,0,x,y,r);flare.addColorStop(0,color+"30");flare.addColorStop(.3,color+"13");flare.addColorStop(1,color+"00");ctx.fillStyle=flare;ctx.fillRect(0,0,W,H);}
+ ctx.restore();
+ // Film-like colored ribbons and small deterministic highlights around the edges.
+ ctx.save();for(let i=0;i<4;i++){const beam=ctx.createLinearGradient(0,1600,W,1890);beam.addColorStop(0,a+"00");beam.addColorStop(.42,a+"65");beam.addColorStop(.73,"#ffdc9a55");beam.addColorStop(1,a+"00");ctx.strokeStyle=beam;ctx.lineWidth=i===0?3:1.4;ctx.shadowColor=a;ctx.shadowBlur=i===0?18:7;ctx.beginPath();ctx.moveTo(-45,1810+i*24);ctx.bezierCurveTo(300,1590+i*24,780,2000+i*20,1120,1510+i*28);ctx.stroke();}
+ ctx.shadowBlur=0;for(let i=0;i<28;i++){const x=(i*137+41)%W,y=1120+(i*83)%770;if(x>190&&x<900)continue;ctx.globalAlpha=.12+(i%4)*.045;ctx.fillStyle=i%3===0?"#ffe3b5":a;ctx.beginPath();ctx.arc(x,y,1+(i%4)*.6,0,2*Math.PI);ctx.fill();}ctx.restore();
+ const text=(v:string,x:number,y:number,size:number,ink="#fff",weight=600,max=1000,align:CanvasTextAlign="left",family="Arial, sans-serif")=>{ctx.textAlign=align;ctx.textBaseline="middle";ctx.font=weight+" "+size+"px "+family;ctx.fillStyle=ink;ctx.fillText(v,x,y,max);};
+ const pill=(x:number,y:number,w:number,h:number,fill:string,stroke:string)=>{roundRect(ctx,x,y,w,h,h/2);ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();};
+ if(opt.logo)contain(ctx,opt.logo,42,36,224,100);
+ else text(opt.brand||"STREAM MONITOR",42,86,34,"#fff",900,245);
+ ctx.fillStyle=gold+"88";ctx.fillRect(294,51,2,72);
+ text("FILMES E SÉRIES",317,72,25,"#fff",800,665);text("QUE CONECTAM EMOÇÕES",317,106,23,"#f8e7cf",500,665);
+ ctx.save();ctx.shadowColor=a;ctx.shadowBlur=26;const chip=ctx.createLinearGradient(42,168,366,229);chip.addColorStop(0,a);chip.addColorStop(1,"#381521");roundRect(ctx,42,168,324,61,31);ctx.fillStyle=chip;ctx.fill();ctx.restore();roundRect(ctx,42,168,324,61,31);ctx.strokeStyle="#ffe8bbaa";ctx.lineWidth=2;ctx.stroke();text("★  SUPER DESTAQUE",204,198,25,"#fff",900,290,"center");
+ pill(383,168,155,61,"#08070d99",gold);text(opt.mediaType==="tv"?"SÉRIE":"FILME",460,198,26,"#fff",800,135,"center");
+ const px=42,py=690,pw=268,ph=402;
+ if(opt.poster){ctx.save();ctx.shadowColor=a;ctx.shadowBlur=24;roundRect(ctx,px,py,pw,ph,20);ctx.fillStyle="#101018";ctx.fill();ctx.shadowBlur=0;ctx.clip();cover(ctx,opt.poster,px,py,pw,ph);ctx.restore();roundRect(ctx,px,py,pw,ph,20);const frame=ctx.createLinearGradient(px,py,px+pw,py+ph);frame.addColorStop(0,"#fff3cf");frame.addColorStop(.45,a);frame.addColorStop(1,gold);ctx.strokeStyle=frame;ctx.lineWidth=3;ctx.stroke();}
+ const tx=opt.poster?340:42,score=typeof data?.rating==="number"&&data.rating>0&&data.rating<=10;
+ const titleW=(score?825:1038)-tx-12;
+ ctx.textBaseline="middle";ctx.textAlign="left";ctx.fillStyle="#fff3d3";
+ const title=(opt.title||"Selecione um título").trim();
+ let titleSize=59,lines:string[]=[];
+ for(;titleSize>=34;titleSize-=3){ctx.font="700 "+titleSize+"px Georgia, serif";lines=measureSynopsisLines(ctx,title,titleW);if(lines.length<=3&&lines.every(l=>ctx.measureText(l).width<=titleW))break;}
+ ctx.font="700 "+Math.max(34,titleSize)+"px Georgia, serif";const titleInk=ctx.createLinearGradient(0,700,0,905);titleInk.addColorStop(0,"#fffef5");titleInk.addColorStop(.44,"#ffe6ae");titleInk.addColorStop(.78,"#e4b76c");titleInk.addColorStop(1,"#fff4d8");ctx.fillStyle=titleInk;ctx.shadowColor="#000";ctx.shadowBlur=15;ctx.shadowOffsetY=4;const shown=lines.slice(0,3);if(lines.length>3)shown[2]+="…";shown.forEach((v,i)=>ctx.fillText(v,tx,733+i*66,titleW));ctx.shadowBlur=0;ctx.shadowOffsetY=0;const underline=ctx.createLinearGradient(tx,0,1038,0);underline.addColorStop(0,gold+"00");underline.addColorStop(.45,gold);underline.addColorStop(1,a+"00");ctx.fillStyle=underline;ctx.fillRect(tx,916,1038-tx,2);
+ if(score){const cx=932,cy=797,r=77;ctx.lineWidth=12;ctx.strokeStyle="#ffffff26";ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.stroke();ctx.strokeStyle="#34e58b";ctx.lineCap="round";ctx.shadowColor="#34e58b";ctx.shadowBlur=18;ctx.beginPath();ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+2*Math.PI*data!.rating!/10);ctx.stroke();ctx.shadowBlur=0;ctx.lineCap="butt";text(Math.round(data!.rating!*10)+"%",cx,786,45,"#42ef9a",900,135,"center");text("AVALIAÇÃO",cx,829,17,"#fff",700,140,"center");}
+ const metadata=[opt.year,data?.seasons!=null?data.seasons+" temp.":"",data?.episodes!=null?data.episodes+" episódios":"",data?.runtime?data.runtime+" min":"",score?data!.rating!.toFixed(1)+" ★":""].filter(Boolean).join("  ·  ");
+ text(metadata,tx,944,25,"#f8ebd5",700,1038-tx);
+ let gx=tx,gy=976;for(const genre of data?.genres??[]){ctx.font="700 22px Arial";const pw=Math.min(1038-tx,ctx.measureText(genre.toUpperCase()).width+38);if(gx+pw>1038){gx=tx;gy+=49;}if(gy>1030)break;pill(gx,gy,pw,41,"#08070daa",gold+"99");text(genre.toUpperCase(),gx+pw/2,gy+20,22,"#fff",700,pw-16,"center");gx+=pw+10;}
+ ctx.fillStyle=a;ctx.fillRect(42,1125,4,151);text("SINOPSE",62,1143,26,gold,900,960);
+ ctx.fillStyle="#f4f0ef";ctx.textAlign="left";ctx.textBaseline="top";renderAdaptiveSynopsis(ctx,opt.overview,62,1172,965,126,29,23,4);
+ const popularity=data?.popularity;if(typeof popularity==="number"&&Number.isFinite(popularity)){text("POPULARIDADE",42,1336,23,gold,800,310);text(popularity.toLocaleString("pt-BR",{maximumFractionDigits:1}),1038,1336,28,"#fff",900,200,"right");const bar=ctx.createLinearGradient(360,0,812,0);bar.addColorStop(0,a);bar.addColorStop(1,gold);ctx.fillStyle=bar;roundRect(ctx,360,1330,452,8,4);ctx.fill();text("ÍNDICE TMDB",360,1360,15,"#ffffff99",500,350);}
+ const cast=data?.cast??[];if(cast.length){text("ELENCO PRINCIPAL",42,1416,26,gold,900,480);ctx.strokeStyle=gold+"55";ctx.beginPath();ctx.moveTo(360,1416);ctx.lineTo(1038,1416);ctx.stroke();const step=996/cast.length;cast.forEach((person,i)=>{const cx=42+step*(i+.5),cy=1518,r=Math.min(67,step*.37);ctx.save();ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.clip();ctx.fillStyle="#17131d";ctx.fillRect(cx-r,cy-r,2*r,2*r);if(person.photo)cover(ctx,person.photo,cx-r,cy-r,2*r,2*r);else text(person.name.split(/\s+/).slice(0,2).map(n=>n[0]).join(""),cx,cy,38,gold,800,r*1.8,"center");ctx.restore();ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.shadowColor=a;ctx.shadowBlur=10;ctx.stroke();ctx.shadowBlur=0;text(person.name,cx,1605,23,"#fff",800,step-12,"center");if(person.character)text(person.character,cx,1636,19,"#ffffffb8",500,step-12,"center");});}
+ const fy=1695;ctx.save();ctx.shadowColor=a;ctx.shadowBlur=25;const footer=ctx.createLinearGradient(42,fy,1038,fy+184);footer.addColorStop(0,"#100b16f5");footer.addColorStop(.55,"#08070deb");footer.addColorStop(1,a+"36");roundRect(ctx,42,fy,996,184,30);ctx.fillStyle=footer;ctx.fill();ctx.restore();roundRect(ctx,42,fy,996,184,30);const footerRim=ctx.createLinearGradient(42,fy,1038,fy+184);footerRim.addColorStop(0,gold);footerRim.addColorStop(.5,a);footerRim.addColorStop(1,gold+"aa");ctx.strokeStyle=footerRim;ctx.lineWidth=2.5;ctx.stroke();text("DISPONÍVEL NO",72,fy+46,24,"#fff",600,475);text("SEU APP FAVORITO",72,fy+81,35,gold,900,475);const phone=formatCinematicWhatsApp(opt.whatsapp);if(phone){ctx.save();ctx.translate(72,fy+104);ctx.scale(.8,.8);drawContactBadge(ctx,0,0,phone,550,true);ctx.restore();}if(opt.logo)contain(ctx,opt.logo,610,fy+26,388,132);else text(opt.brand||"Minha revenda",810,fy+94,38,"#fff",900,380,"center");
  ctx.restore();
 }
 
