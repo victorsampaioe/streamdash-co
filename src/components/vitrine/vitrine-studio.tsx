@@ -242,7 +242,7 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
       const identity=await loadVitrineIdentity(authenticatedUser.id);
       setIsMainAdmin(identity.isAdmin);
       const merged:Brand=identity.brand;
-      setBrand(identity.isAdmin?{...adminBrand,logo_url:merged.logo_url.replace(/^\/?favicon\.ico$/i,"")||officialLogoUrl}:merged);
+      setBrand(identity.isAdmin?{...adminBrand,...merged,brand_name:"Stream Monitor",logo_url:merged.logo_url.replace(/^\/?favicon\.ico$/i,"")||officialLogoUrl}:merged);
       return identity.ownerId;
     }, retry:1,
     refetchOnWindowFocus: true,
@@ -605,7 +605,7 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
 
   return <div className="space-y-5 max-w-7xl mx-auto p-3 sm:p-5">
     <nav className="flex flex-wrap items-center gap-2" aria-label="Tipo de vitrine">
-      <Link to="/app" className="mr-auto text-sm text-muted-foreground hover:text-foreground">← Voltar ao painel</Link>
+      <span className="mr-auto text-xs font-semibold text-muted-foreground">Estúdio de filmes e séries</span>
       <Link to="/vitrine-banner" className={`rounded-lg border px-4 py-2 text-sm font-semibold ${mode === "banner" ? "border-blue-500 bg-blue-600 text-white" : "border-border hover:bg-muted"}`}>Vitrine Banner</Link>
       <Link to="/vitrine-ai" className={`rounded-lg border px-4 py-2 text-sm font-semibold ${mode === "ai" ? "border-blue-500 bg-blue-600 text-white" : "border-border hover:bg-muted"}`}>Vitrine IA</Link>
     </nav>
@@ -616,8 +616,9 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
     </Card>
     <div className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)] items-start">
       <div className="space-y-4">
-        <details open className="rounded-xl border border-border/70">
-          <summary className={mode === "ai" ? "hidden" : "cursor-pointer px-4 py-3 font-semibold text-sm"}>Identidade da marca, logo e WhatsApp</summary>
+        <Card className="space-y-2 border-emerald-500/20 p-4"><p className="text-xs font-bold text-emerald-400">Identidade automática</p><div className="flex items-center gap-3">{brand.logo_url&&<img src={brand.logo_url} alt="Logo cadastrada" className="h-12 w-16 object-contain"/>}<div className="min-w-0"><p className="truncate text-sm font-semibold">{brand.brand_name}</p><p className="text-xs text-muted-foreground">{settings.isLoading?"Carregando identidade...":brand.whatsapp||"WhatsApp não cadastrado"}</p></div></div></Card>
+        <details className="rounded-xl border border-border/70">
+          <summary className="cursor-pointer px-4 py-3 font-semibold text-sm">Personalizar identidade e cores (opcional)</summary>
           <Card className="p-4 space-y-3">
           <h2 className="font-bold">{isMainAdmin ? "Identidade oficial · Stream Monitor" : "Identidade da revenda"}</h2>
           <label className="text-sm block">Nome da marca<Input disabled={isMainAdmin} className="mt-1" maxLength={100} value={isMainAdmin ? "Stream Monitor" : brand.brand_name} onChange={e=>setBrand({...brand,brand_name:e.target.value})}/></label>
@@ -642,8 +643,8 @@ export function VitrineStudio({ mode }: { mode: "ai" | "banner" }) {
         </details>
         <Card className="p-4 space-y-3">
           <h2 className="font-bold flex gap-2 items-center"><LayoutTemplate size={18}/> Configurar arte</h2>
-          {mode === "ai" && <label className="text-sm block">Nomes dos servidores no fundo (separe por •)<Input className="mt-1" maxLength={160} placeholder="Ex.: Gold • Diamante • Premium" value={serverNames} onChange={e=>setServerNames(e.target.value)}/></label>}
-          <label className="text-sm block">{mode === "banner" ? "Frase de destaque" : "Título"}<Input className="mt-1" maxLength={100} value={headline} onChange={e=>setHeadline(e.target.value)}/></label>
+          {mode === "ai" && <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-semibold">Personalizar texto (opcional)</summary><label className="mt-3 text-sm block">Nomes dos servidores no fundo (separe por •)<Input className="mt-1" maxLength={160} placeholder="Ex.: Gold • Diamante • Premium" value={serverNames} onChange={e=>setServerNames(e.target.value)}/></label><label className="mt-3 text-sm block">Título<Input className="mt-1" maxLength={100} value={headline} onChange={e=>setHeadline(e.target.value)}/></label></details>}
+          {mode==="banner"&&<label className="text-sm block">Frase de destaque<Input className="mt-1" maxLength={100} value={headline} onChange={e=>setHeadline(e.target.value)}/></label>}
           <div className="grid grid-cols-2 gap-2">
             <Button variant={kind==="movie"?"default":"outline"} onClick={()=>{setKind("movie");setSelected([]);setBannerReady(false);}}><Film className="h-4 w-4 mr-2"/>Filmes</Button>
             <Button variant={kind==="tv"?"default":"outline"} onClick={()=>{setKind("tv");setSelected([]);setBannerReady(false);}}><Tv className="h-4 w-4 mr-2"/>Séries</Button>
