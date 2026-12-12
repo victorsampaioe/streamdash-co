@@ -93,7 +93,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const load = useServerFn(getVitrineFootballMatches);
   const inlineAssets = useServerFn(getVitrineFootballExportImages);
   const sendRegisteredTelegram = useServerFn(sendVitrineFootballToRegisteredTelegram);
-  const [brand, setBrand] = useState<Branding>(()=>{const p=globalBrand.data?.brands?.[0];return p?.owner_id===authenticatedUser.id?{name:p.name,logo:p.logo_url,contact:p.whatsapp,accent:safeColor(p.color)}:fallbackBrand;});
+  const [brand, setBrand] = useState<Branding>(()=>{const p=globalBrand.data?.brands?.find(b=>b.owner_id===authenticatedUser.id);return p?.owner_id===authenticatedUser.id?{name:p.name,logo:p.logo_url,contact:p.whatsapp,accent:safeColor(p.color)}:fallbackBrand;});
 
   // Render PNGs before tapping: iOS Web Share needs an active user gesture.
   const [preparedExports,setPreparedExports]=useState<Record<number,{signature:string;scope:string;file:File;previewUrl:string}>>({});
@@ -145,7 +145,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
 
   const [selectedFinalId,setSelectedFinalId]=useState("");
 
-  useEffect(()=>{const p=globalBrand.data?.brands?.[0];if(p?.owner_id===authenticatedUser.id)setBrand({name:p.name,logo:p.logo_url,contact:p.whatsapp,accent:safeColor(p.color)});},[globalBrand.data,authenticatedUser.id]);
+  useEffect(()=>{const p=globalBrand.data?.brands?.find(b=>b.owner_id===authenticatedUser.id);if(p?.owner_id===authenticatedUser.id)setBrand({name:p.name,logo:p.logo_url,contact:p.whatsapp,accent:safeColor(p.color)});},[globalBrand.data,authenticatedUser.id]);
   // Decode once, as origin-clean pixels. An img tag may display a remote logo
   // even when that host prevents Canvas export. Use the bounded image proxy
   // before falling back to the direct CORS path.
@@ -556,7 +556,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         </span>
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">Vitrine <span className="text-sky-400">{ufc?"UFC":basketball?"Basquete":"Futebol"}</span></h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Escolha os jogos, personalize sua arte e compartilhe com seus clientes.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">Jogos, escudos, horários, logo e contato são preparados automaticamente. Escolha o modelo e compartilhe.</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1"><p className="text-xs text-slate-300">{ufc?(day===tomorrow()?"Eventos de amanhã":day===today()?"Eventos de hoje":"Eventos de "+day.split("-").reverse().join("/")):posterMode==="finished"?"Resultados finais confirmados":day===tomorrow()?"Jogos de amanhã":"Jogos de hoje"}</p>{games.isSuccess&&<p className="text-xs font-semibold text-sky-300">{games.data.fixtureCount} {games.data.fixtureCount===1?(ufc?"luta/evento":"jogo"):(ufc?"lutas/eventos":"jogos")}</p>}{games.isSuccess&&<p className="text-xs text-slate-300">Atualizado: {new Date(games.data.checkedAt).toLocaleString("pt-BR")}</p>}</div>
@@ -586,22 +586,22 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       </div>
     </section>
     <div className="grid grid-cols-3 gap-2" aria-label="Modalidade esportiva">
-      <Button variant={!basketball?"default":"outline"} onClick={()=>{setSport("football");setDay(today());setPosterMode("today");setSelectedFinalId("");}}>⚽ Futebol</Button>
+      <Button variant={sport==="football"?"default":"outline"} onClick={()=>{setSport("football");setDay(today());setPosterMode("today");setSelectedFinalId("");}}>⚽ Futebol</Button>
       <Button variant={sport==="basketball"?"default":"outline"} onClick={()=>{setSport("basketball");setDay(today());setPosterMode("today");setSelectedFinalId("");}}>🏀 Basquete</Button>
       <Button variant={ufc?"default":"outline"} onClick={()=>{setSport("ufc");setDay(today());setPosterMode("today");setSelectedFinalId("");}}>🥊 UFC</Button>
     </div>
     <Card className="space-y-2 p-4">
       <h2 className="font-bold">Identidade padrão da revenda</h2>
       <div className="flex items-center gap-3"><img src={brand.logo} alt="Logo padrão" className="h-12 w-20 object-contain"/><div className="min-w-0 text-xs text-muted-foreground"><p className="font-semibold">{brand.name}</p><p>{brand.contact||"WhatsApp não cadastrado"}</p></div></div>
-      <label className="block text-sm font-semibold">Trocar logo padrão
+      <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-semibold">Personalizar logo (opcional)</summary><label className="mt-2 block text-sm font-semibold">Trocar logo padrão
         <input type="file" accept="image/png,image/jpeg,image/webp" disabled={savingLogo||!globalBrand.isSuccess} className="mt-1 block w-full text-xs" onChange={async e=>{const file=e.target.files?.[0];if(!file||savingLogo)return;setSavingLogo(true);try{const logo=await saveGlobalVitrineLogo(file,authenticatedUser.id);setBrand(b=>({...b,logo}));refreshGlobalVitrineBrand(qc);toast.success("Logo salva para todas as vitrines.");}catch(error){toast.error(error instanceof Error?error.message:"Falha ao salvar logo.");}finally{setSavingLogo(false);}}}/>
       </label>
-      <p className="text-xs text-muted-foreground">PNG, JPG ou WebP até 3 MB. O arquivo será usado em todas as suas artes, banners e vídeos.</p>
+      <p className="text-xs text-muted-foreground">PNG, JPG ou WebP até 3 MB. O arquivo será usado em todas as suas artes, banners e vídeos.</p></details>
       {logoResult.isFetching&&<p role="status" className="text-xs text-muted-foreground">Preparando a logo para exportação…</p>}
       {logoResult.data?.warning&&<p role="alert" className="text-xs text-amber-400">{logoResult.data.warning}</p>}
     </Card>
     {ufc&&<Card className="space-y-2 p-4"><strong>UFC Premium · Agenda da semana</strong><p className="text-sm text-muted-foreground">{weekSaturday?"Sábado, "+weekSaturday.split("-").reverse().join("/")+" · Artes disponíveis quando houver lutas confirmadas.":"Semana encerrada. A próxima consulta começa na segunda-feira."}</p>{games.isSuccess&&sourceMatches.length>0&&<p className="text-xs text-muted-foreground">{sourceMatches.length} lutas · {sourceMatches.find(m=>m.eventVenue)?.eventVenue||"Local a confirmar"}</p>}</Card>}
-    {!basketball&&<div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Tipo de arte de futebol">
+    {!basketball&&!ufc&&<div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Tipo de arte de futebol">
       <Button type="button" role="tab" aria-selected={posterMode==="today"&&day===today()}
         className="h-auto min-h-12 min-w-0 whitespace-normal rounded-xl px-2 py-2 text-center text-xs leading-tight sm:text-sm"
         variant={posterMode==="today"&&day===today()?"default":"outline"}
@@ -621,7 +621,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         🏆 Fim de jogo
       </Button>
     </div>}
-    {!basketball&&posterMode==="today"&&
+    {!basketball&&!ufc&&posterMode==="today"&&
       <Card className="space-y-4 rounded-2xl border-sky-500/20 bg-card/80 p-4 sm:p-5" aria-label="Modelo do banner de jogos do dia">
         <div>
           <h2 className="text-base font-bold">Escolha o modelo da arte</h2>
