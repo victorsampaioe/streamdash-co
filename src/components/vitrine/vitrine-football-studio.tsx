@@ -16,7 +16,7 @@ import {FootballPlayerSpotlightLab} from "@/components/vitrine/football-player-s
 import {renderCardsPlayerPoster,splitCardsGames} from "@/lib/vitrine-football-cards-poster";
 import {currentUfcSaturday,availableUfcBouts} from "@/lib/vitrine-ufc-weekly";
 import {groupUfcPreview,renderUfcPremiumPreview} from "@/lib/vitrine-ufc-premium-preview";
-import {renderFootballDiaPoster,renderBasketballSidePoster,renderFootballGoldPoster,splitGoldGames} from "@/lib/vitrine-sports-feature-posters";
+import {renderFootballDiaPoster,renderBasketballSidePoster,renderFootballGoldPoster,renderFootballChristmasPoster,splitGoldGames} from "@/lib/vitrine-sports-feature-posters";
 import {pickGoldPlayer,pickCardsFeatured,CARDS_THEMES,type CardsColor} from "@/lib/vitrine-football-cards-player";
 import {pickSpotlightMatches} from "@/components/vitrine/football-player-spotlight-lab";
 import {vitrineSession} from "@/lib/backend/selected/vitrine-session";
@@ -117,8 +117,9 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     return ()=>{window.clearInterval(timer);window.removeEventListener("focus",update);};
   },[ufcPremium]);
   const basketball=sport!=="football"; // shared fixed-background arena workflow
-  const [selectedLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia"|"gold">(()=>readPosterPreference(preferenceKey).layout);
-  const todayLayout=selectedLayout; // all customers admitted by PremiumVitrineGate
+  const [selectedLayout,setTodayLayout]=useState<"classic"|"grid"|"arena"|"arena-purple"|"arena-red"|"spotlight"|"cards"|"dia"|"gold"|"christmas">(()=>readPosterPreference(preferenceKey).layout);
+  const canChristmas=adminAccess.isSuccess&&adminAccess.data===true;
+  const todayLayout=selectedLayout==="christmas"&&!canChristmas?"arena":selectedLayout;
   const [posterMode,setPosterMode]=useState<"today"|"finished">(adminPreview?"finished":"today");
   const footballArena=sport==="football"&&posterMode==="today"&&(todayLayout==="arena"||todayLayout==="arena-purple"||todayLayout==="arena-red");
   const spotlight=sport==="football"&&posterMode==="today"&&todayLayout==="spotlight";
@@ -126,12 +127,13 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   // Modelo 8 (futebol "Jogos do Dia") and the basketball "Agenda": front-facing player chosen automatically.
   // Both football Model 8 and basketball Agenda are available behind PremiumVitrineGate.
   const goldArt=sport==="football"&&posterMode==="today"&&todayLayout==="gold";
-  const diaArt=sport==="football"&&posterMode==="today"&&(todayLayout==="dia"||goldArt);
+  const christmasArt=sport==="football"&&posterMode==="today"&&todayLayout==="christmas"&&canChristmas;
+  const diaArt=sport==="football"&&posterMode==="today"&&(todayLayout==="dia"||goldArt||christmasArt);
   const agendaArt=sport==="basketball";
   const basketSide=agendaArt;
   const [basketClock,setBasketClock]=useState(()=>Date.now());
   const [cardsColor,setCardsColor]=useState<CardsColor>(()=>readPosterPreference(preferenceKey).color);
-  useEffect(()=>{savePosterPreference(preferenceKey,selectedLayout,cardsColor);},[preferenceKey,selectedLayout,cardsColor]);
+  useEffect(()=>{if(selectedLayout!=="christmas")savePosterPreference(preferenceKey,selectedLayout,cardsColor);},[preferenceKey,selectedLayout,cardsColor]);
   const arenaTheme=todayLayout==="arena-purple"?"purple":todayLayout==="arena-red"?"red":"blue";
   const arenaLabel=arenaTheme==="purple"?"Modelo 4 · Arena Roxa":arenaTheme==="red"?"Modelo 5 · Arena Vermelha":"Modelo 3 · Arena Premium";
   const squareArt=(basketball&&!agendaArt&&!ufcPremium)||footballArena;
@@ -346,7 +348,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
   const canPrepare=crestsReady&&globalBrand.isSuccess&&logoReady&&!savingLogo&&(!ufcPremium||!!weekSaturday&&games.isSuccess&&sourceMatches.length>0);
   // Scope never crosses account, date, model, color or reseller identity.
   // The group key excludes transient provider metadata for the player models.
-  const viewScope=JSON.stringify({version:goldArt?"gold-premium-v5-photo-fallback":ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-premium-v7":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,basketSide,ufcPremium});
+  const viewScope=JSON.stringify({version:christmasArt?"christmas-admin-v1":goldArt?"gold-premium-v5-photo-fallback":ufcPremium?"ufc-premium-weekly-v9":agendaArt?"basket-agenda-premium-v7":"sports-png-v6",owner:authenticatedUser.id,day,sport,posterMode,todayLayout,cardsColor,accent,brand,selectedFinalId,agendaArt,basketSide,ufcPremium});
   const renderBase=JSON.stringify({viewScope,backgroundIdentity,finalIdentity,transparentLogo,logoWarning:logoResult.data?.warning||""});
   const signatureOf=(group:FootballMatch[])=>{
     const inputs=(cardsArt||diaArt||agendaArt)?group.map(m=>({
@@ -378,6 +380,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
     previewUrls.current=previewUrls.current.filter(url=>{if(live.has(url))return true;URL.revokeObjectURL(url);return false;});
   },[preparedExports]);
   async function createPngFile(index:number):Promise<{file:File}>{
+    if(selectedLayout==="christmas"&&!canChristmas)throw Error("Modelo exclusivo de administrador.");
     if(!globalBrand.isSuccess||!logoReady||savingLogo)throw Error("Aguarde a identidade padrão da revenda.");
     const group=groups[index];
     if(!group||(!squareArt&&!group.length))throw new Error("Nenhum jogo disponível para esta arte.");
@@ -403,14 +406,14 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       const ordered=pickSpotlightMatches(group);
       const candidates=ordered.length?ordered:group;
       const headers=(await vitrineSession()).headers;
-      const player=goldArt?await pickGoldPlayer([...candidates,...group],groups.flat(),headers):basketSide?(await pickCardsFeatured(candidates,headers,{sport:"basketball",kind:"render",fullBody:true})).player:(await pickCardsFeatured(candidates,headers,{sport:"soccer"})).player;
+      const player=(goldArt||christmasArt)?await pickGoldPlayer([...candidates,...group],groups.flat(),headers):basketSide?(await pickCardsFeatured(candidates,headers,{sport:"basketball",kind:"render",fullBody:true})).player:(await pickCardsFeatured(candidates,headers,{sport:"soccer"})).player;
       const look=CARDS_THEMES[cardsColor];
       const opts={games:group,day,accent:look.accent,logo:transparentLogo,contact:brand.contact,crestImages:crestMedia.images,player,
         background:agendaArt?look.basketBackground:look.background,scale:2,format:"image/png" as const};
-      const png=await (goldArt?renderFootballGoldPoster:agendaArt?renderBasketballSidePoster:renderFootballDiaPoster)(opts);
+      const png=await (christmasArt?renderFootballChristmasPoster:goldArt?renderFootballGoldPoster:agendaArt?renderBasketballSidePoster:renderFootballDiaPoster)(opts);
       const bin=atob(png.slice(png.indexOf(",")+1)),bytes=new Uint8Array(bin.length);
       for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
-      return {file:new File([new Blob([bytes],{type:"image/png"})],"stream-monitor-"+(goldArt?"futebol-gold":agendaArt?"basquete-agenda-premium":"futebol-jogos-do-dia")+"-"+day+"-arte-"+(index+1)+(goldArt?"-2160x2700.png":agendaArt?"-2160x2880.png":"-2160x3200.png"),{type:"image/png"})};
+      return {file:new File([new Blob([bytes],{type:"image/png"})],"stream-monitor-"+(christmasArt?"futebol-natal":goldArt?"futebol-gold":agendaArt?"basquete-agenda-premium":"futebol-jogos-do-dia")+"-"+day+"-arte-"+(index+1)+((goldArt||christmasArt)?"-2160x2700.png":agendaArt?"-2160x2880.png":"-2160x3200.png"),{type:"image/png"})};
     }
     const featured=squareArt||posterMode==="finished"?undefined:group.find(match=>!!match.playerPhoto&&validatedPhotos[match.playerPhoto]===true);
     const trustedAsset=async(src:string,label:string)=>{
@@ -574,7 +577,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         <details className="group rounded-xl border border-sky-400/15 bg-slate-950/20 px-3 py-2 text-xs text-slate-300">
           <summary className="cursor-pointer font-semibold text-sky-200">Detalhes da ferramenta</summary>
           <p className="mt-2 leading-relaxed">
-            {ufcPremium?"Agenda UFC da semana, até 4 lutas por arte. PNG em 2160 × 2880 pixels.":spotlight?"Artes individuais dos principais confrontos. PNG em 2160 × 2880 pixels.":cardsArt?"Modelo Cards com Jogador: até 5 jogos por arte, com o craque do jogo principal colocado automaticamente. PNG em 2160 × 3200 pixels.":goldArt?"Modelo 9 Gold · Até 6 jogos por arte. PNG em 2160 × 2700 pixels.":diaArt?"Modelo Jogos do Dia: até 5 jogos por arte, com o jogador do jogo principal de frente e em destaque. PNG em 2160 × 3200 pixels.":agendaArt?"Agenda de Jogos: até 5 jogos por arte, com um jogador do jogo principal. PNG em 2160 × 2880 pixels.":footballArena?"Até 8 jogos por arte. PNG em 3240 × 3546 pixels.":basketball?"Até 3 eventos por arte. PNG em 3240 × 3240 pixels.":posterMode==="finished"
+            {ufcPremium?"Agenda UFC da semana, até 4 lutas por arte. PNG em 2160 × 2880 pixels.":spotlight?"Artes individuais dos principais confrontos. PNG em 2160 × 2880 pixels.":cardsArt?"Modelo Cards com Jogador: até 5 jogos por arte, com o craque do jogo principal colocado automaticamente. PNG em 2160 × 3200 pixels.":christmasArt?"Modelo 10 · Especial de Natal · Até 5 jogos por arte. PNG em 2160 × 2700 pixels.":goldArt?"Modelo 9 Gold · Até 6 jogos por arte. PNG em 2160 × 2700 pixels.":diaArt?"Modelo Jogos do Dia: até 5 jogos por arte, com o jogador do jogo principal de frente e em destaque. PNG em 2160 × 3200 pixels.":agendaArt?"Agenda de Jogos: até 5 jogos por arte, com um jogador do jogo principal. PNG em 2160 × 2880 pixels.":footballArena?"Até 8 jogos por arte. PNG em 3240 × 3546 pixels.":basketball?"Até 3 eventos por arte. PNG em 3240 × 3240 pixels.":posterMode==="finished"
               ?"A arte usa um placar final confirmado e identifica os dois times."
               :todayLayout==="grid"
                 ?"Modelo Grade: até 10 jogos em duas colunas. A arte PNG tem 2160 × 2700 pixels."
@@ -631,7 +634,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
           <h2 className="text-base font-bold">Escolha o modelo da arte</h2>
           <p className="mt-1 text-xs text-muted-foreground">Escolha pelo exemplo da arte. O modelo selecionado não altera os jogos.</p>
         </div>
-        <FootballModelGallery value={todayLayout} allowGold onChange={setTodayLayout}/>
+        <FootballModelGallery value={todayLayout} allowGold allowChristmas={canChristmas} onChange={id=>{if(id!=="christmas"||canChristmas)setTodayLayout(id);}}/>
         {(todayLayout==="cards"||todayLayout==="dia")&&<div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cor do modelo Cards com Jogador">
           <span className="text-sm font-semibold">Cor do fundo:</span>
           {(Object.keys(CARDS_THEMES) as CardsColor[]).map(c=><button key={c} type="button" aria-pressed={cardsColor===c} onClick={()=>setCardsColor(c)}
@@ -745,7 +748,7 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
       {Array.from({length:displayCount},(_,index)=><Card className="min-w-0 overflow-hidden p-3 sm:p-4"
         key={viewScope+":"+index}>
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-          <strong className="text-base">{ufcPremium?`UFC Premium · Arte ${index+1} de ${displayCount}`:agendaArt?`Agenda Premium · Basquete · Arte ${index+1} de ${displayCount}`:squareArt?`${footballArena?arenaLabel:"Modelo Arena"} · Arte ${index+1} de ${displayCount}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":cardsArt?`Modelo 7 · Cards com Jogador · Arte ${index+1} de ${displayCount}`:goldArt?`Modelo 9 · Jogos do Dia Gold · Arte ${index+1} de ${displayCount}`:diaArt?`Modelo 8 · Jogos do Dia · Arte ${index+1} de ${displayCount}`:todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${displayCount}`:`Modelo 1 · Clássico · Arte ${index+1} de ${displayCount}`}</strong>
+          <strong className="text-base">{ufcPremium?`UFC Premium · Arte ${index+1} de ${displayCount}`:agendaArt?`Agenda Premium · Basquete · Arte ${index+1} de ${displayCount}`:squareArt?`${footballArena?arenaLabel:"Modelo Arena"} · Arte ${index+1} de ${displayCount}`:posterMode==="finished"?"🏆 Fim de Jogo · Resultado final":cardsArt?`Modelo 7 · Cards com Jogador · Arte ${index+1} de ${displayCount}`:christmasArt?`Modelo 10 · Especial de Natal · Arte ${index+1} de ${displayCount}`:goldArt?`Modelo 9 · Jogos do Dia Gold · Arte ${index+1} de ${displayCount}`:diaArt?`Modelo 8 · Jogos do Dia · Arte ${index+1} de ${displayCount}`:todayLayout==="grid"?`Modelo 2 · Grade de Jogos · Arte ${index+1} de ${displayCount}`:`Modelo 1 · Clássico · Arte ${index+1} de ${displayCount}`}</strong>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={retrying!==null} onClick={()=>exportPoster(index,"download")}>
               <Download size={16} className="mr-2"/>{readyFile(index)?"Baixar PNG":prepareErrors[index]?"Tentar gerar PNG":"Preparando PNG…"}
@@ -762,12 +765,12 @@ export function VitrineFootballStudio({initialSport="football",adminPreview=fals
         {visiblePreview(index)&&!readyFile(index)&&<p role="status" className="mb-2 text-xs text-sky-300">Atualizando arte… A prévia anterior permanece visível.</p>}
         {visiblePreview(index)?.previewUrl?
           <img src={visiblePreview(index)?.previewUrl}
-            alt={"Prévia exata da Arte "+(index+1)+(ufcPremium?" — PNG 2160 × 2880":footballArena?" — PNG 3240 × 3546":agendaArt?" — PNG 2160 × 2880":basketball?" — PNG 3240 × 3240":(cardsArt||diaArt)&&!goldArt?" — PNG 2160 × 3200":" — PNG 2160 × 2700")}
+            alt={"Prévia exata da Arte "+(index+1)+(ufcPremium?" — PNG 2160 × 2880":footballArena?" — PNG 3240 × 3546":agendaArt?" — PNG 2160 × 2880":basketball?" — PNG 3240 × 3240":(cardsArt||diaArt)&&!goldArt&&!christmasArt?" — PNG 2160 × 3200":" — PNG 2160 × 2700")}
             data-testid="football-png-preview"
             className="mx-auto block h-auto w-full max-w-[550px] rounded-xl"
-            style={{aspectRatio:ufcPremium?"3 / 4":footballArena?"1080 / 1182":agendaArt?"3 / 4":basketball?"1 / 1":(cardsArt||diaArt)&&!goldArt?"1080 / 1600":"4 / 5",objectFit:"contain"}}/>
+            style={{aspectRatio:ufcPremium?"3 / 4":footballArena?"1080 / 1182":agendaArt?"3 / 4":basketball?"1 / 1":(cardsArt||diaArt)&&!goldArt&&!christmasArt?"1080 / 1600":"4 / 5",objectFit:"contain"}}/>
           :<div className="mx-auto flex w-full max-w-[550px] items-center justify-center rounded-xl bg-slate-950/80 px-5 text-center text-sm text-slate-300"
-              style={{aspectRatio:ufcPremium?"3 / 4":footballArena?"1080 / 1182":agendaArt?"3 / 4":basketball?"1 / 1":(cardsArt||diaArt)&&!goldArt?"1080 / 1600":"4 / 5"}}>
+              style={{aspectRatio:ufcPremium?"3 / 4":footballArena?"1080 / 1182":agendaArt?"3 / 4":basketball?"1 / 1":(cardsArt||diaArt)&&!goldArt&&!christmasArt?"1080 / 1600":"4 / 5"}}>
               {prepareErrors[index]?"Não foi possível preparar a prévia. Verifique o erro acima e tente novamente.":"Gerando a mesma imagem de alta resolução usada no download e no Telegram…"}
             </div>}
       </Card>)}
