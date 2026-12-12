@@ -596,8 +596,10 @@ async function basketballBroadcasts(request,env){
  const matches=payload?.matches;
  if(!Array.isArray(matches)||matches.length<1||matches.length>4||matches.some(m=>!m||typeof m.id!=="string"||m.id.length>250||typeof m.home!=="string"||!m.home.trim()||m.home.length>100||typeof m.away!=="string"||!m.away.trim()||m.away.length>100||typeof m.league!=="string"||m.league.length>120||!/^\d{4}-\d{2}-\d{2}$/.test(m.date||"")||!Number.isFinite(Date.parse(m.date+"T12:00:00Z"))))return Response.json({error:"invalid_fixtures"},{status:400});
  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
- if(matches.some(m=>m.date!==today))return Response.json({error:"invalid_date"},{status:400});
- const agenda=await basketDailyAgenda(today);
+ const tomorrow=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+86400000));
+ const day=matches[0].date;
+ if(![today,tomorrow].includes(day)||matches.some(m=>m.date!==day))return Response.json({error:"invalid_date"},{status:400});
+ const agenda=await basketDailyAgenda(day);
  const results=await Promise.all(matches.map(async m=>{
   const key="basketball:broadcast:v2:"+m.date+":"+norm(m.league)+":"+[norm(m.home),norm(m.away)].sort().join(":");
   let cached=null;try{cached=await env.VERIFIED_BROADCASTS.get(key,{type:"json"});}catch{}
