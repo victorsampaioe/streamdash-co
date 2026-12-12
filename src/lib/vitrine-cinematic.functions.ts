@@ -404,7 +404,7 @@ export const getCinematicShowcaseDetail=createServerFn({method:"POST"})
  .middleware([requireSupabaseAuth])
  .inputValidator((input:{media:"movie"|"tv";id:number})=>z.object({media:z.enum(["movie","tv"]),id:z.number().int().positive()}).parse(input))
  .handler(async({context,data})=>{
-   await requireVitrineAdmin(context);
+   await requirePaidFeature(context);
    const {fetchCinematicShowcase}=await import("./tmdb.server");
    return fetchCinematicShowcase(data.media,data.id);
  });
