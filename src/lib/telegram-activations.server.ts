@@ -21,7 +21,7 @@ export type ActivationBotReply = { text: string; keyboard?: Keyboard | ForceRepl
 // selective=false: the selection message is a new message with no mention and no
 // reply-to target, so a selective prompt would never open the Reply UI for the
 // private-chat user.
-export const MAC_FORCE_REPLY: ForceReply = { force_reply: true, selective: false, input_field_placeholder: "Informe o MAC: AA:BB:CC:DD:EE:FF" };
+export const MAC_FORCE_REPLY: ForceReply = { force_reply: true, selective: false, input_field_placeholder: "Digite o MAC ou envie uma foto" };
 /** Text that the user probably meant as a MAC (6 pairs or 12 chars), valid or not. */
 export function looksLikeMacAttempt(text: string): boolean {
   const t = text.trim();
@@ -133,7 +133,7 @@ export async function activationBotCallback(chatId: string | number, data: strin
         + "💰 Valor: <b>" + esc(price(a.priceCents)) + "</b>\n\n"
         + "✅ Este aplicativo exige somente o <b>MAC</b>. Não precisa de KEY.\n"
         + "⚠️ <b>Dados errados não têm estorno.</b>\n\n"
-        + "↩️ <b>Responda a ESTA mensagem apenas com o MAC do dispositivo.</b>\n"
+        + "↩️ <b>Responda a ESTA mensagem com o MAC ou uma foto nítida da tela do dispositivo.</b>\n"
         + "Exemplo: <code>24:FC:E5:0B:03:36</code>\n\n"
         + "APP-ID: " + esc(a.id),
       keyboard: MAC_FORCE_REPLY,
