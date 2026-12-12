@@ -423,3 +423,38 @@ export async function renderFootballGoldPoster(opts: Opts): Promise<string> {
   if(phone){const fs=fitText(ctx,phone,680,51);ctx.font="900 "+fs+"px Arial, sans-serif";const tw=ctx.measureText(phone).width,bw=Math.max(400,Math.min(825,tw+126)),bh=84,bx=(W-bw)/2,by=1249;const badge=ctx.createLinearGradient(0,by,0,by+bh);badge.addColorStop(0,"#21372be8");badge.addColorStop(1,"#080e0ce8");ctx.save();ctx.shadowColor="#000a";ctx.shadowBlur=15;ctx.fillStyle=badge;rr(ctx,bx,by,bw,bh,42);ctx.fill();ctx.strokeStyle="#3b8f61";ctx.lineWidth=2;ctx.stroke();ctx.restore();whatsappBadge(ctx,bx+47,by+bh/2,31);ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.font="900 "+fs+"px Arial, sans-serif";ctx.fillText(phone,bx+89+(bw-110)/2,by+bh/2+1,bw-110);}
   return out(c,opts);
 }
+
+
+/** Admin-only experimental basketball layout. Existing Agenda and WhatsApp stay unchanged. */
+export async function renderBasketballSidePoster(opts:Opts):Promise<string>{
+ const H=HB,{c,ctx,k}=await canvasFor(opts,H),a=/^#[0-9a-f]{6}$/i.test(opts.accent)?opts.accent:"#8b32d5";
+ ctx.fillStyle="#070711";ctx.fillRect(0,0,W,H);
+ const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,"#090811");bg.addColorStop(.52,shade(a,.25));bg.addColorStop(1,"#06060b");ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ const halo=ctx.createRadialGradient(310,480,20,310,480,650);halo.addColorStop(0,a+"80");halo.addColorStop(1,a+"00");ctx.fillStyle=halo;ctx.fillRect(0,0,W,H);
+ ctx.save();ctx.strokeStyle=a+"66";ctx.lineWidth=5;ctx.shadowColor=a;ctx.shadowBlur=22;for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(-50,1070+i*34);ctx.bezierCurveTo(320,1290+i*20,750,430+i*46,1130,340+i*28);ctx.stroke();}ctx.restore();
+ // Anchor the actual player's head at the upper left, rather than centering a tiny full-body cutout.
+ if(opts.player?.image){const img=await decode(opts.player.image).catch(()=>null);if(img){const b=opaqueBox(img);const scale=Math.min(820/b.w,1900/b.h,Math.max(1230/b.h,545/b.w)),dw=b.w*scale,dh=b.h*scale;
+ const layer=document.createElement("canvas");layer.width=W*k;layer.height=H*k;const l=layer.getContext("2d")!;l.scale(k,k);l.imageSmoothingQuality="high";l.drawImage(img,b.x,b.y,b.w,b.h,248-dw/2,65,dw,dh);
+ const fade=l.createLinearGradient(0,1110,0,1360);fade.addColorStop(0,"#0000");fade.addColorStop(1,"#000");l.globalCompositeOperation="destination-out";l.fillStyle=fade;l.fillRect(0,1110,W,H-1110);ctx.drawImage(layer,0,0,W,H);}}
+ const x=475,w=570,cx=x+w/2;
+ const head=(label:string,y:number,size:number,col:string)=>{ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.font='italic 900 '+fitText(ctx,label,w-12,size,"900","italic")+'px Arial,sans-serif';ctx.lineJoin="round";ctx.shadowColor="#000";ctx.shadowBlur=15;ctx.strokeStyle="#fff";ctx.lineWidth=4;ctx.strokeText(label,cx,y,w-12);ctx.fillStyle=col;ctx.fillText(label,cx,y,w-12);ctx.restore();};
+ head("AGENDA DE JOGOS",125,52,"#ffffff");head("BASQUETE",217,111,shade(a,1.3));
+ const {weekday,dayNum}=dayParts(opts.day);ctx.fillStyle="#f4f3f7";rr(ctx,cx-135,268,270,47,23);ctx.fill();ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#17131d";ctx.font="900 26px Arial";ctx.fillText(weekday+" · "+dayNum,cx,292,245);
+ const games=opts.games.slice(0,5),n=games.length,pitch=Math.min(203,Math.floor(990/Math.max(1,n))),top=342+Math.max(0,Math.floor((5-n)*18)),strip=35,h=pitch-strip-13;
+ for(const [i,m] of games.entries()){
+  const y=top+i*pitch;ctx.save();ctx.shadowColor="#000b";ctx.shadowBlur=14;ctx.fillStyle=lightFill(ctx,y,h);rr(ctx,x,y,w,h,13);ctx.fill();ctx.restore();
+  const team=ctx.createLinearGradient(0,y,0,y+h);team.addColorStop(0,shade(a,.75));team.addColorStop(1,shade(a,.43));ctx.fillStyle=team;rr(ctx,x+83,y+3,282,h-6,11);ctx.fill();
+  const [home,away]=await Promise.all([crestOf(m,"home",opts.crestImages),crestOf(m,"away",opts.crestImages)]);
+  const lg=m.leagueBadge?await decode(m.leagueBadge).catch(()=>null):null;
+  if(lg)drawContain(ctx,lg,x+12,y+14,59,h-28);else{ctx.fillStyle="#15131c";ctx.font="900 "+fitText(ctx,leaguePt(m.league).toUpperCase(),68,22)+"px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(leaguePt(m.league).toUpperCase(),x+41,y+h/2,68);}
+  const badge=(img:HTMLImageElement|null,name:string,bx:number)=>{if(img)drawContain(ctx,img,bx,y+11,119,h-22);else{ctx.fillStyle="#fff";ctx.font="900 27px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(name.slice(0,3).toUpperCase(),bx+59,y+h/2);}};
+  badge(home,m.home,x+94);badge(away,m.away,x+235);ctx.fillStyle="#fff";ctx.font="italic 900 28px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("VS",x+224,y+h/2);
+  ctx.fillStyle="#15131c";ctx.font="900 42px Arial";ctx.fillText(timeOf(m),x+467,y+h*.32,180);
+  ctx.fillStyle="#30243e";const ch=fitChannel(ctx,m,184,22);ctx.font="900 "+ch.size+"px Arial";ctx.fillText(ch.text,x+467,y+h*.74,184);
+  ctx.fillStyle=lightFill(ctx,y+h+5,strip);rr(ctx,x,y+h+5,w,strip,7);ctx.fill();const name=(m.home+" X "+m.away).toUpperCase();ctx.fillStyle="#17131c";ctx.font="italic 900 "+fitText(ctx,name,w-22,23,"900","italic")+"px Arial";ctx.fillText(name,cx,y+h+5+strip/2,w-18);
+ }
+ if(opts.logo){const img=await decode(opts.logo).catch(()=>null);if(img){const b=opaqueBox(img),s=Math.min(340/b.w,155/b.h);ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=18;ctx.drawImage(img,b.x,b.y,b.w,b.h,244-b.w*s/2,1140-b.h*s/2,b.w*s,b.h*s);ctx.restore();}}
+ const phone=opts.contact?formatBrazilianWhatsApp(opts.contact):"";if(phone){ctx.font="900 30px Arial";const pw=Math.min(490,ctx.measureText(phone).width+84),px=Math.max(20,244-pw/2);ctx.fillStyle="#05070bdc";rr(ctx,px,1235,pw,63,31);ctx.fill();whatsappBadge(ctx,px+31,1267,21);ctx.textAlign="left";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.fillText(phone,px+61,1267,pw-72);}
+ ctx.fillStyle="#ffffffa0";ctx.textAlign="center";ctx.font="600 17px Arial";ctx.fillText("HORÁRIOS DE BRASÍLIA · PROGRAMAÇÃO SUJEITA A ALTERAÇÕES",W/2,H-25,W-42);
+ return out(c,opts);
+}
