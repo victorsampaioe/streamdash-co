@@ -11,7 +11,7 @@ import {
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {getVitrineTmdbFeed} from "@/lib/vitrine-catalog.functions";
-import {getCinematicShowcaseDetail,getCinematicTmdbDetail,getCinematicBrands,getCinematicBannerDetail,getCinematicBannerBrand,getCinematicRenderControls,saveCinematicRenderControls,recordCinematicRender,type CinematicBrand} from "@/lib/vitrine-cinematic.functions";
+import {getNewsVitrineImage,getCinematicShowcaseDetail,getCinematicTmdbDetail,getCinematicBrands,getCinematicBannerDetail,getCinematicBannerBrand,getCinematicRenderControls,saveCinematicRenderControls,recordCinematicRender,type CinematicBrand} from "@/lib/vitrine-cinematic.functions";
 import {
   renderCinematic,formatCinematicWhatsApp,cinematicVideoFrameRect,cinematicFormats,type CinematicOptions,
   type CinematicFormat,type CinematicMode
@@ -34,7 +34,7 @@ const brandFallback:CinematicBrand={
 };
 const defaultLogo="/__l5e/assets-v1/6c2c6658-faca-42c7-9e11-89b20a23a3dd/logo-official.png";
 const labels=["NOVIDADE","NOVO FILME","NOVA SÉRIE","EM ALTA"] as const;
-function tmdbPath(path:string|null|undefined,size:"original"|"w1280"|"w500"|"w185"="original"){
+function tmdbPath(path:string|null|undefined,size:"original"|"w1280"|"w780"|"w500"|"w342"|"w185"|"w92"="original"){
   if(!path||!/^\/[a-z0-9/_.-]+$/i.test(path))return "";
   return "https://image.tmdb.org/t/p/"+size+path;
 }
@@ -45,8 +45,10 @@ function loadImage(url:string):Promise<HTMLImageElement>{
     }
     const image=new Image();
     if(!url.startsWith("data:"))image.crossOrigin="anonymous";
-    image.onload=()=>image.naturalWidth>0?resolve(image):reject(new Error("Imagem inválida."));
-    image.onerror=()=>reject(new Error("A imagem não carregou ou foi bloqueada pelo servidor."));
+    const cleanup=()=>{clearTimeout(timer);image.onload=null;image.onerror=null;};
+    const timer=setTimeout(()=>{cleanup();image.removeAttribute("src");reject(new Error("Tempo limite ao carregar imagem."));},12000);
+    image.onload=()=>{cleanup();image.naturalWidth>0?resolve(image):reject(new Error("Imagem inválida."));};
+    image.onerror=()=>{cleanup();reject(new Error("A imagem não carregou ou foi bloqueada pelo servidor."));};
     image.src=url;
   });
 }
@@ -67,6 +69,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   const getFeed=useServerFn(getVitrineTmdbFeed);
   const getDetail=useServerFn(getCinematicTmdbDetail);
   const getBannerDetail=useServerFn(getCinematicBannerDetail);
+  const proxyImage=useServerFn(getNewsVitrineImage);
   const getBrands=useServerFn(getCinematicBrands);
   const getBannerBrand=useServerFn(getCinematicBannerBrand);
   const getControls=useServerFn(getCinematicRenderControls);
@@ -106,6 +109,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   const [localLogo,setLocalLogo]=useState("");
   const [assets,setAssets]=useState<StudioAssets>({background:null,poster:null,logo:null,error:"",warning:""});
   const [loadingAssets,setLoadingAssets]=useState(false);
+  const [assetRetry,setAssetRetry]=useState(0);
   const [videoFile,setVideoFile]=useState<File|null>(null);
   const [videoLinkDraft,setVideoLinkDraft]=useState("");
   const [activeVideoLink,setActiveVideoLink]=useState("");
@@ -176,7 +180,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
   const showcaseKey=showcaseMode&&showcaseData?user.id+":"+media+":"+showcaseData.id:"";
   const movie=detail.data?.detail;
   const extra=detail.data?.extras;
-  const selectedPoster=showcaseMode?(showcaseData?.poster||""):(extra?.poster_path||movie?.poster_path||"");
+  const selectedPoster=showcaseMode?(showcaseData?.poster||(movie?.tmdb_id===selectedId&&movie?.media_type===media?(extra?.poster_path||movie?.poster_path):"")||""):(extra?.poster_path||movie?.poster_path||"");
   const autoBackdrops=showcaseMode?(showcaseData?.backdrops??[]):[...(extra?.backdrops??[]),movie?.backdrop_path||""].filter(p=>p&&p!==selectedPoster);
   const selectedBackground=automaticBanner?(autoBackdrops[0]||selectedPoster):(backdropChoice||extra?.backdrops?.[0]||movie?.backdrop_path||movie?.poster_path||"");
   const logoSource=(automaticBanner?"":localLogo)||brand.logo_url||(
@@ -206,16 +210,28 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
     setAssets({background:null,poster:null,logo:null,error:"",warning:""});
     void (async()=>{
       try{
-        const bgUrl=tmdbPath(selectedBackground,"original");
-        if(!bgUrl)throw new Error("A TMDB não forneceu backdrop nem pôster oficial.");
+        // Keep the canvas origin-clean and reduce decoded image memory on mobile.
+        const mobile=window.matchMedia("(max-width: 768px), (pointer: coarse)").matches;
+        type Size=Parameters<typeof tmdbPath>[1];
+        const official=async(path:string,sizes:NonNullable<Size>[],proxySize?:NonNullable<Size>)=>{
+          for(const size of sizes){if(cancelled)return null;const url=tmdbPath(path,size);if(!url)continue;try{return await loadImage(url);}catch{/* Retry the same official image at another resolution. */}}
+          if(!cancelled&&proxySize&&mode==="banner"){try{const url=tmdbPath(path,proxySize);if(url){const result=await proxyImage({data:{url}});if(result.image&&!cancelled)return await loadImage(result.image);}}catch{/* Existing authenticated, size-limited image proxy. */}}
+          return null;
+        };
+        const poster=selectedPoster?await official(selectedPoster,mobile?["w342","w500"]:["w500","w342"],"w500"):null;
+        if(cancelled)return;
+        if(showcaseMode&&!poster)throw new Error(selectedPoster?"Não foi possível carregar a capa oficial. Tente novamente.":"A fonte não disponibilizou uma capa oficial para este título.");
         let bgPath=selectedBackground;
         let background:HTMLImageElement|null=null;
-        for(const path of automaticBanner?[...new Set([...autoBackdrops,selectedPoster].filter(Boolean))]:[selectedBackground]){try{background=await loadImage(tmdbPath(path,"original"));bgPath=path;break;}catch{/* Try another image of this same title only. */}}
-        if(!background)throw new Error("Não foi possível carregar a imagem oficial deste título.");
-        const poster=selectedPoster?await loadImage(tmdbPath(selectedPoster,"w500")).catch(()=>null):null;
-        if(showcaseMode&&!poster)throw new Error("Capa oficial indisponível para este título.");
+        for(const path of automaticBanner?[...new Set([...autoBackdrops,selectedPoster].filter(Boolean))]:[selectedBackground]){
+          if(cancelled)return;
+          background=path===selectedPoster&&poster?poster:await official(path,path===selectedPoster?["w500","w342"]:mobile?["w1280","w780"]:["original","w1280"],path===selectedPoster?"w500":"w780");
+          if(background){bgPath=path;break;}
+        }
+        if(cancelled)return;
+        if(!background)throw new Error("Não foi possível carregar a imagem oficial deste título. Tente novamente.");
         const logo=logoSource?await loadImage(logoSource).then(normalizeCinematicLogoPng).catch(()=>null):null;
-        const showcaseMeta=showcaseMode&&showcaseData?{rating:showcaseData.rating,popularity:showcaseData.popularity,seasons:showcaseData.seasons,episodes:showcaseData.episodes,runtime:showcaseData.runtime,genres:showcaseData.genres,cast:await Promise.all(showcaseData.cast.map(async p=>({name:p.name,character:p.character,photo:p.profile?await loadImage(tmdbPath(p.profile,"w185")).catch(()=>null):null})))}:undefined;
+        const showcaseMeta=showcaseMode&&showcaseData?{rating:showcaseData.rating,popularity:showcaseData.popularity,seasons:showcaseData.seasons,episodes:showcaseData.episodes,runtime:showcaseData.runtime,genres:showcaseData.genres,cast:await Promise.all(showcaseData.cast.map(async p=>({name:p.name,character:p.character,photo:p.profile?await official(p.profile,mobile?["w185","w92"]:["w185"]):null})))}:undefined;
         if(!cancelled)setAssets({
           background,poster,logo,error:"",assetKey,showcaseKey,showcaseMeta,backgroundIsPoster:!!selectedPoster&&bgPath===selectedPoster,
           warning:automaticBanner&&bgPath===selectedPoster?"Sem fundo distinto disponível: usando a capa do mesmo título.":logoSource&&!logo?"Não foi possível preparar a logo em PNG. Envie um PNG transparente pelo dispositivo.":"",
@@ -229,7 +245,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
       }finally{if(!cancelled)setLoadingAssets(false);}
     })();
     return()=>{cancelled=true;};
-  },[assetKey,showcaseMode,showcaseData,showcaseKey]);
+  },[assetKey,showcaseMode,showcaseData,showcaseKey,assetRetry]);
   useEffect(()=>{
     if(!videoFile){
       setVideoUrl(activeVideoLink);
@@ -654,7 +670,7 @@ export function CinematicStudio({mode}:{mode:CinematicMode}){
             {showcaseMode&&showcaseDetail.isError&&<p className="text-xs text-amber-300">Não foi possível consultar os detalhes oficiais exclusivos do modelo.</p>}
             {showcaseMode&&showcaseDetail.isFetching&&<p className="text-xs text-blue-200">Consultando elenco e imagens oficiais...</p>}
             {loadingAssets&&<p className="flex items-center gap-2 text-xs text-blue-200"><RefreshCw size={15} className="animate-spin"/>Preparando imagens originais...</p>}
-            {assets.error&&<p className="text-xs text-amber-300">{assets.error}</p>}
+            {assets.error&&<div role="alert" className="space-y-2 rounded-lg border border-amber-400/30 p-3 text-xs text-amber-300"><p>{assets.error}</p><Button type="button" variant="outline" size="sm" disabled={loadingAssets} onClick={()=>setAssetRetry(v=>v+1)}><RefreshCw size={14} className="mr-2"/>Tentar carregar novamente</Button></div>}
             {assets.warning&&<p className="text-xs text-amber-300">{assets.warning}</p>}
             <details className="rounded-lg border border-white/10 bg-slate-950/45 p-3 text-[11px] text-slate-400">
               <summary className="cursor-pointer text-slate-300">Informações da fonte do catálogo</summary>
