@@ -163,6 +163,31 @@ function measureSynopsisLines(
   if(current)lines.push(current);
   return lines;
 }
+/** Fit the entire original synopsis in the available area, without shortening it. */
+function fullSynopsisLayout(ctx:CanvasRenderingContext2D,source:string,width:number,height:number,preferred:number){
+  const value=source.trim()||"Sinopse não disponível.";
+  const measure=(size:number)=>{
+    ctx.font="500 "+size+"px Arial, Helvetica, sans-serif";
+    const lines=measureSynopsisLines(ctx,value,width);
+    // Split unusually long unbroken words only where necessary to preserve every character.
+    const fitted:string[]=[];
+    for(const line of lines){
+      if(ctx.measureText(line).width<=width){fitted.push(line);continue;}
+      let part="";for(const ch of Array.from(line)){if(part&&ctx.measureText(part+ch).width>width){fitted.push(part);part=ch;}else part+=ch;}if(part)fitted.push(part);
+    }
+    const lineHeight=size*1.34;return {lines:fitted,size,lineHeight,height:fitted.length*lineHeight};
+  };
+  let lo=1,hi=preferred,chosen=measure(1);
+  for(let i=0;i<16;i++){const size=(lo+hi)/2,layout=measure(size);if(layout.height<=height){lo=size;chosen=layout;}else hi=size;}
+  const ideal=measure(preferred);return ideal.height<=height?ideal:chosen;
+}
+function drawFullSynopsis(ctx:CanvasRenderingContext2D,source:string,x:number,y:number,width:number,height:number,preferred:number,ink:string){
+  const layout=fullSynopsisLayout(ctx,source,width,height,preferred);
+  ctx.font="500 "+layout.size+"px Arial, Helvetica, sans-serif";ctx.textAlign="left";ctx.textBaseline="top";ctx.fillStyle=ink;
+  layout.lines.forEach((line,i)=>ctx.fillText(line,x,y+i*layout.lineHeight,width));
+  return layout.height;
+}
+
 function renderAdaptiveSynopsis(
   ctx:CanvasRenderingContext2D,source:string,x:number,y:number,width:number,
   availableHeight:number,preferredSize:number,minimumSize:number,maxLines:number,
@@ -350,17 +375,19 @@ function renderPremiumBanner(ctx:CanvasRenderingContext2D,opt:CinematicOptions){
   ctx.save();roundRect(ctx,px,py,pw,ph,18);ctx.clip();if(opt.poster)cover(ctx,opt.poster,px,py,pw,ph);else if(bg)cover(ctx,bg,px,py,pw,ph);ctx.restore();
   ctx.strokeStyle=gold;ctx.lineWidth=3;roundRect(ctx,px,py,pw,ph,18);ctx.stroke();
   const x=565,max=470;
-  pill(x,314,174,46,gold,gold);text(opt.mediaType==="tv"?"SÉRIE":"FILME",x+30,337,24,"#121624",900,112);
+  const longSynopsis=fullSynopsisLayout(ctx,opt.overview,max,320,25).size<24.5;
+  const lift=longSynopsis?92:0;
+  pill(x,314-lift,174,46,gold,gold);text(opt.mediaType==="tv"?"SÉRIE":"FILME",x+30,337-lift,24,"#121624",900,112);
   let titleSize=55;let titleLines=lines(opt.title.toUpperCase(),max,titleSize,900,3);
   if(titleLines.length>=3){titleSize=46;titleLines=lines(opt.title.toUpperCase(),max,titleSize,900,3);}
-  titleLines.forEach((l,i)=>text(l,x,420+i*(titleSize+8),titleSize,"#fff",900,max));
-  const metaY=Math.max(610,440+titleLines.length*(titleSize+8));
+  titleLines.forEach((l,i)=>text(l,x,420-lift+i*(titleSize+8),titleSize,"#fff",900,max));
+  const metaY=Math.max(610,440+titleLines.length*(titleSize+8))-lift;
   if(opt.year){pill(x,metaY,122,48,"#0c1626",gold);text(opt.year,x+20,metaY+24,29,"#fff",900,84);}
   text(opt.genre.toUpperCase(),opt.year?x+142:x,metaY+24,20,gold,800,opt.year?max-142:max);
   ctx.strokeStyle=gold+"88";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,metaY+80);ctx.lineTo(1040,metaY+80);ctx.stroke();
   text("SINOPSE",x,metaY+119,29,gold,900,max);
-  const sy=metaY+166,step=32,maxLines=Math.max(2,Math.floor((1055-sy)/step));
-  lines(opt.overview||"Sinopse não disponível.",max,25,500,maxLines).forEach((l,i)=>text(l,x,sy+i*step,25,"#f1f4ff",500,max));
+  const sy=metaY+153;
+  drawFullSynopsis(ctx,opt.overview,x,sy,max,1093-sy,25,"#f1f4ff");
   ctx.strokeStyle=gold+"b0";ctx.beginPath();ctx.moveTo(40,1122);ctx.lineTo(1040,1122);ctx.stroke();
   text("DISPONÍVEL NO NOSSO APP",45,1163,32,gold,900,620);
   text("Filmes e séries para assistir onde quiser.",45,1203,24,"#f2f6ff",500,620);
@@ -380,9 +407,12 @@ function renderPremiumBanner(ctx:CanvasRenderingContext2D,opt:CinematicOptions){
 function renderShowcaseBanner(ctx:CanvasRenderingContext2D,opt:CinematicOptions){
  const W=1080,H=1920,a=/^#[0-9a-f]{6}$/i.test(opt.color)?opt.color:"#ef4444",gold="#f7d48c",data=opt.showcase;
  ctx.save();ctx.scale(opt.width/W,opt.height/H);ctx.clearRect(0,0,W,H);
+ // A short synopsis leaves more room for the original scene; long text gets the extra space instead.
+ const ideal=fullSynopsisLayout(ctx,opt.overview,965,5000,29);
+ const shift=Math.max(0,Math.min(265,Math.floor(465-ideal.height-78)));
  ctx.fillStyle="#08070d";ctx.fillRect(0,0,W,H);
- if(opt.background){ctx.save();ctx.beginPath();ctx.rect(0,0,W,1120);ctx.clip();ctx.filter=opt.backgroundIsPoster?"blur(14px) brightness(1.08)":"brightness(1.08) contrast(1.04) saturate(1.10)";cover(ctx,opt.background,0,0,W,1110);ctx.restore();}
- const veil=ctx.createLinearGradient(0,0,0,1110);veil.addColorStop(0,"#08070d88");veil.addColorStop(.16,"#08070d08");veil.addColorStop(.49,"#08070d00");veil.addColorStop(.78,"#08070dbb");veil.addColorStop(1,"#08070d");ctx.fillStyle=veil;ctx.fillRect(0,0,W,1110);
+ if(opt.background){ctx.save();ctx.beginPath();ctx.rect(0,0,W,1120+shift);ctx.clip();ctx.filter=opt.backgroundIsPoster?"blur(14px) brightness(1.08)":"brightness(1.08) contrast(1.04) saturate(1.10)";cover(ctx,opt.background,0,0,W,1110+shift);ctx.restore();}
+ const veil=ctx.createLinearGradient(0,0,0,1110+shift);veil.addColorStop(0,"#08070d88");veil.addColorStop(.16,"#08070d08");veil.addColorStop(.49,"#08070d00");veil.addColorStop(.78,"#08070dbb");veil.addColorStop(1,"#08070d");ctx.fillStyle=veil;ctx.fillRect(0,0,W,1110+shift);
  const tint=ctx.createLinearGradient(0,650,0,H);tint.addColorStop(0,a+"00");tint.addColorStop(.55,a+"24");tint.addColorStop(1,a+"75");ctx.fillStyle=tint;ctx.fillRect(0,650,W,H-650);
  const glow=ctx.createRadialGradient(970,1620,0,970,1620,900);glow.addColorStop(0,a+"42");glow.addColorStop(1,a+"00");ctx.fillStyle=glow;ctx.fillRect(0,800,W,1120);
  // Subtle optical flares and warm rim light leave the original scene recognizable.
@@ -400,7 +430,7 @@ function renderShowcaseBanner(ctx:CanvasRenderingContext2D,opt:CinematicOptions)
  text("FILMES E SÉRIES",317,72,25,"#fff",800,665);text("QUE CONECTAM EMOÇÕES",317,106,23,"#f8e7cf",500,665);
  ctx.save();ctx.shadowColor=a;ctx.shadowBlur=26;const chip=ctx.createLinearGradient(42,168,366,229);chip.addColorStop(0,a);chip.addColorStop(1,"#12111d");roundRect(ctx,42,168,324,61,31);ctx.fillStyle=chip;ctx.fill();ctx.restore();roundRect(ctx,42,168,324,61,31);ctx.strokeStyle="#ffe8bbaa";ctx.lineWidth=2;ctx.stroke();text("★  SUPER DESTAQUE",204,198,25,"#fff",900,290,"center");
  pill(383,168,155,61,"#08070d99",gold);text(opt.mediaType==="tv"?"SÉRIE":"FILME",460,198,26,"#fff",800,135,"center");
- const px=42,py=690,pw=268,ph=402;
+ const px=42,py=690+shift,pw=268,ph=402;
  if(opt.poster){ctx.save();ctx.shadowColor=a;ctx.shadowBlur=24;roundRect(ctx,px,py,pw,ph,20);ctx.fillStyle="#101018";ctx.fill();ctx.shadowBlur=0;ctx.clip();cover(ctx,opt.poster,px,py,pw,ph);ctx.restore();roundRect(ctx,px,py,pw,ph,20);const frame=ctx.createLinearGradient(px,py,px+pw,py+ph);frame.addColorStop(0,"#fff3cf");frame.addColorStop(.45,a);frame.addColorStop(1,gold);ctx.strokeStyle=frame;ctx.lineWidth=3;ctx.stroke();}
  const tx=opt.poster?340:42,score=typeof data?.rating==="number"&&data.rating>0&&data.rating<=10;
  const titleW=(score?825:1038)-tx-12;
@@ -408,15 +438,22 @@ function renderShowcaseBanner(ctx:CanvasRenderingContext2D,opt:CinematicOptions)
  const title=(opt.title||"Selecione um título").trim();
  let titleSize=59,lines:string[]=[];
  for(;titleSize>=34;titleSize-=3){ctx.font="700 "+titleSize+"px Georgia, serif";lines=measureSynopsisLines(ctx,title,titleW);if(lines.length<=3&&lines.every(l=>ctx.measureText(l).width<=titleW))break;}
- ctx.font="700 "+Math.max(34,titleSize)+"px Georgia, serif";const titleInk=ctx.createLinearGradient(0,700,0,905);titleInk.addColorStop(0,"#fffef5");titleInk.addColorStop(.44,"#ffe6ae");titleInk.addColorStop(.78,"#e4b76c");titleInk.addColorStop(1,"#fff4d8");ctx.fillStyle=titleInk;ctx.shadowColor="#000";ctx.shadowBlur=15;ctx.shadowOffsetY=4;const shown=lines.slice(0,3);if(lines.length>3)shown[2]+="…";shown.forEach((v,i)=>ctx.fillText(v,tx,733+i*66,titleW));ctx.shadowBlur=0;ctx.shadowOffsetY=0;const underline=ctx.createLinearGradient(tx,0,1038,0);underline.addColorStop(0,gold+"00");underline.addColorStop(.45,gold);underline.addColorStop(1,a+"00");ctx.fillStyle=underline;ctx.fillRect(tx,916,1038-tx,2);
- if(score){const cx=932,cy=797,r=77;ctx.lineWidth=12;ctx.strokeStyle="#ffffff26";ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.stroke();ctx.strokeStyle="#34e58b";ctx.lineCap="round";ctx.shadowColor="#34e58b";ctx.shadowBlur=18;ctx.beginPath();ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+2*Math.PI*data!.rating!/10);ctx.stroke();ctx.shadowBlur=0;ctx.lineCap="butt";text(Math.round(data!.rating!*10)+"%",cx,786,45,"#42ef9a",900,135,"center");text("AVALIAÇÃO",cx,829,17,"#fff",700,140,"center");}
+ ctx.font="700 "+Math.max(34,titleSize)+"px Georgia, serif";const titleInk=ctx.createLinearGradient(0,700+shift,0,905+shift);titleInk.addColorStop(0,"#fffef5");titleInk.addColorStop(.44,"#ffe6ae");titleInk.addColorStop(.78,"#e4b76c");titleInk.addColorStop(1,"#fff4d8");ctx.fillStyle=titleInk;ctx.shadowColor="#000";ctx.shadowBlur=15;ctx.shadowOffsetY=4;const shown=lines.slice(0,3);if(lines.length>3)shown[2]+="…";shown.forEach((v,i)=>ctx.fillText(v,tx,733+shift+i*66,titleW));ctx.shadowBlur=0;ctx.shadowOffsetY=0;const underline=ctx.createLinearGradient(tx,0,1038,0);underline.addColorStop(0,gold+"00");underline.addColorStop(.45,gold);underline.addColorStop(1,a+"00");ctx.fillStyle=underline;ctx.fillRect(tx,916+shift,1038-tx,2);
+ if(score){const cx=932,cy=797+shift,r=77;ctx.lineWidth=12;ctx.strokeStyle="#ffffff26";ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.stroke();ctx.strokeStyle="#34e58b";ctx.lineCap="round";ctx.shadowColor="#34e58b";ctx.shadowBlur=18;ctx.beginPath();ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+2*Math.PI*data!.rating!/10);ctx.stroke();ctx.shadowBlur=0;ctx.lineCap="butt";text(Math.round(data!.rating!*10)+"%",cx,786+shift,45,"#42ef9a",900,135,"center");text("AVALIAÇÃO",cx,829+shift,17,"#fff",700,140,"center");}
  const metadata=[opt.year,data?.seasons!=null?data.seasons+" temp.":"",data?.episodes!=null?data.episodes+" episódios":"",data?.runtime?data.runtime+" min":"",score?data!.rating!.toFixed(1)+" ★":""].filter(Boolean).join("  ·  ");
- text(metadata,tx,944,25,"#f8ebd5",700,1038-tx);
- let gx=tx,gy=976;for(const genre of data?.genres??[]){ctx.font="700 22px Arial";const pw=Math.min(1038-tx,ctx.measureText(genre.toUpperCase()).width+38);if(gx+pw>1038){gx=tx;gy+=49;}if(gy>1030)break;pill(gx,gy,pw,41,"#08070daa",gold+"99");text(genre.toUpperCase(),gx+pw/2,gy+20,22,"#fff",700,pw-16,"center");gx+=pw+10;}
- ctx.fillStyle=a;ctx.fillRect(42,1125,4,151);text("SINOPSE",62,1143,26,gold,900,960);
- ctx.fillStyle="#f4f0ef";ctx.textAlign="left";ctx.textBaseline="top";renderAdaptiveSynopsis(ctx,opt.overview,62,1172,965,126,29,23,4);
- const popularity=data?.popularity;if(typeof popularity==="number"&&Number.isFinite(popularity)){text("POPULARIDADE",42,1336,23,gold,800,310);text(popularity.toLocaleString("pt-BR",{maximumFractionDigits:1}),1038,1336,28,"#fff",900,200,"right");const bar=ctx.createLinearGradient(360,0,812,0);bar.addColorStop(0,a);bar.addColorStop(1,gold);ctx.fillStyle=bar;roundRect(ctx,360,1330,452,8,4);ctx.fill();text("ÍNDICE TMDB",360,1360,15,"#ffffff99",500,350);}
- const cast=data?.cast??[];if(cast.length){text("ELENCO PRINCIPAL",42,1416,26,gold,900,480);ctx.strokeStyle=gold+"55";ctx.beginPath();ctx.moveTo(360,1416);ctx.lineTo(1038,1416);ctx.stroke();const step=996/cast.length;cast.forEach((person,i)=>{const cx=42+step*(i+.5),cy=1518,r=Math.min(67,step*.37);ctx.save();ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.clip();ctx.fillStyle="#17131d";ctx.fillRect(cx-r,cy-r,2*r,2*r);if(person.photo)cover(ctx,person.photo,cx-r,cy-r,2*r,2*r);else text(person.name.split(/\s+/).slice(0,2).map(n=>n[0]).join(""),cx,cy,38,gold,800,r*1.8,"center");ctx.restore();ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.shadowColor=a;ctx.shadowBlur=10;ctx.stroke();ctx.shadowBlur=0;text(person.name,cx,1605,23,"#fff",800,step-12,"center");if(person.character)text(person.character,cx,1636,19,"#ffffffb8",500,step-12,"center");});}
+ text(metadata,tx,944+shift,25,"#f8ebd5",700,1038-tx);
+ let gx=tx,gy=976+shift;for(const genre of data?.genres??[]){ctx.font="700 22px Arial";const pw=Math.min(1038-tx,ctx.measureText(genre.toUpperCase()).width+38);if(gx+pw>1038){gx=tx;gy+=49;}if(gy>1030+shift)break;pill(gx,gy,pw,41,"#08070daa",gold+"99");text(genre.toUpperCase(),gx+pw/2,gy+20,22,"#fff",700,pw-16,"center");gx+=pw+10;}
+ const castNames=(data?.cast??[]).map(person=>person.name.trim()).filter(Boolean).slice(0,5).join(" · ");
+ let actorEnd=gy+41;
+ if(castNames){
+   const actorY=gy+54;
+   const castLayout=fullSynopsisLayout(ctx,"Elenco: "+castNames,1038-tx,78,20);
+   actorEnd=actorY+drawFullSynopsis(ctx,"Elenco: "+castNames,tx,actorY,1038-tx,78,20,"#e5dce3");
+ }
+ const synopsisY=Math.max(1125+shift,actorEnd+27),synopsisHeight=1658-(synopsisY+45);
+ ctx.fillStyle=a;ctx.fillRect(42,synopsisY,4,Math.max(60,Math.min(synopsisHeight+38,ideal.height+45)));
+ text("SINOPSE",62,synopsisY+18,26,gold,900,960);
+ drawFullSynopsis(ctx,opt.overview,62,synopsisY+45,965,synopsisHeight,29,"#f4f0ef");
  const fy=1695;ctx.save();ctx.shadowColor=a;ctx.shadowBlur=25;const footer=ctx.createLinearGradient(42,fy,1038,fy+184);footer.addColorStop(0,"#10101a");footer.addColorStop(.55,"#080b13");footer.addColorStop(1,"#0c111b");roundRect(ctx,42,fy,996,184,30);ctx.fillStyle=footer;ctx.fill();ctx.restore();roundRect(ctx,42,fy,996,184,30);const footerRim=ctx.createLinearGradient(42,fy,1038,fy+184);footerRim.addColorStop(0,gold);footerRim.addColorStop(.5,a);footerRim.addColorStop(1,gold+"aa");ctx.strokeStyle=footerRim;ctx.lineWidth=2.5;ctx.stroke();text("DISPONÍVEL NO",72,fy+46,24,"#fff",600,475);text("SEU APP FAVORITO",72,fy+81,35,gold,900,475);const phone=formatCinematicWhatsApp(opt.whatsapp);if(phone){ctx.save();ctx.translate(72,fy+104);ctx.scale(.8,.8);drawContactBadge(ctx,0,0,phone,550,true);ctx.restore();}ctx.fillStyle="#ffffff20";ctx.fillRect(588,fy+25,1,134);if(opt.logo){ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=12;contain(ctx,opt.logo,614,fy+16,392,152);ctx.restore();}else text(opt.brand||"Minha revenda",810,fy+94,38,"#fff",900,380,"center");
  ctx.restore();
 }
