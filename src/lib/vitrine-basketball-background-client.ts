@@ -1,9 +1,9 @@
 import {vitrineSession} from "@/lib/backend/selected/vitrine-session";
 
-const endpointFor=(sport:"basketball"|"ufc"|"football-arena"|"football-final"|"price-table")=>"https://streammonitor-football-broadcast.victorsampaio133.workers.dev/"+sport+"-background-v2";
+const endpointFor=(sport:"basketball"|"ufc"|"football-arena"|"football-final"|"price-table"|"football-christmas")=>"https://streammonitor-football-broadcast.victorsampaio133.workers.dev/"+sport+"-background-v2";
 const maxBytes=15*1024*1024;
 async function authHeaders(){return (await vitrineSession()).headers;}
-export async function readArenaBackground(sport:"basketball"|"ufc"|"football-arena"|"football-final"|"price-table"="basketball"){
+export async function readArenaBackground(sport:"basketball"|"ufc"|"football-arena"|"football-final"|"price-table"|"football-christmas"="basketball"){
  const endpoint=endpointFor(sport);
  const headers=await authHeaders();
  const res=await fetch(endpoint,{headers,cache:"no-store",signal:AbortSignal.timeout(30000)});
@@ -18,7 +18,7 @@ export async function readArenaBackground(sport:"basketball"|"ufc"|"football-are
  }
  return {...meta,background};
 }
-export async function saveArenaBackground(file:File,sport:"basketball"|"ufc"|"football-arena"|"football-final"|"price-table"="basketball"){
+export async function saveArenaBackground(file:File,sport:"basketball"|"ufc"|"football-arena"|"football-final"|"price-table"|"football-christmas"="basketball"){
  const endpoint=endpointFor(sport);
  if(file.size<32||file.size>maxBytes)throw Error("Selecione uma imagem de até 15 MB.");
  const signature=new Uint8Array(await file.slice(0,16).arrayBuffer());
