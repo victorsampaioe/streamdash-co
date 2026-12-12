@@ -382,7 +382,7 @@ function renderShowcaseBanner(ctx:CanvasRenderingContext2D,opt:CinematicOptions)
  ctx.save();ctx.scale(opt.width/W,opt.height/H);ctx.clearRect(0,0,W,H);
  ctx.fillStyle="#08070d";ctx.fillRect(0,0,W,H);
  if(opt.background){ctx.save();ctx.beginPath();ctx.rect(0,0,W,1120);ctx.clip();ctx.filter=opt.backgroundIsPoster?"blur(14px) brightness(1.08)":"brightness(1.08) contrast(1.04) saturate(1.10)";cover(ctx,opt.background,0,0,W,1110);ctx.restore();}
- const veil=ctx.createLinearGradient(0,0,0,1080);veil.addColorStop(0,"#08070d88");veil.addColorStop(.16,"#08070d08");veil.addColorStop(.49,"#08070d00");veil.addColorStop(.78,"#08070dbb");veil.addColorStop(1,"#08070d");ctx.fillStyle=veil;ctx.fillRect(0,0,W,1080);
+ const veil=ctx.createLinearGradient(0,0,0,1110);veil.addColorStop(0,"#08070d88");veil.addColorStop(.16,"#08070d08");veil.addColorStop(.49,"#08070d00");veil.addColorStop(.78,"#08070dbb");veil.addColorStop(1,"#08070d");ctx.fillStyle=veil;ctx.fillRect(0,0,W,1110);
  const tint=ctx.createLinearGradient(0,650,0,H);tint.addColorStop(0,a+"00");tint.addColorStop(.55,a+"24");tint.addColorStop(1,a+"75");ctx.fillStyle=tint;ctx.fillRect(0,650,W,H-650);
  const glow=ctx.createRadialGradient(970,1620,0,970,1620,900);glow.addColorStop(0,a+"42");glow.addColorStop(1,a+"00");ctx.fillStyle=glow;ctx.fillRect(0,800,W,1120);
  // Subtle optical flares and warm rim light leave the original scene recognizable.
@@ -398,7 +398,7 @@ function renderShowcaseBanner(ctx:CanvasRenderingContext2D,opt:CinematicOptions)
  else text(opt.brand||"STREAM MONITOR",42,86,34,"#fff",900,245);
  ctx.fillStyle=gold+"88";ctx.fillRect(294,51,2,72);
  text("FILMES E SÉRIES",317,72,25,"#fff",800,665);text("QUE CONECTAM EMOÇÕES",317,106,23,"#f8e7cf",500,665);
- ctx.save();ctx.shadowColor=a;ctx.shadowBlur=26;const chip=ctx.createLinearGradient(42,168,366,229);chip.addColorStop(0,a);chip.addColorStop(1,"#381521");roundRect(ctx,42,168,324,61,31);ctx.fillStyle=chip;ctx.fill();ctx.restore();roundRect(ctx,42,168,324,61,31);ctx.strokeStyle="#ffe8bbaa";ctx.lineWidth=2;ctx.stroke();text("★  SUPER DESTAQUE",204,198,25,"#fff",900,290,"center");
+ ctx.save();ctx.shadowColor=a;ctx.shadowBlur=26;const chip=ctx.createLinearGradient(42,168,366,229);chip.addColorStop(0,a);chip.addColorStop(1,"#12111d");roundRect(ctx,42,168,324,61,31);ctx.fillStyle=chip;ctx.fill();ctx.restore();roundRect(ctx,42,168,324,61,31);ctx.strokeStyle="#ffe8bbaa";ctx.lineWidth=2;ctx.stroke();text("★  SUPER DESTAQUE",204,198,25,"#fff",900,290,"center");
  pill(383,168,155,61,"#08070d99",gold);text(opt.mediaType==="tv"?"SÉRIE":"FILME",460,198,26,"#fff",800,135,"center");
  const px=42,py=690,pw=268,ph=402;
  if(opt.poster){ctx.save();ctx.shadowColor=a;ctx.shadowBlur=24;roundRect(ctx,px,py,pw,ph,20);ctx.fillStyle="#101018";ctx.fill();ctx.shadowBlur=0;ctx.clip();cover(ctx,opt.poster,px,py,pw,ph);ctx.restore();roundRect(ctx,px,py,pw,ph,20);const frame=ctx.createLinearGradient(px,py,px+pw,py+ph);frame.addColorStop(0,"#fff3cf");frame.addColorStop(.45,a);frame.addColorStop(1,gold);ctx.strokeStyle=frame;ctx.lineWidth=3;ctx.stroke();}
