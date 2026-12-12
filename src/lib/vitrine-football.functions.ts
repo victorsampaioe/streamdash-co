@@ -1,3 +1,4 @@
+import {upcomingBasketball} from "@/lib/vitrine-basketball-upcoming";
 import {currentUfcSaturday,availableUfcBouts} from "./vitrine-ufc-weekly";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
@@ -381,7 +382,7 @@ async function loadVitrineSportMatches(data:{date:string;leagues?:string[];refre
         if(!present.has(sameTeams(extra.home,extra.away)))unique.set(extra.id,extra);
     }
     const allMatches=[...unique.values()];
-    const matches=data.sport==="basketball"?allMatches.filter(m=>basketballPriority(m)>=0)
+    const matches=data.sport==="basketball"?upcomingBasketball(allMatches,data.date).filter(m=>basketballPriority(m)>=0)
       .sort((a,b)=>basketballPriority(a)-basketballPriority(b)||a.time.localeCompare(b.time)).slice(0,12)
       :data.sport==="ufc"?allMatches:allMatches.sort((a,b)=>a.time.localeCompare(b.time));
     if(data.sport==="basketball"){
