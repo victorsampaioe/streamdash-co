@@ -123,11 +123,13 @@ export const msg = {
   test: () => "🔔 *Teste do Stream Monitor*\n\nTudo certo! Os avisos do painel vão chegar neste número.",
   down: (i) => `🔴 *Servidor fora do ar*\n\n*${esc(i.server_name)}* (${esc(i.host)})\nParou de responder às ${brTime(i.startedMs)}.\n\nVocê recebe outro aviso quando ele voltar.`,
   up: (i) => `🟢 *Servidor voltou*\n\n*${esc(i.server_name)}* (${esc(i.host)})\nNormalizou às ${brTime(i.endedMs)} — ficou fora por ${duration(i.endedMs - i.startedMs)}.`,
-  sub: (days, expiresMs) =>
-    days > 1 ? `⏰ *Sua assinatura vence em ${days} dias* (${brDate(expiresMs)}).\n\nRenove em ${SITE}/app/subscription para não parar o monitoramento.`
-    : days === 1 ? `⏰ *Sua assinatura vence amanhã* (${brDate(expiresMs)}).\n\nRenove em ${SITE}/app/subscription para não parar o monitoramento.`
-    : days === 0 ? `⚠️ *Sua assinatura vence hoje.*\n\nRenove em ${SITE}/app/subscription para manter monitoramento, alertas e ativações.`
-    : `🔕 *Sua assinatura venceu.*\n\nO monitoramento e os alertas foram pausados. Renove em ${SITE}/app/subscription para voltar.`,
+  sub: (days, expiresMs) => {
+    const title = days > 1 ? `⏰ *Sua assinatura Stream Monitor vence em ${days} dias* (${brDate(expiresMs)}).`
+      : days === 1 ? `⏰ *Sua assinatura Stream Monitor vence amanhã* (${brDate(expiresMs)}).`
+      : days === 0 ? "⚠️ *Sua assinatura Stream Monitor vence hoje.*"
+      : "🔕 *Sua assinatura Stream Monitor venceu.*";
+    return title + "\n\n💠 *Renove aqui mesmo pelo WhatsApp!*\nResponda *RENOVAR* para escolher seu plano e receber o Pix copia e cola. Não precisa entrar no site.\n\n✅ Após o pagamento confirmado, a assinatura é renovada automaticamente.\n\n🌐 Se preferir, pague pelo site: " + SITE + "/app/subscription";
+  },
   activation: (a) => {
     const id = String(a.mac ?? "");
     const label = id.includes("@") ? "Gmail" : "MAC";
