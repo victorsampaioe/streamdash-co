@@ -113,14 +113,15 @@ export function UnpaidLanding(){
 }
 /** New signups that never paid see the R$ 15 welcome offer; everyone else sees the read-only preview.
  * Neither screen mounts live server lists, credentials, generation forms or reseller operations. */
-function UnpaidGate({isReseller,newSignupWithoutPlan}:{isReseller:boolean;newSignupWithoutPlan:boolean}){
+function UnpaidGate({isReseller}:{isReseller:boolean;newSignupWithoutPlan:boolean}){
   // Either signal is enough to show the offer: this account's own data (created
   // since the launch, no subscription row) or the server check. The server
   // still decides the price when the Pix or card charge is created.
   const readOffer=useServerFn(getFirstMonthOffer);
-  const {data:offer,isLoading}=useQuery({queryKey:["first-month-offer",newSignupWithoutPlan],queryFn:()=>readOffer(),enabled:!isReseller&&!newSignupWithoutPlan,staleTime:60_000,retry:2});
+  const {data:subscriptionData}=useSubscription();
+  const {data:offer,isLoading}=useQuery({queryKey:["first-month-offer",subscriptionData?.profile?.id],queryFn:()=>readOffer(),enabled:!isReseller&&!!subscriptionData?.profile?.id,staleTime:60_000,retry:2});
   if(isReseller)return <UnpaidPreview/>;
-  if(newSignupWithoutPlan||offer?.eligible===true)return <WelcomeOffer/>;
+  if(offer?.eligible===true)return <WelcomeOffer/>;
   if(isLoading)return <div className="py-12 text-center text-sm text-muted-foreground">Carregando...</div>;
   return <UnpaidPreview/>;
 }
