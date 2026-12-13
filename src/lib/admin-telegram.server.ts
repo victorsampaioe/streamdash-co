@@ -22,6 +22,7 @@ export async function notifyAdmin(text: string): Promise<{ ok: boolean; error?: 
 }
 
 async function notifyUserTelegram(userId: string, text: string) {
+  const {billingReminderKeyboard}=await import("./telegram-billing-policy");
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return;
   const {getBillingPreference, privateTelegramChat}=await import("./telegram-billing.server");
@@ -41,7 +42,7 @@ async function notifyUserTelegram(userId: string, text: string) {
       await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true }),
+        body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup:billingReminderKeyboard() }),
       });
     } catch { /* ignore */ }
   }
@@ -86,8 +87,8 @@ export async function notifyNewlyExpiredSubscriptions(): Promise<{ notified: num
     const monthlyPrice = formatBRL(effectivePriceCents(monthly));
     const yearlyPrice = formatBRL(effectivePriceCents(yearly));
     const userMsg = sub.plan === "trial"
-      ? `⏰ <b>Seu teste gratuito expirou</b>\n\nPara continuar monitorando seus servidores, assine agora:\n👉 https://streammonitor.site/app/subscription\n\nPlanos: ${monthlyPrice}/mês ou ${yearlyPrice}/ano (via PIX).`
-      : `⏰ <b>Sua assinatura expirou</b>\n\nSeus monitoramentos foram pausados. Renove pelo PIX para reativar:\n👉 https://streammonitor.site/app/subscription\n\nPlanos: ${monthlyPrice}/mês ou ${yearlyPrice}/ano.`;
+      ? `⏰ <b>Seu teste gratuito expirou</b>\n\nPara continuar monitorando seus servidores, toque em Renovar pelo Telegram ou digite /pix.\nSite opcional: https://streammonitor.site/app/subscription\n\nPlanos: ${monthlyPrice}/mês ou ${yearlyPrice}/ano (via PIX).`
+      : `⏰ <b>Sua assinatura expirou</b>\n\nSeus monitoramentos foram pausados. Renove aqui no Telegram: toque em Renovar pelo Telegram ou digite /pix.\nSite opcional: https://streammonitor.site/app/subscription\n\nPlanos: ${monthlyPrice}/mês ou ${yearlyPrice}/ano.`;
     await notifyUserTelegram(sub.user_id, userMsg);
     count++;
   }
@@ -104,8 +105,8 @@ export const EXPIRED_ACCESS_MESSAGE =
   "Olá! Identificamos que seu período de teste/assinatura do Stream Monitor foi encerrado.\n\n" +
   "Seu monitoramento foi pausado automaticamente.\n\n" +
   "Seus DNS continuam salvos e serão reativados assim que sua assinatura for renovada.\n\n" +
-  "🚀 Renove agora para continuar utilizando todos os recursos do sistema:\n" +
-  "👉 https://streammonitor.site/app/subscription";
+  "💠 Renove aqui no Telegram: toque em Renovar pelo Telegram ou digite /pix. O pagamento é confirmado automaticamente.\n" +
+  "🌐 Se preferir, pague pelo site: https://streammonitor.site/app/subscription";
 
 export async function notifyExpiredAccessUsers(): Promise<{ sent: number; skipped: number }> {
   const { getActiveOwnerIds } = await import("./service-status.server");
