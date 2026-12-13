@@ -775,6 +775,30 @@ export default {
       },false,null,data.giftEligible===true?Date.now()+31*60_000:0);
       return json(result.body,result.status);
     }
+    if(url.pathname==="/v1/wallet/admin/courtesy"){
+      if(request.method!=="POST")return checkoutReply({error:"Método não permitido."},405,origin);
+      try{
+        const actor=await authenticatedOwner(request);
+        if(!actor)return checkoutReply({error:"Entre novamente."},401,origin);
+        if(!await isAuthorizedAdmin(request,actor))return checkoutReply({error:"Acesso exclusivo do administrador."},403,origin);
+        const raw=await request.text();if(raw.length>2000)return checkoutReply({error:"Solicitação inválida."},400,origin);
+        let p;try{p=JSON.parse(raw);}catch{return checkoutReply({error:"Solicitação inválida."},400,origin);}
+        const validUUID=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+        const email=typeof p?.email==="string"?p.email.trim().toLowerCase():"",reason=typeof p?.reason==="string"?p.reason.trim():"";
+        if(!validUUID(p?.ownerId)||!validUUID(p?.requestId)||!Number.isSafeInteger(p?.amountCents)||p.amountCents<1||p.amountCents>50000||!email||email.length>254||!reason||reason.length>250||p.confirmed!==true)return checkoutReply({error:"Confira o cliente, valor (até R$ 500), motivo e confirmação."},400,origin);
+        // Resolve the recipient again using the same admin-authorized live directory as the panel.
+        const lookup=await fetch("https://yiwyfiaqehhmngqngxvx.supabase.co/rest/v1/rpc/get_admin_users_v2",{method:"POST",headers:{authorization:request.headers.get("authorization"),apikey:request.headers.get("x-sm-public-key"),"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout(8000)});
+        const users=await lookup.json().catch(()=>null);
+        if(!lookup.ok||!Array.isArray(users))return checkoutReply({error:"Não foi possível confirmar o destinatário."},503,origin);
+        if(users.filter(u=>u?.id===p.ownerId&&String(u.email||"").trim().toLowerCase()===email).length!==1)return checkoutReply({error:"Destinatário não confirmado. Atualize os usuários."},409,origin);
+        const db=env.NEW_ASAAS_DB;
+        await db.prepare("INSERT OR IGNORE INTO activation_wallet_courtesy_grants(id,owner_user_id,amount_cents,granted_by,reason,created_at_ms) SELECT ?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM activation_wallet_holds WHERE owner_user_id=?)").bind(p.requestId,p.ownerId,p.amountCents,actor,reason,Date.now(),p.ownerId).run();
+        const entry=await db.prepare("SELECT g.owner_user_id,g.amount_cents,g.granted_by,g.reason,l.delta_cents,l.kind FROM activation_wallet_courtesy_grants g JOIN activation_wallet_ledger l ON l.reference_id=g.id AND l.kind='courtesy' AND l.owner_user_id=g.owner_user_id WHERE g.id=?").bind(p.requestId).first();
+        if(!entry||entry.owner_user_id!==p.ownerId||entry.amount_cents!==p.amountCents||entry.delta_cents!==p.amountCents||entry.granted_by!==actor||entry.reason!==reason)return checkoutReply({error:"Crédito não confirmado. Confira o extrato antes de tentar novamente."},409,origin);
+        const b=await db.prepare("SELECT coalesce(sum(delta_cents),0) balance FROM activation_wallet_ledger WHERE owner_user_id=?").bind(p.ownerId).first();
+        return checkoutReply({ok:true,requestId:p.requestId,amountCents:p.amountCents,balanceCents:Number(b?.balance||0)},200,origin);
+      }catch{return checkoutReply({error:"Não foi possível confirmar a cortesia. Confira o extrato antes de repetir."},503,origin);}
+    }
     if(url.pathname.startsWith("/v1/wallet/")){
       let response;
       try{response=await walletApi(request,env,ctx,walletDependencies(env));}catch{return checkoutReply({error:"Não foi possível consultar a carteira. Nenhuma nova cobrança deve ser repetida sem conferir o histórico."},503,origin);}
