@@ -115,6 +115,12 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
+      <Card className="relative overflow-hidden border-amber-400/40 bg-gradient-to-br from-amber-950/70 via-slate-950 to-emerald-950 p-5 text-white sm:p-6">
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div><p className="text-xs font-extrabold tracking-wide text-amber-300">🎁 PROGRAMA DE INDICAÇÃO</p><h2 className="mt-2 text-2xl font-black">Indique e ganhe 1 mês grátis!</h2><p className="mt-2 text-sm text-slate-200">Cada novo cliente que assinar pelo seu convite vale mais 30 dias de Stream Monitor para você.</p></div>
+          <Link to="/app/indique-mes" className="shrink-0 rounded-xl bg-amber-400 px-5 py-3 text-center text-sm font-black text-slate-950 transition hover:bg-amber-300">Meu código de indicação <ArrowRight className="ml-1 inline h-4 w-4"/></Link>
+        </div>
+      </Card>
       {isChristmasQuarterlyPromoActive() && (
         <Card className="flex flex-col items-start justify-between gap-4 rounded-2xl border-2 border-emerald-400/60 bg-gradient-to-r from-red-950 via-slate-950 to-emerald-950 p-5 text-white sm:flex-row sm:items-center">
           <div className="space-y-2">
