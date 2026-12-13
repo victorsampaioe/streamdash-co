@@ -11,7 +11,7 @@ export function isPaidReminderPhase(phase:unknown):boolean{
 }
 export function billingReminderKeyboard(){
  return {inline_keyboard:[
-  [{text:"💠 Gerar Pix para renovar",callback_data:"billing:pix"}],
-  [{text:"🧾 Minha fatura",callback_data:"billing:invoice"},{text:"Pagar pelo site",url:"https://streammonitor.site/app/subscription"}]
+  [{text:"💠 Renovar pelo Telegram (Pix)",callback_data:"billing:pix"}],
+  [{text:"🧾 Minha fatura",callback_data:"billing:invoice"},{text:"🌐 Pagar pelo site (opcional)",url:"https://streammonitor.site/app/subscription"}]
  ]};
 }
