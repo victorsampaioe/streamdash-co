@@ -80,3 +80,12 @@ REVOKE ALL ON FUNCTION public.month_referral_award() FROM PUBLIC,anon,authentica
 DROP TRIGGER IF EXISTS on_payment_month_referral ON public.payments;
 --> statement-breakpoint
 CREATE TRIGGER on_payment_month_referral AFTER INSERT OR UPDATE OF status ON public.payments FOR EACH ROW EXECUTE FUNCTION public.month_referral_award();
+
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.validate_month_referral_code(_code text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
+ SELECT coalesce(_code ~ '^MES-[A-Z0-9]{4,16}$' AND EXISTS(SELECT 1 FROM public.profiles WHERE upper(referral_code)=substring(_code from 5)),false);
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.validate_month_referral_code(text) FROM PUBLIC,anon,authenticated;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.validate_month_referral_code(text) TO service_role;
