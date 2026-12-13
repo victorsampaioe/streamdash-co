@@ -43,6 +43,13 @@
       "when": 1795998984835,
       "tag": "0005_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797138000000,
+      "tag": "0006_month_referral_campaign",
+      "breakpoints": true
     }
   ]
 }
