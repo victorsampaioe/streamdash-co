@@ -91,6 +91,7 @@ import { Route as AuthenticatedAppDivulgacaoRouteImport } from './routes/_authen
 import { Route as AuthenticatedAppEvidenciasRouteImport } from './routes/_authenticated/app.evidencias'
 import { Route as AuthenticatedAppFalhasRouteImport } from './routes/_authenticated/app.falhas'
 import { Route as AuthenticatedAppIndiqueRouteImport } from './routes/_authenticated/app.indique'
+import { Route as AuthenticatedAppIndiqueMesRouteImport } from './routes/_authenticated/app.indique-mes'
 import { Route as AuthenticatedAppMemoriaRouteImport } from './routes/_authenticated/app.memoria'
 import { Route as AuthenticatedAppPaginaRouteImport } from './routes/_authenticated/app.pagina'
 import { Route as AuthenticatedAppParceiroAplicativoRouteImport } from './routes/_authenticated/app.parceiro-aplicativo'
@@ -617,6 +618,12 @@ const AuthenticatedAppIndiqueRoute = AuthenticatedAppIndiqueRouteImport.update({
   path: '/indique',
   getParentRoute: () => AuthenticatedAppRoute,
 } as any)
+const AuthenticatedAppIndiqueMesRoute =
+  AuthenticatedAppIndiqueMesRouteImport.update({
+    id: '/indique-mes',
+    path: '/indique-mes',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
 const AuthenticatedAppMemoriaRoute = AuthenticatedAppMemoriaRouteImport.update({
   id: '/memoria',
   path: '/memoria',
@@ -1213,6 +1220,7 @@ export interface FileRoutesByFullPath {
   '/app/evidencias': typeof AuthenticatedAppEvidenciasRoute
   '/app/falhas': typeof AuthenticatedAppFalhasRoute
   '/app/indique': typeof AuthenticatedAppIndiqueRoute
+  '/app/indique-mes': typeof AuthenticatedAppIndiqueMesRoute
   '/app/memoria': typeof AuthenticatedAppMemoriaRoute
   '/app/pagina': typeof AuthenticatedAppPaginaRoute
   '/app/parceiro-aplicativo': typeof AuthenticatedAppParceiroAplicativoRoute
@@ -1387,6 +1395,7 @@ export interface FileRoutesByTo {
   '/app/evidencias': typeof AuthenticatedAppEvidenciasRoute
   '/app/falhas': typeof AuthenticatedAppFalhasRoute
   '/app/indique': typeof AuthenticatedAppIndiqueRoute
+  '/app/indique-mes': typeof AuthenticatedAppIndiqueMesRoute
   '/app/memoria': typeof AuthenticatedAppMemoriaRoute
   '/app/pagina': typeof AuthenticatedAppPaginaRoute
   '/app/parceiro-aplicativo': typeof AuthenticatedAppParceiroAplicativoRoute
@@ -1564,6 +1573,7 @@ export interface FileRoutesById {
   '/_authenticated/app/evidencias': typeof AuthenticatedAppEvidenciasRoute
   '/_authenticated/app/falhas': typeof AuthenticatedAppFalhasRoute
   '/_authenticated/app/indique': typeof AuthenticatedAppIndiqueRoute
+  '/_authenticated/app/indique-mes': typeof AuthenticatedAppIndiqueMesRoute
   '/_authenticated/app/memoria': typeof AuthenticatedAppMemoriaRoute
   '/_authenticated/app/pagina': typeof AuthenticatedAppPaginaRoute
   '/_authenticated/app/parceiro-aplicativo': typeof AuthenticatedAppParceiroAplicativoRoute
@@ -1741,6 +1751,7 @@ export interface FileRouteTypes {
     | '/app/evidencias'
     | '/app/falhas'
     | '/app/indique'
+    | '/app/indique-mes'
     | '/app/memoria'
     | '/app/pagina'
     | '/app/parceiro-aplicativo'
@@ -1915,6 +1926,7 @@ export interface FileRouteTypes {
     | '/app/evidencias'
     | '/app/falhas'
     | '/app/indique'
+    | '/app/indique-mes'
     | '/app/memoria'
     | '/app/pagina'
     | '/app/parceiro-aplicativo'
@@ -2091,6 +2103,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/evidencias'
     | '/_authenticated/app/falhas'
     | '/_authenticated/app/indique'
+    | '/_authenticated/app/indique-mes'
     | '/_authenticated/app/memoria'
     | '/_authenticated/app/pagina'
     | '/_authenticated/app/parceiro-aplicativo'
@@ -2873,6 +2886,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppIndiqueRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/indique-mes': {
+      id: '/_authenticated/app/indique-mes'
+      path: '/indique-mes'
+      fullPath: '/app/indique-mes'
+      preLoaderRoute: typeof AuthenticatedAppIndiqueMesRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/memoria': {
       id: '/_authenticated/app/memoria'
       path: '/memoria'
@@ -3557,6 +3577,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppEvidenciasRoute: typeof AuthenticatedAppEvidenciasRoute
   AuthenticatedAppFalhasRoute: typeof AuthenticatedAppFalhasRoute
   AuthenticatedAppIndiqueRoute: typeof AuthenticatedAppIndiqueRoute
+  AuthenticatedAppIndiqueMesRoute: typeof AuthenticatedAppIndiqueMesRoute
   AuthenticatedAppMemoriaRoute: typeof AuthenticatedAppMemoriaRoute
   AuthenticatedAppPaginaRoute: typeof AuthenticatedAppPaginaRoute
   AuthenticatedAppParceiroAplicativoRoute: typeof AuthenticatedAppParceiroAplicativoRoute
@@ -3609,6 +3630,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppEvidenciasRoute: AuthenticatedAppEvidenciasRoute,
   AuthenticatedAppFalhasRoute: AuthenticatedAppFalhasRoute,
   AuthenticatedAppIndiqueRoute: AuthenticatedAppIndiqueRoute,
+  AuthenticatedAppIndiqueMesRoute: AuthenticatedAppIndiqueMesRoute,
   AuthenticatedAppMemoriaRoute: AuthenticatedAppMemoriaRoute,
   AuthenticatedAppPaginaRoute: AuthenticatedAppPaginaRoute,
   AuthenticatedAppParceiroAplicativoRoute:
