@@ -25,11 +25,11 @@ CREATE TABLE IF NOT EXISTS activation_wallet_spends (
 );
 CREATE TABLE IF NOT EXISTS activation_wallet_ledger (
  id TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL,
- kind TEXT NOT NULL CHECK(kind IN('topup','activation','reversal','activation_refund')),
+ kind TEXT NOT NULL CHECK(kind IN('topup','activation','reversal','activation_refund','courtesy')),
  reference_id TEXT NOT NULL, delta_cents INTEGER NOT NULL CHECK(typeof(delta_cents)='integer' AND delta_cents!=0),
  created_at_ms INTEGER NOT NULL,
  UNIQUE(kind,reference_id),
- CHECK((kind IN('topup','activation_refund') AND delta_cents>0) OR (kind IN('activation','reversal') AND delta_cents<0))
+ CHECK((kind IN('topup','activation_refund','courtesy') AND delta_cents>0) OR (kind IN('activation','reversal') AND delta_cents<0))
 );
 CREATE INDEX IF NOT EXISTS activation_wallet_ledger_owner ON activation_wallet_ledger(owner_user_id,created_at_ms DESC);
 CREATE TABLE IF NOT EXISTS activation_wallet_admin_events (
@@ -99,3 +99,17 @@ WHEN NEW.status!=OLD.status AND NOT (
  (OLD.status='awaiting_payment' AND NEW.status IN('credited','needs_review')) OR
  (OLD.status='credited' AND NEW.status='reversed'))
 BEGIN SELECT RAISE(ABORT,'wallet_invalid_transition'); END;
+
+CREATE TABLE IF NOT EXISTS activation_wallet_courtesy_grants (
+ id TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL, amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)='integer' AND amount_cents BETWEEN 1 AND 50000),
+ granted_by TEXT NOT NULL CHECK(length(granted_by) BETWEEN 1 AND 100), reason TEXT NOT NULL CHECK(length(reason) BETWEEN 1 AND 250),
+ created_at_ms INTEGER NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS activation_wallet_courtesy_credit AFTER INSERT ON activation_wallet_courtesy_grants
+BEGIN
+ INSERT INTO activation_wallet_ledger VALUES('courtesy:'||NEW.id,NEW.owner_user_id,'courtesy',NEW.id,NEW.amount_cents,NEW.created_at_ms);
+END;
+CREATE TRIGGER IF NOT EXISTS activation_wallet_courtesy_immutable_update BEFORE UPDATE ON activation_wallet_courtesy_grants
+BEGIN SELECT RAISE(ABORT,'wallet_courtesy_immutable'); END;
+CREATE TRIGGER IF NOT EXISTS activation_wallet_courtesy_immutable_delete BEFORE DELETE ON activation_wallet_courtesy_grants
+BEGIN SELECT RAISE(ABORT,'wallet_courtesy_immutable'); END;
