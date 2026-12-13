@@ -92,7 +92,7 @@ export function validateReferralCode(raw: string | null | undefined): Validation
   const value = String(raw ?? "").trim();
   if (!value) return { ok: true, value: null };
   if (containsUrl(value)) return { ok: false, error: "Código de indicação inválido" };
-  if (!/^[A-Za-z0-9]{4,16}$/.test(value)) return { ok: false, error: "Código de indicação inválido" };
+  if (!/^(?:MES-)?[A-Za-z0-9]{4,16}$/i.test(value)) return { ok: false, error: "Código de indicação inválido" };
   return { ok: true, value: value.toUpperCase() };
 }
 
