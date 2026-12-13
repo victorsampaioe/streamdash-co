@@ -1,7 +1,7 @@
 import {createFileRoute} from "@tanstack/react-router";
 import {z} from "zod";
 import AuthPage from "@/lib/backend/selected/auth-page";
-const searchSchema = z.object({ redirect: z.string().optional(), ref: z.string().regex(/^[A-Za-z0-9]{4,16}$/).optional(), partner: z.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/).optional(), tab: z.enum(["signin","signup"]).optional() }).partial();
+const searchSchema = z.object({ redirect: z.string().optional(), ref: z.string().regex(/^(?:MES-)?[A-Za-z0-9]{4,16}$/i).optional(), partner: z.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/).optional(), tab: z.enum(["signin","signup"]).optional() }).partial();
 
 export const Route = createFileRoute("/auth")({
   validateSearch: searchSchema,
