@@ -8,7 +8,7 @@ import { isFirstMonthEligibleFromPayments, isNewSignup, PAID_SUBSCRIPTION_PLANS 
  */
 export async function isFirstMonthEligible(userId: string): Promise<boolean> {
   const { data: account, error: accountError } = await supabaseAdmin.auth.admin.getUserById(userId);
-  if (accountError || !isNewSignup(account?.user?.created_at)) return false;
+  if (accountError || !isNewSignup(account?.user?.created_at) || account?.user?.app_metadata?.month_referral===true || String(account?.user?.user_metadata?.month_referral_code||"").startsWith("MES-")) return false;
   const { data, error } = await supabaseAdmin
     .from("payments")
     .select("status, plan, payment_type")
