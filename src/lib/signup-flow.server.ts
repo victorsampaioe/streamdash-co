@@ -175,7 +175,15 @@ export async function handleSignup(input: SignupInput, headers: Headers): Promis
 
   // 7. Indicação só vincula se o código existir
   let referralCode: string | null = null;
-  if (refCheck.value) {
+  let monthReferralCode: string | null = null;
+  if(refCheck.value?.startsWith("MES-")){
+    const {data:valid,error}=await (supabaseAdmin as any).rpc("validate_month_referral_code",{_code:refCheck.value});
+    if(error||valid!==true){
+      await sec.closeAttempt(attemptId,"rejected","invalid_referral",null,"invalid_data","month referral unavailable");
+      return {status:error?503:400,body:{error:error?"Campanha de mês grátis temporariamente indisponível.":"Código de mês grátis inválido."}};
+    }
+    monthReferralCode=refCheck.value;
+  } else if (refCheck.value) {
     const { data: valid } = await supabaseAdmin.rpc("is_valid_referral_code", { _code: refCheck.value });
     if (valid) referralCode = refCheck.value;
     else sec.log("referral code ignored (not found)");
@@ -194,7 +202,7 @@ export async function handleSignup(input: SignupInput, headers: Headers): Promis
         "partner_link_lookup_failed");
       return {status:503,body:{error:"Não foi possível validar o convite do parceiro. Tente novamente."}};
     }
-    if(appPartner){appPartnerId=appPartner.id;referralCode=null;}
+    if(appPartner){appPartnerId=appPartner.id;referralCode=null;monthReferralCode=null;}
   }
 
   // 8. Criação da conta com e-mail de confirmação
@@ -218,6 +226,7 @@ export async function handleSignup(input: SignupInput, headers: Headers): Promis
         username,
         ...(phone?.ok ? { phone: phone.value } : {}),
         ...(referralCode ? { referral_code: referralCode } : {}),
+        ...(monthReferralCode ? { month_referral_code: monthReferralCode } : {}),
       },
     },
   });
@@ -307,7 +316,7 @@ export async function handleSignup(input: SignupInput, headers: Headers): Promis
   try{
     const {recordRegistrationAttribution}=await import("./customer-acquisition.server");
     await recordRegistrationAttribution({userId,profileCreatedAt:new Date().toISOString(),
-      attribution:input.attribution,referralApplied:!!referralCode});
+      attribution:input.attribution,referralApplied:!!(referralCode||monthReferralCode)});
   }catch(e){sec.log("acquisition record failed",{reason:e instanceof Error?e.name:"unknown"});}
   await sec.closeAttempt(attemptId, "created", null, userId, "created", "awaiting_first_access_v2");
   sec.log("account created", { ip: ipMasked, userId });
@@ -329,7 +338,7 @@ export async function handleSignup(input: SignupInput, headers: Headers): Promis
     body: {
       ok: true,
       needsEmailConfirmation: !signUpData.session,
-      referralApplied: !!referralCode,
+      referralApplied: !!(referralCode||monthReferralCode),
       appPartnerApplied,
       email,
       username,
