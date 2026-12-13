@@ -55,3 +55,26 @@ export const getReferralDashboard = createServerFn({ method: "GET" })
       redemptionsCount: redemptionsResult.data?.length ?? 0,
     };
   });
+
+
+/** This campaign is independently gated by its deployed migration. No usable
+ * invitation is exposed unless the binding and reward ledger are available. */
+export const getMonthReferralDashboard=createServerFn({method:"GET"})
+ .middleware([requireSupabaseAuth])
+ .handler(async({context})=>{
+   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+   const db=supabaseAdmin as any;
+   const [profile,invites]=await Promise.all([
+     db.from("profiles").select("referral_code").eq("id",context.userId).single(),
+     db.from("month_referrals").select("created_at,rewarded_at,reward_expires_at,refunded_at",{count:"exact"}).eq("referrer_id",context.userId).order("created_at",{ascending:false}).limit(100)
+   ]);
+   if(profile.error||invites.error||!profile.data?.referral_code)return {available:false,code:"",total:0,rewarded:0,reviews:0,rows:[] as {created_at:string;rewarded_at:string|null;reward_expires_at:string|null;refunded_at:string|null}[]};
+   const code="MES-"+String(profile.data.referral_code).toUpperCase();
+   const [valid,paid,review]=await Promise.all([
+     db.rpc("validate_month_referral_code",{_code:code}),
+     db.from("month_referrals").select("referred_id",{head:true,count:"exact"}).eq("referrer_id",context.userId).not("rewarded_at","is",null).is("refunded_at",null),
+     db.from("month_referrals").select("referred_id",{head:true,count:"exact"}).eq("referrer_id",context.userId).not("refunded_at","is",null)
+   ]);
+   if(valid.error||valid.data!==true||paid.error||review.error)return {available:false,code:"",total:0,rewarded:0,reviews:0,rows:[]};
+   return {available:true,code,total:invites.count??0,rewarded:paid.count??0,reviews:review.count??0,rows:(invites.data??[]) as {created_at:string;rewarded_at:string|null;reward_expires_at:string|null;refunded_at:string|null}[]};
+ });
