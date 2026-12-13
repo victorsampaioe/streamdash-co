@@ -1,3 +1,4 @@
+import {WalletCourtesyDialog} from "@/components/admin/wallet-courtesy-dialog";
 import {getAdminMonthlyReceipts} from "@/lib/operations-finance.functions";
 import {ApiRenewalsPanel} from "@/components/admin/api-renewals-panel";
 import { NewsVitrinePanel } from "@/components/admin/news-vitrine-panel";
@@ -640,6 +641,7 @@ export default function AdminPage() {
                                 }} 
                               />
                             )}
+                            <WalletCourtesyDialog ownerId={u.id} email={u.email||""}/>
                             <Button size="sm" variant={u.is_admin ? "outline" : "default"} onClick={() => toggleAdmin.mutate({ userId: u.id, makeAdmin: !u.is_admin })}>
                               {u.is_admin ? "Remover admin" : "Tornar admin"}
                             </Button>
