@@ -354,6 +354,7 @@ async function trialQuota(env,account,access){
 
 async function activationEntitlement(request,env,account,admin=false){
  if(admin||await hasPaidAppEntitlement(request,account.id))return {allowed:true,kind:"paid",expiresAt:null};
+ if(account.app_metadata?.month_referral===true||String(account.user_metadata?.month_referral_code||"").startsWith("MES-"))return {allowed:false,kind:"inactive",expiresAt:null};
  const now=Date.now(),created=Date.parse(account.created_at),verified=Date.parse(account.email_confirmed_at);
  const expires=created+APP_TRIAL_DURATION;
  if(!APP_TRIAL_ENABLED)return {allowed:false,kind:"inactive",expiresAt:null};
