@@ -102,8 +102,8 @@ function remindText(sub:Subscription,days:number):string {
     `🔴 <b>Sua assinatura venceu há ${Math.abs(days)} dia${days===-1?"":"s"}</b>`;
   return `${title}\n\n📦 Plano: <b>${esc(plan)}</b>\n📅 Vencimento: <b>${when}</b>\n`+
     (days<0?"💙 Volte a monitorar seus DNS e servidores renovando sua assinatura.\n":"💙 Renove com antecedência e evite a pausa do monitoramento.\n")+
-    `\n💠 Toque em Gerar Pix para renovar aqui no Telegram, ou digite /pix.\n`+
-    `🔒 <a href="${BILLING_PANEL}">Abrir fatura no painel</a>\n\n`+
+    `\n💠 Renove aqui mesmo pelo Telegram! Toque em Renovar pelo Telegram (Pix) ou digite /pix. Não precisa acessar o site.\n`+
+    `🔒 <a href="${BILLING_PANEL}">Pagar pelo site (opcional)</a>\n\n`+
     `O pagamento é confirmado automaticamente pelo Mercado Pago.\n`+
     `Para deixar de receber lembretes: /avisos_off`;
 }
