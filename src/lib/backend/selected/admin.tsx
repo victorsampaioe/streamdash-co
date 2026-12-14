@@ -1,3 +1,4 @@
+import { WelcomeArtAdmin } from "@/components/admin/welcome-art-admin";
 import {WalletCourtesyDialog} from "@/components/admin/wallet-courtesy-dialog";
 import {getAdminMonthlyReceipts} from "@/lib/operations-finance.functions";
 import {ApiRenewalsPanel} from "@/components/admin/api-renewals-panel";
@@ -182,7 +183,7 @@ export default function AdminPage() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [adminTab,setAdminTab]=useState("overview");
-  useEffect(()=>{const sync=()=>{if(window.location.hash==="#noticias")setAdminTab("news-vitrine");};sync();window.addEventListener("hashchange",sync);return ()=>window.removeEventListener("hashchange",sync)},[]);
+  useEffect(()=>{const sync=()=>{if(window.location.hash==="#noticias")setAdminTab("news-vitrine");if(window.location.hash==="#artes-demonstracao")setAdminTab("welcome-arts");};sync();window.addEventListener("hashchange",sync);return ()=>window.removeEventListener("hashchange",sync)},[]);
 
   // Check admin role explicitly before anything else
   const adminCheckQ = useQuery({
@@ -445,6 +446,7 @@ export default function AdminPage() {
             <TabsTrigger value="signup-security" className="px-4">Segurança de Cadastro</TabsTrigger>
             <TabsTrigger value="api-renewals" className="px-4">Central de APIs</TabsTrigger>
             <TabsTrigger value="news-vitrine" className="px-4">Vitrine de Notícias · Beta</TabsTrigger>
+            <TabsTrigger value="welcome-arts" className="px-4">Artes de demonstração</TabsTrigger>
 
           </TabsList>
         </div>
@@ -453,6 +455,7 @@ export default function AdminPage() {
 
         <TabsContent value="api-renewals" className="space-y-6"><ApiRenewalsPanel /></TabsContent>
         <TabsContent value="news-vitrine" className="space-y-6"><NewsVitrinePanel /></TabsContent>
+        <TabsContent value="welcome-arts" className="space-y-6"><WelcomeArtAdmin /></TabsContent>
         <TabsContent value="acquisition" className="space-y-6">
           <AcquisitionPanel />
         </TabsContent>

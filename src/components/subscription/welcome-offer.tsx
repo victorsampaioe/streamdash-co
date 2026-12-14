@@ -37,8 +37,8 @@ import { FEATURED_APPS } from "@/components/i18n/localized-home";
 const ART_EXAMPLES = [
   { title: "Futebol · Jogos do dia", category: "Futebol", src: "/home-media/football-blue.webp", accent: "border-sky-400/35", description: "Programação, horários e confrontos." },
   { title: "Futebol · Destaques", category: "Futebol", src: "/home-media/football-red.webp", accent: "border-red-400/35", description: "Destaques com identidade visual." },
-  { title: "Agenda de basquete", category: "Basquete", src: "https://assets.streammonitor.site/welcome-demo/2026-12-14/basquete.webp", fallback: "/examples/demo-basquete.jpg", accent: "border-indigo-400/35", description: "Artes com a programação de jogos." },
-  { title: "Filmes e séries", category: "Cinema", src: "https://assets.streammonitor.site/welcome-demo/2026-12-14/enfeiticadas.webp", fallback: "/examples/vitrine-banner-lancamento-20261115.jpg", accent: "border-amber-400/35", description: "Vitrines com capa e sinopse." },
+  { title: "Agenda de basquete", category: "Basquete", src: "https://streammonitor-welcome-arts.victorsampaio133.workers.dev/arts/basquete", fallback: "/examples/demo-basquete.jpg", accent: "border-indigo-400/35", description: "Artes com a programação de jogos." },
+  { title: "Filmes e séries", category: "Cinema", src: "https://streammonitor-welcome-arts.victorsampaio133.workers.dev/arts/filmes", fallback: "/examples/vitrine-banner-lancamento-20261115.jpg", accent: "border-amber-400/35", description: "Vitrines com capa e sinopse." },
   { title: "Agenda de lutas", category: "UFC", src: "/home-media/ufc.webp", accent: "border-rose-400/35", description: "Card e luta principal em destaque." },
   { title: "Arena Futebol", category: "Futebol", src: "/examples/demo-arena-roxa.jpg", accent: "border-violet-400/35", description: "Mais opções de modelos e cores." },
 ] as const;
