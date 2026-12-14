@@ -184,7 +184,7 @@ export default function AdminPage() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [adminTab,setAdminTab]=useState("overview");
-  useEffect(()=>{const sync=()=>{if(window.location.hash==="#noticias")setAdminTab("news-vitrine");if(window.location.hash==="#artes-demonstracao")setAdminTab("welcome-arts");if(window.location.hash==="#gerador-natal")setAdminTab("natal-promo");};sync();window.addEventListener("hashchange",sync);return ()=>window.removeEventListener("hashchange",sync)},[]);
+  useEffect(()=>{const sync=()=>{if(window.location.hash==="#noticias")setAdminTab("news-vitrine");if(window.location.hash==="#artes-demonstracao")setAdminTab("welcome-arts");if(window.location.hash==="#gerador-natal"||window.location.hash==="#gerador-promocoes")setAdminTab("natal-promo");};sync();window.addEventListener("hashchange",sync);return ()=>window.removeEventListener("hashchange",sync)},[]);
 
   // Check admin role explicitly before anything else
   const adminCheckQ = useQuery({
@@ -448,7 +448,7 @@ export default function AdminPage() {
             <TabsTrigger value="api-renewals" className="px-4">Central de APIs</TabsTrigger>
             <TabsTrigger value="news-vitrine" className="px-4">Vitrine de Notícias · Beta</TabsTrigger>
             <TabsTrigger value="welcome-arts" className="px-4">Artes de demonstração</TabsTrigger>
-            <TabsTrigger value="natal-promo" className="px-4">Gerador Natal · Beta</TabsTrigger>
+            <TabsTrigger value="natal-promo" className="px-4">Gerador de promoções · Beta</TabsTrigger>
 
           </TabsList>
         </div>
