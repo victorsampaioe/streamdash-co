@@ -1,3 +1,5 @@
+import {useState} from "react";
+import {NatalPromoAdmin} from "@/components/admin/natal-promo-admin";
 import {redirect,Link,Outlet,useRouterState} from "@tanstack/react-router";
 import {useQuery} from "@tanstack/react-query";
 import {Card} from "@/components/ui/card";
@@ -19,6 +21,7 @@ export default function AdminPage(){
  return <AdminSummary/>;
 }
 function AdminSummary(){
+ const [showNatal,setShowNatal]=useState(false);
  const base=backendConfig.apiBase;
  const q=useQuery({queryKey:["cloudflare-admin-summary",base],queryFn:async()=>{
  if(!base)throw Error("Backend unavailable");
@@ -27,5 +30,5 @@ function AdminSummary(){
  return a.stats;
  },staleTime:20000,retry:false});
  const labels=["Contas registradas","Assinantes ativos no espelho","Revendedores pagantes ativos no espelho","Pagantes ativos únicos no espelho","Pagamentos aprovados","Receita histórica aprovada"];
- return <div className="space-y-5"><h1 className="text-2xl font-bold">Administração</h1><Link to="/app/admin/telegram-guard" className="text-primary">Fila de alertas Telegram</Link><p className="text-muted-foreground">Resumo financeiro sincronizado. Alterações de contas, créditos, pagamentos e demais ferramentas administrativas ainda não foram migradas.</p>{q.isPending?<p role="status">Consultando resumo...</p>:q.isError?<Card className="p-4"><p role="alert">Resumo indisponível. Nenhuma alteração foi realizada.</p><Button onClick={()=>void q.refetch()}>Tentar novamente</Button></Card>:<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{keys.map((k,i)=><Card key={k} className="p-5"><p className="text-muted-foreground text-sm">{labels[i]}</p><p className="text-2xl font-semibold">{k==="approved_revenue_cents"?formatBRL(q.data[k]):q.data[k].toLocaleString("pt-BR")}</p></Card>)}</div>}</div>;
+ return <div className="space-y-5"><h1 className="text-2xl font-bold">Administração</h1><Button variant="outline" onClick={()=>setShowNatal(v=>!v)}>{showNatal?"Fechar gerador":"Gerador Natal · Beta"}</Button>{showNatal&&<NatalPromoAdmin/>}<Link to="/app/admin/telegram-guard" className="text-primary">Fila de alertas Telegram</Link><p className="text-muted-foreground">Resumo financeiro sincronizado. Alterações de contas, créditos, pagamentos e demais ferramentas administrativas ainda não foram migradas.</p>{q.isPending?<p role="status">Consultando resumo...</p>:q.isError?<Card className="p-4"><p role="alert">Resumo indisponível. Nenhuma alteração foi realizada.</p><Button onClick={()=>void q.refetch()}>Tentar novamente</Button></Card>:<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{keys.map((k,i)=><Card key={k} className="p-5"><p className="text-muted-foreground text-sm">{labels[i]}</p><p className="text-2xl font-semibold">{k==="approved_revenue_cents"?formatBRL(q.data[k]):q.data[k].toLocaleString("pt-BR")}</p></Card>)}</div>}</div>;
 }

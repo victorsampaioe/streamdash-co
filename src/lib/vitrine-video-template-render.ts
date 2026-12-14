@@ -88,6 +88,7 @@ export async function renderResellerVideoMp4(opts:{
   source:HTMLVideoElement;brand:VideoOverlayBrand;audio:boolean;
   quality?:ResellerVideoQuality;
   progress:(progress:VideoExportProgress)=>void;signal?:AbortSignal;
+  customOverlay?:(ctx:CanvasRenderingContext2D,width:number,height:number,time:number)=>void;
 }):Promise<Blob>{
   const {source,brand,audio,progress,signal,quality="auto"}=opts;
   if(signal?.aborted)throw new Error("Exportação interrompida pela saída da conta.");
@@ -118,13 +119,14 @@ export async function renderResellerVideoMp4(opts:{
   const overlay=document.createElement("canvas");overlay.width=width;overlay.height=height;
   const overlayCtx=overlay.getContext("2d",{alpha:true});
   if(!overlayCtx)throw new Error("Não foi possível criar a camada da marca.");
-  paintResellerVideoOverlay(overlayCtx,brand,width,height);
+  if(!opts.customOverlay)paintResellerVideoOverlay(overlayCtx,brand,width,height);
   const renderFrame=()=>{
     ctx.fillStyle="#050914";ctx.fillRect(0,0,width,height);
     const sw=source.videoWidth||width,sh=source.videoHeight||height;
     const factor=Math.min(width/sw,height/sh);
     ctx.drawImage(source,(width-sw*factor)/2,(height-sh*factor)/2,sw*factor,sh*factor);
-    ctx.drawImage(overlay,0,0,width,height);
+    if(opts.customOverlay)opts.customOverlay(ctx,width,height,source.currentTime);
+    else ctx.drawImage(overlay,0,0,width,height);
   };
   const stream=canvas.captureStream(settings.fps);
   let disconnectAudio:(()=>void)|null=null;
