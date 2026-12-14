@@ -1,6 +1,5 @@
-export type NatalMode="original"|"personalizado";
 export type NatalMovie={title:string;overview:string;poster:HTMLImageElement};
-export type NatalBrand={logo:HTMLImageElement|null;price:string;whatsapp:string;mode:NatalMode;movies:[NatalMovie|null,NatalMovie|null]};
+export type NatalBrand={logo:HTMLImageElement|null;price:string;whatsapp:string;movies:[NatalMovie|null,NatalMovie|null]};
 export function natalScene(t:number){
  if(t>=4&&t<8.8)return "price";
  if(t>=9&&t<12.9)return "movie1";
@@ -35,12 +34,12 @@ export function paintNatalOverlay(ctx:CanvasRenderingContext2D,width:number,heig
  if(scene==="price"&&brand.price)fitted(ctx,brand.price,256,465,378,72,"#a91f18");
  if(t>=4&&t<21&&brand.whatsapp)fitted(ctx,brand.whatsapp,267,739,188,21,"#fff");
  if(scene==="contact"&&brand.whatsapp)fitted(ctx,brand.whatsapp,268,602,286,28,"#fff");
- if(brand.mode==="personalizado"&&(scene==="movie1"||scene==="movie2")){
+ if(scene==="movie1"||scene==="movie2"){
   const movie=brand.movies[scene==="movie1"?0:1];
   if(movie){
    // Inside the existing golden poster frame, leaving the ribbon visible.
-   ctx.save();ctx.beginPath();ctx.roundRect(53,333,178,284,7);ctx.clip();
-   const img=movie.poster;if(img.naturalWidth){const s=Math.max(178/img.naturalWidth,284/img.naturalHeight);ctx.drawImage(img,53+(178-img.naturalWidth*s)/2,333+(284-img.naturalHeight*s)/2,img.naturalWidth*s,img.naturalHeight*s);}
+   ctx.save();ctx.beginPath();ctx.roundRect(53,365,178,252,7);ctx.clip();
+   const img=movie.poster;if(img.naturalWidth){const s=Math.max(178/img.naturalWidth,252/img.naturalHeight);ctx.drawImage(img,53+(178-img.naturalWidth*s)/2,365+(252-img.naturalHeight*s)/2,img.naturalWidth*s,img.naturalHeight*s);}
    ctx.restore();
    // Preserve the source's red ribbon by starting the poster below its bow.
    ctx.fillStyle="rgba(91,20,13,.87)";ctx.beginPath();ctx.roundRect(258,324,218,185,12);ctx.fill();
