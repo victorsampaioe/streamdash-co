@@ -13,6 +13,22 @@ import {Input} from "@/components/ui/input";
 import {paintNatalOverlay,formatNatalWhatsApp,type NatalMovie,type NatalBrand} from "@/lib/natal-promo-overlay";
 
 type Result={tmdb_id:number;media_type:string;title:string;overview:string;poster_path:string|null;release_date?:string|null};
+type PromoFeed="movie_recent"|"movie_popular"|"trending"|"tv_popular";
+const promoFeeds:readonly {id:PromoFeed;label:string;seriesOnly?:boolean}[]=[
+ {id:"trending",label:"Em alta"},
+ {id:"movie_recent",label:"Filmes recentes"},
+ {id:"movie_popular",label:"Filmes populares"},
+ {id:"tv_popular",label:"Séries populares",seriesOnly:true},
+];
+function usablePromoTitle(x:Result,weekly:boolean){
+ return !!x&&(x.media_type==="movie"||weekly&&x.media_type==="tv")&&Number.isInteger(x.tmdb_id)&&typeof x.title==="string"&&!!x.title.trim()&&typeof x.poster_path==="string"&&/^\/[\w.-]+$/.test(x.poster_path);
+}
+async function fetchPromoFeed(feed:PromoFeed,signal:AbortSignal):Promise<Result[]>{
+ const r=await fetch("/api/public/tmdb/catalog?kind=feed&feed="+feed+"&page=1",{signal});
+ const j=await r.json();
+ if(!r.ok||!j.ok||!Array.isArray(j.data))throw Error("Sugestões indisponíveis.");
+ return j.data;
+}
 function imageFrom(url:string,cors=false):Promise<HTMLImageElement>{
  return new Promise((resolve,reject)=>{const img=new Image();if(cors)img.crossOrigin="anonymous";const timer=setTimeout(()=>reject(Error("Não foi possível carregar a imagem.")),15000);img.onload=()=>{clearTimeout(timer);resolve(img);};img.onerror=()=>{clearTimeout(timer);reject(Error("Imagem indisponível. Escolha uma capa JPG ou PNG manualmente."));};img.src=url;});
 }
@@ -20,21 +36,35 @@ async function fileImage(file:File){if(!["image/png","image/jpeg","image/webp"].
 function MoviePicker({index,movie,onChange,disabled,weekly=false}:{index:number;movie:NatalMovie|null;onChange:(movie:NatalMovie|null)=>void;disabled:boolean;weekly?:boolean}){
  const [query,setQuery]=useState("");const [rows,setRows]=useState<Result[]>([]);const [busy,setBusy]=useState(false);const [error,setError]=useState("");
  const [title,setTitle]=useState("");const [overview,setOverview]=useState("");const [poster,setPoster]=useState<HTMLImageElement|null>(null);
- async function search(){if(query.trim().length<2)return;setBusy(true);setError("");setRows([]);try{
+ const [feed,setFeed]=useState<PromoFeed>(weekly?"trending":"movie_popular");
+ const [searched,setSearched]=useState(false),[expanded,setExpanded]=useState(true),[limit,setLimit]=useState(6);
+ const suggestions=useQuery({queryKey:["promo-tmdb-feed",feed],queryFn:({signal})=>fetchPromoFeed(feed,signal),enabled:expanded&&!searched,staleTime:15*60*1000,retry:1,refetchOnWindowFocus:false});
+ const available=(suggestions.data??[]).filter(x=>usablePromoTitle(x,weekly));
+ const visible=(searched?rows:available).slice(0,limit);
+ function selectFeed(next:PromoFeed){setFeed(next);setSearched(false);setExpanded(true);setLimit(6);setError("");}
+ async function search(){if(query.trim().length<2)return;setBusy(true);setError("");setRows([]);setSearched(true);setExpanded(true);setLimit(12);try{
   const r=await fetch("/api/public/tmdb/catalog?kind=search&query="+encodeURIComponent(query.trim()),{signal:AbortSignal.timeout(15000)});
   const j=await r.json();if(!r.ok||!j.ok||!Array.isArray(j.data))throw Error("Busca de filmes indisponível. Você pode preencher manualmente.");
-  setRows(j.data.filter((x:Result)=>(x.media_type==="movie"||weekly&&x.media_type==="tv")&&x.poster_path&&x.title).slice(0,12));
+  setRows(j.data.filter((x:Result)=>usablePromoTitle(x,weekly)).slice(0,20));
  }catch(e){setError(e instanceof Error?e.message:"Busca indisponível");}finally{setBusy(false);}}
  async function pick(x:Result){setBusy(true);setError("");try{
   if(!x.poster_path||!/^\/[\w.-]+$/.test(x.poster_path))throw Error("Capa indisponível");
   const img=await imageFrom("https://image.tmdb.org/t/p/w500"+x.poster_path,true);
-  const name=x.title.slice(0,90),desc=(x.overview||"").slice(0,240);
-  setTitle(name);setOverview(desc);setPoster(img);onChange({title:name,overview:desc,poster:img});setRows([]);
+  const name=x.title.slice(0,90),desc=(typeof x.overview==="string"?x.overview:"").slice(0,240);
+  setTitle(name);setOverview(desc);setPoster(img);onChange({title:name,overview:desc,poster:img});setExpanded(false);
  }catch(e){setError(e instanceof Error?e.message:"Capa indisponível");}finally{setBusy(false);}}
  function update(name:string,desc:string,img:HTMLImageElement|null){setTitle(name);setOverview(desc);setPoster(img);onChange(name.trim()&&img?{title:name.trim(),overview:desc,poster:img}:null);}
  return <Card className="space-y-3 p-4"><h3 className="font-bold">{weekly?"Destaque":"Filme"} {index}</h3>
- <div className="flex gap-2"><Input value={query} maxLength={80} disabled={disabled||busy} onChange={e=>setQuery(e.target.value)} placeholder={weekly?"Buscar filme ou série":"Buscar filme pelo nome"}/><Button type="button" variant="outline" disabled={disabled||busy||query.trim().length<2} onClick={()=>void search()}>{busy?"Buscando…":"Buscar"}</Button></div>
- {rows.length>0&&<div className="grid max-h-64 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">{rows.map(x=><button type="button" key={x.tmdb_id} disabled={disabled||busy} className="rounded-lg border p-2 text-left text-xs hover:border-primary" onClick={()=>void pick(x)}><img loading="lazy" alt="" className="mx-auto h-24 rounded object-contain" src={"https://image.tmdb.org/t/p/w185"+x.poster_path}/><span className="mt-1 block">{x.title} {x.release_date?.slice(0,4)}</span></button>)}</div>}
+ <div className="flex gap-2"><Input value={query} maxLength={80} disabled={disabled||busy} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();if(!busy&&!disabled)void search();}}} placeholder={weekly?"Buscar filme ou série":"Buscar filme pelo nome"}/><Button type="button" variant="outline" disabled={disabled||busy||query.trim().length<2} onClick={()=>void search()}>{busy?"Buscando…":"Buscar"}</Button></div>
+ <div className="space-y-3 rounded-xl border border-border/70 bg-background/30 p-3">
+ <div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="text-sm font-bold">Escolha rápida</h4><p className="text-xs text-muted-foreground">Toque em uma capa para preencher os dados automaticamente.</p></div>{poster&&<Button type="button" variant="outline" size="sm" disabled={busy||disabled} onClick={()=>{setExpanded(v=>!v);setSearched(false);setLimit(6);}}>{expanded?"Ocultar opções":"Trocar título"}</Button>}</div>
+ {expanded&&<>
+ <div className="flex flex-wrap gap-1.5">{promoFeeds.filter(x=>weekly||!x.seriesOnly).map(x=><Button key={x.id} type="button" size="sm" variant={!searched&&feed===x.id?"default":"outline"} disabled={busy||disabled} onClick={()=>selectFeed(x.id)}>{x.label}</Button>)}</div>
+ {searched&&<div className="flex items-center justify-between text-xs"><span>Resultados da busca</span><Button type="button" size="sm" variant="ghost" disabled={busy||disabled} onClick={()=>selectFeed(feed)}>Voltar às sugestões</Button></div>}
+ {!searched&&suggestions.isPending?<p role="status" className="py-3 text-xs text-muted-foreground">Carregando sugestões…</p>:!searched&&suggestions.isError?<div role="alert" className="text-xs text-muted-foreground">Não foi possível carregar as sugestões. <Button type="button" variant="outline" size="sm" onClick={()=>void suggestions.refetch()} disabled={busy||disabled}>Tentar novamente</Button></div>:visible.length===0?<p className="py-2 text-xs text-muted-foreground">{busy?"Carregando…":"Nenhum título encontrado. Escolha outra categoria ou pesquise pelo nome."}</p>:<div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{visible.map(x=><button type="button" key={x.media_type+":"+x.tmdb_id} disabled={disabled||busy} title={x.title} className="group min-w-0 overflow-hidden rounded-lg border bg-card text-left transition-colors hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" onClick={()=>void pick(x)}><img loading="lazy" decoding="async" alt="" width={185} height={278} className="aspect-[2/3] w-full bg-muted object-cover" src={"https://image.tmdb.org/t/p/w185"+x.poster_path}/><div className="space-y-1 p-2"><span className="line-clamp-2 min-h-8 text-xs font-semibold">{x.title}</span><span className="block text-[10px] text-muted-foreground">{x.media_type==="tv"?"Série":"Filme"}{x.release_date?" · "+x.release_date.slice(0,4):""}</span></div></button>)}</div>}
+ {(searched?rows:available).length>limit&&<Button type="button" className="w-full" size="sm" variant="outline" disabled={busy||disabled} onClick={()=>setLimit(v=>v+6)}>Ver mais opções</Button>}
+ </>}
+ </div>
  {poster&&<img src={poster.src} alt="Capa selecionada" className="mx-auto aspect-[180/285] h-36 rounded object-cover"/>}
  <label className="block text-sm">Nome do filme<Input value={title} maxLength={90} disabled={disabled||busy} onChange={e=>update(e.target.value,overview,poster)}/></label>
  <label className="block text-sm">Descrição curta<textarea className="mt-1 w-full rounded-md border bg-background p-2 text-sm" rows={3} maxLength={240} disabled={disabled||busy} value={overview} onChange={e=>update(title,e.target.value,poster)}/></label>
