@@ -1,5 +1,7 @@
 import {useEffect,useRef,useState} from "react";
-import {useQuery} from "@tanstack/react-query";
+import {useQuery,useQueryClient} from "@tanstack/react-query";
+import {getNatalDefaultVideo,saveNatalDefaultVideo,listVideoModels} from "@/lib/vitrine-video-models.functions";
+import {uploadAdminVideoTemplate,validateVideoTemplateFile} from "@/lib/vitrine-video-template-upload";
 import {useRouteContext} from "@tanstack/react-router";
 import {useServerFn} from "@tanstack/react-start";
 import {getCinematicBannerBrand} from "@/lib/vitrine-cinematic.functions";
@@ -54,7 +56,49 @@ export function NatalPromoAdmin(){
  const [logoBusy,setLogoBusy]=useState(false);
  const manual=override?.owner===user.id?override.image:null;
  const logo=manual||(defaultLogo?.key===defaultKey?defaultLogo.image:null);
+ const qc=useQueryClient();
+ const getDefault=useServerFn(getNatalDefaultVideo),saveDefault=useServerFn(saveNatalDefaultVideo),listModels=useServerFn(listVideoModels);
+ const defaultVideoKey=["natal-default-video",user.id] as const;
+ const savedVideo=useQuery({queryKey:defaultVideoKey,queryFn:()=>getDefault(),staleTime:0,refetchOnWindowFocus:false,retry:false});
+ const [showLibrary,setShowLibrary]=useState(false),[libraryId,setLibraryId]=useState("");
+ const library=useQuery({queryKey:["natal-private-library",user.id],queryFn:()=>listModels(),enabled:showLibrary,retry:false});
+ const candidates=(library.data?.models||[]).filter(m=>m.duration_seconds===28&&m.width>=256&&Math.abs(m.width/m.height-512/910)<.025);
  const [file,setFile]=useState<File|null>(null),[src,setSrc]=useState("");
+ const [savingVideo,setSavingVideo]=useState(false),[videoProgress,setVideoProgress]=useState(0),[videoMessage,setVideoMessage]=useState("");
+ const savedModel=savedVideo.data?.model;
+ const [loadedModelId,setLoadedModelId]=useState("");
+ const [loadingVideo,setLoadingVideo]=useState(false),[videoLoadError,setVideoLoadError]=useState("");
+ useEffect(()=>{
+  if(!savedModel||loadedModelId===savedModel.id)return;
+  const ac=new AbortController();setLoadingVideo(true);setVideoLoadError("");
+  fetch(savedModel.video_url,{signal:ac.signal}).then(async r=>{
+   if(!r.ok)throw Error("Não foi possível baixar o modelo padrão.");
+   const blob=await r.blob();
+   if(blob.size!==savedModel.size_bytes)throw Error("O vídeo armazenado está incompleto.");
+   if(!ac.signal.aborted){setFile(new File([blob],"Natal-padrao.mp4",{type:"video/mp4"}));setLoadedModelId(savedModel.id);}
+  }).catch(e=>{if(!ac.signal.aborted)setVideoLoadError(e instanceof Error?e.message:"Falha ao carregar o vídeo.");}).finally(()=>{if(!ac.signal.aborted)setLoadingVideo(false);});
+  return()=>ac.abort();
+ },[savedModel?.id,savedModel?.video_url,loadedModelId]);
+ async function inspectNatalFile(f:File){
+  validateVideoTemplateFile(f);
+  const url=URL.createObjectURL(f),v=document.createElement("video");v.preload="metadata";
+  try{return await new Promise<{seconds:28;width:number;height:number}>((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error("Não foi possível ler o vídeo.")),12000);
+   v.onloadedmetadata=()=>{clearTimeout(timer);if(!Number.isFinite(v.duration)||Math.abs(v.duration-28)>=.6||v.videoWidth<256||Math.abs(v.videoWidth/v.videoHeight-512/910)>=.025){reject(Error("Use o último vídeo vertical de aproximadamente 28 segundos."));return;}resolve({seconds:28,width:v.videoWidth,height:v.videoHeight});};
+   v.onerror=()=>{clearTimeout(timer);reject(Error("MP4 inválido."));};v.src=url;
+  });}finally{v.removeAttribute("src");v.load();URL.revokeObjectURL(url);}
+ }
+ async function registerDefault(f?:File){
+  if(savingVideo||busy||loadingVideo||(!f&&!libraryId))return;
+  setSavingVideo(true);setVideoProgress(0);setVideoMessage("");setError("");
+  try{
+   let result;
+   if(f){const info=await inspectNatalFile(f);const path=await uploadAdminVideoTemplate(f,setVideoProgress);result=await saveDefault({data:{kind:"upload",path,...info,bytes:f.size}});}
+   else result=await saveDefault({data:{kind:"library",id:libraryId}});
+   if(f){setFile(f);setLoadedModelId(result.model.id);}
+   qc.setQueryData(defaultVideoKey,result);setShowLibrary(false);setLibraryId("");setOutput("");setVideoMessage("Vídeo padrão salvo. Não será necessário enviá-lo novamente.");
+  }catch(e){setError(e instanceof Error?e.message:"Não foi possível salvar o vídeo padrão.");}finally{setSavingVideo(false);}
+ }
  useEffect(()=>{
   let active=true;setDefaultLogo(null);setDefaultError("");
   if(logoSrc)imageFrom(logoSrc,!/^(data:|blob:)/i.test(logoSrc)).then(normalizeCinematicLogoPng).then(image=>{if(active)setDefaultLogo({key:defaultKey,image});}).catch(e=>{if(active)setDefaultError(e instanceof Error?e.message:"Não foi possível carregar a logo padrão.");});
@@ -74,7 +118,7 @@ export function NatalPromoAdmin(){
  function draw(){const v=video.current,c=canvas.current;if(!v||!c)return;const ctx=c.getContext("2d");if(!ctx)return;ctx.clearRect(0,0,c.width,c.height);paintNatalOverlay(ctx,c.width,c.height,v.currentTime,brand);}
  useEffect(()=>{draw();},[logo,price,phone,movies,ready]);
  useEffect(()=>{setOutput("");},[logo]);
- async function generate(){const source=video.current;if(!source||!ready||busy||logoBusy||!logo||formatted<=0||!formattedPhone)return;
+ async function generate(){const source=video.current;if(!source||!ready||busy||savingVideo||loadingVideo||logoBusy||!logo||formatted<=0||!formattedPhone)return;
   if(!movies[0]||!movies[1]||!movies[0].overview.trim()||!movies[1].overview.trim()){setError("Escolha dois filmes com capa, nome e descrição.");return;}
   const controller=new AbortController();abort.current=controller;setBusy(true);setError("");setOutput("");setProgress(0);
   try{const {renderResellerVideoMp4}=await import("@/lib/vitrine-video-template-render");
@@ -84,8 +128,18 @@ export function NatalPromoAdmin(){
  }
  return <section className="space-y-5"><header className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-red-950 via-red-900 to-slate-950 p-5 text-white"><p className="text-xs font-bold uppercase tracking-wider text-amber-300">Admin · Laboratório de promoções</p><h2 className="mt-2 text-2xl font-black">Gerador de promoção de Natal</h2><p className="mt-2 text-sm text-slate-200">Personalize o preço, a logo, o WhatsApp e os destaques de filmes. Exclusivo para testes no Admin.</p></header>
  <Card className="space-y-4 p-4"><h3 className="font-bold">Modelo único · Natal com dois filmes</h3>
- <label className="block text-sm font-medium">Vídeo base MP4<Input type="file" accept="video/mp4,.mp4" disabled={busy} onChange={e=>{const f=e.target.files?.[0];setError("");setOutput("");if(!f)return;setReady(false);setFile(null);setSrc("");if(!/\.mp4$/i.test(f.name)||f.size<1024||f.size>100*1024*1024){setError("Selecione o vídeo de Natal em MP4, com até 100 MB.");return;}setFile(f);e.currentTarget.value="";}}/></label>
- <p className="text-xs text-muted-foreground">Selecione somente o último vídeo, StreamMonitor_Promo_Natal_LIMPO(1).mp4, com os dois espaços vazios. Pode estar renomeado ou recomprimido, desde que mantenha o formato vertical e as cenas originais de 28 segundos. O arquivo fica no navegador, sem upload público.</p>
+ <div className="space-y-3 rounded-xl border p-4">
+ <h4 className="font-semibold">Vídeo padrão de Natal</h4>
+ <p className="text-sm text-muted-foreground">{savedVideo.isPending?"Consultando modelo…":loadingVideo?"Carregando o vídeo cadastrado…":savedModel?"Modelo salvo no armazenamento. Será carregado automaticamente sempre que abrir o gerador.":"Cadastre o último vídeo apenas uma vez. Ele ficará salvo para todas as próximas gerações."}</p>
+ {savedModel&&<p className="text-xs text-emerald-500">Modelo cadastrado · {(savedModel.size_bytes/1048576).toFixed(1)} MB · 28 segundos</p>}
+ {(savedVideo.isError||videoLoadError)&&<div role="alert" className="text-xs text-amber-400">{videoLoadError||"Não foi possível consultar o modelo."} <Button size="sm" variant="outline" disabled={busy||savingVideo||loadingVideo} onClick={()=>{setLoadedModelId("");void savedVideo.refetch();}}>Tentar novamente</Button></div>}
+ <label className="block text-sm">{savedModel?"Substituir vídeo padrão":"Cadastrar vídeo padrão MP4"}<Input type="file" accept="video/mp4,.mp4" disabled={busy||savingVideo||loadingVideo||savedVideo.isPending} onChange={e=>{const f=e.target.files?.[0];e.currentTarget.value="";if(f)void registerDefault(f);}}/></label>
+ <Button variant="outline" size="sm" disabled={busy||savingVideo||loadingVideo} onClick={()=>setShowLibrary(v=>!v)}>{showLibrary?"Fechar biblioteca":"Usar vídeo já cadastrado na biblioteca"}</Button>
+ {showLibrary&&<div className="space-y-2">{library.isPending?<p className="text-xs">Consultando vídeos...</p>:library.isError?<p className="text-xs text-red-500">Biblioteca indisponível.</p>:<><select className="w-full rounded-lg border bg-background p-2 text-sm" value={libraryId} disabled={savingVideo} onChange={e=>setLibraryId(e.target.value)}><option value="">Selecione o último modelo de Natal</option>{candidates.map(m=><option key={m.id} value={m.id}>{m.title} · {(m.size_bytes/1048576).toFixed(1)} MB</option>)}</select>{libraryId&&<video controls playsInline preload="metadata" className="mx-auto max-h-48 rounded-lg" src={candidates.find(m=>m.id===libraryId)?.video_url}/>}<Button disabled={!libraryId||savingVideo||busy} onClick={()=>void registerDefault()}>Salvar como padrão</Button></>}</div>}
+ {savingVideo&&<div role="status"><progress value={videoProgress} max={1} className="w-full"/><p className="text-xs">Salvando modelo… {Math.round(videoProgress*100)}%</p></div>}
+ {videoMessage&&<p className="text-xs text-emerald-500" role="status">{videoMessage}</p>}
+ <p className="text-xs text-muted-foreground">Use somente StreamMonitor_Promo_Natal_LIMPO(1).mp4, com espaços vazios, vertical de 28 segundos. O modelo fica privado no Admin.</p>
+ </div>
  <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Preço mensal<Input inputMode="numeric" value={priceLabel} disabled={busy} placeholder="R$ 0,00" onChange={e=>setPrice(e.target.value.replace(/\D/g,"").slice(0,8))}/></label><label className="text-sm">WhatsApp<Input value={phone} inputMode="tel" maxLength={22} disabled={busy} placeholder="(85) 99999-9999" onChange={e=>setPhone(e.target.value)} onBlur={()=>{if(formattedPhone)setPhone(formattedPhone);}}/>{phone&&!formattedPhone?<span className="mt-1 block text-xs text-red-500">Informe DDD e 8 ou 9 dígitos, com +55 opcional. Confira se não há dígitos extras.</span>:formattedPhone?<span className="mt-1 block text-xs text-emerald-500">No vídeo: {formattedPhone}</span>:null}</label></div>
  <div className="space-y-3 rounded-xl border p-4">
  <h4 className="font-semibold">Logo padrão da revenda</h4>
@@ -98,10 +152,10 @@ export function NatalPromoAdmin(){
  </div></Card>
  <div className="grid gap-3 md:grid-cols-2">{([0,1] as const).map(i=><MoviePicker key={i} index={i+1} movie={movies[i]} disabled={busy} onChange={m=>setMovies(prev=>i===0?[m,prev[1]]:[prev[0],m])}/>)}</div>
  <Card className="space-y-3 p-4"><h3 className="font-bold">Prévia e exportação</h3>
- {src?<><div className="relative mx-auto aspect-[512/910] w-full max-w-[320px] overflow-hidden rounded-xl bg-black"><video ref={video} src={src} playsInline preload="auto" className="absolute inset-0 h-full w-full object-contain" onLoadedData={e=>{const v=e.currentTarget;const ok=Number.isFinite(v.duration)&&Math.abs(v.duration-28)<.6&&v.videoWidth>=256&&v.videoHeight>v.videoWidth&&Math.abs(v.videoWidth/v.videoHeight-512/910)<.025;setReady(ok);setError(ok?"":"O vídeo precisa ser vertical (9:16) e durar aproximadamente 28 segundos. Confira se selecionou o último modelo.");draw();}} onTimeUpdate={draw} onSeeked={draw} onError={()=>{setReady(false);setError("Não foi possível abrir o vídeo base.");}}/><canvas ref={canvas} width={512} height={910} className="pointer-events-none absolute inset-0 h-full w-full"/></div><div className="flex flex-wrap justify-center gap-2"><Button variant="outline" disabled={!ready||busy} onClick={()=>{const v=video.current;if(v)void (v.paused?v.play():Promise.resolve(v.pause())).catch(e=>setError(String(e)));}}>Reproduzir / pausar</Button>{[5,10,14,25].map((t,i)=><Button key={t} variant="outline" size="sm" disabled={!ready||busy} onClick={()=>{if(video.current){video.current.pause();video.current.currentTime=t;}}}>{["Preço","Filme 1","Filme 2","Final"][i]}</Button>)}</div></>:<p className="text-sm text-muted-foreground">Selecione o MP4 base para visualizar a personalização.</p>}
+ {src?<><div className="relative mx-auto aspect-[512/910] w-full max-w-[320px] overflow-hidden rounded-xl bg-black"><video ref={video} src={src} playsInline preload="auto" className="absolute inset-0 h-full w-full object-contain" onLoadedData={e=>{const v=e.currentTarget;const ok=Number.isFinite(v.duration)&&Math.abs(v.duration-28)<.6&&v.videoWidth>=256&&v.videoHeight>v.videoWidth&&Math.abs(v.videoWidth/v.videoHeight-512/910)<.025;setReady(ok);setError(ok?"":"O vídeo precisa ser vertical (9:16) e durar aproximadamente 28 segundos. Confira se selecionou o último modelo.");draw();}} onTimeUpdate={draw} onSeeked={draw} onError={()=>{setReady(false);setError("Não foi possível abrir o vídeo base.");}}/><canvas ref={canvas} width={512} height={910} className="pointer-events-none absolute inset-0 h-full w-full"/></div><div className="flex flex-wrap justify-center gap-2"><Button variant="outline" disabled={!ready||busy} onClick={()=>{const v=video.current;if(v)void (v.paused?v.play():Promise.resolve(v.pause())).catch(e=>setError(String(e)));}}>Reproduzir / pausar</Button>{[5,10,14,25].map((t,i)=><Button key={t} variant="outline" size="sm" disabled={!ready||busy} onClick={()=>{if(video.current){video.current.pause();video.current.currentTime=t;}}}>{["Preço","Filme 1","Filme 2","Final"][i]}</Button>)}</div></>:<p className="text-sm text-muted-foreground">O vídeo padrão aparecerá aqui assim que for carregado.</p>}
  <p className="text-xs text-muted-foreground">Use somente imagens e conteúdos que você tem autorização para divulgar. O MP4 mantém as frases originais do modelo, inclusive plano mensal e teste grátis.</p>
  {busy&&<div role="status"><progress className="w-full" max={100} value={progress}/><p className="text-xs">{progress}% · {stage}</p><Button variant="outline" onClick={()=>abort.current?.abort()}>Cancelar</Button></div>}
- <Button className="w-full" disabled={busy||logoBusy||!ready||!logo||formatted<=0||!formattedPhone||!movies[0]||!movies[1]} onClick={()=>void generate()}>{busy?"Gerando MP4…":"Gerar vídeo personalizado"}</Button>
+ <Button className="w-full" disabled={busy||savingVideo||loadingVideo||logoBusy||!ready||!logo||formatted<=0||!formattedPhone||!movies[0]||!movies[1]} onClick={()=>void generate()}>{busy?"Gerando MP4…":"Gerar vídeo personalizado"}</Button>
  {error&&<p role="alert" className="text-sm text-red-500">{error}</p>}
  {output&&<div className="space-y-2"><video controls playsInline src={output} className="mx-auto max-h-80 rounded-xl"/><a className="block rounded-lg bg-emerald-600 px-4 py-3 text-center font-bold text-white" href={output} download="Promocao-Natal-personalizada.mp4">Baixar MP4</a></div>}
  <p className="text-xs text-muted-foreground">Mantenha a aba aberta durante a exportação. Safari ou Chrome atualizado com gravação MP4 compatível.</p>
