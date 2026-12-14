@@ -46,7 +46,8 @@ export function NatalPromoAdmin(){
  const ownBrand=brandQ.data?.brands?.find(b=>b.owner_id===user.id);
  const registeredLogo=ownBrand?.logo_url?.trim()||"";
  const logoSrc=/^\/?favicon\.ico$/i.test(registeredLogo)?"":registeredLogo;
- const defaultKey=user.id+"|"+logoSrc;
+ const [logoRetry,setLogoRetry]=useState(0);
+ const defaultKey=user.id+"|"+logoSrc+"|"+logoRetry;
  const [defaultLogo,setDefaultLogo]=useState<{key:string;image:HTMLImageElement}|null>(null);
  const [defaultError,setDefaultError]=useState("");
  const [override,setOverride]=useState<{owner:string;image:HTMLImageElement}|null>(null);
@@ -90,7 +91,7 @@ export function NatalPromoAdmin(){
  <h4 className="font-semibold">Logo padrão da revenda</h4>
  <p className="text-xs text-muted-foreground">Usamos automaticamente a mesma logo cadastrada nas outras vitrines. Ela aparece apenas na faixa branca do encerramento.</p>
  <div className="flex items-center gap-3"><div className="flex h-20 w-32 shrink-0 items-center justify-center rounded-lg bg-white p-2">{logo?<img src={logo.src} alt="Logo que será usada no vídeo" className="h-full w-full object-contain"/>:<span className="text-center text-xs text-slate-500">Sem logo</span>}</div><div className="min-w-0"><p className="break-words text-sm font-semibold">{ownBrand?.name||"Minha revenda"}</p><p className="text-xs text-muted-foreground">{manual?"Logo manual deste vídeo":logo?"Logo padrão carregada automaticamente":brandQ.isPending||logoSrc&&!defaultError?"Carregando logo padrão…":"Cadastre sua logo nas configurações das vitrines ou envie uma imagem."}</p></div></div>
- {!manual&&(brandQ.isError||defaultError)&&<div className="text-xs text-amber-400" role="alert">{defaultError||"Não foi possível consultar a logo padrão."} <Button size="sm" variant="outline" disabled={busy||logoBusy} onClick={()=>void brandQ.refetch()}>Consultar novamente</Button></div>}
+ {!manual&&(brandQ.isError||defaultError)&&<div className="text-xs text-amber-400" role="alert">{defaultError||"Não foi possível consultar a logo padrão."} <Button size="sm" variant="outline" disabled={busy||logoBusy} onClick={()=>{setLogoRetry(v=>v+1);void brandQ.refetch();}}>Consultar novamente</Button></div>}
  <label className="block text-sm">Trocar logo apenas neste vídeo (opcional)<Input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||logoBusy} onChange={async e=>{const f=e.target.files?.[0];e.currentTarget.value="";if(!f)return;setLogoBusy(true);setError("");try{const image=await normalizeCinematicLogoPng(await fileImage(f));setOverride({owner:user.id,image});}catch(err){setError(err instanceof Error?err.message:"Não foi possível preparar a logo.");}finally{setLogoBusy(false);}}}/></label>
  {manual&&<Button variant="outline" size="sm" disabled={busy||logoBusy} onClick={()=>setOverride(null)}>Voltar à logo padrão</Button>}
  <p className="text-xs text-muted-foreground">A troca manual não altera a logo salva no cadastro da revenda.</p>
