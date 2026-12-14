@@ -686,3 +686,23 @@ aside a[aria-current="page"],aside a[data-active="true"],[data-sidebar="menu-but
 @media(max-width:900px){.sm-next-hero-inner{grid-template-columns:1fr;max-width:680px;padding:45px 20px}.sm-next-copy h2{font-size:clamp(43px,9vw,68px)}}
 @media(max-width:480px){.sm-next-hero-inner{padding:38px 16px;gap:28px}.sm-next-console-body{padding:12px}.sm-next-console-top{padding:14px 12px}.sm-next-module{padding:11px 8px;gap:6px}.sm-next-icon{width:33px;height:33px;flex-basis:33px}.sm-next-icon svg{width:18px;height:18px}.sm-next-module strong{font-size:12px}.sm-next-module>svg{display:none}.sm-next-module-main strong{font-size:15px}.sm-next-actions a{width:100%}.sm-next-preview .sm-next-jump{gap:7px;padding:12px}.sm-next-jump a{padding:9px 10px;font-size:11px}.sm-next-jump svg{width:15px}.sm-next-console-foot{font-size:10px}.sm-next-console-top small{font-size:8px}}
 @media(prefers-reduced-motion:reduce){.sm-next-preview .sm-next-hero *,.sm-next-preview .sm-next-jump *{transition:none!important;animation:none!important}}
+
+/* Homepage mobile performance: preserve layout and content; replace expensive
+   blurred decorative layers with a soft GPU-friendly gradient. Use a stable
+   system font on mobile so delayed web fonts cannot shift the landing layout. */
+@media (max-width: 767px) {
+  .sm-landing { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .sm-landing .sm-home-glow {
+    filter: none !important;
+    background-color: transparent !important;
+    background-image: radial-gradient(ellipse, rgba(56, 139, 248, .12), transparent 70%);
+    box-shadow: none;
+  }
+  .sm-landing .sm-preview-window { box-shadow: 0 12px 28px rgba(0,0,0,.24); }
+  .sm-landing #novidades-basquete-ufc article,
+  .sm-landing #novidade-ativacao-aplicativos article { box-shadow: 0 6px 16px rgba(0,0,0,.16); }
+}
+@media (hover: none) and (pointer: coarse) {
+  .sm-landing article.group, .sm-landing article.group img { transition: none !important; }
+  .sm-landing article.group:hover, .sm-landing article.group:hover img { transform: none !important; translate: none !important; scale: none !important; }
+}

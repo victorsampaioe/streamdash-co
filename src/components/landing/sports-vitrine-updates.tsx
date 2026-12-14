@@ -16,7 +16,7 @@ export function SportsVitrineUpdates(){
    </div>
    <div className="grid gap-5 md:grid-cols-3">
     {examples.map(e=><article key={e.image} className={"group flex flex-col overflow-hidden rounded-3xl border bg-[#101a2b] p-3 shadow-xl sm:p-4 "+e.color}>
-     <div className="relative flex min-w-0 items-center justify-center overflow-hidden rounded-2xl bg-[#050c18]"><img src={e.image} alt={e.alt} loading="lazy" decoding="async" className="aspect-[3/4] w-full object-contain transition-transform duration-500 group-hover:scale-[1.015]" /></div>
+     <div className="relative flex min-w-0 items-center justify-center overflow-hidden rounded-2xl bg-[#050c18]"><img src={e.image} alt={e.alt} width={900} height={1200} loading="lazy" decoding="async" fetchPriority="low" className="aspect-[3/4] w-full object-contain transition-transform duration-500 group-hover:scale-[1.015]" /></div>
      <div className="flex flex-1 flex-col p-3 sm:p-4"><span className="text-xs font-bold tracking-wider text-cyan-300">{e.tag}</span><h3 className="mt-2 text-xl font-black">{e.title}</h3><p className="mt-2 flex-1 text-sm leading-6 text-slate-300">{e.desc}</p><Link to={e.href} className="mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-black text-white hover:bg-blue-500">Conhecer vitrine <ArrowRight size={17}/></Link></div>
     </article>)}
    </div>

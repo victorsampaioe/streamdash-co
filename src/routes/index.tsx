@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { lazy, Suspense, useState, useRef } from "react";
+import { useState, useRef } from "react";
 import { Activity, ArrowRight, ServerIcon, Bell, Globe, Zap, ShieldCheck, LineChart, Send, BookOpen, UserCheck, TrendingUp, Search, Film, Tv, CheckCircle2, Cpu, PlayCircle, Play, Pause, Volume2, VolumeX, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isChristmasQuarterlyPromoActive } from "@/lib/payments";
@@ -29,9 +29,6 @@ export const Route = createFileRoute("/")({
     links: [{ rel: "canonical", href: "https://streammonitor.site/" }, ...hreflangLinks("home")],
   }),
   component: Landing,
-  loader: async ({ context }) => {
-    // Pré-carrega dados críticos se necessário no futuro
-  }
 });
 
 function Landing() {
@@ -98,7 +95,7 @@ function Landing() {
 
       {/* Novidade: avisos e artes do dia no WhatsApp. */}
       <section id="novidade-whatsapp" aria-labelledby="novidade-whatsapp-titulo" className="relative isolate overflow-hidden border-b border-emerald-400/30 bg-gradient-to-r from-[#032b1f] via-[#06261f] to-[#0b1d33] px-4 py-7 text-white sm:py-9">
-        <div aria-hidden="true" className="pointer-events-none absolute -left-20 -top-24 h-72 w-72 rounded-full bg-emerald-400/20 blur-[100px]" />
+        <div aria-hidden="true" className="sm-home-glow pointer-events-none absolute -left-20 -top-24 h-72 w-72 rounded-full bg-emerald-400/20 blur-[100px]" />
         <div className="relative mx-auto flex max-w-6xl flex-col items-center justify-between gap-5 text-center lg:flex-row lg:text-left">
           <div className="flex flex-col items-center gap-4 lg:flex-row lg:items-start">
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#25d366] text-white shadow-[0_10px_30px_rgba(37,211,102,.35)]"><MessageCircle className="h-8 w-8" /></span>
@@ -114,8 +111,8 @@ function Landing() {
 
       {/* Novidade comercial na abertura, com logos e preços confirmados no catálogo. */}
       <section id="novidade-ativacao-aplicativos" aria-labelledby="novidade-ativacao-aplicativos-titulo" className="relative isolate overflow-hidden border-y border-blue-400/20 bg-gradient-to-b from-[#050c1c] via-[#0a1e3c] to-[#07152c] py-14 text-white sm:py-20">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 h-[420px] w-[420px] rounded-full bg-blue-500/15 blur-[110px]" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 left-12 h-72 w-72 rounded-full bg-cyan-400/10 blur-[100px]" />
+        <div aria-hidden="true" className="sm-home-glow pointer-events-none absolute -right-24 -top-28 h-[420px] w-[420px] rounded-full bg-blue-500/15 blur-[110px]" />
+        <div aria-hidden="true" className="sm-home-glow pointer-events-none absolute -bottom-32 left-12 h-72 w-72 rounded-full bg-cyan-400/10 blur-[100px]" />
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mx-auto max-w-3xl text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-4 py-2 text-xs font-extrabold uppercase tracking-[.16em] text-cyan-200"><Zap size={15} /> Novidade no Stream Monitor</span>
@@ -199,7 +196,7 @@ function Landing() {
       </section>
 
       <section id="novidades-vitrines" aria-labelledby="titulo-novas-vitrines" className="relative overflow-hidden border-y border-blue-400/20 bg-gradient-to-b from-[#07172d] via-[#0a1935] to-background py-14 sm:py-20">
-        <div aria-hidden="true" className="pointer-events-none absolute -top-36 right-0 h-96 w-96 rounded-full bg-blue-600/15 blur-3xl" />
+        <div aria-hidden="true" className="sm-home-glow pointer-events-none absolute -top-36 right-0 h-96 w-96 rounded-full bg-blue-600/15 blur-3xl" />
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mx-auto mb-9 max-w-3xl text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-4 py-1.5 text-xs font-extrabold uppercase tracking-[.16em] text-cyan-300">
@@ -251,7 +248,7 @@ function Landing() {
 
       <section className="sm-hero sm-landing-hero relative isolate overflow-hidden border-b border-blue-400/10">
         <div aria-hidden="true" className="sm-hero-grid pointer-events-none absolute inset-0" />
-        <div aria-hidden="true" className="pointer-events-none absolute -right-32 -top-28 h-[500px] w-[500px] rounded-full bg-blue-500/15 blur-[110px]" />
+        <div aria-hidden="true" className="sm-home-glow pointer-events-none absolute -right-32 -top-28 h-[500px] w-[500px] rounded-full bg-blue-500/15 blur-[110px]" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-9 px-4 pb-14 pt-12 sm:gap-12 sm:px-8 sm:pb-20 sm:pt-20 lg:grid-cols-[1fr_1fr] lg:gap-14 lg:py-24">
           <div className="sm-hero-copy min-w-0">
             <div className="sm-hero-badge mb-6 inline-flex max-w-full items-center gap-2 rounded-full border border-blue-400/25 bg-blue-500/10 px-3.5 py-2 text-[10px] font-bold uppercase tracking-[.12em] text-blue-300 sm:text-xs">
@@ -372,8 +369,8 @@ function Landing() {
       </section>
 
       <section className="relative isolate overflow-hidden border-y border-blue-500/15 bg-[#071225]">
-        <div className="pointer-events-none absolute -right-36 -top-44 h-[440px] w-[440px] rounded-full bg-blue-600/20 blur-[110px]" />
-        <div className="pointer-events-none absolute -bottom-48 -left-40 h-[420px] w-[420px] rounded-full bg-blue-700/20 blur-[110px]" />
+        <div className="sm-home-glow pointer-events-none absolute -right-36 -top-44 h-[440px] w-[440px] rounded-full bg-blue-600/20 blur-[110px]" />
+        <div className="sm-home-glow pointer-events-none absolute -bottom-48 -left-40 h-[420px] w-[420px] rounded-full bg-blue-700/20 blur-[110px]" />
         <div className="relative mx-auto max-w-5xl px-5 py-16 text-center sm:px-8 sm:py-24">
           <div className="mx-auto mb-7 flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-400/30 bg-blue-500/15 text-blue-400 shadow-lg shadow-blue-600/10">
             <Activity className="h-7 w-7" />
@@ -492,6 +489,8 @@ function PresentationVideo() {
   const playVideo = async () => {
     const player = videoRef.current;
     if (!player) return;
+    // Attach the media URL only in the direct user gesture; no early media requests.
+    if (!player.getAttribute("src")) player.src = "/home-media/presentation-v3.mp4";
     try {
       player.muted = false;
       await player.play();
@@ -516,7 +515,7 @@ function PresentationVideo() {
 
   return (
     <div className="relative min-w-0" aria-label="Vídeo de apresentação do Stream Monitor">
-      <div className="pointer-events-none absolute -inset-8 rounded-full bg-blue-600/15 blur-[70px]" />
+      <div className="sm-home-glow pointer-events-none absolute -inset-8 rounded-full bg-blue-600/15 blur-[70px]" />
       <div className="sm-preview-window relative overflow-hidden rounded-[1.35rem] border border-blue-400/25 bg-[#081223] shadow-2xl shadow-blue-600/10">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-3 sm:px-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
@@ -527,13 +526,12 @@ function PresentationVideo() {
         </div>
         <div className="relative mx-auto flex min-h-[255px] items-center justify-center bg-gradient-to-br from-[#0b1c3b] via-[#060e1c] to-[#020711] py-5 sm:min-h-[360px]">
           <div className="pointer-events-none absolute inset-0 opacity-70">
-            <div className="absolute left-[12%] top-[15%] h-36 w-36 rounded-full bg-blue-600/20 blur-[70px]" />
-            <div className="absolute bottom-[10%] right-[12%] h-44 w-44 rounded-full bg-cyan-500/15 blur-[70px]" />
+            <div className="sm-home-glow absolute left-[12%] top-[15%] h-36 w-36 rounded-full bg-blue-600/20 blur-[70px]" />
+            <div className="sm-home-glow absolute bottom-[10%] right-[12%] h-44 w-44 rounded-full bg-cyan-500/15 blur-[70px]" />
           </div>
           <div className="relative w-[min(75%,240px)] sm:w-[min(70%,280px)] overflow-hidden rounded-[1.5rem] border-[5px] border-slate-700/75 bg-slate-950 shadow-[0_15px_60px_rgba(0,0,0,0.7)]" style={{ aspectRatio: "9 / 16" }}>
             <video
               ref={videoRef}
-              src="/home-media/presentation-v3.mp4"
               preload="none"
               playsInline
               controls={started}

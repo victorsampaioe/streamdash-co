@@ -67,7 +67,9 @@ export function RxPurplePartnership(){
        className="relative z-10 mx-auto h-auto max-h-[208px] w-full max-w-[360px] object-contain drop-shadow-[0_12px_30px_rgba(119,29,211,.35)]"
        width={500}
        height={300}
-       loading="eager"
+       loading="lazy"
+       decoding="async"
+       fetchPriority="low"
       />
       <div className="relative z-10 mt-1 inline-flex items-center gap-2 rounded-full border border-blue-300/25 bg-blue-500/10 px-3 py-2 text-[11px] font-bold text-blue-100">
        <CheckCircle2 size={14} className="text-cyan-300"/> Integração com API oficial
