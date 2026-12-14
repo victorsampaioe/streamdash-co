@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -32,6 +33,59 @@ import { createCardCheckout, createPixPayment } from "@/lib/mercadopago.function
 import { FIRST_MONTH_OFFER } from "@/lib/first-month-offer";
 import { formatBRL } from "@/lib/payments";
 import { FEATURED_APPS } from "@/components/i18n/localized-home";
+
+const ART_EXAMPLES = [
+  { title: "Futebol · Jogos do dia", category: "Futebol", src: "/home-media/football-blue.webp", accent: "border-sky-400/35", description: "Programação, horários e confrontos." },
+  { title: "Futebol · Destaques", category: "Futebol", src: "/home-media/football-red.webp", accent: "border-red-400/35", description: "Destaques com identidade visual." },
+  { title: "Agenda de basquete", category: "Basquete", src: "/examples/demo-basquete.jpg", accent: "border-indigo-400/35", description: "Artes com a programação de jogos." },
+  { title: "Filmes e séries", category: "Cinema", src: "/examples/vitrine-banner-lancamento-20261115.jpg", accent: "border-amber-400/35", description: "Vitrines com capa e sinopse." },
+  { title: "Agenda de lutas", category: "UFC", src: "/home-media/ufc.webp", accent: "border-rose-400/35", description: "Card e luta principal em destaque." },
+  { title: "Arena Futebol", category: "Futebol", src: "/examples/demo-arena-roxa.jpg", accent: "border-violet-400/35", description: "Mais opções de modelos e cores." },
+] as const;
+
+function WelcomeArtDemo({ onSubscribe, busy }: { onSubscribe: () => void; busy: boolean }) {
+  const [expanded, setExpanded] = useState<(typeof ART_EXAMPLES)[number] | null>(null);
+  return (
+    <section id="welcome-art-demo" aria-labelledby="welcome-art-title" className="relative isolate overflow-hidden rounded-[28px] border border-sky-400/30 bg-gradient-to-br from-[#102849] via-[#0b1930] to-[#071120] p-4 text-white shadow-xl sm:p-8">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-violet-500/15 blur-3xl" />
+      <div className="relative">
+        <div className="mx-auto max-w-2xl text-center">
+          <span className="inline-flex items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider text-cyan-200"><Sparkles className="h-4 w-4" /> Demonstração das artes</span>
+          <h2 id="welcome-art-title" className="mt-3 text-2xl font-black leading-tight tracking-tight sm:text-4xl">Sua marca em <span className="text-cyan-300">artes profissionais</span></h2>
+          <p className="mt-3 text-sm leading-6 text-slate-300 sm:text-base">Além das ativações de aplicativos, assinantes podem criar artes de futebol, basquete, UFC, filmes e séries com sua própria logo e contato. Conheça alguns modelos.</p>
+        </div>
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-3">
+          {ART_EXAMPLES.map((art) => (
+            <button key={art.src} type="button" onClick={() => setExpanded(art)} aria-label={"Ampliar exemplo: " + art.title} className={"group flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-slate-950/55 p-2 text-left transition hover:border-cyan-300/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 sm:p-3 " + art.accent}>
+              <div className="relative flex aspect-[4/5] w-full items-center justify-center overflow-hidden rounded-xl bg-[#050c18]">
+                <img src={art.src} alt={"Exemplo ilustrativo de " + art.title} width={432} height={540} loading="lazy" decoding="async" className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]" />
+                <span className="absolute bottom-2 right-2 rounded-md bg-slate-950/85 px-2 py-1 text-[10px] font-bold text-white">Ampliar</span>
+              </div>
+              <div className="flex-1 px-1 pb-1 pt-3 sm:px-2">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">{art.category}</p>
+                <h3 className="mt-1 text-sm font-black leading-tight sm:text-base">{art.title}</h3>
+                <p className="mt-1 text-xs leading-5 text-slate-400">{art.description}</p>
+              </div>
+            </button>
+          ))}
+        </div>
+        <div className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-slate-200 sm:text-sm">
+          {["Sua logo e WhatsApp", "Artes em alta resolução", "Download e compartilhamento"].map(item => <span key={item} className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />{item}</span>)}
+        </div>
+        <p className="mx-auto mt-4 max-w-xl text-center text-xs leading-5 text-slate-400">Exemplos ilustrativos de modelos, não programação atual nem oferta de acesso a transmissões ou filmes. A criação e personalização são liberadas com a assinatura.</p>
+        <div className="mt-5 flex justify-center">
+          <button type="button" onClick={onSubscribe} disabled={busy} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 px-6 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-300 disabled:opacity-60 sm:w-auto"><Palette className="h-5 w-5" /> Quero liberar as artes e ferramentas</button>
+        </div>
+      </div>
+      <Dialog open={expanded !== null} onOpenChange={open => { if (!open) setExpanded(null); }}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader><DialogTitle>{expanded?.title} · Demonstração</DialogTitle></DialogHeader>
+          {expanded && <img src={expanded.src} alt={"Exemplo ilustrativo de " + expanded.title} className="mx-auto max-h-[75dvh] w-full object-contain" />}
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
 
 const TOOLS = [
   { icon: Activity, title: "Monitoramento 24 horas", text: "DNS, disponibilidade e latência dos seus servidores, verificados sem parar." },
@@ -222,6 +276,8 @@ export function WelcomeOffer() {
           Ativação liberada para assinantes. A licença de cada aplicativo é paga à parte, pelo Pix, e não inclui canais, filmes ou séries.
         </p>
       </section>
+
+      <WelcomeArtDemo onSubscribe={payWithPix} busy={loading !== null} />
 
       {/* Tools */}
       <section aria-labelledby="welcome-tools" className="space-y-5">
