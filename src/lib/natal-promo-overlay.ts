@@ -16,7 +16,9 @@ export function formatNatalWhatsApp(raw:string):string{
  return "("+d.slice(0,2)+") "+d.slice(2,-4)+"-"+d.slice(-4);
 }
 export const NATAL_POSTER={x:52,y:332,w:180,h:285} as const;
-export const NATAL_FINAL_LOGO={x:146,y:816,w:220,h:86} as const;
+// White snow footer: its highest central ridge is near y=808.
+// Keep the complete logo above the bottom safe margin (24px).
+export const NATAL_FINAL_LOGO={x:106,y:810,w:300,h:76} as const;
 export function natalCoverGeometry(iw:number,ih:number){
  if(!Number.isFinite(iw)||!Number.isFinite(ih)||iw<=0||ih<=0)return null;
  const {x,y,w,h}=NATAL_POSTER;
@@ -47,7 +49,15 @@ export function paintNatalOverlay(ctx:CanvasRenderingContext2D,width:number,heig
  const scene=natalScene(t);
  // Only the ending has the reseller logo, centered in the white snow strip.
  if(scene==="contact"&&brand.logo?.naturalWidth&&brand.logo.naturalHeight){
-  const {x,y,w,h}=NATAL_FINAL_LOGO;contain(ctx,brand.logo,x,y,w,h);
+  const {x,y,w,h}=NATAL_FINAL_LOGO;
+  ctx.save();
+  // Subtle contrasting halo for white lettering on the white snow; no box
+  // or opaque background. The original registered image is unchanged.
+  ctx.shadowColor="rgba(18,39,65,.72)";
+  ctx.shadowBlur=Math.max(1.5,2.4*width/512);
+  ctx.shadowOffsetX=0;ctx.shadowOffsetY=0;
+  contain(ctx,brand.logo,x,y,w,h);
+  ctx.restore();
  }
  const phone=formatNatalWhatsApp(brand.whatsapp);
  if(scene==="price"&&brand.price)fitted(ctx,brand.price,256,465,378,72,"#a91f18");

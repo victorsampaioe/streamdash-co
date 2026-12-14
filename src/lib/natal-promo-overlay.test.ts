@@ -34,6 +34,22 @@ describe("Enquadramento de Natal",()=>{
   expect(calls).toHaveLength(1);
   const [,x,y,w,h]=calls[0] as [unknown,number,number,number,number];
   expect(x+w/2).toBeCloseTo(256);expect(y).toBeGreaterThanOrEqual(NATAL_FINAL_LOGO.y);
-  expect(y+h).toBeLessThanOrEqual(902);
+  expect(y+h).toBeLessThanOrEqual(886);
+  expect(y+h/2).toBeCloseTo(848);
+  expect(NATAL_FINAL_LOGO.y).toBeGreaterThanOrEqual(810);
  });
+});
+
+it("mantém qualquer proporção de logo na área branca e com margem inferior",()=>{
+ for(const [iw,ih] of [[1000,250],[500,500],[250,1000],[3000,300]]){
+  const draws:number[][]=[];
+  const ctx=new Proxy({drawImage:(_img:unknown,...coords:number[])=>draws.push(coords)} as Record<string,unknown>,{get(target,key){return key in target?target[String(key)]:()=>{};}}) as unknown as CanvasRenderingContext2D;
+  paintNatalOverlay(ctx,512,910,27,{logo:{naturalWidth:iw,naturalHeight:ih} as HTMLImageElement,price:"",whatsapp:"",movies:[null,null]});
+  expect(draws).toHaveLength(1);
+  const [x,y,w,h]=draws[0];
+  expect(x+w/2).toBeCloseTo(256);expect(y+h/2).toBeCloseTo(848);
+  expect(y).toBeGreaterThanOrEqual(810);expect(y+h).toBeLessThanOrEqual(886);
+  expect(x).toBeGreaterThanOrEqual(106);expect(x+w).toBeLessThanOrEqual(406);
+  expect(w/h).toBeCloseTo(iw/ih);
+ }
 });
