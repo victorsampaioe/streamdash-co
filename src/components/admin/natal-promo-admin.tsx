@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {Card} from "@/components/ui/card";
 import {Input} from "@/components/ui/input";
-import {paintNatalOverlay,type NatalMovie,type NatalBrand} from "@/lib/natal-promo-overlay";
+import {paintNatalOverlay,formatNatalWhatsApp,type NatalMovie,type NatalBrand} from "@/lib/natal-promo-overlay";
 
 type Result={tmdb_id:number;media_type:string;title:string;overview:string;poster_path:string|null;release_date?:string|null};
 function imageFrom(url:string,cors=false):Promise<HTMLImageElement>{
@@ -27,7 +27,7 @@ function MoviePicker({index,movie,onChange,disabled}:{index:number;movie:NatalMo
  return <Card className="space-y-3 p-4"><h3 className="font-bold">Filme {index}</h3>
  <div className="flex gap-2"><Input value={query} maxLength={80} disabled={disabled||busy} onChange={e=>setQuery(e.target.value)} placeholder="Buscar filme pelo nome"/><Button type="button" variant="outline" disabled={disabled||busy||query.trim().length<2} onClick={()=>void search()}>{busy?"Buscando…":"Buscar"}</Button></div>
  {rows.length>0&&<div className="grid max-h-64 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">{rows.map(x=><button type="button" key={x.tmdb_id} disabled={disabled||busy} className="rounded-lg border p-2 text-left text-xs hover:border-primary" onClick={()=>void pick(x)}><img loading="lazy" alt="" className="mx-auto h-24 rounded object-contain" src={"https://image.tmdb.org/t/p/w185"+x.poster_path}/><span className="mt-1 block">{x.title} {x.release_date?.slice(0,4)}</span></button>)}</div>}
- {poster&&<img src={poster.src} alt="Capa selecionada" className="mx-auto max-h-36 rounded object-contain"/>}
+ {poster&&<img src={poster.src} alt="Capa selecionada" className="mx-auto aspect-[180/285] h-36 rounded object-cover"/>}
  <label className="block text-sm">Nome do filme<Input value={title} maxLength={90} disabled={disabled||busy} onChange={e=>update(e.target.value,overview,poster)}/></label>
  <label className="block text-sm">Descrição curta<textarea className="mt-1 w-full rounded-md border bg-background p-2 text-sm" rows={3} maxLength={240} disabled={disabled||busy} value={overview} onChange={e=>update(title,e.target.value,poster)}/></label>
  <label className="block text-xs">Capa manual (opcional)<Input type="file" accept="image/png,image/jpeg,image/webp" disabled={disabled||busy} onChange={async e=>{const f=e.target.files?.[0];if(!f)return;setBusy(true);setError("");try{update(title,overview,await fileImage(f));}catch(err){setError(String(err));}finally{setBusy(false);}}}/></label>
@@ -42,17 +42,18 @@ export function NatalPromoAdmin(){
  const digits=price.replace(/\D/g,"").slice(0,8);
  const formatted=digits?Number(digits)/100:0;
  const priceLabel=digits?formatted.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}):"";
- const brand:NatalBrand={logo,price:priceLabel,whatsapp:phone.trim(),movies};
+ const formattedPhone=formatNatalWhatsApp(phone);
+ const brand:NatalBrand={logo,price:priceLabel,whatsapp:formattedPhone,movies};
  useEffect(()=>{setReady(false);if(!file){setSrc("");return;}const url=URL.createObjectURL(file);setSrc(url);return()=>URL.revokeObjectURL(url);},[file]);
  useEffect(()=>()=>{if(output)URL.revokeObjectURL(output);},[output]);
  useEffect(()=>()=>abort.current?.abort(),[]);
  function draw(){const v=video.current,c=canvas.current;if(!v||!c)return;const ctx=c.getContext("2d");if(!ctx)return;ctx.clearRect(0,0,c.width,c.height);paintNatalOverlay(ctx,c.width,c.height,v.currentTime,brand);}
  useEffect(()=>{draw();},[logo,price,phone,movies,ready]);
- async function generate(){const source=video.current;if(!source||!ready||busy||!logo||formatted<=0||!/^\+?[\d\s()-]{9,22}$/.test(phone)||phone.replace(/\D/g,"").length<10)return;
+ async function generate(){const source=video.current;if(!source||!ready||busy||!logo||formatted<=0||!formattedPhone)return;
   if(!movies[0]||!movies[1]||!movies[0].overview.trim()||!movies[1].overview.trim()){setError("Escolha dois filmes com capa, nome e descrição.");return;}
   const controller=new AbortController();abort.current=controller;setBusy(true);setError("");setOutput("");setProgress(0);
   try{const {renderResellerVideoMp4}=await import("@/lib/vitrine-video-template-render");
-   const blob=await renderResellerVideoMp4({source,brand:{name:"Natal",whatsapp:phone,color:"#a91f18",logo},audio:true,quality:"auto",signal:controller.signal,progress:p=>{setProgress(p.percent);setStage(p.stage);},customOverlay:(ctx,w,h,t)=>paintNatalOverlay(ctx,w,h,t,brand)});
+   const blob=await renderResellerVideoMp4({source,brand:{name:"Natal",whatsapp:formattedPhone,color:"#a91f18",logo},audio:true,quality:"auto",signal:controller.signal,progress:p=>{setProgress(p.percent);setStage(p.stage);},customOverlay:(ctx,w,h,t)=>paintNatalOverlay(ctx,w,h,t,brand)});
    if(!controller.signal.aborted)setOutput(URL.createObjectURL(blob));
   }catch(e){setError(e instanceof Error?e.message:"Falha na geração do MP4.");}finally{abort.current=null;setBusy(false);}
  }
@@ -60,15 +61,15 @@ export function NatalPromoAdmin(){
  <Card className="space-y-4 p-4"><h3 className="font-bold">Modelo único · Natal com dois filmes</h3>
  <label className="block text-sm font-medium">Vídeo base MP4<Input type="file" accept="video/mp4,.mp4" disabled={busy} onChange={e=>{const f=e.target.files?.[0];setError("");setOutput("");if(!f)return;setReady(false);setFile(null);setSrc("");if(!/\.mp4$/i.test(f.name)||f.size<1024||f.size>100*1024*1024){setError("Selecione o vídeo de Natal em MP4, com até 100 MB.");return;}setFile(f);e.currentTarget.value="";}}/></label>
  <p className="text-xs text-muted-foreground">Selecione somente o último vídeo, StreamMonitor_Promo_Natal_LIMPO(1).mp4, com os dois espaços vazios. Pode estar renomeado ou recomprimido, desde que mantenha o formato vertical e as cenas originais de 28 segundos. O arquivo fica no navegador, sem upload público.</p>
- <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Preço mensal<Input inputMode="numeric" value={priceLabel} disabled={busy} placeholder="R$ 0,00" onChange={e=>setPrice(e.target.value.replace(/\D/g,"").slice(0,8))}/></label><label className="text-sm">WhatsApp<Input value={phone} maxLength={22} disabled={busy} placeholder="(85) 99999-9999" onChange={e=>setPhone(e.target.value)}/></label></div>
- <label className="block text-sm">Logo da revenda<Input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{setLogo(await fileImage(f));}catch(err){setError(String(err));}}}/></label>
+ <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Preço mensal<Input inputMode="numeric" value={priceLabel} disabled={busy} placeholder="R$ 0,00" onChange={e=>setPrice(e.target.value.replace(/\D/g,"").slice(0,8))}/></label><label className="text-sm">WhatsApp<Input value={phone} inputMode="tel" maxLength={22} disabled={busy} placeholder="(85) 99999-9999" onChange={e=>setPhone(e.target.value)} onBlur={()=>{if(formattedPhone)setPhone(formattedPhone);}}/>{phone&&!formattedPhone?<span className="mt-1 block text-xs text-red-500">Informe DDD e 8 ou 9 dígitos, com +55 opcional. Confira se não há dígitos extras.</span>:formattedPhone?<span className="mt-1 block text-xs text-emerald-500">No vídeo: {formattedPhone}</span>:null}</label></div>
+ <label className="block text-sm">Logo da revenda (apenas no encerramento)<Input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{setLogo(await fileImage(f));}catch(err){setError(String(err));}}}/></label>
  {logo&&<div className="text-xs text-emerald-500">Logo carregada: {logo.naturalWidth} × {logo.naturalHeight}</div>}</Card>
  <div className="grid gap-3 md:grid-cols-2">{([0,1] as const).map(i=><MoviePicker key={i} index={i+1} movie={movies[i]} disabled={busy} onChange={m=>setMovies(prev=>i===0?[m,prev[1]]:[prev[0],m])}/>)}</div>
  <Card className="space-y-3 p-4"><h3 className="font-bold">Prévia e exportação</h3>
  {src?<><div className="relative mx-auto aspect-[512/910] w-full max-w-[320px] overflow-hidden rounded-xl bg-black"><video ref={video} src={src} playsInline preload="auto" className="absolute inset-0 h-full w-full object-contain" onLoadedData={e=>{const v=e.currentTarget;const ok=Number.isFinite(v.duration)&&Math.abs(v.duration-28)<.6&&v.videoWidth>=256&&v.videoHeight>v.videoWidth&&Math.abs(v.videoWidth/v.videoHeight-512/910)<.025;setReady(ok);setError(ok?"":"O vídeo precisa ser vertical (9:16) e durar aproximadamente 28 segundos. Confira se selecionou o último modelo.");draw();}} onTimeUpdate={draw} onSeeked={draw} onError={()=>{setReady(false);setError("Não foi possível abrir o vídeo base.");}}/><canvas ref={canvas} width={512} height={910} className="pointer-events-none absolute inset-0 h-full w-full"/></div><div className="flex flex-wrap justify-center gap-2"><Button variant="outline" disabled={!ready||busy} onClick={()=>{const v=video.current;if(v)void (v.paused?v.play():Promise.resolve(v.pause())).catch(e=>setError(String(e)));}}>Reproduzir / pausar</Button>{[5,10,14,25].map((t,i)=><Button key={t} variant="outline" size="sm" disabled={!ready||busy} onClick={()=>{if(video.current){video.current.pause();video.current.currentTime=t;}}}>{["Preço","Filme 1","Filme 2","Final"][i]}</Button>)}</div></>:<p className="text-sm text-muted-foreground">Selecione o MP4 base para visualizar a personalização.</p>}
  <p className="text-xs text-muted-foreground">Use somente imagens e conteúdos que você tem autorização para divulgar. O MP4 mantém as frases originais do modelo, inclusive plano mensal e teste grátis.</p>
  {busy&&<div role="status"><progress className="w-full" max={100} value={progress}/><p className="text-xs">{progress}% · {stage}</p><Button variant="outline" onClick={()=>abort.current?.abort()}>Cancelar</Button></div>}
- <Button className="w-full" disabled={busy||!ready||!logo||formatted<=0||phone.replace(/\D/g,"").length<10||!movies[0]||!movies[1]} onClick={()=>void generate()}>{busy?"Gerando MP4…":"Gerar vídeo personalizado"}</Button>
+ <Button className="w-full" disabled={busy||!ready||!logo||formatted<=0||!formattedPhone||!movies[0]||!movies[1]} onClick={()=>void generate()}>{busy?"Gerando MP4…":"Gerar vídeo personalizado"}</Button>
  {error&&<p role="alert" className="text-sm text-red-500">{error}</p>}
  {output&&<div className="space-y-2"><video controls playsInline src={output} className="mx-auto max-h-80 rounded-xl"/><a className="block rounded-lg bg-emerald-600 px-4 py-3 text-center font-bold text-white" href={output} download="Promocao-Natal-personalizada.mp4">Baixar MP4</a></div>}
  <p className="text-xs text-muted-foreground">Mantenha a aba aberta durante a exportação. Safari ou Chrome atualizado com gravação MP4 compatível.</p>
