@@ -127,7 +127,7 @@ export const removeVideoModel=createServerFn({method:"POST"})
 
 const natalFields="id,title,description,storage_path,duration_seconds,width,height,size_bytes,active,sort_order,created_at";
 function validNatalDimensions(row:{duration_seconds:number;width:number;height:number;size_bytes:number},kind:"natal"|"weekly"){
- return row.duration_seconds===(kind==="weekly"?27:28)&&row.width>=256&&row.height>row.width&&Math.abs(row.width/row.height-512/910)<.025&&row.size_bytes>=1024&&row.size_bytes<=104857600;
+ return row.duration_seconds===(kind==="weekly"?32:28)&&row.width>=256&&row.height>row.width&&Math.abs(row.width/row.height-512/910)<.025&&row.size_bytes>=1024&&row.size_bytes<=104857600;
 }
 async function signedNatal(db:any,row:any):Promise<VideoModel>{
  const {data,error}=await db.storage.from(BUCKET).createSignedUrl(row.storage_path,3600);
@@ -139,12 +139,12 @@ export const getNatalDefaultVideo=createServerFn({method:"GET"})
   await requireVideoAdmin(context);
   const db=await adminClient();
   const {data,error}=await db.from("vitrine_video_templates").select(natalFields)
-   .eq("title",privateTitle(input.model)).eq("active",false).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(1).maybeSingle();
+   .eq("title",privateTitle(input.model)).eq("duration_seconds",input.model==="weekly"?32:28).eq("active",false).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(1).maybeSingle();
   if(error)throw new Error("Não foi possível consultar o vídeo padrão.");
   return {model:data?await signedNatal(db,data):null};
  });
 const natalSaveInput=z.discriminatedUnion("kind",[
- z.object({kind:z.literal("upload"),model:promoKind,path:z.string().regex(pathPattern),seconds:z.union([z.literal(27),z.literal(28)]),width:z.number().int().min(256).max(2160),height:z.number().int().min(256).max(3840),bytes:z.number().int().min(1024).max(104857600)}),
+ z.object({kind:z.literal("upload"),model:promoKind,path:z.string().regex(pathPattern),seconds:z.union([z.literal(32),z.literal(28)]),width:z.number().int().min(256).max(2160),height:z.number().int().min(256).max(3840),bytes:z.number().int().min(1024).max(104857600)}),
  z.object({kind:z.literal("library"),model:promoKind,id:z.string().uuid()})
 ]);
 export const saveNatalDefaultVideo=createServerFn({method:"POST"})
