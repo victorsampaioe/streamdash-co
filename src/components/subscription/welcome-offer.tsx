@@ -37,8 +37,8 @@ import { FEATURED_APPS } from "@/components/i18n/localized-home";
 const ART_EXAMPLES = [
   { title: "Futebol · Jogos do dia", category: "Futebol", src: "/home-media/football-blue.webp", accent: "border-sky-400/35", description: "Programação, horários e confrontos." },
   { title: "Futebol · Destaques", category: "Futebol", src: "/home-media/football-red.webp", accent: "border-red-400/35", description: "Destaques com identidade visual." },
-  { title: "Agenda de basquete", category: "Basquete", src: "/examples/demo-basquete.jpg", accent: "border-indigo-400/35", description: "Artes com a programação de jogos." },
-  { title: "Filmes e séries", category: "Cinema", src: "/examples/vitrine-banner-lancamento-20261115.jpg", accent: "border-amber-400/35", description: "Vitrines com capa e sinopse." },
+  { title: "Agenda de basquete", category: "Basquete", src: "https://assets.streammonitor.site/welcome-demo/2026-12-14/basquete.webp", fallback: "/examples/demo-basquete.jpg", accent: "border-indigo-400/35", description: "Artes com a programação de jogos." },
+  { title: "Filmes e séries", category: "Cinema", src: "https://assets.streammonitor.site/welcome-demo/2026-12-14/enfeiticadas.webp", fallback: "/examples/vitrine-banner-lancamento-20261115.jpg", accent: "border-amber-400/35", description: "Vitrines com capa e sinopse." },
   { title: "Agenda de lutas", category: "UFC", src: "/home-media/ufc.webp", accent: "border-rose-400/35", description: "Card e luta principal em destaque." },
   { title: "Arena Futebol", category: "Futebol", src: "/examples/demo-arena-roxa.jpg", accent: "border-violet-400/35", description: "Mais opções de modelos e cores." },
 ] as const;
@@ -58,7 +58,7 @@ function WelcomeArtDemo({ onSubscribe, busy }: { onSubscribe: () => void; busy: 
           {ART_EXAMPLES.map((art) => (
             <button key={art.src} type="button" onClick={() => setExpanded(art)} aria-label={"Ampliar exemplo: " + art.title} className={"group flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-slate-950/55 p-2 text-left transition hover:border-cyan-300/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 sm:p-3 " + art.accent}>
               <div className="relative flex aspect-[4/5] w-full items-center justify-center overflow-hidden rounded-xl bg-[#050c18]">
-                <img src={art.src} alt={"Exemplo ilustrativo de " + art.title} width={432} height={540} loading="lazy" decoding="async" className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]" />
+                <img src={art.src} onError={e => { if ("fallback" in art && !e.currentTarget.dataset.fallback) { e.currentTarget.dataset.fallback = "1"; e.currentTarget.src = art.fallback; } }} alt={"Exemplo ilustrativo de " + art.title} width={432} height={540} loading="lazy" decoding="async" className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]" />
                 <span className="absolute bottom-2 right-2 rounded-md bg-slate-950/85 px-2 py-1 text-[10px] font-bold text-white">Ampliar</span>
               </div>
               <div className="flex-1 px-1 pb-1 pt-3 sm:px-2">
@@ -80,7 +80,7 @@ function WelcomeArtDemo({ onSubscribe, busy }: { onSubscribe: () => void; busy: 
       <Dialog open={expanded !== null} onOpenChange={open => { if (!open) setExpanded(null); }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
           <DialogHeader><DialogTitle>{expanded?.title} · Demonstração</DialogTitle></DialogHeader>
-          {expanded && <img src={expanded.src} alt={"Exemplo ilustrativo de " + expanded.title} className="mx-auto max-h-[75dvh] w-full object-contain" />}
+          {expanded && <img key={expanded.src} src={expanded.src} onError={e => { if ("fallback" in expanded && !e.currentTarget.dataset.fallback) { e.currentTarget.dataset.fallback = "1"; e.currentTarget.src = expanded.fallback; } }} alt={"Exemplo ilustrativo de " + expanded.title} className="mx-auto max-h-[75dvh] w-full object-contain" />}
         </DialogContent>
       </Dialog>
     </section>
