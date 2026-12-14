@@ -7,7 +7,6 @@
  * analytics consent allows capture. PostHog project tokens are public/write-only.
  */
 import {canTrack} from "@/lib/consent";
-import {getPublicPosthogConfig} from "@/lib/observability.functions";
 
 type Config={enabled:boolean;projectKey:string;host:string};
 let configPromise:Promise<Config>|null=null;
@@ -19,7 +18,8 @@ const EVENTS=new Set([
 ]);
 async function config():Promise<Config>{
   if(!configPromise){
-    configPromise=getPublicPosthogConfig().catch(()=>{
+    // This configuration is needed only after the analytics consent check.
+    configPromise=import("@/lib/observability.functions").then(m=>m.getPublicPosthogConfig()).catch(()=>{
       configPromise=null;
       return {enabled:false,projectKey:"",host:""};
     });

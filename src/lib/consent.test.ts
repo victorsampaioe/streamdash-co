@@ -51,9 +51,25 @@ describe("Meta advertising permission and LGPD",()=>{
   expect(readChoice("advertising")).toBe("denied");
   expect(await canTrack("advertising")).toBe(false);
  });
- it("does not re-prompt visitors who already refused ads",async()=>{
+ it("does not re-prompt visitors who already refused ads or look up their region",async()=>{
+  const fetchMock=vi.fn();vi.stubGlobal("fetch",fetchMock);
   const {saveChoices,needsAnswer}=await import("./consent");
   saveChoices({advertising:"denied"});
   expect(await needsAnswer(["advertising"])).toBe(false);
+  expect(fetchMock).not.toHaveBeenCalled();
+ });
+ it("does not look up region for an existing advertising grant",async()=>{
+  const fetchMock=vi.fn();vi.stubGlobal("fetch",fetchMock);
+  const {saveChoices,needsAnswer}=await import("./consent");
+  saveChoices({advertising:"granted"});
+  expect(await needsAnswer(["advertising"])).toBe(false);
+  expect(fetchMock).not.toHaveBeenCalled();
+ });
+ it("preserves the regional check for analytics consent",async()=>{
+  const fetchMock=vi.fn(async()=>new Response("h=streammonitor.site\nloc=PT",{status:200}));vi.stubGlobal("fetch",fetchMock);
+  const {saveChoices,needsAnswer}=await import("./consent");
+  saveChoices({advertising:"denied"});
+  expect(await needsAnswer(["advertising","analytics"])).toBe(true);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
  });
 });

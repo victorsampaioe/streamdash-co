@@ -206,14 +206,23 @@ function RootComponent() {
   const needsVideoDock = isPrivatePath(pathname) || pathname.startsWith("/vitrine") || pathname.startsWith("/dashboard");
   useEffect(() => { if (needsVideoDock) setHasVisitedPanel(true); }, [needsVideoDock]);
   useEffect(() => {
+    // The mobile homepage uses system fonts. Do not request external fonts
+    // until a route or viewport actually uses them; preserve other screens.
     const id = "sm-deferred-fonts";
-    if (document.getElementById(id)) return;
-    const stylesheet = document.createElement("link");
-    stylesheet.id = id;
-    stylesheet.rel = "stylesheet";
-    stylesheet.href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=optional";
-    document.head.appendChild(stylesheet);
-  }, []);
+    const wide = window.matchMedia("(min-width: 768px)");
+    const sync = () => {
+      if (pathname === "/" && !wide.matches) return;
+      if (document.getElementById(id)) return;
+      const stylesheet = document.createElement("link");
+      stylesheet.id = id;
+      stylesheet.rel = "stylesheet";
+      stylesheet.href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=optional";
+      document.head.appendChild(stylesheet);
+    };
+    sync();
+    wide.addEventListener("change", sync);
+    return () => wide.removeEventListener("change", sync);
+  }, [pathname]);
   useEffect(() => {
     const attribution = captureAttribution();
     if (backendConfig.mode !== "cloudflare" && attribution && !isPrivatePath(window.location.pathname)) {

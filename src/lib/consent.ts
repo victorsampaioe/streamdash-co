@@ -135,8 +135,12 @@ export async function needsAnswer(purposes: Purpose[]): Promise<boolean> {
   // repeatedly just because the refusal record aged. An expired grant
   // must be renewed before any new marketing events.
   if (purposes.includes("advertising") && readChoice("advertising") === null) return true;
+  // Advertising requires explicit opt-in regardless of country. A known
+  // answer needs no geographic lookup; analytics retains its regional policy.
+  const regionalPurposes = purposes.filter((purpose) => purpose !== "advertising");
+  if (!regionalPurposes.length) return false;
   const required = await isConsentRequiredRegion();
-  return required && purposes.some((purpose) => storedAnswer(purpose)?.stale ?? true);
+  return required && regionalPurposes.some((purpose) => storedAnswer(purpose)?.stale ?? true);
 }
 
 /** Fires on changes from this tab and from other tabs. */
