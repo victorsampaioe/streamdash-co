@@ -74,9 +74,9 @@ function MoviePicker({index,movie,onChange,disabled,weekly=false}:{index:number;
 }
 export function NatalPromoAdmin(){
  const [model,setModel]=useState<"natal"|"weekly">("natal");
- return <section className="space-y-4"><h2 className="text-2xl font-black">Gerador de promoções</h2><div className="grid gap-3 sm:grid-cols-2"><Button variant={model==="natal"?"default":"outline"} onClick={()=>setModel("natal")}>Promoção de Natal · 2 filmes</Button><Button variant={model==="weekly"?"default":"outline"} onClick={()=>setModel("weekly")}>Destaques da Semana · 3 filmes ou séries</Button></div><PromoEditor key={model} model={model}/></section>;
+ return <section className="space-y-4"><h2 className="text-2xl font-black">Gerador de promoções</h2><div className="grid gap-3 sm:grid-cols-2"><Button variant={model==="natal"?"default":"outline"} onClick={()=>setModel("natal")}>Promoção de Natal · 2 filmes</Button><Button variant={model==="weekly"?"default":"outline"} onClick={()=>setModel("weekly")}>Destaques da Semana · 3 filmes ou séries</Button></div><PromoEditor key={model} model={model} manageTemplates/></section>;
 }
-function PromoEditor({model}:{model:"natal"|"weekly"}){
+export function PromoEditor({model,manageTemplates=false}:{model:"natal"|"weekly";manageTemplates?:boolean}){
  const weekly=model==="weekly";
  const duration=weekly?32:28; // integer metadata in the existing storage schema
  const expectedDuration=weekly?31.6:28;
@@ -99,8 +99,9 @@ function PromoEditor({model}:{model:"natal"|"weekly"}){
  const getDefault=useServerFn(getNatalDefaultVideo),saveDefault=useServerFn(saveNatalDefaultVideo),listModels=useServerFn(listVideoModels);
  const defaultVideoKey=["promo-default-video",user.id,model] as const;
  const savedVideo=useQuery({queryKey:defaultVideoKey,queryFn:()=>getDefault({data:{model}}),staleTime:0,refetchOnWindowFocus:false,retry:false});
+ const canManage=manageTemplates&&savedVideo.data?.is_admin===true;
  const [showLibrary,setShowLibrary]=useState(false),[libraryId,setLibraryId]=useState("");
- const library=useQuery({queryKey:["natal-private-library",user.id],queryFn:()=>listModels(),enabled:showLibrary,retry:false});
+ const library=useQuery({queryKey:["natal-private-library",user.id],queryFn:()=>listModels(),enabled:canManage&&showLibrary,retry:false});
  const candidates=(library.data?.models||[]).filter(m=>m.duration_seconds===duration&&m.width>=256&&Math.abs(m.width/m.height-512/910)<.025);
  const [file,setFile]=useState<File|null>(null),[src,setSrc]=useState("");
  const [savingVideo,setSavingVideo]=useState(false),[videoProgress,setVideoProgress]=useState(0),[videoMessage,setVideoMessage]=useState("");
@@ -129,7 +130,7 @@ function PromoEditor({model}:{model:"natal"|"weekly"}){
   });}finally{v.removeAttribute("src");v.load();URL.revokeObjectURL(url);}
  }
  async function registerDefault(f?:File){
-  if(savingVideo||busy||loadingVideo||(!f&&!libraryId))return;
+  if(!canManage||savingVideo||busy||loadingVideo||(!f&&!libraryId))return;
   setSavingVideo(true);setVideoProgress(0);setVideoMessage("");setError("");
   try{
    let result;
@@ -145,6 +146,8 @@ function PromoEditor({model}:{model:"natal"|"weekly"}){
   return()=>{active=false;};
  },[logoSrc,defaultKey]);
  const [price,setPrice]=useState(""),[phone,setPhone]=useState(""),[movies,setMovies]=useState<[NatalMovie|null,NatalMovie|null,NatalMovie|null]>([null,null,null]);
+ const phoneTouched=useRef(false);
+ useEffect(()=>{if(!phoneTouched.current&&ownBrand?.whatsapp)setPhone(formatNatalWhatsApp(ownBrand.whatsapp)||ownBrand.whatsapp);},[ownBrand?.whatsapp]);
  const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[progress,setProgress]=useState(0),[stage,setStage]=useState(""),[error,setError]=useState(""),[output,setOutput]=useState("");
  const video=useRef<HTMLVideoElement>(null),canvas=useRef<HTMLCanvasElement>(null),abort=useRef<AbortController|null>(null);
  const digits=price.replace(/\D/g,"").slice(0,8);
@@ -167,21 +170,21 @@ function PromoEditor({model}:{model:"natal"|"weekly"}){
    if(!controller.signal.aborted)setOutput(URL.createObjectURL(blob));
   }catch(e){setError(e instanceof Error?e.message:"Falha na geração do MP4.");}finally{abort.current=null;setBusy(false);}
  }
- return <section className="space-y-5"><header className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-red-950 via-red-900 to-slate-950 p-5 text-white"><p className="text-xs font-bold uppercase tracking-wider text-amber-300">Admin · Laboratório de promoções</p><h2 className="mt-2 text-2xl font-black">{weekly?"Destaques da Semana":"Promoção de Natal"}</h2><p className="mt-2 text-sm text-slate-200">{weekly?"Escolha três destaques, personalize a logo e o WhatsApp.":"Personalize o preço, a logo, o WhatsApp e dois filmes."} Exclusivo para testes no Admin.</p></header>
+ return <section className="space-y-5"><header className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-red-950 via-red-900 to-slate-950 p-5 text-white"><p className="text-xs font-bold uppercase tracking-wider text-amber-300">{manageTemplates?"Admin · Modelos de promoções":"Stream Monitor · Gerador de promoções"}</p><h2 className="mt-2 text-2xl font-black">{weekly?"Destaques da Semana":"Promoção de Natal"}</h2><p className="mt-2 text-sm text-slate-200">{weekly?"Escolha três destaques, personalize a logo e o WhatsApp.":"Personalize o preço, a logo, o WhatsApp e dois filmes."} Personalize e baixe seu vídeo em MP4.</p></header>
  <Card className="space-y-4 p-4"><h3 className="font-bold">{weekly?"Modelo semanal · três destaques":"Modelo Natal · dois filmes"}</h3>
  <div className="space-y-3 rounded-xl border p-4">
  <h4 className="font-semibold">Vídeo padrão · {weekly?"Destaques da Semana":"Natal"}</h4>
- <p className="text-sm text-muted-foreground">{savedVideo.isPending?"Consultando modelo…":loadingVideo?"Carregando o vídeo cadastrado…":savedModel?"Modelo salvo no armazenamento. Será carregado automaticamente sempre que abrir o gerador.":"Cadastre o último vídeo apenas uma vez. Ele ficará salvo para todas as próximas gerações."}</p>
+ <p className="text-sm text-muted-foreground">{savedVideo.isPending?"Consultando modelo…":loadingVideo?"Carregando o vídeo cadastrado…":savedModel?"Modelo salvo no armazenamento. Será carregado automaticamente sempre que abrir o gerador.":canManage?"Cadastre o último vídeo apenas uma vez. Ele ficará salvo para todas as próximas gerações.":"Este modelo ainda não foi cadastrado pela administração."}</p>
  {savedModel&&<p className="text-xs text-emerald-500">Modelo cadastrado · {(savedModel.size_bytes/1048576).toFixed(1)} MB · {durationLabel} segundos</p>}
  {(savedVideo.isError||videoLoadError)&&<div role="alert" className="text-xs text-amber-400">{videoLoadError||"Não foi possível consultar o modelo."} <Button size="sm" variant="outline" disabled={busy||savingVideo||loadingVideo} onClick={()=>{setLoadedModelId("");setVideoRetry(v=>v+1);void savedVideo.refetch();}}>Tentar novamente</Button></div>}
- <label className="block text-sm">{savedModel?"Substituir vídeo padrão":"Cadastrar vídeo padrão MP4"}<Input type="file" accept="video/mp4,.mp4" disabled={busy||savingVideo||loadingVideo||savedVideo.isPending} onChange={e=>{const f=e.target.files?.[0];e.currentTarget.value="";if(f)void registerDefault(f);}}/></label>
+ {canManage&&<><label className="block text-sm">{savedModel?"Substituir vídeo padrão":"Cadastrar vídeo padrão MP4"}<Input type="file" accept="video/mp4,.mp4" disabled={busy||savingVideo||loadingVideo||savedVideo.isPending} onChange={e=>{const f=e.target.files?.[0];e.currentTarget.value="";if(f)void registerDefault(f);}}/></label>
  <Button variant="outline" size="sm" disabled={busy||savingVideo||loadingVideo} onClick={()=>setShowLibrary(v=>!v)}>{showLibrary?"Fechar biblioteca":"Usar vídeo já cadastrado na biblioteca"}</Button>
  {showLibrary&&<div className="space-y-2">{library.isPending?<p className="text-xs">Consultando vídeos...</p>:library.isError?<p className="text-xs text-red-500">Biblioteca indisponível.</p>:<><select className="w-full rounded-lg border bg-background p-2 text-sm" value={libraryId} disabled={savingVideo} onChange={e=>setLibraryId(e.target.value)}><option value="">Selecione o vídeo original deste modelo</option>{candidates.map(m=><option key={m.id} value={m.id}>{m.title} · {(m.size_bytes/1048576).toFixed(1)} MB</option>)}</select>{libraryId&&<video controls playsInline preload="metadata" className="mx-auto max-h-48 rounded-lg" src={candidates.find(m=>m.id===libraryId)?.video_url}/>}<Button disabled={!libraryId||savingVideo||busy} onClick={()=>void registerDefault()}>Salvar como padrão</Button></>}</div>}
  {savingVideo&&<div role="status"><progress value={videoProgress} max={1} className="w-full"/><p className="text-xs">Salvando modelo… {Math.round(videoProgress*100)}%</p></div>}
  {videoMessage&&<p className="text-xs text-emerald-500" role="status">{videoMessage}</p>}
- <p className="text-xs text-muted-foreground">Use somente {weekly?"StreamMonitor_Destaques_com_Sinopse_MODELO.mp4":"StreamMonitor_Promo_Natal_LIMPO(1).mp4"}, vertical de {durationLabel} segundos. O modelo fica privado no Admin.</p>
+ <p className="text-xs text-muted-foreground">Use somente {weekly?"StreamMonitor_Destaques_com_Sinopse_MODELO.mp4":"StreamMonitor_Promo_Natal_LIMPO(1).mp4"}, vertical de {durationLabel} segundos. Somente o administrador pode substituir o modelo.</p></>}
  </div>
- <div className="grid gap-3 sm:grid-cols-2">{!weekly&&<label className="text-sm">Preço mensal<Input inputMode="numeric" value={priceLabel} disabled={busy} placeholder="R$ 0,00" onChange={e=>setPrice(e.target.value.replace(/\D/g,"").slice(0,8))}/></label>}<label className="text-sm">WhatsApp<Input value={phone} inputMode="tel" maxLength={22} disabled={busy} placeholder="(85) 99999-9999" onChange={e=>setPhone(e.target.value)} onBlur={()=>{if(formattedPhone)setPhone(formattedPhone);}}/>{phone&&!formattedPhone?<span className="mt-1 block text-xs text-red-500">Informe DDD e 8 ou 9 dígitos, com +55 opcional. Confira se não há dígitos extras.</span>:formattedPhone?<span className="mt-1 block text-xs text-emerald-500">No vídeo: {formattedPhone}</span>:null}</label></div>
+ <div className="grid gap-3 sm:grid-cols-2">{!weekly&&<label className="text-sm">Preço mensal<Input inputMode="numeric" value={priceLabel} disabled={busy} placeholder="R$ 0,00" onChange={e=>setPrice(e.target.value.replace(/\D/g,"").slice(0,8))}/></label>}<label className="text-sm">WhatsApp<Input value={phone} inputMode="tel" maxLength={22} disabled={busy} placeholder="(85) 99999-9999" onChange={e=>{phoneTouched.current=true;setPhone(e.target.value);}} onBlur={()=>{if(formattedPhone)setPhone(formattedPhone);}}/>{phone&&!formattedPhone?<span className="mt-1 block text-xs text-red-500">Informe DDD e 8 ou 9 dígitos, com +55 opcional. Confira se não há dígitos extras.</span>:formattedPhone?<span className="mt-1 block text-xs text-emerald-500">No vídeo: {formattedPhone}</span>:null}</label></div>
  <div className="space-y-3 rounded-xl border p-4">
  <h4 className="font-semibold">Logo padrão da revenda</h4>
  <p className="text-xs text-muted-foreground">Usamos automaticamente a mesma logo cadastrada nas outras vitrines. Ela aparece no espaço central do encerramento, abaixo do título e acima do WhatsApp.</p>
@@ -191,7 +194,7 @@ function PromoEditor({model}:{model:"natal"|"weekly"}){
  {manual&&<Button variant="outline" size="sm" disabled={busy||logoBusy} onClick={()=>setOverride(null)}>Voltar à logo padrão</Button>}
  <p className="text-xs text-muted-foreground">A troca manual não altera a logo salva no cadastro da revenda.</p>
  </div></Card>
- <div className="grid gap-3 md:grid-cols-2">{(weekly?[0,1,2] as const:[0,1] as const).map(i=><MoviePicker key={i} weekly={weekly} index={i+1} movie={movies[i]} disabled={busy} onChange={m=>setMovies(prev=>{const next:[NatalMovie|null,NatalMovie|null,NatalMovie|null]=[...prev];next[i]=m;return next;})}/>)}</div>
+ <div className={weekly?"grid gap-3 md:grid-cols-2 xl:grid-cols-3":"grid gap-3 md:grid-cols-2"}>{(weekly?[0,1,2] as const:[0,1] as const).map(i=><MoviePicker key={i} weekly={weekly} index={i+1} movie={movies[i]} disabled={busy} onChange={m=>setMovies(prev=>{const next:[NatalMovie|null,NatalMovie|null,NatalMovie|null]=[...prev];next[i]=m;return next;})}/>)}</div>
  <Card className="space-y-3 p-4"><h3 className="font-bold">Prévia e exportação</h3>
  {src?<><div className="relative mx-auto aspect-[512/910] w-full max-w-[320px] overflow-hidden rounded-xl bg-black"><video ref={video} src={src} playsInline preload="auto" className="absolute inset-0 h-full w-full object-contain" onLoadedData={e=>{const v=e.currentTarget;const ok=Number.isFinite(v.duration)&&Math.abs(v.duration-expectedDuration)<.6&&v.videoWidth>=256&&v.videoHeight>v.videoWidth&&Math.abs(v.videoWidth/v.videoHeight-512/910)<.025;setReady(ok);setError(ok?"":"O vídeo precisa ser vertical e ter a duração do modelo selecionado (31,6 s para Destaques com Sinopse; 28 s para Natal).");draw();}} onTimeUpdate={draw} onSeeked={draw} onError={()=>{setReady(false);setError("Não foi possível abrir o vídeo base.");}}/><canvas ref={canvas} width={512} height={910} className="pointer-events-none absolute inset-0 h-full w-full"/></div><div className="flex flex-wrap justify-center gap-2"><Button variant="outline" disabled={!ready||busy} onClick={()=>{const v=video.current;if(v)void (v.paused?v.play():Promise.resolve(v.pause())).catch(e=>setError(String(e)));}}>Reproduzir / pausar</Button>{(weekly?[6,12,19,25,29]:[5,10,14,25]).map((t,i)=><Button key={t} variant="outline" size="sm" disabled={!ready||busy} onClick={()=>{if(video.current){video.current.pause();video.current.currentTime=t;}}}>{(weekly?["Destaque 1","Destaque 2","Destaque 3","Montagem","Final"]:["Preço","Filme 1","Filme 2","Final"])[i]}</Button>)}</div></>:<p className="text-sm text-muted-foreground">O vídeo padrão aparecerá aqui assim que for carregado.</p>}
  <p className="text-xs text-muted-foreground">Use somente imagens e conteúdos que você tem autorização para divulgar. O MP4 mantém as frases e o áudio originais do modelo.</p>

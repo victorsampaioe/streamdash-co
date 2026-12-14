@@ -49,6 +49,8 @@ import { Route as AuthenticatedVitrinePrecosRouteImport } from './routes/_authen
 import { Route as AuthenticatedVitrineUfcRouteImport } from './routes/_authenticated/vitrine-ufc'
 import { Route as AuthenticatedVitrineVideoRouteImport } from './routes/_authenticated/vitrine-video'
 import { Route as AuthenticatedVitrineVideoModelosRouteImport } from './routes/_authenticated/vitrine-video-modelos'
+import { Route as AuthenticatedPromocaoNatalRouteImport } from './routes/_authenticated/promocao-natal'
+import { Route as AuthenticatedDestaquesDaSemanaRouteImport } from './routes/_authenticated/destaques-da-semana'
 import { Route as AjudaSlugRouteImport } from './routes/ajuda.$slug'
 import { Route as ApiOpenapiDotjsonRouteImport } from './routes/api/openapi[.]json'
 import { Route as ApiOpenapiDotyamlRouteImport } from './routes/api/openapi[.]yaml'
@@ -392,6 +394,18 @@ const AuthenticatedVitrineVideoModelosRoute =
   AuthenticatedVitrineVideoModelosRouteImport.update({
     id: '/vitrine-video-modelos',
     path: '/vitrine-video-modelos',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedPromocaoNatalRoute =
+  AuthenticatedPromocaoNatalRouteImport.update({
+    id: '/promocao-natal',
+    path: '/promocao-natal',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedDestaquesDaSemanaRoute =
+  AuthenticatedDestaquesDaSemanaRouteImport.update({
+    id: '/destaques-da-semana',
+    path: '/destaques-da-semana',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AjudaSlugRoute = AjudaSlugRouteImport.update({
@@ -1179,6 +1193,8 @@ export interface FileRoutesByFullPath {
   '/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/vitrine-video': typeof AuthenticatedVitrineVideoRoute
   '/vitrine-video-modelos': typeof AuthenticatedVitrineVideoModelosRoute
+  '/promocao-natal': typeof AuthenticatedPromocaoNatalRoute
+  '/destaques-da-semana': typeof AuthenticatedDestaquesDaSemanaRoute
   '/ajuda/$slug': typeof AjudaSlugRoute
   '/api/openapi.json': typeof ApiOpenapiDotjsonRoute
   '/api/openapi.yaml': typeof ApiOpenapiDotyamlRoute
@@ -1354,6 +1370,8 @@ export interface FileRoutesByTo {
   '/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/vitrine-video': typeof AuthenticatedVitrineVideoRoute
   '/vitrine-video-modelos': typeof AuthenticatedVitrineVideoModelosRoute
+  '/promocao-natal': typeof AuthenticatedPromocaoNatalRoute
+  '/destaques-da-semana': typeof AuthenticatedDestaquesDaSemanaRoute
   '/ajuda/$slug': typeof AjudaSlugRoute
   '/api/openapi.json': typeof ApiOpenapiDotjsonRoute
   '/api/openapi.yaml': typeof ApiOpenapiDotyamlRoute
@@ -1532,6 +1550,8 @@ export interface FileRoutesById {
   '/_authenticated/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/_authenticated/vitrine-video': typeof AuthenticatedVitrineVideoRoute
   '/_authenticated/vitrine-video-modelos': typeof AuthenticatedVitrineVideoModelosRoute
+  '/_authenticated/promocao-natal': typeof AuthenticatedPromocaoNatalRoute
+  '/_authenticated/destaques-da-semana': typeof AuthenticatedDestaquesDaSemanaRoute
   '/ajuda/$slug': typeof AjudaSlugRoute
   '/api/openapi.json': typeof ApiOpenapiDotjsonRoute
   '/api/openapi.yaml': typeof ApiOpenapiDotyamlRoute
@@ -1710,6 +1730,8 @@ export interface FileRouteTypes {
     | '/vitrine-ufc'
     | '/vitrine-video'
     | '/vitrine-video-modelos'
+    | '/promocao-natal'
+    | '/destaques-da-semana'
     | '/ajuda/$slug'
     | '/api/openapi.json'
     | '/api/openapi.yaml'
@@ -1885,6 +1907,8 @@ export interface FileRouteTypes {
     | '/vitrine-ufc'
     | '/vitrine-video'
     | '/vitrine-video-modelos'
+    | '/promocao-natal'
+    | '/destaques-da-semana'
     | '/ajuda/$slug'
     | '/api/openapi.json'
     | '/api/openapi.yaml'
@@ -2062,6 +2086,8 @@ export interface FileRouteTypes {
     | '/_authenticated/vitrine-ufc'
     | '/_authenticated/vitrine-video'
     | '/_authenticated/vitrine-video-modelos'
+    | '/_authenticated/promocao-natal'
+    | '/_authenticated/destaques-da-semana'
     | '/ajuda/$slug'
     | '/api/openapi.json'
     | '/api/openapi.yaml'
@@ -2590,6 +2616,20 @@ declare module '@tanstack/react-router' {
       path: '/vitrine-video-modelos'
       fullPath: '/vitrine-video-modelos'
       preLoaderRoute: typeof AuthenticatedVitrineVideoModelosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/promocao-natal': {
+      id: '/_authenticated/promocao-natal'
+      path: '/promocao-natal'
+      fullPath: '/promocao-natal'
+      preLoaderRoute: typeof AuthenticatedPromocaoNatalRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/destaques-da-semana': {
+      id: '/_authenticated/destaques-da-semana'
+      path: '/destaques-da-semana'
+      fullPath: '/destaques-da-semana'
+      preLoaderRoute: typeof AuthenticatedDestaquesDaSemanaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/ajuda/$slug': {
@@ -3686,6 +3726,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedVitrineUfcRoute: typeof AuthenticatedVitrineUfcRoute
   AuthenticatedVitrineVideoRoute: typeof AuthenticatedVitrineVideoRoute
   AuthenticatedVitrineVideoModelosRoute: typeof AuthenticatedVitrineVideoModelosRoute
+  AuthenticatedPromocaoNatalRoute: typeof AuthenticatedPromocaoNatalRoute
+  AuthenticatedDestaquesDaSemanaRoute: typeof AuthenticatedDestaquesDaSemanaRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -3699,6 +3741,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedVitrineUfcRoute: AuthenticatedVitrineUfcRoute,
   AuthenticatedVitrineVideoRoute: AuthenticatedVitrineVideoRoute,
   AuthenticatedVitrineVideoModelosRoute: AuthenticatedVitrineVideoModelosRoute,
+  AuthenticatedPromocaoNatalRoute: AuthenticatedPromocaoNatalRoute,
+  AuthenticatedDestaquesDaSemanaRoute: AuthenticatedDestaquesDaSemanaRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

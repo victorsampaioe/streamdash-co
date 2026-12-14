@@ -250,6 +250,8 @@ function useNavItems() {
   if(!shellBackendNative)items.push({to:"/vitrine-noticias",label:"Vitrine de Notícias",icon:Sparkles});
   items.push({ to: "/vitrine-ai", label: "Vitrine IA · 5 por dia", icon: Sparkles });
   items.push({ to: "/vitrine-video-modelos", label: "Vitrine Vídeos · Minha Marca", icon: Sparkles });
+  items.push({to:"/promocao-natal",label:"Promoção de Natal · Novo",icon:Gift});
+  items.push({to:"/destaques-da-semana",label:"Destaques da Semana · Novo",icon:Film});
   if(canSetBrand)items.push(brandSettingsItem);
   items.push({ to: "/app/ajuda", label: "Central de Ajuda", icon: BookOpen });
 
@@ -268,6 +270,7 @@ const MAIN_NAV=[
 ] as const;
 const NAV_GROUPS=[
  {name:"Artes e vitrines",icon:Sparkles,routes:["/vitrine-futebol","/vitrine-basquete","/vitrine-ufc","/vitrine-precos","/vitrine-banner","/vitrine-noticias","/vitrine-ai","/vitrine-video-modelos"]},
+ {name:"Gerador de promoções",icon:Film,routes:["/promocao-natal","/destaques-da-semana"]},
  {name:"Monitoramento DNS",icon:Activity,routes:["/app/falhas","/app/radar-bloqueios","/app/diagnostico","/app/performance","/app/ranking","/aplicativos","/app/evidencias"]},
  {name:"Inteligência e conteúdo",icon:Film,routes:["/app/central","/app/radar"]},
  {name:"Minha revenda",icon:ShoppingBag,routes:["/app/reseller","/app/pagina","/app/central-clientes","/app/indique","/app/achievements","/app/parceiro-aplicativo"]},

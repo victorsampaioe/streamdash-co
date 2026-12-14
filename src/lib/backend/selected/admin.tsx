@@ -448,7 +448,7 @@ export default function AdminPage() {
             <TabsTrigger value="api-renewals" className="px-4">Central de APIs</TabsTrigger>
             <TabsTrigger value="news-vitrine" className="px-4">Vitrine de Notícias · Beta</TabsTrigger>
             <TabsTrigger value="welcome-arts" className="px-4">Artes de demonstração</TabsTrigger>
-            <TabsTrigger value="natal-promo" className="px-4">Gerador de promoções · Beta</TabsTrigger>
+            <TabsTrigger value="natal-promo" className="px-4">Gerenciar modelos de promoções</TabsTrigger>
 
           </TabsList>
         </div>
