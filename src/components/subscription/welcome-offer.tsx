@@ -256,10 +256,27 @@ export function WelcomeOffer() {
               Ative aplicativos IPTV a partir de <span className="text-emerald-300">R$ 8,90</span>
             </h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
-              Assinantes ativam IBO Player, BOB Player, SmartOne e mais de 200 aplicativos direto no painel ou pelo Telegram.
+              Assinantes ativam IBO Player, BOB Player, SmartOne e mais de 200 aplicativos pelo painel, Telegram ou WhatsApp com nossa inteligência artificial.
               Pagamento em reais, no Pix, sem cartão internacional e sem pagar em euro.
             </p>
           </div>
+        </div>
+        <div id="welcome-activation-channels" className="mt-6 rounded-2xl border border-emerald-400/25 bg-slate-950/40 p-3 sm:p-5">
+          <p className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-emerald-300"><Sparkles className="h-4 w-4 shrink-0" /> Tecnologia Stream Monitor</p>
+          <h3 className="mt-2 text-xl font-black leading-tight sm:text-2xl">Ative seus apps de duas maneiras, direto na conversa.</h3>
+          <p className="mt-2 text-sm leading-6 text-slate-300">Escolha Telegram ou WhatsApp. Nossa inteligência artificial facilita a consulta de preços, a geração do Pix e o acompanhamento das ativações, sem precisar abrir o painel a cada pedido.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <article className="rounded-xl border border-sky-400/35 bg-sky-500/10 p-4">
+              <div className="flex items-center gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-400/15 text-sky-300"><Send className="h-5 w-5" /></span><div><p className="text-xs font-bold uppercase tracking-wider text-sky-300">Opção 01</p><h4 className="text-lg font-black">Telegram</h4></div></div>
+              <p className="mt-3 text-sm leading-6 text-slate-200">Consulte aplicativos, solicite ativações e acompanhe seus pedidos pelo Telegram.</p>
+            </article>
+            <article className="relative overflow-hidden rounded-xl border border-emerald-400/50 bg-gradient-to-br from-emerald-500/15 to-emerald-950/30 p-4 shadow-[0_0_24px_rgba(16,185,129,.10)]">
+              <div className="flex items-center gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-400/20 text-emerald-300"><MessageCircle className="h-6 w-6" /></span><div><p className="text-xs font-bold uppercase tracking-wider text-emerald-300">Opção 02 · Diferencial</p><h4 className="text-lg font-black">WhatsApp com IA</h4></div></div>
+              <p className="mt-3 text-sm leading-6 text-slate-200">Converse com nossa assistente 24 horas, consulte preços, solicite a ativação e pague pelo Pix direto no WhatsApp.</p>
+              <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-300/30 bg-emerald-400/10 px-2.5 py-1 text-xs font-bold text-emerald-200"><Sparkles className="h-3.5 w-3.5" /> Inteligência artificial integrada</span>
+            </article>
+          </div>
+          <p className="mt-3 text-xs leading-5 text-slate-400">Um diferencial do Stream Monitor para tornar suas ativações mais práticas. O painel continua disponível e as condições de assinatura e de pagamento das licenças permanecem as mesmas.</p>
         </div>
         <div className="mt-5 grid grid-cols-3 gap-2.5 sm:grid-cols-5 sm:gap-3">
           {FEATURED_APPS.map((app) => (
