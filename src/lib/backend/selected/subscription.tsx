@@ -168,11 +168,11 @@ export default function SubscriptionPage() {
       )}
       {!isLoading && annualPromo && (
         <Card className="relative overflow-hidden rounded-2xl border-2 border-amber-400/70 bg-gradient-to-br from-amber-400/20 via-orange-500/10 to-transparent p-5 sm:p-7">
-          <div className="absolute right-5 top-4 rounded-full bg-amber-400 px-3 py-1 text-xs font-extrabold text-black">🔥 SÓ HOJE</div>
+          <div className="absolute right-5 top-4 rounded-full bg-amber-400 px-3 py-1 text-xs font-extrabold text-black">🎄 ESPECIAL DE NATAL</div>
           <div className="max-w-xl space-y-3">
             <p className="text-sm font-semibold text-amber-500">Oferta especial Stream Monitor para todos os clientes e revendedores</p>
-            <h2 className="text-2xl sm:text-3xl font-black">Plano anual por {formatBRL(annualPromo.priceCents)}</h2>
-            <p className="text-sm text-muted-foreground">12 meses de acesso com pagamento via Pix e ativação automática após confirmação. Promoção válida até 23h59 de hoje (horário de Brasília), inclusive para assinaturas vencidas.</p>
+            <h2 className="text-2xl sm:text-3xl font-black">Plano anual por {formatBRL(annualPromo.priceCents)}</h2><p className="text-lg font-bold"><span className="line-through text-muted-foreground">R$ 220,00</span> · Economize {formatBRL(22000-annualPromo.priceCents)}</p>
+            <p className="text-sm text-muted-foreground">12 meses de acesso com pagamento via Pix e ativação automática após confirmação. Ideal para quem ativa aplicativos com frequência. Oferta válida até {new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeZone:"America/Fortaleza"}).format(new Date(Date.parse(annualPromo.endsAt)-1))} às 23h59 (horário de Brasília), inclusive para assinaturas vencidas. As ativações são cobradas separadamente.</p>
             <Button size="lg" className="w-full sm:w-auto" onClick={() => handleRenew("yearly")} disabled={loading}>Aproveitar plano anual por {formatBRL(annualPromo.priceCents)}</Button>
           </div>
         </Card>
@@ -231,7 +231,7 @@ export default function SubscriptionPage() {
           {useAdminPix ? PLANS.map((plan) => {
             const firstMonth = plan.id === "monthly" && firstMonthOffer?.eligible === true;
             const isPromo = firstMonth || (plan.id === "monthly" ? isMonthlyPromoActive() : plan.id === "yearly" ? !!annualPromo : plan.id === "quarterly" ? isChristmasQuarterlyPromoActive() : false);
-            const promoLabel = firstMonth ? "🎁 Primeiro mês" : plan.id === "quarterly" ? "🎄 Natal até 15/12" : "🔥 Só hoje";
+            const promoLabel = firstMonth ? "🎁 Primeiro mês" : plan.id === "quarterly" ? "🎄 Natal até 15/12" : plan.id === "yearly" ? "🎄 Oferta de Natal" : "🔥 Só hoje";
             const price = firstMonth ? firstMonthOffer!.priceCents : plan.id === "yearly" && annualPromo ? annualPromo.priceCents : effectivePriceCents(plan);
             return (
             <Card key={plan.id} className={cn("p-6 relative", plan.highlight && !isPromo && "border-primary/60 ring-1 ring-primary/30", isPromo && "border-warning/60 ring-1 ring-warning/30")}>
@@ -248,7 +248,7 @@ export default function SubscriptionPage() {
                   <span className="text-sm text-muted-foreground font-normal"> /{plan.id === "monthly" ? "mês" : plan.id === "quarterly" ? "3 meses" : "ano"}</span>
                 </div>
                 {isPromo && (
-                  <p className="text-xs text-warning font-medium">{firstMonth ? "Oferta de boas-vindas: só no primeiro mês. Depois, " : plan.id === "quarterly" ? "Oferta válida até 15/12/2026 às 23h59 (Brasília). Depois volta para " : "Promoção válida só hoje — amanhã volta para "}{formatBRL(plan.priceCents)}{firstMonth ? "/mês" : ""}.</p>
+                  <p className="text-xs text-warning font-medium">{firstMonth ? "Oferta de boas-vindas: só no primeiro mês. Depois, " : plan.id === "quarterly" ? "Oferta válida até 15/12/2026 às 23h59 (Brasília). Depois volta para " : plan.id === "yearly" && annualPromo ? `Oferta válida até ${new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeZone:"America/Fortaleza"}).format(new Date(Date.parse(annualPromo.endsAt)-1))} às 23h59 (Brasília). Depois volta para ` : "Promoção válida só hoje — amanhã volta para "}{formatBRL(plan.priceCents)}{firstMonth ? "/mês" : ""}.</p>
                 )}
                 <ul className="space-y-1.5 text-sm text-muted-foreground">
                   {plan.perks.map((p) => (
