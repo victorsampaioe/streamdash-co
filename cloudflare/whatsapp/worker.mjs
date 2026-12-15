@@ -1,4 +1,4 @@
-import { handleWebhook, handleAdminApi, sweepPixMessages, readActivationPhoto, activationPhotoAccess } from "./assistant.mjs";
+import { handleWebhook, handleAdminApi, sweepPixMessages, readActivationPhoto, activationPhotoAccess, dispatchAdminRenewal } from "./assistant.mjs";
 import {STEPS,HOUR,conversionMessage,conversionDecision,challengeCode,challengeHash,signupWelcome} from "./conversion.mjs";
 /**
  * Stream Monitor — avisos pelo WhatsApp (Whapi.Cloud)
@@ -993,6 +993,7 @@ export default {
     if (!env.WA_DB) return;
     ctx.waitUntil((async () => {
       let c = null, d = null;
+      try { await dispatchAdminRenewal(env,assistantDeps(env)); } catch(e) { await setState(env.WA_DB,"admin_renewal_error",String(e?.message||e).slice(0,120)).catch(()=>{}); }
       try { await syncConversionBatch(env); } catch(e) { await setState(env.WA_DB,"conversion_error",String(e?.message||e).slice(0,120)).catch(()=>{}); }
       try { c = await collect(env); } catch (e) { await setState(env.WA_DB, "collect_error", String(e?.message || e).slice(0, 120)).catch(() => {}); }
       try { d = await dispatch(env); } catch (e) { await setState(env.WA_DB, "dispatch_error", String(e?.message || e).slice(0, 120)).catch(() => {}); }

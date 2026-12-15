@@ -870,12 +870,40 @@ async function createRenewPix(env, deps, chat, owner, opt) {
     .bind(renewId, chat.wa_id, owner, "renewal", "pix", String(r.expiresAt || ""), clean(r.planName, 60), Number(r.amountCents) || 0, "pix_issued", now, now).run().catch(() => {});
   await reply(env, chat, `💠 *Pix Stream Monitor — ${clean(r.planName, 40)}*\n\n💰 Valor: *${brl(r.amountCents)}*${r.discountCents ? `\n🎁 Indicações: -${brl(r.discountCents)}` : ""}\n⏱️ Válido até: ${brDateTime(Date.parse(r.expiresAt))}\n\nCopie o código da próxima mensagem e pague no app do seu banco. ✅ A renovação é confirmada automaticamente. Não envie comprovante.\n\n🔒 Assim que o pagamento for confirmado, o código Pix é apagado desta conversa.`, "renew");
   const ids = [];
-  await reply(env, chat, r.code, "renew_pix"); ids.push(chat.lastSentId);
+  const codeDelivered=await reply(env, chat, r.code, "renew_pix"); if(codeDelivered&&chat.lastSentId)ids.push(chat.lastSentId);
   if (typeof r.qrBase64 === "string") { await replyImage(env, chat, "data:image/png;base64," + r.qrBase64, "QR Code do Pix"); ids.push(chat.lastSentId); }
   await trackPixMessages(db, renewId, ids, Date.parse(r.expiresAt || "") || now + 30 * 60_000);
-  return true;
+  return codeDelivered ? {type:"pix_sent",amountCents:r.amountCents,expiresAt:r.expiresAt} : {type:"pix_delivery_failed",amountCents:r.amountCents};
 }
 
+// One-shot support job, written only through privileged D1 administration.
+ // No public endpoint or synthetic inbound message. Revalidate the customer and
+ // current plan price before using the ordinary payment and WhatsApp routines.
+export async function dispatchAdminRenewal(env,deps){
+ const db=env.WA_DB,key="admin_renewal_job_v1",row=await db.prepare("SELECT value FROM wa_state WHERE key=?").bind(key).first();
+ if(!row)return;
+ let job;try{job=JSON.parse(row.value);}catch{return;}
+ if(job.status!=="queued")return;
+ const now=Date.now();
+ const finish=async(status,detail={})=>db.prepare("UPDATE wa_state SET value=?,updated_ms=? WHERE key=? AND value=?").bind(JSON.stringify({...job,status,...detail,finishedMs:Date.now()}),Date.now(),key,claimed).run();
+ if(!/^\d{8,15}$/.test(job.wa)||!isUuid(job.owner)||!["monthly","quarterly","yearly"].includes(job.plan)||!Number.isSafeInteger(job.expectedCents)||job.expiresMs<=now||job.expiresMs>now+3600000){
+  await db.prepare("UPDATE wa_state SET value=?,updated_ms=? WHERE key=? AND value=?").bind(JSON.stringify({...job,status:"rejected"}),now,key,row.value).run();return;
+ }
+ if(await sendAllowed(db))return;
+ const claimed=JSON.stringify({...job,status:"processing",claimedMs:now});
+ const claim=await db.prepare("UPDATE wa_state SET value=?,updated_ms=? WHERE key=? AND value=?").bind(claimed,now,key,row.value).run();
+ if(!claim.meta?.changes)return;
+ try{
+  const chat=await db.prepare("SELECT * FROM wa_ai_chats WHERE wa_id=?").bind(job.wa).first(),ident=await identify(db,job.wa);
+  if(!chat||chat.owner_id!==job.owner||ident.owner!==job.owner||ident.ambiguous||chat.chat_id!==job.wa+"@s.whatsapp.net"){await finish("rejected",{reason:"identity"});return;}
+  const account=await site(env,deps,{action:"account",owner:job.owner});
+  const plan=account?.plans?.find(p=>p.id===job.plan);
+  if(!account?.found||!plan||plan.priceCents!==job.expectedCents){await finish("rejected",{reason:"price_or_account_changed"});return;}
+  const result=await createRenewPix(env,deps,chat,job.owner,{plan:job.plan,label:plan.name,cents:plan.priceCents});
+  if(result?.type==="pix_sent")await finish("sent",{amountCents:result.amountCents,expiresAt:result.expiresAt});
+  else await finish("needs_review",{reason:result?.type||"checkout_not_confirmed"});
+ }catch(e){await finish("needs_review",{reason:"exception"});await logEvent(db,"admin_renewal_failed",String(e?.message||e).slice(0,120));}
+}
 async function intentActivations(env, chat, owner, search) {
   const list = await orders(env, owner, search);
   if (!list.length) return reply(env, chat, search ? "Não encontrei ativação com esse dado. Confira o MAC ou o nome do aplicativo." : `Você ainda não tem ativações. Para ativar, escreva *ativar* e o nome do aplicativo, ou acesse ${LINK.activation}`, "activations");
