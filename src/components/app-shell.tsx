@@ -208,7 +208,7 @@ function useNavItems() {
     { to: "/app/falhas", label: "Radar de Falhas", icon: Gauge },
     { to: "/app/radar-bloqueios", label: "Radar Inteligente DNS", icon: ShieldAlert },
     { to: "/app/alerts", label: "Alertas", icon: Bell },
-    { to: "/app/whatsapp", label: "WhatsApp · Novidade", icon: MessageCircle },
+    { to: "/app/whatsapp", label: "WhatsApp Automático", icon: MessageCircle },
     { to: "/app/whatsapp-pro", label: "WhatsApp IA PRO · Novo", icon: Bot },
     { to: "/app/diagnostico", label: "Diagnóstico", icon: Activity },
 
@@ -276,7 +276,6 @@ const MAIN_NAV=[
  {to:"/app/ativacao-anual",label:"Ativação anual"},
  {to:"/app/sorteios",label:"Sorteios"},
  {to:"/app/servers",label:"Meus servidores"},
- {to:"/app/whatsapp",label:"WhatsApp · Novidade"},
 ] as const;
 const NAV_GROUPS=[
  {name:"Artes e vitrines",icon:Sparkles,routes:["/vitrine-futebol","/vitrine-basquete","/vitrine-ufc","/vitrine-precos","/vitrine-banner","/vitrine-noticias","/vitrine-ai","/vitrine-video-modelos"]},
@@ -298,9 +297,10 @@ function NavList({onNavigate}:{onNavigate?:()=>void}){
  const matches=(to:string)=>to==="/app"?pathname==="/app":pathname===to||pathname.startsWith(to+"/");
  const direct=MAIN_NAV.flatMap(entry=>{const item=items.find(it=>it.to===entry.to);return item?[{...item,label:entry.label}]:[]});
  const telegramSetup=items.find(i=>i.to==="/app/alerts");
+ const whatsappSetup=items.find(i=>i.to==="/app/whatsapp");
  const proItem=items.find(i=>i.to==="/app/whatsapp-pro");
  const monthItem=items.find(i=>i.to==="/app/indique-mes");
- const used=new Set([...direct.map(i=>i.to),...(telegramSetup?[telegramSetup.to]:[]),...(proItem?[proItem.to]:[]),...(monthItem?[monthItem.to]:[])]);
+ const used=new Set([...direct.map(i=>i.to),...(whatsappSetup?[whatsappSetup.to]:[]),...(telegramSetup?[telegramSetup.to]:[]),...(proItem?[proItem.to]:[]),...(monthItem?[monthItem.to]:[])]);
  const groups=NAV_GROUPS.map(g=>({...g,items:g.routes.flatMap(to=>{const item=items.find(it=>it.to===to&&!used.has(to));if(!item)return [];used.add(to);return [{...item,label:SHORT_LABELS[to]||item.label.replace(/ · demonstração$/,"")}];})}));
  const remaining=items.filter(i=>!used.has(i.to));
  const admin=remaining.filter(i=>i.to.startsWith("/app/admin")||i.to==="/app/auditoria"||i.to==="/vitrine-video"||i.to.includes("/admin/designer-lab"));
@@ -319,10 +319,11 @@ function NavList({onNavigate}:{onNavigate?:()=>void}){
   return <Link key={it.to} to={it.to} aria-current={active?"page":undefined} onClick={onNavigate} className={cls}>{content}</Link>;
  }
  return <nav className="sm-command-nav flex-1 space-y-1 px-3 py-4" aria-label="Navegação principal">
+  {whatsappSetup&&<Link to="/app/whatsapp" aria-current={matches("/app/whatsapp")?"page":undefined} onClick={onNavigate} className={cn("relative mb-3 flex items-center gap-3 rounded-2xl border border-emerald-400/60 bg-gradient-to-br from-emerald-500/25 via-emerald-500/10 to-emerald-400/5 px-3 py-3.5 shadow-[0_0_18px_rgba(16,185,129,0.12)] transition hover:from-emerald-500/35 focus-visible:outline-2 focus-visible:outline-primary",matches("/app/whatsapp")&&"ring-2 ring-emerald-400/65")}><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500/20 text-emerald-300"><MessageCircle className="h-6 w-6"/></span><span className="min-w-0 flex-1"><span className="block text-[13px] font-black leading-tight text-sidebar-foreground">WhatsApp Automático</span><span className="mt-1 block text-[11px] leading-snug text-sidebar-foreground/80">Configure suas artes, alertas e avisos</span><span className="mt-2 inline-flex items-center gap-1 rounded-md bg-emerald-400 px-2 py-1 text-[10px] font-bold text-emerald-950"><Settings2 className="h-3 w-3"/> Configurar agora</span></span><ChevronRight className="h-4 w-4 shrink-0 text-emerald-400"/></Link>}
   {monthItem&&<Link to="/app/indique-mes" aria-current={matches("/app/indique-mes")?"page":undefined} onClick={onNavigate} className={cn("relative mb-3 flex items-center gap-3 rounded-xl border border-amber-400/45 bg-gradient-to-r from-amber-500/20 to-emerald-500/10 px-3 py-3 transition hover:from-amber-500/30 focus-visible:outline-2 focus-visible:outline-primary",matches("/app/indique-mes")&&"ring-1 ring-amber-400/60")}><Gift className="h-5 w-5 shrink-0 text-amber-300"/><span className="min-w-0 flex-1"><span className="block text-[13px] font-bold text-amber-300">Indique e Ganhe 1 mês grátis</span><span className="mt-0.5 block text-[11px] text-sidebar-foreground/70">Ganhe 30 dias por indicação paga</span></span><ChevronRight className="h-4 w-4 shrink-0 text-amber-300"/></Link>}
   {proItem&&<Link to="/app/whatsapp-pro" aria-current={matches("/app/whatsapp-pro")?"page":undefined} onClick={onNavigate} className={cn("relative mb-3 flex items-center gap-3 overflow-hidden rounded-xl border border-emerald-400/40 bg-gradient-to-r from-emerald-500/20 to-emerald-400/5 px-3 py-3 text-left transition hover:from-emerald-500/30 focus-visible:outline-2 focus-visible:outline-primary",matches("/app/whatsapp-pro")&&"ring-1 ring-emerald-400/60")}><Bot className="h-5 w-5 shrink-0 text-emerald-400"/><span className="min-w-0 flex-1"><span className="flex items-center gap-1.5 text-[13px] font-bold text-emerald-300">WhatsApp IA PRO<span className="rounded-full bg-emerald-400 px-1.5 py-px text-[9px] font-black uppercase text-black">Novo</span></span><span className="mt-0.5 block text-[11px] text-sidebar-foreground/70">Seu número com IA 24h e central de atendimento</span></span><ChevronRight className="h-4 w-4 shrink-0 text-emerald-400"/></Link>}
   {direct.length>0&&<><p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-sidebar-foreground/50">Acesso rápido</p>{direct.map(i=>renderItem(i))}<div className="my-3 border-t border-sidebar-border"/></>}
-  {telegramSetup&&<Link to="/app/alerts" aria-current={matches("/app/alerts")?"page":undefined} onClick={onNavigate} className={cn("mb-3 flex items-center gap-3 rounded-xl border border-sky-400/30 bg-sky-400/10 px-3 py-3 text-left transition hover:bg-sky-400/20 focus-visible:outline-2 focus-visible:outline-primary",matches("/app/alerts")&&"ring-1 ring-sky-400/50")}><Send className="h-5 w-5 shrink-0 text-sky-400"/><span className="min-w-0 flex-1"><span className="block text-[13px] font-bold text-sky-300">Alertas: Telegram e WhatsApp</span><span className="mt-0.5 block text-[11px] text-sidebar-foreground/70">Quedas, lembretes e ativações</span></span><ChevronRight className="h-4 w-4 shrink-0 text-sky-400"/></Link>}
+  {telegramSetup&&<Link to="/app/alerts" aria-current={matches("/app/alerts")?"page":undefined} onClick={onNavigate} className={cn("mb-3 flex items-center gap-3 rounded-xl border border-sky-400/30 bg-sky-400/10 px-3 py-3 text-left transition hover:bg-sky-400/20 focus-visible:outline-2 focus-visible:outline-primary",matches("/app/alerts")&&"ring-1 ring-sky-400/50")}><Send className="h-5 w-5 shrink-0 text-sky-400"/><span className="min-w-0 flex-1"><span className="block text-[13px] font-bold text-sky-300">Alertas e Telegram</span><span className="mt-0.5 block text-[11px] text-sidebar-foreground/70">Quedas, lembretes e ativações</span></span><ChevronRight className="h-4 w-4 shrink-0 text-sky-400"/></Link>}
   {allGroups.map(g=><div key={g.name}>
    <button type="button" aria-expanded={open===g.name} onClick={()=>setOpen(v=>v===g.name?null:g.name)} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-semibold text-sidebar-foreground/85 hover:bg-sidebar-accent/60 focus-visible:outline-2 focus-visible:outline-primary"><g.icon className="h-4 w-4 shrink-0"/><span className="flex-1">{g.name}</span>{open===g.name?<ChevronDown size={14}/>:<ChevronRight size={14}/>}</button>
    {open===g.name&&<div className="ml-5 space-y-0.5 border-l border-sidebar-border pl-2">{g.items.map(i=>renderItem(i,true))}</div>}

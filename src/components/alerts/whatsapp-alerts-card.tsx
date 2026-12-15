@@ -88,7 +88,7 @@ export function WhatsAppAlertsCard() {
       <div className="flex items-start gap-3">
         <div className="rounded-xl bg-emerald-500/15 p-2.5"><MessageCircle className="h-6 w-6 text-emerald-500" /></div>
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-bold">Avisos no WhatsApp <span className="ml-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-500">Novo</span></h2>
+          <h2 className="text-lg font-bold">Configure seu WhatsApp <span className="ml-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-500">Automático</span></h2>
           <p className="text-sm text-muted-foreground">Receba as quedas dos seus servidores, os lembretes da assinatura e o andamento das ativações direto no WhatsApp. Você liga e desliga quando quiser.</p>
         </div>
       </div>
