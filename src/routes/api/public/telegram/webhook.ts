@@ -182,7 +182,7 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
             method:"POST",headers:{"Content-Type":"application/json"},
             body:JSON.stringify({callback_query_id:callback.id}),
           }).catch(()=>{});
-          if(/^aa:(?:page:[0-9]{1,2}|app:[A-Za-z0-9_-]{5,48}|confirm:[A-Za-z0-9_-]{5,45}|pix:[A-Za-z0-9_-]{5,43}:[A-F0-9]{12}|status:[a-f0-9-]{36})$/i.test(String(callback.data||""))){
+          if(/^aa:(?:page:[0-9]{1,2}|app:[A-Za-z0-9_-]{5,48}|confirm:[A-Za-z0-9_-]{5,45}|(?:pix|bal):[A-Za-z0-9_-]{5,43}:[A-Za-z0-9]{12}|status:[a-f0-9-]{36})$/i.test(String(callback.data||""))){
             if(isPrivate && String(callback.from?.id)===String(callbackChat)){
               try{
                 const data=String(callback.data);
@@ -195,7 +195,7 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
                     throw new Error("telegram_pix_confirmation_invalid");
                   const pix=await import("@/lib/telegram-activation-pix.server");
                   if(data.startsWith("aa:pix:")||data.startsWith("aa:bal:")){
-                    const match=/^aa:(?:pix|bal):([A-Za-z0-9_-]{5,43}):([A-F0-9]{12})$/.exec(data);
+                    const match=/^aa:(?:pix|bal):([A-Za-z0-9_-]{5,43}):([A-Za-z0-9]{12})$/.exec(data);
                     if(!match)throw new Error("telegram_pix_callback_invalid");
                     response=await pix.createTelegramActivationPix(
                       callbackChat,Number(callback.message.message_id),String(callback.message.text),match[1],match[2],data.startsWith("aa:bal:")?"wallet":"pix"
@@ -285,7 +285,7 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
             if(!photo){await send(token,chatId,"Envie uma foto nítida de até 4 MB ou digite o MAC.");return Response.json({ok:true});}
             const r=await fetch("https://streammonitor-whatsapp.victorsampaio133.workers.dev/internal/telegram/read-mac",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({owner,fileId:photo.file_id}),redirect:"error",signal:AbortSignal.timeout(50000)});
             const result=await r.json().catch(()=>null),mac=String(result?.mac||"");
-            if(!r.ok||!/^([A-F0-9]{2}:){5}[A-F0-9]{2}$/.test(mac)){await send(token,chatId,"⚠️ Não consegui ler um MAC único na foto. Envie outra imagem mais próxima ou digite o MAC.");return Response.json({ok:true});}
+            if(!r.ok||!/^([A-Za-z0-9]{2}:){5}[A-Za-z0-9]{2}$/.test(mac)){await send(token,chatId,"⚠️ Não consegui ler um MAC único na foto. Envie outra imagem mais próxima ou digite o MAC.");return Response.json({ok:true});}
             const replyTo=msg.reply_to_message;
             if(replyTo&&String(replyTo.from?.id)===token.split(":")[0]){
               const {reviewActivationMacReply}=await import("@/lib/telegram-activations.server");

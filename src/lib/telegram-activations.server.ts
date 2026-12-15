@@ -8,12 +8,12 @@
  */
 import { resolveUserByChatId, esc } from "@/lib/telegram-commands.server";
 import { normalizeActivationMac } from "@/lib/activation-mac";
-import { activationIdentifierKind } from "@/lib/activation-identifier";
+import { activationIdentifierKind, normalizeActivationIdentifier } from "@/lib/activation-identifier";
 
 const EDGE = "https://streammonitor-app-activations.victorsampaio133.workers.dev";
 const SITE = "https://streammonitor.site/app/ativacao-aplicativos";
 const ID = /^[A-Za-z0-9_-]{5,90}$/;
-const MAC = /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/;
+
 type App = { id: string; name: string; module: string | null; priceCents: number | null };
 type Keyboard = { inline_keyboard: Array<Array<{ text: string; callback_data?: string; url?: string }>> };
 type ForceReply = { force_reply: true; selective: false; input_field_placeholder: string };
@@ -41,7 +41,7 @@ type CatalogReply = { items: App[]; page: number; hasMore: boolean; configured: 
 const price = (n: number | null) => Number.isSafeInteger(n) && n! > 0
   ? (n! / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
   : "A definir";
-const cleanMac = normalizeActivationMac;
+
 async function requestJSON(path: string): Promise<any> {
   const r = await fetch(EDGE + path, {
     headers: { Accept: "application/json" },
@@ -143,8 +143,8 @@ export async function activationBotCallback(chatId: string | number, data: strin
   if (confirm) {
     const app = await appById(confirm[1]);
     const msgId = /^APP-ID:\s*([A-Za-z0-9_-]{5,90})$/m.exec(messageText)?.[1];
-    const mac = /^MAC:\s*([A-F0-9:]{17})$/m.exec(messageText)?.[1];
-    if (!app || msgId !== app.id || !mac || !MAC.test(mac))
+    const mac = /^MAC:\s*([A-Za-z0-9:]{17})$/m.exec(messageText)?.[1];
+    if (!app || msgId !== app.id || !mac || normalizeActivationIdentifier(app.id,mac)!==mac)
       return { text: "⚠️ Os dados desta solicitação não puderam ser confirmados. Reinicie com /ativacaoAplicativo." };
     // The actual Pix is emitted only on the user's next explicit button tap.
     // Callback data is restricted to <64 bytes (Telegram limit).
@@ -183,8 +183,8 @@ export async function reviewActivationMacReply(
   if (!app) return { text: "⚠️ Aplicativo inválido. Envie /ativacaoAplicativo para escolher novamente." };
   if (activationIdentifierKind(app.id) === "email")
     return { text: "📧 O <b>" + esc(app.name) + "</b> é ativado pelo Gmail e senha, não pelo MAC. Faça esta ativação pelo site ou pelo WhatsApp: " + SITE };
-  const mac = cleanMac(macText);
-  if (!mac) return { text: "⚠️ <b>MAC inválido.</b>\n\nO MAC aceita apenas números 0-9 e letras A-F (12 caracteres). Envie /ativacaoAplicativo, escolha o aplicativo e responda à mensagem dele. Ex.: <code>24:FC:E5:0B:03:36</code>." };
+  const mac = normalizeActivationIdentifier(app.id,macText);
+  if (!mac) return { text: "⚠️ <b>MAC inválido.</b>\n\nConfira os seis pares do identificador exibido no aplicativo. O IBO Player pode ter letras de A-Z; outros apps usam A-F. Envie /ativacaoAplicativo, escolha o aplicativo e responda à mensagem dele. Ex.: <code>24:FC:E5:0B:03:36</code>." };
   const row = app.id.length <= 45 ? [{ text: "✅ Conferi o MAC", callback_data: "aa:confirm:" + app.id }] : [];
   return {
     text: "🔍 <b>Confira antes de ativar</b>\n\n"

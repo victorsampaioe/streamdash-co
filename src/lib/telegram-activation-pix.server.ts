@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { resolveUserByChatId, esc } from "@/lib/telegram-commands.server";
-import { normalizeActivationMac } from "@/lib/activation-mac";
+import { normalizeActivationIdentifier } from "@/lib/activation-identifier";
 
 const GATEWAY = "https://pagamentos.streammonitor.site";
 const APP_ID = /^[A-Za-z0-9_-]{5,90}$/;
@@ -77,13 +77,13 @@ export async function createTelegramActivationPix(
 ): Promise<TelegramActivationPixReply> {
   const chat = String(chatId);
   if (!/^[1-9][0-9]{4,15}$/.test(chat) || !APP_ID.test(appId)
-    || !/^[0-9A-F]{12}$/.test(macHex) || !Number.isSafeInteger(botMessageId))
+    || !/^[A-Za-z0-9]{12}$/.test(macHex) || !Number.isSafeInteger(botMessageId))
     return errorReply("Seleção inválida. Envie /ativacaoAplicativo para começar novamente.");
   // Both identifiers MUST be present in the original bot confirmation text.
   // Reject a callback with identifiers different from that confirmation.
   const fromMessageApp = /^APP-ID:\s*([A-Za-z0-9_-]{5,90})\s*$/m.exec(messageText)?.[1];
-  const fromMessageMac = /^MAC:\s*([0-9A-F:]{17})\s*$/m.exec(messageText)?.[1];
-  const mac = normalizeActivationMac(macHex);
+  const fromMessageMac = /^MAC:\s*([A-Za-z0-9:]{17})\s*$/m.exec(messageText)?.[1];
+  const mac = normalizeActivationIdentifier(appId,macHex);
   if (fromMessageApp !== appId || !mac || fromMessageMac !== mac)
     return errorReply("Não consegui confirmar o aplicativo e o MAC desta mensagem. Inicie novamente.");
   const owner = await resolveUserByChatId(chat);
@@ -156,7 +156,7 @@ export async function checkTelegramActivationPix(chatId: string | number, orderI
       cancelled: "Cancelado",
     };
     const state = names[String(o?.status)] || "Em processamento";
-    const mac = typeof o?.mac === "string" && /^[0-9A-F]{2}(?::[0-9A-F]{2}){5}$/.test(o.mac)
+    const mac = typeof o?.mac === "string" && /^[A-Za-z0-9]{2}(?::[A-Za-z0-9]{2}){5}$/.test(o.mac)
       ? o.mac : null;
     return {text: "🔎 <b>Status da ativação</b>\n\n"
       + (mac ? "📺 MAC: <code>" + esc(mac) + "</code>\n" : "")
