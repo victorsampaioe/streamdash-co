@@ -596,7 +596,7 @@ async function dispatchLocked(env, now) {
       }
       if(!rows[0].dedupe_key.endsWith(":0")){
         if(brHour(Date.now())<9||brHour(Date.now())>=21){await db.prepare("UPDATE wa_outbox SET not_before_ms=? WHERE id=?").bind(businessHours(Date.now()),rows[0].id).run();continue;}
-        const newest=await db.prepare("SELECT id FROM wa_outbox WHERE owner_id=? AND kind='conversion' AND status='queued' AND not_before_ms<=? ORDER BY not_before_ms DESC,dedupe_key DESC LIMIT 1").bind(rows[0].owner_id,Date.now()).first();
+        const newest=await db.prepare("SELECT id FROM wa_outbox WHERE owner_id=? AND kind='conversion' AND status='queued' AND not_before_ms<=? ORDER BY CASE WHEN dedupe_key LIKE 'conversion:pix-recovery:%' THEN 0 ELSE 1 END,not_before_ms DESC,dedupe_key DESC LIMIT 1").bind(rows[0].owner_id,Date.now()).first();
         if(newest&&newest.id!==rows[0].id){await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='superseded' WHERE id=?").bind(rows[0].id).run();continue;}
       }
     }
