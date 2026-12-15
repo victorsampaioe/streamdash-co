@@ -359,7 +359,7 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
       : "✅ Pronto! Você *não vai mais receber* avisos automáticos neste número.\n\nSe quiser voltar, responda *ATIVAR AVISOS*. O atendimento continua disponível: é só mandar *menu*.", on ? "opt_in" : "opt_out");
   }
 
-  if(owner&&/^(assinar|quero assinar)[!.]*$/.test(t)&&f.renew!==false){await setPending(db,chat.wa_id,null);return intentRenew(env,deps,chat,owner,await getAccount());}
+  if(owner&&/^(assinar|quero assinar)[!.]*$/.test(t)&&f.renew!==false){if(chat.pending&&Number(chat.pending_exp_ms)>Date.now()){try{if(JSON.parse(chat.pending).type==="renew_processing")return reply(env,chat,"⏳ Estou gerando seu Pix. Aguarde a próxima mensagem.","renew");}catch{}}await setPending(db,chat.wa_id,null);return intentRenew(env,deps,chat,owner,await getAccount());}
   // 1) pending multi-step flow
   let pending = null;
   if (chat.pending && Number(chat.pending_exp_ms) > Date.now()) { try { pending = JSON.parse(chat.pending); } catch { /* none */ } }
@@ -483,6 +483,26 @@ async function startActivation(env, deps, chat, owner, ident, app) {
   return reply(env, chat, caption, "activate");
 }
 
+// Explicit selection in the billing menu is sufficient consent to create a Pix
+// (not a debit). Never route an unrecognized selection to the global menu.
+export function selectRenewOption(options,text){
+ if(!Array.isArray(options))return null;
+ const t=norm(text).replace(/[.!?]+$/,"").trim();
+ if(/^[1-9][0-9]?$/.test(t))return options[Number(t)-1]||null;
+ const name=t.replace(/^(?:quero\s+(?:o\s+)?|plano\s+|assinar\s+(?:o\s+)?)+/,"").replace(/^plano\s+/,"");
+ const alias={"mensal":"monthly","1 mes":"monthly","trimestral":"quarterly","3 meses":"quarterly","anual":"yearly","12 meses":"yearly","1 ano":"yearly"};
+ const plan=alias[name];
+ const matches=options.filter(o=>plan?o.plan===plan:norm(o.label)===t);
+ return matches.length===1?matches[0]:null;
+}
+async function claimRenew(db,chat,p,opt){
+ const next={type:"renew_processing",opt};
+ const r=await db.prepare("UPDATE wa_ai_chats SET pending=?,pending_exp_ms=? WHERE wa_id=? AND pending=? AND pending_exp_ms>?").bind(JSON.stringify(next),Date.now()+PENDING_MS,chat.wa_id,JSON.stringify(p),Date.now()).run();
+ return !!r.meta?.changes;
+}
+async function finishRenew(db,chat,opt){
+ await db.prepare("UPDATE wa_ai_chats SET pending=?,pending_exp_ms=? WHERE wa_id=? AND pending=?").bind(JSON.stringify({type:"renew_issued",opt}),Date.now()+PENDING_MS,chat.wa_id,JSON.stringify({type:"renew_processing",opt})).run();
+}
 async function continueFlow(env, deps, cfg, chat, owner, p, text, t, getAccount) {
   const db = env.WA_DB;
   const apps = () => catalog(env);
@@ -602,18 +622,23 @@ async function continueFlow(env, deps, cfg, chat, owner, p, text, t, getAccount)
     await reply(env, chat, "Pagamento com saldo cancelado. Nenhum valor foi descontado. 👍", "activate");
     return true;
   }
-  if (p.type === "renew_choose") {
-    const n = Number(t);
-    const opt = Number.isInteger(n) ? p.options[n - 1] : null;
-    if (!opt) { if (/^\d$/.test(t)) { await reply(env, chat, "Escolha uma das opções numeradas, ou digite *menu* para sair.", "renew"); return true; } await setPending(db, chat.wa_id, null); return false; }
-    await setPending(db, chat.wa_id, { type: "renew_confirm", opt });
-    await reply(env, chat, `Confirma gerar o Pix de *${opt.label}* no valor de *${brl(opt.cents)}*?\n\n_Créditos de indicação disponíveis são abatidos automaticamente._\n\nResponda *SIM* para gerar ou *NÃO* para cancelar.`, "renew");
+  if (p.type === "renew_processing" || p.type === "renew_issued") {
+    if(p.type==="renew_issued"&&/^(reenviar pix|gerar pix novamente|receber pix|pix novamente)$/.test(t)){
+      if(owner&&cfg.features.renew!==false&&await claimRenew(db,chat,p,p.opt)){
+        try{await createRenewPix(env,deps,chat,owner,p.opt);}finally{await finishRenew(db,chat,p.opt);}
+      }
+      return true;
+    }
+    await reply(env,chat,p.type==="renew_processing"?"⏳ Estou gerando seu Pix. Aguarde a próxima mensagem.":"Confira as mensagens do Pix. Se precisar receber o código novamente, digite *REENVIAR PIX*. Para voltar ao menu, digite *MENU*.","renew");
     return true;
   }
-  if (p.type === "renew_confirm") {
-    await setPending(db, chat.wa_id, null);
-    if (!YES.test(t)) { await reply(env, chat, "Tudo bem, nenhum Pix foi gerado. 👍", "renew"); return true; }
-    await createRenewPix(env, deps, chat, owner, p.opt);
+  if (p.type === "renew_choose" || p.type === "renew_confirm") {
+    if(!owner||cfg.features.renew===false){await setPending(db,chat.wa_id,null);await reply(env,chat,"Não consegui confirmar sua conta ou o pagamento está indisponível. Digite ASSINAR para tentar novamente.","renew");return true;}
+    if(p.type==="renew_confirm"&&NO.test(t)){await setPending(db,chat.wa_id,null);await reply(env,chat,"Tudo bem, nenhum Pix foi gerado.","renew");return true;}
+    const opt=p.type==="renew_confirm"?(YES.test(t)?p.opt:null):selectRenewOption(p.options,text);
+    if(!opt){await reply(env,chat,"Escolha pelo número ou nome: *Mensal*, *Trimestral* ou *Anual*, conforme as opções acima. Digite *MENU* para sair.","renew");return true;}
+    if(!await claimRenew(db,chat,p,opt))return true;
+    try{await createRenewPix(env,deps,chat,owner,opt);}finally{await finishRenew(db,chat,opt);}
     return true;
   }
   if (p.type === "topup_amount") {
@@ -825,7 +850,7 @@ async function intentRenew(env, deps, chat, owner, a) {
   await setPending(env.WA_DB, chat.wa_id, { type: "renew_choose", options });
   return reply(env, chat, "🔁 *Renovação pelo Pix*\n\nEscolha uma opção:\n\n" + options.map((o, i) =>
     `${i + 1}️⃣ ${o.label} — *${brl(o.cents)}*${o.regular && o.regular > o.cents ? ` ~${brl(o.regular)}~ 🔥` : ""}${o.plan && o.plan === a.subscription?.plan ? " _(seu plano)_" : ""}`).join("\n") +
-    "\n\nResponda com o *número*. Digite *menu* para sair.", "renew");
+    "\n\nResponda com o *número ou nome do plano* para gerar o Pix na hora. Ex.: *Mensal*. Digite *menu* para sair.", "renew");
 }
 async function createRenewPix(env, deps, chat, owner, opt) {
   const db = env.WA_DB;

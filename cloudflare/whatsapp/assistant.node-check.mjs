@@ -1,4 +1,4 @@
-import { ruleIntent, findApps, normalizeMac, normalizeEmail, phoneVariants } from "./assistant.mjs";
+import { ruleIntent, findApps, normalizeMac, normalizeEmail, phoneVariants, selectRenewOption } from "./assistant.mjs";
 const assert = (c, m) => { if (!c) { console.error("FAIL", m); process.exit(1); } };
 assert(ruleIntent("Oi") === "menu" && ruleIntent("bom dia!") === "menu" && ruleIntent("menu") === "menu", "greetings");
 assert(ruleIntent("3") === "subscription" && ruleIntent("9") === "activate", "menu digits");
@@ -17,4 +17,10 @@ assert(findApps(apps, "xyzabc").length === 0, "no match");
 assert(normalizeMac("00-1a-2b-3c-4d-5e") === "00:1A:2B:3C:4D:5E" && normalizeMac("00:00:00:00:00:00") === null && normalizeMac("123") === null, "mac");
 assert(normalizeEmail(" Fulano@Gmail.com ") === "fulano@gmail.com" && normalizeEmail("x@y") === null, "email");
 assert(phoneVariants("558598545009").includes("5585998545009") && phoneVariants("5585998545009").includes("558598545009"), "br 9th digit");
+const plans=[{plan:"monthly",label:"Plano Mensal",cents:1500},{plan:"quarterly",label:"Plano Trimestral",cents:5000},{plan:"yearly",label:"Plano Anual",cents:15000}];
+assert(selectRenewOption(plans,"Mensal")===plans[0]&&selectRenewOption(plans,"1")===plans[0],"monthly by name or digit");
+assert(selectRenewOption(plans,"Quero o plano mensal")===plans[0],"natural plan choice");
+assert(selectRenewOption(plans,"2")===plans[1]&&selectRenewOption(plans,"Anual")===plans[2],"other plans");
+assert(selectRenewOption(plans,"oi")===null&&selectRenewOption(plans,"4")===null,"invalid choice never falls through");
+assert(selectRenewOption([plans[2],plans[0]],"1")===plans[2]&&selectRenewOption([plans[2],plans[0]],"Mensal")===plans[0],"respects actual ordering");
 console.log("ok");
