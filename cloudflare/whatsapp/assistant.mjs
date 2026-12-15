@@ -337,7 +337,7 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
     const phones = [...new Set([...phoneVariants(chat.wa_id), ...((await db.prepare("SELECT phone FROM wa_contacts WHERE wa_id=?").bind(chat.wa_id).all()).results || []).map((r) => String(r.phone))])];
     const on = RESUME.test(t) ? 1 : 0;
     const r = await db.prepare(`UPDATE wa_settings SET enabled=?,updated_ms=? WHERE phone IN (${phones.map(() => "?").join(",")})`).bind(on, Date.now(), ...phones).run();
-    if(!on)await db.prepare(`UPDATE wa_conversion SET reminders=0 WHERE phone IN (${phones.map(() => "?").join(",")})`).bind(...phones).run().catch(()=>{});
+    if(!on)await db.prepare(`UPDATE wa_conversion SET reminders=0,expires_ms=CASE WHEN verified_ms IS NULL THEN 0 ELSE expires_ms END WHERE phone IN (${phones.map(() => "?").join(",")})`).bind(...phones).run().catch(()=>{});
     if (!on) await db.prepare(`UPDATE wa_outbox SET status='skipped',last_error='opted_out' WHERE status='queued' AND kind NOT IN('admin') AND phone IN (${phones.map(() => "?").join(",")})`).bind(...phones).run();
     await setPending(db, chat.wa_id, null);
     await logEvent(db, on ? "opt_in" : "opt_out", chat.wa_id);
@@ -346,6 +346,7 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
       : "✅ Pronto! Você *não vai mais receber* avisos automáticos neste número.\n\nSe quiser voltar, responda *ATIVAR AVISOS*. O atendimento continua disponível: é só mandar *menu*.", on ? "opt_in" : "opt_out");
   }
 
+  if(owner&&/^(assinar|quero assinar)[!.]*$/.test(t)&&f.renew!==false){await setPending(db,chat.wa_id,null);return intentRenew(env,deps,chat,owner,await getAccount());}
   // 1) pending multi-step flow
   let pending = null;
   if (chat.pending && Number(chat.pending_exp_ms) > Date.now()) { try { pending = JSON.parse(chat.pending); } catch { /* none */ } }
@@ -1067,7 +1068,11 @@ async function processInbound(env, deps, cfg, msgId, chatId) {
     return;
   }
   if (restart) return reply(env, chat, menuText(cfg, null), "menu");
-  const ident = await identify(db, waId);
+  let ident = await identify(db, waId);
+  if(!ident.owner&&!ident.ambiguous&&/^(assinar|quero assinar|confirmar|quero conhecer|conhecer os beneficios)[!.]*$/.test(norm(text))&&deps.confirmConversion){
+    const confirmed=await deps.confirmConversion(waId);
+    if(confirmed)ident=await identify(db,waId);
+  }
   if (ident.owner && chat.owner_id !== ident.owner) await saveChat(db, waId, { owner_id: ident.owner });
   await handle(env, deps, cfg, chat, ident, text, { logId });
 }
