@@ -184,8 +184,16 @@ function activationEmail(value){
   if(v.length<6||v.length>254||v.includes(".."))return null;
   return /^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}$/.test(v)?v:null;
 }
+function normalizeIboMac(value){
+ if(typeof value!=="string"||value.length>64)return null;
+ const v=value.trim();
+ if(!/^([A-Za-z0-9]{2}:){5}[A-Za-z0-9]{2}$/.test(v)&&!/^([A-Za-z0-9]{2}-){5}[A-Za-z0-9]{2}$/.test(v)&&! /^[A-Za-z0-9]{12}$/.test(v))return null;
+ const raw=v.replace(/[:-]/g,"");
+ if(/^(0{12}|F{12})$/i.test(raw))return null;
+ return (/^[0-9A-F]{12}$/i.test(raw)?raw.toUpperCase():raw).match(/.{2}/g).join(":");
+}
 function activationIdentifier(appId,value){
-  return EMAIL_ID_APPS.has(appId)?activationEmail(value):macAddress(value);
+  return EMAIL_ID_APPS.has(appId)?activationEmail(value):appId==="1704893631925x176586575932592640"?normalizeIboMac(value):macAddress(value);
 }
 /** Gmail apps (CLOUDDY) also need the app account password. undefined = not needed, null = invalid/missing. */
 function appPassword(appId,value){

@@ -67,6 +67,14 @@ function activationEmail(value){
   if(v.length<6||v.length>254||v.includes(".."))return null;
   return /^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}$/.test(v)?v:null;
 }
+function normalizeIboMac(value){
+ if(typeof value!=="string"||value.length>64)return null;
+ const v=value.trim();
+ if(!/^([A-Za-z0-9]{2}:){5}[A-Za-z0-9]{2}$/.test(v)&&!/^([A-Za-z0-9]{2}-){5}[A-Za-z0-9]{2}$/.test(v)&&! /^[A-Za-z0-9]{12}$/.test(v))return null;
+ const raw=v.replace(/[:-]/g,"");
+ if(/^(0{12}|F{12})$/i.test(raw))return null;
+ return (/^[0-9A-F]{12}$/i.test(raw)?raw.toUpperCase():raw).match(/.{2}/g).join(":");
+}
 function cleanMac(value) {
   if (typeof value !== "string") return null;
   const raw = value.trim().toUpperCase().replace(/-/g, ":");
@@ -243,7 +251,7 @@ async function processPaidActivation(request,env,origin) {
   const app=await env.APP_DB.prepare(
     "SELECT name FROM app_catalog WHERE app_id=?"
   ).bind(order.app_id).first();
-  const mac=EMAIL_ID_APPS.has(order.app_id)?activationEmail(order.mac_normalized):cleanMac(order.mac_normalized);
+  const mac=EMAIL_ID_APPS.has(order.app_id)?activationEmail(order.mac_normalized):order.app_id==="1704893631925x176586575932592640"?normalizeIboMac(order.mac_normalized):cleanMac(order.mac_normalized);
   if(!app||!mac||mac==="00:00:00:00:00:00"||mac==="FF:FF:FF:FF:FF:FF")
     return respond({error:"invalid_activation_details"},400,origin);
   const requestId=order.order_id;

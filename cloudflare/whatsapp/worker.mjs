@@ -1,5 +1,5 @@
 import { handleWebhook, handleAdminApi, sweepPixMessages, readActivationPhoto, activationPhotoAccess } from "./assistant.mjs";
-import {STEPS,HOUR,conversionMessage,conversionDecision,challengeCode,challengeHash} from "./conversion.mjs";
+import {STEPS,HOUR,conversionMessage,conversionDecision,challengeCode,challengeHash,signupWelcome} from "./conversion.mjs";
 /**
  * Stream Monitor — avisos pelo WhatsApp (Whapi.Cloud)
  *
@@ -271,7 +271,7 @@ async function conversionApi(request,env,owner,origin){
   await db.prepare("INSERT INTO wa_conversion(owner_id,phone,wa_id,challenge_hash,expires_ms,attempts,requested_ms,reminders) VALUES(?,?,?,'reply:v2',?,0,?,?) ON CONFLICT(owner_id) DO UPDATE SET phone=excluded.phone,wa_id=excluded.wa_id,challenge_hash=excluded.challenge_hash,expires_ms=excluded.expires_ms,attempts=0,requested_ms=excluded.requested_ms,reminders=excluded.reminders WHERE verified_ms IS NULL").bind(owner,phone,wa,now+24*HOUR,now,input.reminders===true?1:0).run();
   await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='replaced_code' WHERE owner_id=? AND kind='conversion_verify' AND status='queued'").bind(owner).run();
   const key="conversion:welcome:"+owner+":"+now;
-  const body="👋 *Bem-vindo ao Stream Monitor!* Se você acabou de criar sua conta, aproveite o primeiro mês de R$ 25 por apenas *R$ 15* (novos cadastros elegíveis). Depois R$ 25/mês.\n\n📱 Ativações de aplicativos, artes personalizadas, alertas e atendimento inteligente.\n\nResponda *ASSINAR* para escolher seu plano e gerar o Pix. Se não solicitou o cadastro, ignore ou responda *PARAR*.";
+  const body=signupWelcome;
   if(!await enqueue(db,{owner,phone,kind:"conversion_welcome",key,text:body,notBefore:now+60_000}))return respond({error:"Não foi possível registrar o envio. Tente novamente."},503,origin);
   let sent=false;
   const daily=Number(await getState(db,"daily_cap"))||LIMITS.perDayDefault;
