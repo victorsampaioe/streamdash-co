@@ -2,12 +2,12 @@ import {useRef,useState} from "react";
 import {Camera,MessageCircle,Send,X} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
-import {activationIdentifierKind} from "@/lib/activation-identifier";
+import {activationIdentifierKind,normalizeActivationIdentifier,normalizeIboMac} from "@/lib/activation-identifier";
 
 type App={id:string;name:string;module:string|null;priceCents:number|null;logoUrl:string|null};
 export function extractChatMac(text:string){
- const found=text.match(/(?<![0-9a-z])(?:[0-9a-f]{2}(?:[:-])){5}[0-9a-f]{2}(?![0-9a-z])|(?<![0-9a-z])[0-9a-f]{12}(?![0-9a-z])/gi)||[];
- return [...new Set(found.map(v=>v.replace(/[:-]/g,"").toUpperCase()).filter(v=>!/^0{12}$|^F{12}$/.test(v)).map(v=>v.match(/.{2}/g)!.join(":")))];
+ const found=text.match(/(?<![0-9a-z])(?:[0-9a-z]{2}(?:[:-])){5}[0-9a-z]{2}(?![0-9a-z])|(?<![0-9a-z])[0-9a-f]{12}(?![0-9a-z])/gi)||[];
+ return [...new Set(found.map(normalizeIboMac).filter((v):v is string=>!!v))];
 }
 const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const brl=(n:number|null)=>n==null?"Indisponível":(n/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
@@ -23,7 +23,7 @@ export function ActivationQuickChat({apps,read,onReview,enabled}:{apps:App[];rea
   const v=text.trim();if(!v)return;setText("");add("you",v);
   const ids=extractChatMac(v);if(ids.length>1){setMac("");add("bot","Encontrei mais de um MAC. Envie somente o MAC correto.");return;}
   if(ids.length===1)setMac(ids[0]);
-  const query=norm(v.replace(/(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}|\b[0-9a-f]{12}\b/gi,"").replace(/\b(?:quero|ativar|ativa|o|a|um|uma|app|aplicativo|mac|por|favor|com|para|pagar|pix|saldo)\b/gi," "));
+  const query=norm(v.replace(/(?:[0-9a-z]{2}[:-]){5}[0-9a-z]{2}|\b[0-9a-f]{12}\b/gi,"").replace(/\b(?:quero|ativar|ativa|o|a|um|uma|app|aplicativo|mac|por|favor|com|para|pagar|pix|saldo)\b/gi," "));
   if(query){
    const exact=eligible.filter(a=>norm(a.name)===query),matches=exact.length?exact:eligible.filter(a=>norm(a.name).includes(query)||(" "+query+" ").includes(" "+norm(a.name)+" "));
    setApp(null);setChoices(matches.slice(0,12));
@@ -37,6 +37,6 @@ export function ActivationQuickChat({apps,read,onReview,enabled}:{apps:App[];rea
  <form className="flex gap-2" onSubmit={e=>{e.preventDefault();send();}}><Input maxLength={160} autoComplete="off" value={text} onChange={e=>setText(e.target.value)} placeholder="Ex.: ativar SmartOne AA:BB:CC:DD:EE:FF"/><Button type="submit" aria-label="Enviar mensagem" disabled={!text.trim()}><Send size={16}/></Button></form>
  <MacPhotoButton read={read} onMac={v=>{setMac(v);add("bot","MAC lido na foto: "+v+". Confira todos os caracteres.");}}/>
  {choices.length>0&&<div className="grid gap-2 sm:grid-cols-2">{choices.map(a=><Button type="button" variant={app?.id===a.id?"default":"outline"} key={a.id} className="h-auto min-h-10 justify-start whitespace-normal text-left" onClick={()=>{setApp(a);setChoices([]);add("bot",a.name+" — "+brl(a.priceCents)+". Confira o aplicativo e o MAC.");}}>{a.logoUrl&&<img src={a.logoUrl} alt="" className="mr-2 h-7 w-7 object-contain"/>}{a.name} · {brl(a.priceCents)}</Button>)}</div>}
- <div className="space-y-2 rounded-xl border border-cyan-400/20 p-3"><p className="text-sm font-bold">Dados para conferência</p><p className="text-xs">Aplicativo: {app?.name||"Escolha pelo chat"}</p><label className="text-xs">MAC (editável)<Input className="mt-1 font-mono" value={mac} maxLength={23} onChange={e=>setMac(e.target.value.toUpperCase())}/></label><Button type="button" className="w-full" disabled={!app||extractChatMac(mac).length!==1||!/^([0-9A-F]{2}[:-]){5}[0-9A-F]{2}$|^[0-9A-F]{12}$/.test(mac.trim())} onClick={()=>{const id=extractChatMac(mac)[0];if(app&&id)onReview(app,id);}}>Conferir e escolher pagamento</Button></div></div>}
+ <div className="space-y-2 rounded-xl border border-cyan-400/20 p-3"><p className="text-sm font-bold">Dados para conferência</p><p className="text-xs">Aplicativo: {app?.name||"Escolha pelo chat"}</p><label className="text-xs">MAC (editável)<Input className="mt-1 font-mono" value={mac} maxLength={23} onChange={e=>setMac(e.target.value)}/></label><Button type="button" className="w-full" disabled={!app||!normalizeActivationIdentifier(app.id,mac)} onClick={()=>{const id=app&&normalizeActivationIdentifier(app.id,mac);if(app&&id)onReview(app,id);}}>Conferir e escolher pagamento</Button></div></div>}
  </section>;
 }

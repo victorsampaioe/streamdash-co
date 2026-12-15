@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import {ActivationWallet,walletMoney,type WalletSummary,type WalletTopup} from "@/components/activation-wallet";
 import { NewUserTelegramSupport } from "@/components/subscription/new-user-telegram-support";
 type ActivationAccess = {allowed:boolean;kind:"paid"|"trial"|"trial_limit"|"inactive"|"email_unconfirmed"|"verification_required";expiresAt:string|null;serverTime:string;trialLimit?:number;trialUsed?:number;trialRemaining?:number};
-import { activationIdentifierKind, isNormalizedActivationIdentifier } from "@/lib/activation-identifier";
+import { activationIdentifierKind, isNormalizedActivationIdentifier, IBO_PLAYER_APP_ID, normalizeActivationIdentifier, normalizeIboMac } from "@/lib/activation-identifier";
 
 
 const API = "https://streammonitor-app-activations.victorsampaio133.workers.dev";
@@ -29,7 +29,8 @@ type PixOrder = {orderId:string;appId:string;mac:string;amountCents:number;statu
 const money = (cents: number | null) => cents != null && cents > 0
   ? (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
   : "Preço em configuração";
-const macFormat = (value: string) => {
+const macFormat = (value: string, appId?:string) => {
+  if(appId===IBO_PLAYER_APP_ID){const raw=value.replace(/[^A-Za-z0-9]/g,"").slice(0,12);return normalizeIboMac(raw)??(raw.match(/.{1,2}/g)||[]).join(":");}
   const hex = value.toUpperCase().replace(/[^0-9A-F]/g, "").slice(0, 12);
   return (hex.match(/.{1,2}/g) || []).join(":");
 };
@@ -247,7 +248,7 @@ export default function AppActivationPage() {
       blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("Não foi possível preparar a foto.")),"image/jpeg",.9));
     }finally{URL.revokeObjectURL(url);}
     const response=await fetch("https://streammonitor-whatsapp.victorsampaio133.workers.dev/v1/activation/read-mac",{method:"POST",headers:{authorization:"Bearer "+session.access_token,"x-sm-public-key":import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,"content-type":"image/jpeg"},body:blob,signal:AbortSignal.timeout(45000)});
-    const result=await response.json().catch(()=>null);if(!response.ok||!/^([A-F0-9]{2}:){5}[A-F0-9]{2}$/.test(result?.mac||""))throw Error(result?.error||"Não consegui ler o MAC. Digite manualmente.");
+    const result=await response.json().catch(()=>null);if(!response.ok||!normalizeIboMac(result?.mac))throw Error(result?.error||"Não consegui ler o MAC. Digite manualmente.");
     return String(result.mac);
   }
   function reviewChat(app:CatalogApp,id:string){
@@ -475,8 +476,8 @@ export default function AppActivationPage() {
             <p className="text-xs text-muted-foreground">O {selected.name} é ativado com <strong>Gmail e senha</strong>. A senha é enviada protegida só para o fornecedor e apagada depois da ativação.</p>
           </> : <>
             <label htmlFor="activation-mac" className="text-xs font-bold uppercase tracking-wider">MAC do dispositivo</label>
-            <Input id="activation-mac" placeholder="AA:BB:CC:DD:EE:FF" autoComplete="off" className="h-12 font-mono text-base tracking-wider" value={mac} disabled={!!pixOrder} onChange={e => { setMac(macFormat(e.target.value)); setReviewing(false); }}/>
-            {!pixOrder&&<MacPhotoButton key={selected.id} read={readMacPhoto} disabled={sending} onMac={value=>{setMac(value);setAck(false);setReviewing(false);}}/>}
+            <Input id="activation-mac" placeholder={selected.id===IBO_PLAYER_APP_ID?"gz:a5:uz:jo:4r:6k":"AA:BB:CC:DD:EE:FF"} autoComplete="off" autoCapitalize="none" spellCheck={false} className="h-12 font-mono text-base tracking-wider" value={mac} disabled={!!pixOrder} onChange={e => { setMac(macFormat(e.target.value,selected.id)); setReviewing(false); }}/>
+            {!pixOrder&&<MacPhotoButton key={selected.id} read={readMacPhoto} disabled={sending} onMac={value=>{const normalized=normalizeActivationIdentifier(selected.id,value);if(!normalized){toast.error("O identificador não é válido para o aplicativo selecionado.");return;}setMac(normalized);setAck(false);setReviewing(false);}}/>}
             <p className="text-xs text-muted-foreground">Informe somente o MAC exibido no aplicativo. Não é necessária Device KEY.</p>
           </>}
         </div>

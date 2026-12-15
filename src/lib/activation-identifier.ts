@@ -10,6 +10,16 @@ export const EMAIL_ACTIVATION_APP_IDS: ReadonlySet<string> = new Set([
   "1704893723251x643314035887587760", // CLOUDDY
 ]);
 
+export const IBO_PLAYER_APP_ID="1704893631925x176586575932592640";
+/** The IBO Player device identifier may use letters outside hexadecimal. Preserve its case. */
+export function normalizeIboMac(value:unknown):string|null{
+ if(typeof value!=="string"||value.length>64)return null;
+ const v=value.trim();
+ if(!/^([A-Za-z0-9]{2}:){5}[A-Za-z0-9]{2}$/.test(v)&&!/^([A-Za-z0-9]{2}-){5}[A-Za-z0-9]{2}$/.test(v)&&! /^[A-Za-z0-9]{12}$/.test(v))return null;
+ const raw=v.replace(/[:-]/g,"");
+ if(/^(0{12}|F{12})$/i.test(raw))return null;
+ return (/^[0-9A-F]{12}$/i.test(raw)?raw.toUpperCase():raw).match(/.{2}/g)!.join(":");
+}
 export type ActivationIdentifierKind = "mac" | "email";
 
 export function activationIdentifierKind(appId: string | null | undefined): ActivationIdentifierKind {
@@ -29,14 +39,14 @@ export function normalizeActivationEmail(value: unknown): string | null {
 export function normalizeActivationIdentifier(appId: string | null | undefined, value: unknown): string | null {
   return activationIdentifierKind(appId) === "email"
     ? normalizeActivationEmail(value)
-    : normalizeActivationMac(value);
+    : appId===IBO_PLAYER_APP_ID?normalizeIboMac(value):normalizeActivationMac(value);
 }
 
 /** True when `value` is already in the stored/normalized form for this app. */
 export function isNormalizedActivationIdentifier(appId: string | null | undefined, value: unknown): value is string {
   if (activationIdentifierKind(appId) === "email")
     return typeof value === "string" && normalizeActivationEmail(value) === value;
-  return isNormalizedActivationMac(value);
+  return appId===IBO_PLAYER_APP_ID?typeof value==="string"&&normalizeIboMac(value)===value:isNormalizedActivationMac(value);
 }
 
 export function activationIdentifierLabel(appId: string | null | undefined): string {
