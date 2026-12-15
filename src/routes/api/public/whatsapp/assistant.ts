@@ -136,6 +136,30 @@ export const Route = createFileRoute("/api/public/whatsapp/assistant")({
           } catch { return json({ status: 503, order: { error: "Gateway indisponível. Confira seus pedidos antes de tentar de novo." } }); }
         }
 
+        // Read-only resend: never generate another charge just because a code was requested.
+        if(req.action==="renew_pending"){
+          let query=db.from("payments").select("id,amount_cents,plan,expires_at,pix_copy_paste,pix_qr_code,referral_discount_cents,raw_payload").eq("user_id",req.owner).eq("payment_type","subscription").eq("status","pending").gt("expires_at",new Date().toISOString());
+          if(req.plan)query=query.eq("plan",req.plan);
+          const {data,error}=await query.order("created_at",{ascending:false}).limit(1).maybeSingle();
+          if(error)return new Response("DB error",{status:503});
+          if(!data)return json({type:"none"});
+          const code=data.pix_copy_paste||data.pix_qr_code;
+          if(!code)return json({type:"busy"});
+          const qr=data.raw_payload?.point_of_interaction?.transaction_data?.qr_code_base64;
+          const names:Record<string,string>={monthly:"Mensal",quarterly:"Trimestral",yearly:"Anual",credits_10:"10 créditos",credits_30:"30 créditos",credits_50:"50 créditos"};
+          return json({type:"pix",paymentId:data.id,code,planName:names[data.plan]||data.plan,amountCents:data.amount_cents,discountCents:data.referral_discount_cents??0,expiresAt:data.expires_at,...(typeof qr==="string"&&qr.length>100&&qr.length<400000?{qrBase64:qr}:{})});
+        }
+        if(req.action==="renew_status"){
+          const {data,error}=await db.from("payments").select("id,status,plan,expires_at").eq("id",req.orderId).eq("user_id",req.owner).eq("payment_type","subscription").maybeSingle();
+          if(error)return new Response("DB error",{status:503});
+          if(!data)return json({status:"unknown"});
+          if(data.status==="approved"){
+            const {data:sub,error:subError}=await db.from("subscriptions").select("plan,status,expires_at").eq("user_id",req.owner).eq("status","active").gt("expires_at",new Date().toISOString()).order("expires_at",{ascending:false}).limit(1).maybeSingle();
+            if(subError)return new Response("DB error",{status:503});
+            return json({status:"approved",plan:data.plan,subscription:sub||null});
+          }
+          return json({status:data.status,expiresAt:data.expires_at});
+        }
         // renew_pix
         const { buildSubscriptionPix } = await import("@/lib/telegram-billing-pix.server");
         try {

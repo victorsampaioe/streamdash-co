@@ -2,7 +2,7 @@
  * Pure helpers for the WhatsApp assistant bridge (site side).
  * The worker signs every request; these only shape and validate data.
  */
-export const ASSISTANT_ACTIONS = ["account", "dns", "renew_pix", "raffle_eligible", "activation_access", "activation_create", "activation_status", "wallet_topup"] as const;
+export const ASSISTANT_ACTIONS = ["account", "dns", "renew_pix", "renew_pending", "renew_status", "raffle_eligible", "activation_access", "activation_create", "activation_status", "wallet_topup"] as const;
 export type AssistantAction = (typeof ASSISTANT_ACTIONS)[number];
 export type AssistantRequest = {
   action: AssistantAction;
@@ -55,7 +55,7 @@ export function parseAssistantRequest(raw: string, now = Date.now()): AssistantR
     if (typeof body.requestId !== "string" || !UUID.test(body.requestId)) return null;
     Object.assign(out, { amountCents: cents, requestId: body.requestId.toLowerCase() });
   }
-  if (out.action === "activation_status") {
+  if (out.action === "activation_status" || out.action === "renew_status") {
     if (typeof body.orderId !== "string" || !UUID.test(body.orderId)) return null;
     out.orderId = body.orderId.toLowerCase();
   }

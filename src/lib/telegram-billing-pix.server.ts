@@ -11,7 +11,7 @@ import { withCycleLock } from "./job-lock.server";
 import { getActiveAnnualPromo } from "./annual-promo.server";
 
 type PixOutcome =
-  | { type:"pix";code:string;expiresAt:string;amountCents:number;discountCents:number;planName:string }
+  | { type:"pix";paymentId:string;code:string;expiresAt:string;amountCents:number;discountCents:number;planName:string }
   | { type:"credited" }
   | { type:"wallet" }
   | { type:"retry" };
@@ -53,7 +53,7 @@ async function buildPix(userId:string, requestedPackage?:string, requestedPlan?:
     .gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(1).maybeSingle();
   if(findError)throw new Error("Não foi possível consultar cobranças pendentes.");
   if(pending?.pix_copy_paste||pending?.pix_qr_code){
-    return {type:"pix",code:String(pending.pix_copy_paste||pending.pix_qr_code),expiresAt:String(pending.expires_at),amountCents:pending.amount_cents,discountCents:pending.referral_discount_cents??0,planName:plan.name};
+    return {type:"pix",paymentId:pending.id,code:String(pending.pix_copy_paste||pending.pix_qr_code),expiresAt:String(pending.expires_at),amountCents:pending.amount_cents,discountCents:pending.referral_discount_cents??0,planName:plan.name};
   }
   if(!pending) {
     // The same table / webhook used by the website processes this payment.
@@ -109,7 +109,7 @@ async function buildPix(userId:string, requestedPackage?:string, requestedPlan?:
     raw_payload:payment as any,
   }).eq("id",pending.id).eq("user_id",userId).eq("status","pending");
   if(saveError)throw new Error("Pix emitido, mas falhou ao vincular. Não pague até confirmar no painel.");
-  return {type:"pix",code,amountCents:pending.amount_cents,planName:plan.name,
+  return {type:"pix",paymentId:pending.id,code,amountCents:pending.amount_cents,planName:plan.name,
     discountCents:pending.referral_discount_cents??0,expiresAt:String(pending.expires_at)};
 }
 
