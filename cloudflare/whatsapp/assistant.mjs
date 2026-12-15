@@ -434,10 +434,10 @@ async function intentPrices(env, cfg, chat, query, account) {
     const best = found.filter((a) => a.s >= found[0].s - 5).slice(0, 4);
     const lines = best.map((a) => `📱 *${clean(a.name, 60)}* — ${brl(a.cents)}`).join("\n");
     if(account?.found && account.operationalAccess===false){
-      await setPending(env.WA_DB,chat.wa_id,null);
+      await setPending(env.WA_DB,chat.wa_id,best.length===1?{type:"sales_compare",appId:best[0].id}:null);
       const monthly=account.plans?.find(p=>p.id==="monthly");
       const offer=monthly ? "Assinatura mensal: *"+brl(monthly.priceCents)+"*"+(monthly.regularCents>monthly.priceCents?" no primeiro mês; depois "+brl(monthly.regularCents)+"/mês.":".") : "Consulte o valor da assinatura no painel.";
-      return reply(env,chat,lines+"\n\n"+offer+" Licenças pagas separadamente. Compare com seu fornecedor: "+SITE+"/ativacao-de-aplicativos. Digite *ASSINAR* para ver os planos ou *PREÇOS* para consultar outros aplicativos.","prices");
+      return reply(env,chat,lines+"\n\n"+offer+" Licenças pagas separadamente. "+(best.length===1?"Quanto você paga hoje por licença e quantas ativações faz por mês? Ex.: *ECONOMIA 25,00 10*.":"Informe o nome exato do aplicativo para simular.")+"\n\nDigite *ASSINAR* para ver os planos ou consulte "+SITE+"/ativacao-de-aplicativos.","prices");
     }
     await setPending(env.WA_DB, chat.wa_id, { type: "activate_choose", options: best.map((a) => a.id) });
     return reply(env, chat, `${lines}\n\nQuer ativar? Responda ${best.length > 1 ? "com o *número* do aplicativo (1" + (best.length > 1 ? "-" + best.length : "") + ")" : "*SIM*"}.\nOu ative pelo site: ${LINK.activation}`, "prices");
@@ -518,6 +518,18 @@ async function continueFlow(env, deps, cfg, chat, owner, p, text, t, getAccount)
     await setPending(db, chat.wa_id, null);
     if (!owner) return false;
     return intentTopup(env, deps, chat, owner, pendingApp ? { resume: pendingApp.name, needCents: pendingApp.cents } : {});
+  }
+  if(p.type==="sales_compare"){
+    await setPending(db,chat.wa_id,null);
+    const match=/^economia\s+(\d{1,6}(?:[,.]\d{1,2})?)\s+(\d{1,4})$/i.exec(text.trim());
+    if(!match)return false;
+    const cents=Math.round(Number(match[1].replace(",","."))*100),qty=Number(match[2]);
+    const app=(await apps()).find(a=>a.id===p.appId);
+    const acc=owner?await getAccount():null,monthly=acc?.plans?.find(x=>x.id==="monthly");
+    if(!app||!monthly||!Number.isSafeInteger(cents)||cents<=0||qty<1||qty>1000){await reply(env,chat,"Não consegui calcular com esses dados. Consulte "+SITE+"/ativacao-de-aplicativos ou digite PREÇOS.","prices");return true;}
+    const original=cents*qty,first=original-app.cents*qty-monthly.priceCents,regular=original-app.cents*qty-(monthly.regularCents??monthly.priceCents);
+    const describe=n=>brl(Math.abs(n))+(n>=0?" de economia":" a mais");
+    await reply(env,chat,"📊 *Simulação para "+clean(app.name,60)+"*\n\n"+qty+" ativações: hoje "+brl(original)+". Com Stream Monitor e a assinatura: "+brl(original-first)+".\nPrimeiro mês: "+describe(first)+". Nos meses seguintes: "+describe(regular)+".\n\nSimulação com o preço que você informou e licenças cobradas à parte. Digite *ASSINAR* para consultar os planos.","prices");return true;
   }
   if (p.type === "activate_search") {
     await setPending(db, chat.wa_id, null);
