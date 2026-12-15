@@ -75,7 +75,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 /** The welcome offer is the only thing a brand-new unpaid signup sees, so the usual banners stay hidden then. */
 function ShellBanners(){
   const {data}=useSubscription();
-  const welcome=!!data&&data.isActive!==true&&!data.profile?.is_reseller&&!data.subscription&&isNewSignup(data.profile?.created_at);
+  const welcome=!!data&&data.isActive!==true&&!data.profile?.is_reseller&&isNewSignup(data.profile?.created_at);
   if(welcome)return null;
   return <><SubscriptionBanner /><TelegramBanner /><ConversionReminders /></>;
 }

@@ -186,7 +186,7 @@ export default function AuthPage() {
         setPassword("");
         setConfirmPassword("");
         toast.success("Sua conta foi criada com sucesso!");
-        navigate({ to: "/app", replace: true });
+        navigate({ to: "/app/whatsapp", replace: true });
       } catch {
         setIdentity(emailCheck.value);
         setTab("signin");
