@@ -40,9 +40,17 @@ export const Route = createFileRoute("/api/public/whatsapp/assistant")({
           const annual = await getActiveAnnualPromo().catch(() => null);
           const roleSet = new Set((roles ?? []).map((r: any) => r.role));
           const sub = (subs ?? [])[0] ?? null;
+          const {isFirstMonthEligible}=await import("@/lib/first-month-offer.server");
+          const {FIRST_MONTH_OFFER}=await import("@/lib/first-month-offer");
+          const {canCreateActivationOrder}=await import("@/lib/telegram-activation-pix.server");
+          const [{data:approved,error:approvedError},access,firstMonth]=await Promise.all([
+            db.from("payments").select("id").eq("user_id",req.owner).eq("status","approved").in("plan",["monthly","quarterly","yearly","credits_10","credits_30","credits_50"]).limit(1),
+            canCreateActivationOrder(req.owner),isFirstMonthEligible(req.owner),
+          ]);
+          if(approvedError)return new Response("DB error",{status:503});
           const plans = PLANS.map((p) => ({
             id: p.id, name: p.name,
-            priceCents: p.id === "yearly" && annual ? annual.priceCents : effectivePriceCents(p),
+            priceCents: p.id==="monthly"&&firstMonth?FIRST_MONTH_OFFER.priceCents:p.id === "yearly" && annual ? annual.priceCents : effectivePriceCents(p),
             regularCents: p.priceCents,
           }));
           const promos: { title: string; until: string }[] = [];
@@ -50,6 +58,7 @@ export const Route = createFileRoute("/api/public/whatsapp/assistant")({
           if (annual) promos.push({ title: `Plano Anual por R$ ${(annual.priceCents / 100).toFixed(2).replace(".", ",")}`, until: annual.endsAt });
           return json({
             found: true,
+            firstMonthEligible:firstMonth,operationalAccess:access.allowed,conversionPaid:access.allowed||!!approved?.length,
             name: profile.full_name || profile.username || null,
             username: profile.username || null,
             email: profile.email || null,

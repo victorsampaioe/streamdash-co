@@ -37,9 +37,11 @@ async function buildPix(userId:string, requestedPackage?:string, requestedPlan?:
   const plan=PLANS.find(p=>p.id===selectedPlan) || CREDIT_PACKS.find(p=>p.id===selectedPlan);
   if(!plan)throw new Error("Plano ou pacote não configurado.");
   // Match the existing website's published credit-pack calculation.
+  const firstMonth=selectedPlan==="monthly"&&!packageId&&await (await import("./first-month-offer.server")).isFirstMonthEligible(userId);
+  const {FIRST_MONTH_OFFER}=await import("./first-month-offer");
   const amountCents=packageId
     ? (plan.credits??0) * ((plan.credits??0)>=50 ? 500 : 600)
-    : annualPromo?.priceCents ?? effectivePriceCents(plan);
+    : firstMonth ? FIRST_MONTH_OFFER.priceCents : annualPromo?.priceCents ?? effectivePriceCents(plan);
   const discountEligible=!packageId;
   const expiresAt=new Date(Math.min(Date.now()+30*60*1000,
     annualPromo ? new Date(annualPromo.endsAt).getTime() : selectedPlan === "quarterly" && !packageId && isChristmasQuarterlyPromoActive() ? Date.parse(CHRISTMAS_QUARTERLY_PROMO.endsAt) : Number.POSITIVE_INFINITY)).toISOString();
