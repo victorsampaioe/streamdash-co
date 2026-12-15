@@ -1,4 +1,5 @@
 import { handleWebhook, handleAdminApi, sweepPixMessages, readActivationPhoto, activationPhotoAccess } from "./assistant.mjs";
+import {STEPS,HOUR,conversionMessage,conversionDecision,challengeCode,challengeHash} from "./conversion.mjs";
 /**
  * Stream Monitor — avisos pelo WhatsApp (Whapi.Cloud)
  *
@@ -208,13 +209,14 @@ async function artToken(env, payload) {
   const b64 = btoa(JSON.stringify(payload)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   return b64 + "." + hexOf(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(b64)));
 }
-async function signedFeed(env, payload) {
+async function signedFeed(env, payload, assistant=false) {
   const key = await signingKey(env.WA_DB);
   if (!key) throw new Error("no_signing_key");
   const body = JSON.stringify(payload);
   const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(body)));
   const hex = [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
-  const res = await fetch((env.FEED_URL || SITE + "/api/public/whatsapp/feed"), {
+  const endpoint=env.FEED_URL || SITE + "/api/public/whatsapp/feed";
+  const res = await fetch(assistant?endpoint.replace(/\/feed$/, "/assistant"):endpoint, {
     method: "POST", headers: { "content-type": "application/json", "x-wa-signature": hex }, body,
     signal: AbortSignal.timeout(20000), cf: { cacheTtl: 0, cacheEverything: false },
   });
@@ -222,6 +224,81 @@ async function signedFeed(env, payload) {
   return res.json();
 }
 
+/* ---------------- verified signup conversion ---------------- */
+async function conversionAccount(env,owner){
+ try{return await signedFeed(env,{ts:Date.now(),action:"account",owner},true);}catch{return null;}
+}
+async function syncConversion(env,owner){
+ const a=await conversionAccount(env,owner),decision=conversionDecision(a),now=Date.now();
+ if(decision==="retry")return decision;
+ await env.WA_DB.prepare("UPDATE wa_conversion SET checked_ms=?,pix_ms=CASE WHEN ? THEN COALESCE(pix_ms,?) ELSE pix_ms END,paid_ms=CASE WHEN ? THEN COALESCE(paid_ms,?) ELSE paid_ms END WHERE owner_id=?").bind(now,a.pendingPix?1:0,now,decision==="paid"?1:0,now,owner).run();
+ if(decision!=="eligible")await env.WA_DB.prepare("UPDATE wa_outbox SET status='skipped',last_error=? WHERE owner_id=? AND kind='conversion' AND status='queued'").bind(decision,owner).run();
+ return decision;
+}
+async function syncConversionBatch(env){
+ const rows=(await env.WA_DB.prepare("SELECT owner_id FROM wa_conversion WHERE verified_ms IS NOT NULL AND paid_ms IS NULL AND checked_ms<? ORDER BY checked_ms LIMIT 2").bind(Date.now()-15*60_000).all()).results||[];
+ for(const row of rows)await syncConversion(env,row.owner_id);
+}
+async function conflictingPhone(db,owner,phone,wa){
+ return db.prepare("SELECT 1 FROM wa_settings s LEFT JOIN wa_contacts c ON c.phone=s.phone WHERE s.owner_id<>? AND (s.phone=? OR s.phone=? OR c.wa_id=?) LIMIT 1").bind(owner,phone,wa,wa).first();
+}
+async function conversionApi(request,env,owner,origin){
+ const db=env.WA_DB,now=Date.now(),prior=await db.prepare("SELECT * FROM wa_conversion WHERE owner_id=?").bind(owner).first();
+ if(request.method==="GET")return respond({verified:!!prior?.verified_ms,pending:!!prior&&!prior.verified_ms&&prior.expires_ms>now,reminders:!!prior?.reminders,paid:!!prior?.paid_ms},200,origin);
+ if(request.method!=="POST")return respond({error:"not_found"},404,origin);
+ const input=await request.json().catch(()=>null);
+ if(input?.action==="stop"){
+  await db.batch([db.prepare("UPDATE wa_conversion SET reminders=0 WHERE owner_id=?").bind(owner),db.prepare("UPDATE wa_outbox SET status='skipped',last_error='opted_out' WHERE owner_id=? AND kind='conversion' AND status='queued'").bind(owner)]);
+  return respond({ok:true},200,origin);
+ }
+ if(prior?.verified_ms)return respond({ok:true,verified:true},200,origin);
+ if(conversionDecision(await conversionAccount(env,owner))!=="eligible")return respond({error:"Esta etapa é exclusiva para novos cadastros elegíveis. Consulte sua assinatura."},403,origin);
+ if(input?.action==="request"){
+  if(input.consent!==true||!env.WHAPI_TOKEN)return respond({error:"Autorize o código de confirmação e tente novamente."},400,origin);
+  const phone=normalizePhone(input.phone);
+  if(!phone)return respond({error:"Informe um WhatsApp com DDD."},400,origin);
+  if(prior&&now-prior.requested_ms<10*60_000)return respond({error:"Aguarde 10 minutos antes de pedir outro código."},429,origin);
+  const n=await db.prepare("SELECT count(*) n FROM wa_outbox WHERE kind='conversion_verify' AND (phone=? OR owner_id=?) AND created_ms>?").bind(phone,owner,now-86400_000).first();
+  if(Number(n?.n)>=3)return respond({error:"Limite de confirmação diário atingido."},429,origin);
+  const wa=await resolveWaId(env,phone);
+  if(typeof wa!=="string")return respond({error:"Não foi possível confirmar o número."},400,origin);
+  if(await conflictingPhone(db,owner,phone,wa))return respond({error:"Este WhatsApp já está vinculado."},409,origin);
+  await db.prepare("DELETE FROM wa_conversion WHERE wa_id=? AND owner_id<>? AND verified_ms IS NULL AND expires_ms<=?").bind(wa,owner,now).run();
+  const held=await db.prepare("SELECT 1 FROM wa_conversion WHERE wa_id=? AND owner_id<>?").bind(wa,owner).first();
+  if(held)return respond({error:"Este WhatsApp já possui um vínculo ou solicitação."},409,origin);
+  const code=challengeCode(),hash=await challengeHash(owner,code);
+  await db.prepare("INSERT INTO wa_conversion(owner_id,phone,wa_id,challenge_hash,expires_ms,attempts,requested_ms,reminders) VALUES(?,?,?,?,?,0,?,?) ON CONFLICT(owner_id) DO UPDATE SET phone=excluded.phone,wa_id=excluded.wa_id,challenge_hash=excluded.challenge_hash,expires_ms=excluded.expires_ms,attempts=0,requested_ms=excluded.requested_ms,reminders=excluded.reminders WHERE verified_ms IS NULL").bind(owner,phone,wa,hash,now+HOUR,now,input.reminders===true?1:0).run();
+  await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='replaced_code' WHERE owner_id=? AND kind='conversion_verify' AND status='queued'").bind(owner).run();
+  const queued=await enqueue(db,{owner,phone,kind:"conversion_verify",key:"conversion:verify:"+owner+":"+now,text:"🔐 Código de confirmação Stream Monitor: *"+code+"*. Digite no painel. Não compartilhe. Válido por 60 minutos."});
+  return queued?respond({ok:true,pending:true},200,origin):respond({error:"Fila indisponível. Tente novamente."},503,origin);
+ }
+ if(input?.action==="verify"){
+  const code=String(input.code||"");
+  if(!prior||prior.expires_ms<=now||prior.attempts>=5||!/^\d{6}$/.test(code))return respond({error:"Código inválido ou expirado."},400,origin);
+  const hash=await challengeHash(owner,code);
+  if(hash!==prior.challenge_hash){await db.prepare("UPDATE wa_conversion SET attempts=attempts+1 WHERE owner_id=? AND verified_ms IS NULL").bind(owner).run();return respond({error:"Código incorreto."},400,origin);}
+  if(await conflictingPhone(db,owner,prior.phone,prior.wa_id))return respond({error:"Este WhatsApp já está vinculado."},409,origin);
+  await db.batch([
+   db.prepare("UPDATE wa_conversion SET verified_ms=?,challenge_hash=NULL,checked_ms=? WHERE owner_id=? AND verified_ms IS NULL AND challenge_hash=? AND expires_ms>? AND attempts<5").bind(now,now,owner,hash,now),
+   db.prepare("INSERT INTO wa_settings(owner_id,phone,enabled,alerts,reminders,activations,art_football,art_basketball,art_ufc,art_theme,created_ms,updated_ms) SELECT owner_id,phone,1,1,1,1,1,0,0,'purple',?,? FROM wa_conversion WHERE owner_id=? AND verified_ms=? ON CONFLICT(owner_id) DO UPDATE SET phone=excluded.phone,enabled=1,updated_ms=excluded.updated_ms").bind(now,now,owner,now),
+   db.prepare("UPDATE wa_outbox SET status='skipped',last_error='verified' WHERE owner_id=? AND kind='conversion_verify' AND status='queued'").bind(owner)
+  ]);
+  const v=await db.prepare("SELECT * FROM wa_conversion WHERE owner_id=? AND verified_ms IS NOT NULL").bind(owner).first();
+  if(!v)return respond({error:"Não foi possível confirmar."},409,origin);
+  for(let i=0;i<STEPS.length;i++){
+   if(i>0&&!v.reminders)break;
+   await enqueue(db,{owner,phone:v.phone,kind:"conversion",key:"conversion:v1:"+owner+":"+i,text:conversionMessage(i),notBefore:i===0?v.verified_ms:businessHours(v.verified_ms+STEPS[i]*HOUR)});
+  }
+  return respond({ok:true,verified:true},200,origin);
+ }
+ return respond({error:"invalid_action"},400,origin);
+}
+async function conversionAdmin(db){
+ const counts=await db.prepare("SELECT count(*) registered,coalesce(sum(verified_ms IS NOT NULL),0) verified,coalesce(sum(verified_ms IS NOT NULL AND reminders=1),0) optedIn,coalesce(sum(pix_ms IS NOT NULL),0) pix,coalesce(sum(paid_ms IS NOT NULL),0) paid FROM wa_conversion").first();
+ const delivery=(await db.prepare("SELECT status,count(*) n FROM wa_outbox WHERE kind='conversion' GROUP BY status").all()).results||[];
+ const recent=(await db.prepare("SELECT substr(owner_id,1,8) account,verified_ms,reminders,pix_ms,paid_ms FROM wa_conversion ORDER BY requested_ms DESC LIMIT 50").all()).results||[];
+ return {counts,delivery,recent};
+}
 /* ---------------- collect events ---------------- */
 async function collect(env) {
   const db = env.WA_DB, now = Date.now();
@@ -405,10 +482,12 @@ async function dispatch(env) {
     .bind(now - LIMITS.staleAlertMs).run();
   // Owners that switched off (or changed number) never receive queued items.
   await db.prepare(
-    "UPDATE wa_outbox SET status='skipped',last_error='opted_out' WHERE status='queued' AND kind NOT IN('test','admin') AND NOT EXISTS(" +
+    "UPDATE wa_outbox SET status='skipped',last_error='opted_out' WHERE status='queued' AND kind NOT IN('test','admin','conversion_verify') AND NOT EXISTS(" +
     "SELECT 1 FROM wa_settings s WHERE s.owner_id=wa_outbox.owner_id AND s.enabled=1 AND s.phone=wa_outbox.phone)"
   ).run();
 
+  await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='expired_code' WHERE status='queued' AND kind='conversion_verify' AND NOT EXISTS(SELECT 1 FROM wa_conversion c WHERE c.owner_id=wa_outbox.owner_id AND c.phone=wa_outbox.phone AND c.verified_ms IS NULL AND c.expires_ms>?)").bind(now).run();
+  await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='stale_conversion' WHERE kind='conversion' AND status='queued' AND (not_before_ms<? OR NOT EXISTS(SELECT 1 FROM wa_conversion c WHERE c.owner_id=wa_outbox.owner_id AND c.verified_ms IS NOT NULL AND c.paid_ms IS NULL AND c.phone=wa_outbox.phone AND (c.reminders=1 OR wa_outbox.dedupe_key LIKE '%:0')))").bind(now-24*HOUR).run();
   // Respect sport opt-out and never send the UFC card after Saturday.
   await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='ufc_opted_out_or_expired' WHERE status='queued' AND kind='art' AND dedupe_key LIKE 'art:%:ufc:%' AND (substr(dedupe_key,instr(dedupe_key,':ufc:')+5,10)<? OR NOT EXISTS(SELECT 1 FROM wa_settings s WHERE s.owner_id=wa_outbox.owner_id AND s.enabled=1 AND s.art_ufc=1))").bind(brDay(now)).run();
 
@@ -460,9 +539,29 @@ async function dispatchLocked(env, now) {
       continue;
     }
     let rows = (await db.prepare(
-      "SELECT id,text,attempts,media_key FROM wa_outbox WHERE phone=? AND status='queued' AND not_before_ms<=? ORDER BY created_ms LIMIT ?"
+      "SELECT id,text,attempts,media_key,kind,owner_id,dedupe_key FROM wa_outbox WHERE phone=? AND status='queued' AND not_before_ms<=? ORDER BY created_ms LIMIT ?"
     ).bind(phone, Date.now(), LIMITS.mergeMax).all()).results || [];
     if (!rows.length) continue;
+    if(["conversion","conversion_verify"].includes(rows[0].kind))rows=[rows[0]];
+    else rows=rows.filter(x=>!["conversion","conversion_verify"].includes(x.kind));
+    if(rows[0].kind==="conversion"){
+      if(await syncConversion(env,rows[0].owner_id)!=="eligible")continue;
+      if(!rows[0].dedupe_key.endsWith(":0")){
+        if(brHour(Date.now())<9||brHour(Date.now())>=21){await db.prepare("UPDATE wa_outbox SET not_before_ms=? WHERE id=?").bind(businessHours(Date.now()),rows[0].id).run();continue;}
+        const newest=await db.prepare("SELECT id FROM wa_outbox WHERE owner_id=? AND kind='conversion' AND status='queued' AND not_before_ms<=? ORDER BY not_before_ms DESC,dedupe_key DESC LIMIT 1").bind(rows[0].owner_id,Date.now()).first();
+        if(newest&&newest.id!==rows[0].id){await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='superseded' WHERE id=?").bind(rows[0].id).run();continue;}
+      }
+    }
+    if(rows.some(x=>["art","alert","activation"].includes(x.kind))){
+      const lead=await db.prepare("SELECT owner_id FROM wa_conversion WHERE owner_id=? AND verified_ms IS NOT NULL").bind(rows[0].owner_id).first();
+      if(lead){
+        const acc=await conversionAccount(env,lead.owner_id);
+        if(acc?.operationalAccess!==true){
+          if(acc?.operationalAccess===false)await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='subscription_required' WHERE owner_id=? AND kind IN('art','alert','activation') AND status='queued'").bind(lead.owner_id).run();
+          continue;
+        }
+      }
+    }
     // An image always goes alone; texts after it wait for the next slot.
     rows = rows[0].media_key ? [rows[0]] : rows.filter((x) => !x.media_key);
     const to = await resolveWaId(env, phone);
@@ -755,6 +854,11 @@ async function handleApi(request, env, origin, url) {
     return out;
   }
 
+  if(url.pathname==="/v1/conversion")return conversionApi(request,env,owner,origin);
+  if(url.pathname==="/v1/admin/conversion"&&request.method==="GET"){
+    if(!(await isAdmin(request,owner).catch(()=>false)))return respond({error:"Acesso exclusivo da administração."},403,origin);
+    return respond(await conversionAdmin(db),200,origin);
+  }
   if (request.method === "GET" && url.pathname === "/v1/settings") {
     const row = await db.prepare("SELECT phone,enabled,alerts,reminders,activations,art_football,art_basketball,art_ufc,art_theme FROM wa_settings WHERE owner_id=?").bind(owner).first();
     return respond({ settings: row ? { phone: row.phone, enabled: !!row.enabled, alerts: !!row.alerts, reminders: !!row.reminders, activations: !!row.activations,
@@ -769,6 +873,8 @@ async function handleApi(request, env, origin, url) {
     const prev = await db.prepare("SELECT phone,enabled FROM wa_settings WHERE owner_id=?").bind(owner).first();
     const now = Date.now();
     const finalPhone = phone || prev?.phone;
+    const account=await conversionAccount(env,owner);
+    if(account?.operationalAccess!==true)return respond({error:"Confirme seu WhatsApp nas boas-vindas ou ative sua assinatura."},403,origin);
     if (!finalPhone) return respond({ error: "Informe o WhatsApp com DDD." }, 400, origin);
     if (enabled && env.WHAPI_TOKEN && finalPhone !== prev?.phone) {
       const wa = await resolveWaId(env, finalPhone);
@@ -849,6 +955,7 @@ export default {
     if (!env.WA_DB) return;
     ctx.waitUntil((async () => {
       let c = null, d = null;
+      try { await syncConversionBatch(env); } catch(e) { await setState(env.WA_DB,"conversion_error",String(e?.message||e).slice(0,120)).catch(()=>{}); }
       try { c = await collect(env); } catch (e) { await setState(env.WA_DB, "collect_error", String(e?.message || e).slice(0, 120)).catch(() => {}); }
       try { d = await dispatch(env); } catch (e) { await setState(env.WA_DB, "dispatch_error", String(e?.message || e).slice(0, 120)).catch(() => {}); }
       await setState(env.WA_DB, "last_run", JSON.stringify({ at: new Date().toISOString(), c, d })).catch(() => {});

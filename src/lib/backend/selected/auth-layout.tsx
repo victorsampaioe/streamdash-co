@@ -39,7 +39,7 @@ export function AuthenticatedOutlet(){
   const partnerPortal=pathname==="/app/parceiro-aplicativo"||pathname.startsWith("/app/parceiro-aplicativo/");
   // Application owners receive an independent commission portal; it is not a paid Vitrine feature.
   // The portal server function validates membership on every private data request.
-  if(checkout||catalogPreview||helpPreview||accountManagement||partnerPortal)return <><VerifiedPurchasePixel/><Outlet/></>;
+  if(checkout||catalogPreview||helpPreview||accountManagement||partnerPortal||pathname==="/app/whatsapp")return <><VerifiedPurchasePixel/><Outlet/></>;
   return <><VerifiedPurchasePixel/><PremiumVitrineGate><Outlet/></PremiumVitrineGate></>;
 }
 

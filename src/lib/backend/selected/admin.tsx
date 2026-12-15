@@ -49,6 +49,7 @@ import { PausedServersPanel } from "@/components/admin/paused-servers-panel";
 import { RadarAdminPanel } from "@/components/admin/radar-admin-panel";
 import { RadarClustersPanel } from "@/components/admin/radar-clusters-panel";
 import { ReactivationPanel } from "@/components/admin/reactivation-panel";
+import {ConversionAdmin} from "@/components/subscription/whatsapp-conversion";
 import { CircuitBreakerPanel } from "@/components/admin/circuit-breaker-panel";
 import { MonitorHealthPanel } from "@/components/admin/monitor-health-panel";
 import { SignupSecurityPanel } from "@/components/admin/signup-security-panel";
@@ -440,6 +441,7 @@ export default function AdminPage() {
             <TabsTrigger value="resellers" className="px-4">Revendedores</TabsTrigger>
             <TabsTrigger value="radar" className="px-4">Radar Inteligente</TabsTrigger>
             <TabsTrigger value="reactivation" className="px-4">Reativação</TabsTrigger>
+            <TabsTrigger value="conversion" className="px-4">Conversão de cadastros</TabsTrigger>
             <TabsTrigger value="diagnostics" className="px-4">Servidores</TabsTrigger>
             <TabsTrigger value="paused" className="px-4">DNS Pausados</TabsTrigger>
             <TabsTrigger value="storage" className="px-4">Armazenamento</TabsTrigger>
@@ -491,6 +493,7 @@ export default function AdminPage() {
           <RadarClustersPanel />
         </TabsContent>
 
+        <TabsContent value="conversion" className="space-y-6"><ConversionAdmin/></TabsContent>
         <TabsContent value="reactivation" className="space-y-6">
           <ReactivationPanel />
         </TabsContent>

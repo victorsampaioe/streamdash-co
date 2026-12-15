@@ -98,7 +98,7 @@ export function ruleIntent(text) {
   if (/^(obrigad|valeu|vlw|show|top|perfeito|ok obrigad|tmj)/.test(t)) return "thanks";
   if (/(atendente|humano|falar com (alguem|uma pessoa|o suporte|atendimento)|suporte humano|pessoa real)/.test(t)) return "human";
   if (/(adicionar saldo|recarregar|recarga|colocar saldo|por saldo|botar saldo|depositar)/.test(t)) return "topup";
-  if (/(renovar|renovacao|pagar (a |minha )?(assinatura|mensalidade|plano)|gerar pix da assinatura|quero pagar)/.test(t)) return "renew";
+  if (/(assinar|renovar|renovacao|pagar (a |minha )?(assinatura|mensalidade|plano)|gerar pix da assinatura|quero pagar)/.test(t)) return "renew";
   if (/(minhas ativac|status da ativac|meus pedidos|meu pedido|acompanhar ativac|ativacao (ja )?(foi|saiu|esta|ta))/.test(t)) return "activations";
   if (/(quero ativar|ativar o|ativar um|ativar uma|ativa pra mim|fazer (uma )?ativacao|comprar ativacao|licenca do)/.test(t)) return "activate";
   if (/(carteira|meu saldo|saldo)/.test(t)) return "wallet";
@@ -337,6 +337,7 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
     const phones = [...new Set([...phoneVariants(chat.wa_id), ...((await db.prepare("SELECT phone FROM wa_contacts WHERE wa_id=?").bind(chat.wa_id).all()).results || []).map((r) => String(r.phone))])];
     const on = RESUME.test(t) ? 1 : 0;
     const r = await db.prepare(`UPDATE wa_settings SET enabled=?,updated_ms=? WHERE phone IN (${phones.map(() => "?").join(",")})`).bind(on, Date.now(), ...phones).run();
+    if(!on)await db.prepare(`UPDATE wa_conversion SET reminders=0 WHERE phone IN (${phones.map(() => "?").join(",")})`).bind(...phones).run().catch(()=>{});
     if (!on) await db.prepare(`UPDATE wa_outbox SET status='skipped',last_error='opted_out' WHERE status='queued' AND kind NOT IN('admin') AND phone IN (${phones.map(() => "?").join(",")})`).bind(...phones).run();
     await setPending(db, chat.wa_id, null);
     await logEvent(db, on ? "opt_in" : "opt_out", chat.wa_id);
@@ -384,6 +385,13 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
   if (needOwner && ident.ambiguous) return reply(env, chat, "⚠️ Este número está ligado a mais de uma conta. Para sua segurança, deixe-o cadastrado em apenas uma conta em " + LINK.whatsapp + " e me chame de novo.", intent);
   if (needOwner && !owner) return reply(env, chat, NEED_LINK, intent);
 
+  if(owner&&["activate","wallet","topup","dns","raffles"].includes(intent)){
+    const acc=await getAccount();
+    if(acc?.operationalAccess!==true){
+      await setPending(db,chat.wa_id,null);
+      return reply(env,chat,acc?.operationalAccess===false?"🔒 Recurso exclusivo de assinantes ativos."+(acc.firstMonthEligible?" Primeiro mês por *R$ 15*.":"")+" Digite *ASSINAR* para gerar seu Pix.":"Não consegui verificar sua assinatura. Tente novamente.","subscription_required");
+    }
+  }
   switch (intent) {
     case "prices": return intentPrices(env, cfg, chat, app);
     case "activate": return intentActivate(env, deps, cfg, chat, ident, app, getAccount, leftSearch);
@@ -818,6 +826,7 @@ async function createRenewPix(env, deps, chat, owner, opt) {
     return reply(env, chat, `⚠️ ${clean(r?.message || "Não foi possível gerar o Pix agora.", 160)}\n\nVocê pode renovar pelo painel: ${LINK.subscription}`, "renew");
   }
   const now = Date.now(), renewId = uuid();
+  await db.prepare("UPDATE wa_conversion SET pix_ms=COALESCE(pix_ms,?) WHERE owner_id=? AND verified_ms IS NOT NULL").bind(now,owner).run().catch(()=>{});
   await db.prepare("INSERT OR IGNORE INTO wa_ai_orders(id,wa_id,owner_id,kind,method,ref_id,app_name,amount_cents,status,created_ms,updated_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
     .bind(renewId, chat.wa_id, owner, "renewal", "pix", String(r.expiresAt || ""), clean(r.planName, 60), Number(r.amountCents) || 0, "pix_issued", now, now).run().catch(() => {});
   await reply(env, chat, `💠 *Pix Stream Monitor — ${clean(r.planName, 40)}*\n\n💰 Valor: *${brl(r.amountCents)}*${r.discountCents ? `\n🎁 Indicações: -${brl(r.discountCents)}` : ""}\n⏱️ Válido até: ${brDateTime(Date.parse(r.expiresAt))}\n\nCopie o código da próxima mensagem e pague no app do seu banco. ✅ A renovação é confirmada automaticamente. Não envie comprovante.\n\n🔒 Assim que o pagamento for confirmado, o código Pix é apagado desta conversa.`, "renew");

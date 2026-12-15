@@ -5,6 +5,7 @@ import { ConversionReminders } from "@/components/subscription/conversion-remind
 import { TelegramBanner } from "@/components/telegram-banner";
 import { UnpaidPreview } from "@/components/subscription/unpaid-preview";
 import { WelcomeOffer } from "@/components/subscription/welcome-offer";
+import { WhatsAppConversion } from "@/components/subscription/whatsapp-conversion";
 import { isNewSignup } from "@/lib/first-month-offer";
 import { useServerFn } from "@tanstack/react-start";
 import { getFirstMonthOffer } from "@/lib/mercadopago.functions";
@@ -31,6 +32,7 @@ const BrandSettingsOpenContext=createContext<()=>void>(()=>{});
 // so the user can always renew and see their status.
 const ALWAYS_OPEN_PATHS = [
   "/app/subscription",
+  "/app/whatsapp",
   "/app/indique",
   "/app/indique-mes",
   "/app/parceiro-aplicativo",
@@ -122,9 +124,17 @@ function UnpaidGate({isReseller}:{isReseller:boolean;newSignupWithoutPlan:boolea
   const {data:subscriptionData}=useSubscription();
   const {data:offer,isLoading}=useQuery({queryKey:["first-month-offer",subscriptionData?.profile?.id],queryFn:()=>readOffer(),enabled:!isReseller&&!!subscriptionData?.profile?.id,staleTime:60_000,retry:2});
   if(isReseller)return <UnpaidPreview/>;
-  if(offer?.eligible===true)return <WelcomeOffer/>;
+  if(offer?.eligible===true)return <WelcomeSignupStep/>;
   if(isLoading)return <div className="py-12 text-center text-sm text-muted-foreground">Carregando...</div>;
   return <UnpaidPreview/>;
+}
+function WelcomeSignupStep(){
+ const {data}=useSubscription();
+ const key="sm:skip-whatsapp:"+String(data?.profile?.id||"");
+ const [skipped,setSkipped]=useState(false);
+ useEffect(()=>{try{setSkipped(sessionStorage.getItem(key)==="1");}catch{/* optional */}},[key]);
+ if(skipped)return <WelcomeOffer/>;
+ return <WhatsAppConversion onSkip={()=>{try{sessionStorage.setItem(key,"1");}catch{/* optional */}setSkipped(true);}}/>;
 }
 export function AppOutletShell() {
   return <AppShell><GatedOutlet /></AppShell>;

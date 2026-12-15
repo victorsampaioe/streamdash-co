@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PremiumGate } from "@/components/subscription/premium-gate";
+import {useSubscription} from "@/hooks/use-subscription";
+import {WhatsAppConversion} from "@/components/subscription/whatsapp-conversion";
 import { WhatsAppAlertsCard } from "@/components/alerts/whatsapp-alerts-card";
 
 export const Route = createFileRoute("/_authenticated/app/whatsapp")({
@@ -8,6 +10,9 @@ export const Route = createFileRoute("/_authenticated/app/whatsapp")({
 });
 
 function WhatsAppPage() {
+  const {data,isLoading,isError}=useSubscription();
+  if(isLoading)return <p>Carregando...</p>;
+  if(!isError&&data?.isActive===false)return <WhatsAppConversion/>;
   return (
     <div className="space-y-6 sm:space-y-8 max-w-5xl w-full">
       <div data-section="Comunicação" className="sm-section-hero">
