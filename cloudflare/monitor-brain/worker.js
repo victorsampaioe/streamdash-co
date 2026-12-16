@@ -31,7 +31,7 @@ export async function run(env, now = Date.now()) {
     db.prepare("SELECT server_id FROM edge_target_mirror WHERE active=1").all(),
     db.prepare(`SELECT server_id,status,http_status,latency_ms,error,checked_at_ms FROM (
       SELECT s.*,row_number() OVER (PARTITION BY server_id ORDER BY checked_at_ms DESC,id DESC) rn
-      FROM edge_http_samples s WHERE region_code='cf-edge' AND checked_at_ms>?) WHERE rn<=3`).bind(now - 40 * MIN).all(),
+      FROM edge_http_samples s INDEXED BY edge_http_samples_by_time WHERE region_code='cf-edge' AND checked_at_ms>?) WHERE rn<=3`).bind(now - 40 * MIN).all(),
     db.prepare("SELECT checked_at_ms, COUNT(*) n FROM edge_http_samples WHERE region_code='cf-edge' AND checked_at_ms>? GROUP BY checked_at_ms").bind(now - 40 * MIN).all(),
     db.prepare("SELECT * FROM brain_state").all(),
   ]);
@@ -125,7 +125,7 @@ export async function run(env, now = Date.now()) {
     WHERE incident_id=-1`));
   const summary = { at: new Date(now).toISOString(), servers: byServer.size, ...counts, changed, opened, closed };
   stmts.push(db.prepare("INSERT INTO brain_runs(at_ms,summary) VALUES(?,?)").bind(now, JSON.stringify(summary)));
-  stmts.push(db.prepare("DELETE FROM brain_runs WHERE at_ms<?").bind(now - 3 * 24 * 60 * MIN));
+  if(Math.floor(now/MIN)%15===0)stmts.push(db.prepare("DELETE FROM brain_runs WHERE at_ms<?").bind(now - 3 * 24 * 60 * MIN));
   for (let i = 0; i < stmts.length; i += 90) await db.batch(stmts.slice(i, i + 90));
   return summary;
 }

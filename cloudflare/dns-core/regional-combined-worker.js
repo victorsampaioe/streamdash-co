@@ -499,8 +499,9 @@ async function keepResults(env,checks,sendReports=true,jobKey=null){
     });
   }
   const stmts=[],forwardChecks=[];
-  const ids=checks.map(x=>x.server_id);
-  const prior=await env.DNS_DB.prepare("SELECT server_id,host,minute,checked_at_ms,status,positive,negative,uncertain FROM dns_evidence_v2 WHERE server_id IN (SELECT value FROM json_each(?)) AND checked_at_ms>=?").bind(JSON.stringify(ids),Date.now()-9*60000).all();
+  const keys=[...new Map(checks.map(x=>{const host=hostName(x.host)||"";return [JSON.stringify([x.server_id,host]),{server_id:x.server_id,host}];})).values()];
+  const cutoff=Date.now()-9*60000;
+  const prior=await env.DNS_DB.prepare("SELECT e.server_id,e.host,e.minute,e.checked_at_ms,e.status,e.positive,e.negative,e.uncertain FROM json_each(?) j CROSS JOIN dns_evidence_v2 e ON e.server_id=json_extract(j.value,'$.server_id') AND e.host=json_extract(j.value,'$.host') AND e.minute>=? WHERE e.checked_at_ms>=?").bind(JSON.stringify(keys),Math.floor(cutoff/60000),cutoff).all();
   const byId=new Map();
   for(const row of prior.results||[]){if(!byId.has(row.server_id))byId.set(row.server_id,[]);byId.get(row.server_id).push(row);}
   for(const x of checks){
@@ -993,7 +994,7 @@ const PROBE_SHARD_SIZE=20;
 async function enqueueProbeCycle(env) {
   const ts=Date.now(), minute=Math.floor(ts/60000);
   await env.DNS_DB.prepare("CREATE TABLE IF NOT EXISTS monitor_probe_jobs(id TEXT PRIMARY KEY,state TEXT NOT NULL,started_at INTEGER NOT NULL,finished_at INTEGER)").run();
-  await env.DNS_DB.prepare("DELETE FROM monitor_probe_jobs WHERE started_at<?").bind(ts-86400000).run();
+  if(minute%15===0)await env.DNS_DB.prepare("DELETE FROM monitor_probe_jobs WHERE started_at<?").bind(ts-86400000).run();
   if(minute%24===0) {await env.DNS_DB.prepare("DELETE FROM dns_samples WHERE id IN (SELECT id FROM dns_samples WHERE checked_at_ms<? ORDER BY checked_at_ms LIMIT 15000)").bind(ts-5*86400000).run();await env.DNS_DB.prepare("DELETE FROM dns_evidence_v2 WHERE rowid IN (SELECT rowid FROM dns_evidence_v2 WHERE checked_at_ms<? LIMIT 15000)").bind(ts-2*86400000).run();}
   const sources=await Promise.allSettled([inventory(env),getTargets(env)]);
   let jobs=[], counts={dns:0,http:0};

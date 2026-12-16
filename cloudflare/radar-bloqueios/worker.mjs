@@ -18,8 +18,8 @@ async function readCurrent(env,now){
       "WHERE s.monitoring_paused=0 AND NOT EXISTS "+
       "(SELECT 1 FROM migration_shadow_tombstones t WHERE t.source_table='servers' "+
       "AND t.source_id=s.server_id) LIMIT 800"),
-    q(env.DNS_DB,"SELECT server_id,status,successes,resolvers,checked_at_ms FROM (SELECT server_id,status,successes,resolvers,checked_at_ms,ROW_NUMBER() OVER (PARTITION BY server_id ORDER BY checked_at_ms DESC) rank FROM dns_samples WHERE checked_at_ms>?) WHERE rank<=4",[now-30*60000]),
-    q(env.DNS_DB,"SELECT server_id,status,region_code,checked_at_ms FROM (SELECT server_id,status,region_code,checked_at_ms,ROW_NUMBER() OVER (PARTITION BY server_id ORDER BY checked_at_ms DESC) rank FROM edge_http_samples WHERE checked_at_ms>?) WHERE rank<=4",[now-30*60000]),
+    q(env.DNS_DB,"SELECT server_id,status,successes,resolvers,checked_at_ms FROM (SELECT server_id,status,successes,resolvers,checked_at_ms,ROW_NUMBER() OVER (PARTITION BY server_id ORDER BY checked_at_ms DESC) rank FROM dns_samples INDEXED BY dns_samples_by_time WHERE checked_at_ms>?) WHERE rank<=4",[now-30*60000]),
+    q(env.DNS_DB,"SELECT server_id,status,region_code,checked_at_ms FROM (SELECT server_id,status,region_code,checked_at_ms,ROW_NUMBER() OVER (PARTITION BY server_id ORDER BY checked_at_ms DESC) rank FROM edge_http_samples INDEXED BY edge_http_samples_by_time WHERE checked_at_ms>?) WHERE rank<=4",[now-30*60000]),
     q(env.DNS_DB,"SELECT source_id,host,evidence_kind,network_id,evidence_verdict,verification,observed_ms,effective_ms,expires_ms,record_json FROM radar_evidence WHERE verification='verified' AND (expires_ms IS NULL OR expires_ms>?) ORDER BY observed_ms DESC LIMIT 1500",[now]),
     q(env.DNS_DB,"SELECT server_id,status,first_identified_ms,last_changed_ms,correlation_id FROM radar_states LIMIT 600")
   ]);
