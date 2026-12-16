@@ -211,18 +211,19 @@ async function refreshSignedProfiles(env) {
         "display_name=excluded.display_name,parent_id=excluded.parent_id,"+
         "owner_account_id=excluded.owner_account_id,credits=excluded.credits,"+
         "source_updated_at=excluded.source_updated_at,imported_at=excluded.imported_at,"+
-        "source_snapshot_id=excluded.source_snapshot_id"
+        "source_snapshot_id=excluded.source_snapshot_id WHERE migration_users_stage.username IS NOT excluded.username OR migration_users_stage.email IS NOT excluded.email OR migration_users_stage.display_name IS NOT excluded.display_name OR migration_users_stage.parent_id IS NOT excluded.parent_id OR migration_users_stage.owner_account_id IS NOT excluded.owner_account_id OR migration_users_stage.credits IS NOT excluded.credits OR migration_users_stage.source_updated_at IS NOT excluded.source_updated_at"
       ).bind(snapshot,JSON.stringify(clean)).run();
     }
     pages++;
     if(!data.has_more)break;
     if(page===99)throw Error("shadow_page_limit");
   }
-  // Only tombstone after successful complete signed scan, never delete profile rows.
-  await env.MIGRATION_DB.batch([
-    env.MIGRATION_DB.prepare("INSERT INTO migration_shadow_tombstones(source_table,source_id,first_seen_missing_at,last_verified_at,source_snapshot_id) SELECT 'profiles',user_id,datetime('now'),datetime('now'),? FROM migration_users_stage WHERE source_snapshot_id IS NOT ? ON CONFLICT(source_table,source_id) DO UPDATE SET last_verified_at=excluded.last_verified_at,source_snapshot_id=excluded.source_snapshot_id").bind(snapshot,snapshot),
-    env.MIGRATION_DB.prepare("DELETE FROM migration_shadow_tombstones WHERE source_table='profiles' AND source_id IN (SELECT user_id FROM migration_users_stage WHERE source_snapshot_id=?)").bind(snapshot)
-  ]);
+  // Reconcile all identities only after a complete signed scan.
+  const current=await env.MIGRATION_DB.prepare("SELECT user_id FROM migration_users_stage").all();
+  const missing=(current.results||[]).map(x=>x.user_id).filter(id=>!seen.has(id));
+  for(let i=0;i<missing.length;i+=500)await env.MIGRATION_DB.prepare("INSERT INTO migration_shadow_tombstones(source_table,source_id,first_seen_missing_at,last_verified_at,source_snapshot_id) SELECT 'profiles',value,datetime('now'),datetime('now'),? FROM json_each(?) WHERE 1=1 ON CONFLICT(source_table,source_id) DO UPDATE SET last_verified_at=excluded.last_verified_at,source_snapshot_id=excluded.source_snapshot_id").bind(snapshot,JSON.stringify(missing.slice(i,i+500))).run();
+  const present=[...seen];
+  for(let i=0;i<present.length;i+=500)await env.MIGRATION_DB.prepare("DELETE FROM migration_shadow_tombstones WHERE source_table='profiles' AND source_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(present.slice(i,i+500))).run();
   const state=await env.MIGRATION_DB.prepare("SELECT COUNT(*) AS n FROM migration_users_stage WHERE user_id NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table='profiles')").first();
   if(Number(state?.n)!==seen.size)throw Error("shadow_profiles_count_drift");
   await env.MIGRATION_DB.prepare(
@@ -266,11 +267,12 @@ function metadataUpsertSql(spec){
     ...spec.columns.map(c=>"json_extract(value,'$."+c+"')"),
     ...Object.values(spec.extras||{}),"?"
   ];
+  const compared=spec.columns.filter(c=>!spec.pk.includes(c)&&!(spec.preserve||[]).includes(c));
   const updates=cols.filter(c=>!spec.pk.includes(c)&&!(spec.preserve||[]).includes(c))
     .map(c=>c+"=excluded."+c);
   return "INSERT INTO "+spec.table+"("+cols.join(",")+") SELECT "+select.join(",")+
     " FROM json_each(?) WHERE 1=1 ON CONFLICT("+spec.pk.join(",")+
-    ") DO UPDATE SET "+updates.join(",");
+    ") DO UPDATE SET "+updates.join(",")+" WHERE "+(compared.length?compared.map(c=>spec.table+"."+c+" IS NOT excluded."+c).join(" OR "):"0");
 }
 async function refreshSignedMetadata(env){
   if(env.MIGRATION_SHADOW_METADATA_ENABLED!=="true")return {skipped:true};
@@ -370,11 +372,12 @@ async function refreshSignedMetadata(env){
           "source_snapshot_id=excluded.source_snapshot_id"
         ).bind(resource,id,snapshot).run();
       }
-      // One set-based statement instead of thousands of per-row D1 calls.
-      await env.MIGRATION_DB.prepare(
-        "DELETE FROM migration_shadow_tombstones WHERE source_table=? AND source_id IN ("+
-        "SELECT ("+spec.id+") FROM "+spec.table+" WHERE source_snapshot_id=?)"
-      ).bind(resource,snapshot).run();
+      // Unchanged rows keep their last-write snapshot ID. Reconcile presence
+      // using the complete verified source identity set instead.
+      const present=[...identities];
+      for(let i=0;i<present.length;i+=500)await env.MIGRATION_DB.prepare(
+        "DELETE FROM migration_shadow_tombstones WHERE source_table=? AND source_id IN (SELECT value FROM json_each(?))"
+      ).bind(resource,JSON.stringify(present.slice(i,i+500))).run();
       const count=await env.MIGRATION_DB.prepare(
         "SELECT COUNT(*) AS n FROM "+spec.table+
         " WHERE ("+spec.id+") NOT IN (SELECT source_id FROM migration_shadow_tombstones WHERE source_table=?)"
