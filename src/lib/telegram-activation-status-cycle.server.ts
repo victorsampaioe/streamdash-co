@@ -51,7 +51,7 @@ function statusMessage(o: RemoteOrder): string | null {
       + "Você receberá uma nova mensagem quando houver resultado verificado.";
   if (o.status === "refunded")
     return "↩️ <b>STREAM MONITOR — PAGAMENTO ESTORNADO</b>\n\n"
-      + base + "O pedido está registrado como estornado. Confira os detalhes no painel.";
+      + base + (o.paymentMethod==="wallet" ? "💳 O valor da ativação foi devolvido à sua carteira. Confira o MAC e faça um novo pedido, se desejar." : "O pedido está registrado como estornado. Confira os detalhes no painel.");
   return null;
 }
 async function readOrderFeed(): Promise<RemoteOrder[]> {

@@ -86,7 +86,7 @@ export async function beginActivationBot(
       + (search ? "Nenhum aplicativo encontrado para <b>" + esc(search) + "</b>.\n\n"
         : "Nenhum aplicativo com preço válido foi recebido na última atualização da API. Consulte novamente após a sincronização.\n\n")
       + '🌐 <a href="' + SITE + '">Abrir a central no site</a>\n\n'
-      + "⚠️ Sempre confira o MAC. Não há estorno por dados incorretos." };
+      + "⚠️ Sempre confira o MAC. Saldo da carteira é devolvido uma única vez quando o fornecedor confirma dados incorretos; Pix direto não tem devolução automática." };
   }
   const listed = catalog.items.filter((a: App) => ID.test(String(a.id)) && !!a.name).slice(0,8);
   const rows: Keyboard["inline_keyboard"] = listed.filter((a: App) => a.id.length <= 48)
@@ -107,7 +107,7 @@ export async function beginActivationBot(
       + descriptions + "\n\n"
       + "👆 Toque no nome do aplicativo para ver os detalhes.\n"
       + "🔎 Buscar: <code>/ativacaoAplicativo buscar IBO</code>\n"
-      + "⚠️ <b>Confira o MAC: dados errados não têm estorno.</b>\n\n"
+      + "⚠️ <b>Confira o MAC: em caso de erro confirmado pelo fornecedor, o pagamento com saldo volta uma vez por pedido.</b>\n\n"
       + (catalog.live ? "Consulte a etapa de pagamento antes da ativação." : "🛠️ Ativações pagas ainda não estão liberadas.")
       + "\n\n" + '🌐 <a href="' + SITE + '">Ver todos no site</a>',
     keyboard: rows.length ? { inline_keyboard: rows } : undefined,
@@ -132,7 +132,7 @@ export async function activationBotCallback(chatId: string | number, data: strin
       text: "📱 <b>" + esc(a.name) + "</b>\n"
         + "💰 Valor: <b>" + esc(price(a.priceCents)) + "</b>\n\n"
         + "✅ Este aplicativo exige somente o <b>MAC</b>. Não precisa de KEY.\n"
-        + "⚠️ <b>Dados errados não têm estorno.</b>\n\n"
+        + "⚠️ <b>Saldo da carteira devolvido uma vez por pedido com erro confirmado pelo fornecedor. Pix direto não tem devolução automática.</b>\n\n"
         + "↩️ <b>Responda a ESTA mensagem com o MAC ou uma foto nítida da tela do dispositivo.</b>\n"
         + "Exemplo: <code>24:FC:E5:0B:03:36</code>\n\n"
         + "APP-ID: " + esc(a.id),
@@ -163,7 +163,7 @@ export async function activationBotCallback(chatId: string | number, data: strin
         "💰 Preço: <b>"+esc(price(app.priceCents))+"</b>\n\n"+
         "💳 <b>Escolha pagar com saldo ou gerar Pix.</b>\n"+
         "A cobrança será vinculada à sua conta do Stream Monitor.\n"+
-        "⚠️ Confira o MAC antes de pagar. Dados errados não têm estorno.\n\n"+
+        "⚠️ Confira o MAC antes de pagar. Saldo da carteira devolvido uma vez por pedido com erro confirmado pelo fornecedor. Pix direto não tem devolução automática.\n\n"+
         "APP-ID: "+esc(app.id)+"\n"+
         "MAC: "+mac+"\n"+
         "VALOR-CENTAVOS: "+String(app.priceCents??0),
@@ -191,7 +191,7 @@ export async function reviewActivationMacReply(
       + "📱 Aplicativo: <b>" + esc(app.name) + "</b>\n"
       + "📺 MAC: <code>" + mac + "</code>\n"
       + "💰 Preço: <b>" + esc(price(app.priceCents)) + "</b>\n\n"
-      + "⚠️ <b>ATENÇÃO: MAC incorreto não tem estorno.</b>\n\n"
+      + "⚠️ <b>ATENÇÃO: confira o MAC. Saldo devolvido uma única vez se o fornecedor confirmar dados incorretos.</b>\n\n"
       + "🔒 Nenhum Pix foi gerado. Confirme o MAC e toque em Gerar Pix para solicitar a cobrança.\n\n"
       + "APP-ID: " + esc(app.id) + "\n"
       + "MAC: " + mac,
