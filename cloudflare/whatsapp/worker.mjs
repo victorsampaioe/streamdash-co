@@ -1,5 +1,5 @@
 import { handleWebhook, handleAdminApi, sweepPixMessages, readActivationPhoto, activationPhotoAccess, dispatchAdminRenewal } from "./assistant.mjs";
-import {STEPS,HOUR,conversionMessage,conversionDecision,challengeCode,challengeHash,signupWelcome} from "./conversion.mjs";
+import {STEPS,HOUR,conversionMessage,conversionDecision,challengeCode,challengeHash,signupWelcome,pixRecoveryMessage} from "./conversion.mjs";
 /**
  * Stream Monitor — avisos pelo WhatsApp (Whapi.Cloud)
  *
@@ -233,6 +233,12 @@ async function syncConversion(env,owner){
  if(decision==="retry")return decision;
  await env.WA_DB.prepare("UPDATE wa_conversion SET checked_ms=?,pix_ms=CASE WHEN ? THEN COALESCE(pix_ms,?) ELSE pix_ms END,paid_ms=CASE WHEN ? THEN COALESCE(paid_ms,?) ELSE paid_ms END WHERE owner_id=?").bind(now,a.pendingPix?1:0,now,decision==="paid"?1:0,now,owner).run();
  if(decision!=="eligible")await env.WA_DB.prepare("UPDATE wa_outbox SET status='skipped',last_error=? WHERE owner_id=? AND kind='conversion' AND status='queued'").bind(decision,owner).run();
+ if(decision==="eligible"&&a.pendingPix){
+  const lead=await env.WA_DB.prepare("SELECT phone,pix_ms FROM wa_conversion WHERE owner_id=? AND verified_ms IS NOT NULL AND reminders=1 AND paid_ms IS NULL").bind(owner).first();
+  if(lead?.pix_ms&&now-lead.pix_ms<=24*HOUR){
+   await enqueue(env.WA_DB,{owner,phone:lead.phone,kind:"conversion",key:"conversion:pix-recovery:"+owner,text:pixRecoveryMessage(),notBefore:businessHours(Math.max(now,lead.pix_ms+0.5*HOUR))});
+  }
+ }
  return decision;
 }
 async function syncConversionBatch(env){
@@ -583,9 +589,14 @@ async function dispatchLocked(env, now) {
     if(rows[0].kind==="conversion_welcome"&&await syncConversion(env,rows[0].owner_id)!=="eligible")continue;
     if(rows[0].kind==="conversion"){
       if(await syncConversion(env,rows[0].owner_id)!=="eligible")continue;
+      if(rows[0].dedupe_key.startsWith("conversion:pix-recovery:")){
+       const acc=await conversionAccount(env,rows[0].owner_id);
+       if(conversionDecision(acc)==="retry")continue;
+       if(conversionDecision(acc)!=="eligible"){await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='no_longer_eligible' WHERE id=?").bind(rows[0].id).run();continue;}
+      }
       if(!rows[0].dedupe_key.endsWith(":0")){
         if(brHour(Date.now())<9||brHour(Date.now())>=21){await db.prepare("UPDATE wa_outbox SET not_before_ms=? WHERE id=?").bind(businessHours(Date.now()),rows[0].id).run();continue;}
-        const newest=await db.prepare("SELECT id FROM wa_outbox WHERE owner_id=? AND kind='conversion' AND status='queued' AND not_before_ms<=? ORDER BY not_before_ms DESC,dedupe_key DESC LIMIT 1").bind(rows[0].owner_id,Date.now()).first();
+        const newest=await db.prepare("SELECT id FROM wa_outbox WHERE owner_id=? AND kind='conversion' AND status='queued' AND not_before_ms<=? ORDER BY CASE WHEN dedupe_key LIKE 'conversion:pix-recovery:%' THEN 0 ELSE 1 END,not_before_ms DESC,dedupe_key DESC LIMIT 1").bind(rows[0].owner_id,Date.now()).first();
         if(newest&&newest.id!==rows[0].id){await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='superseded' WHERE id=?").bind(rows[0].id).run();continue;}
       }
     }
