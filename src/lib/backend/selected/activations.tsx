@@ -66,6 +66,7 @@ function statusLabel(status: string) {
 function PixLiveProgress({order, refreshing, hasError}: {
   order: PixOrder; refreshing: boolean; hasError: boolean;
 }) {
+  if(order.status==="refunded"&&order.paymentMethod==="wallet")return <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-4 text-sm"><p className="font-bold text-emerald-400">Saldo devolvido à carteira</p><p className="mt-1">O fornecedor confirmou dados incorretos. {money(order.amountCents)} retornaram ao seu saldo uma única vez. Confira os dados e faça uma nova ativação.</p></div>;
   const review = ["needs_review", "incorrect", "failed"].includes(order.status);
   const finished = ["activated", "refunded", "cancelled"].includes(order.status);
   const activated = order.status === "activated";
@@ -207,6 +208,9 @@ export default function AppActivationPage() {
       toast.success("Pagamento confirmado. A solicitação foi recebida pelo fornecedor.");
     } else if (livePixStatus.status === "paid_pending_activation") {
       toast.success("Pagamento confirmado! Aguardando envio ao fornecedor.");
+    } else if (livePixStatus.status === "refunded" && livePixStatus.paymentMethod === "wallet") {
+      toast.success("Ativação não concluída. O valor foi devolvido à sua carteira. Confira o MAC e faça um novo pedido.");
+      void cache.invalidateQueries({queryKey:["activation-wallet"]});
     } else if (livePixStatus.status === "needs_review") {
       toast.warning("Pedido em análise. Não gere outro Pix para o mesmo MAC.");
     }
@@ -354,7 +358,7 @@ export default function AppActivationPage() {
       <div className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
         <p className="flex items-center gap-2 text-sm font-extrabold text-amber-500"><AlertTriangle size={18}/> Confira o MAC antes de ativar</p>
         <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-          Digite exatamente o MAC exibido no aplicativo da TV. Ativações enviadas com MAC incorreto não têm estorno. Revise também o nome do aplicativo antes da confirmação.
+          Digite exatamente o MAC exibido no aplicativo da TV. Se o fornecedor confirmar dados incorretos, pedidos pagos com saldo recebem uma devolução automática única. Pix direto continua sujeito à análise. Revise também o nome do aplicativo antes da confirmação.
         </p>
       </div>
       <div className="rounded-2xl border border-blue-400/20 bg-blue-400/5 p-4">
@@ -482,12 +486,12 @@ export default function AppActivationPage() {
           </>}
         </div>
         <div className="mt-5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm">
-          <p className="flex items-center gap-2 font-bold text-amber-500"><AlertTriangle size={17}/> Atenção: não há estorno</p>
+          <p className="flex items-center gap-2 font-bold text-amber-500"><AlertTriangle size={17}/> Atenção: confira os dados</p>
           <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">Confira cuidadosamente o aplicativo e cada caractere do {emailApp ? "Gmail" : "MAC"}. Não envie informações incorretas.</p>
         </div>
         <label className="mt-5 flex cursor-pointer items-start gap-3 text-sm">
           <input type="checkbox" checked={ack} disabled={!!pixOrder} onChange={e => setAck(e.target.checked)} className="mt-1 h-4 w-4 accent-blue-500"/>
-          <span>Conferi o {emailApp ? "Gmail, a senha" : "MAC"} e o aplicativo e estou ciente de que <strong>não haverá estorno por dados incorretos</strong>.</span>
+          <span>Conferi o {emailApp ? "Gmail, a senha" : "MAC"} e o aplicativo e estou ciente de que <strong>o saldo é devolvido uma única vez por pedido pago com carteira se o fornecedor confirmar dados incorretos</strong>. Pagamentos via Pix direto não têm devolução automática.</span>
         </label>
         {pixOrder && <div className="mt-5 space-y-3 rounded-2xl border border-blue-400/25 bg-blue-500/5 p-4">
           <p className="text-sm font-bold">Seu pedido — {statusLabel(pixOrder.status)}</p>

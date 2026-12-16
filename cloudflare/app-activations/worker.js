@@ -353,24 +353,36 @@ async function reconcileActivationResults(env) {
         const now=Date.now();
         const expiration=typeof item?.data_expiracao==="string" &&
           item.data_expiracao.length<=60 ? item.data_expiracao:null;
-        const update=await env.APP_DB.prepare(
-          "UPDATE activation_requests SET status=?,expires_at=?,updated_at_ms=? " +
-          "WHERE request_id=? AND provider_id=? AND status='submitted'"
-        ).bind(status,expiration,now,target.request_id,key).run();
-        if(update.meta?.changes){
-          checked++;
+        // Write the definitive payment outcome first. If this fails, leave
+        // the supplier request submitted so the next cycle can retry safely.
+        const payment=await env.PAYMENTS_DB.prepare(
+          "SELECT status,supplier_state,last_error_code FROM pix_orders WHERE order_id=? AND owner_user_id=?"
+        ).bind(target.request_id,target.owner_user_id).first();
+        if(!payment)continue;
+        if(payment.status==="paid_pending_activation"&&payment.supplier_state==="accepted"){
           if(status==="activated"){
             await env.PAYMENTS_DB.prepare(
-              "UPDATE pix_orders SET status='activated',updated_at_ms=? " +
-              "WHERE order_id=? AND owner_user_id=? AND supplier_state='accepted' AND status='paid_pending_activation'"
+              "UPDATE pix_orders SET status='activated',updated_at_ms=? WHERE order_id=? AND owner_user_id=? AND supplier_state='accepted' AND status='paid_pending_activation'"
             ).bind(now,target.request_id,target.owner_user_id).run();
           }else{
+            // The D1 trigger credits the exact original wallet debit once.
+            // Pix-funded orders remain in manual review, never mint wallet credit.
             await env.PAYMENTS_DB.prepare(
-              "UPDATE pix_orders SET status='needs_review',supplier_state='needs_review'," +
-              "last_error_code='provider_incorrect',updated_at_ms=? WHERE order_id=? AND owner_user_id=? AND supplier_state='accepted'"
+              "UPDATE pix_orders SET status='needs_review',supplier_state='needs_review',last_error_code='provider_incorrect',updated_at_ms=? WHERE order_id=? AND owner_user_id=? AND supplier_state='accepted' AND status='paid_pending_activation'"
             ).bind(now,target.request_id,target.owner_user_id).run();
           }
         }
+        const recorded=await env.PAYMENTS_DB.prepare(
+          "SELECT status,last_error_code FROM pix_orders WHERE order_id=? AND owner_user_id=?"
+        ).bind(target.request_id,target.owner_user_id).first();
+        const terminal=status==="activated"?recorded?.status==="activated":
+          (recorded?.status==="refunded"&&recorded.last_error_code==="provider_incorrect_wallet_refunded")||
+          (recorded?.status==="needs_review"&&recorded.last_error_code==="provider_incorrect");
+        if(!terminal)continue;
+        const update=await env.APP_DB.prepare(
+          "UPDATE activation_requests SET status=?,expires_at=?,updated_at_ms=? WHERE request_id=? AND provider_id=? AND status='submitted'"
+        ).bind(status,expiration,now,target.request_id,key).run();
+        if(update.meta?.changes)checked++;
         byProvider.delete(key);
       }
       if(rows.length<100)break;
