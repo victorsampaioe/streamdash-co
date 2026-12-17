@@ -505,13 +505,27 @@ async function keepResults(env,checks,sendReports=true,jobKey=null){
   const prior=await env.DNS_DB.prepare("SELECT e.server_id,e.host,e.minute,e.checked_at_ms,e.status,e.positive,e.negative,e.uncertain FROM json_each(?) j CROSS JOIN dns_evidence_v2 e ON e.server_id=json_extract(j.value,'$.server_id') AND e.host=json_extract(j.value,'$.host') AND e.minute>=? WHERE e.checked_at_ms>=?").bind(JSON.stringify(keys),Math.floor(cutoff/60000),cutoff).all();
   const byId=new Map();
   for(const row of prior.results||[]){if(!byId.has(row.server_id))byId.set(row.server_id,[]);byId.get(row.server_id).push(row);}
+  // Stable two-resolver success is already represented in dns_samples and the current guard.
+  // Restore that latest observation for duplicate detection and recovery continuity.
+  const current=await env.DNS_DB.prepare("SELECT server_id,host,checked_at_ms,raw_status AS status,positive,negative,uncertain,forward_status,reason FROM dns_guard_v2_current WHERE server_id IN (SELECT json_extract(value,'$.server_id') FROM json_each(?))").bind(JSON.stringify(keys)).all();
+  if(!prior.success||!current.success)throw Error("dns_evidence_read_failed");
+  const currentById=new Map((current.results||[]).map(r=>[r.server_id,r]));
   for(const x of checks){
     const t=Date.parse(x.checked_at),host=hostName(x.host)||"";
     const history=(byId.get(x.server_id)||[]).filter(r=>r.host===host);
+    const latest=currentById.get(x.server_id);
+    const latestMinute=latest?.host===host?Math.floor(Number(latest.checked_at_ms)/60000):null;
+    if(latestMinute!==null&&latest.checked_at_ms>=cutoff&&!history.some(r=>Number(r.minute)===latestMinute)){
+      history.push({...latest,minute:latestMinute});
+    }
     const d=decideDnsV2(x,history);
     x.status=d.row.status;
     if(d.forward!=="unknown")forwardChecks.push({...x,status:d.forward});
-    if(host)stmts.push(env.DNS_DB.prepare("INSERT OR IGNORE INTO dns_evidence_v2(server_id,host,minute,checked_at_ms,status,positive,negative,uncertain) VALUES(?,?,?,?,?,?,?,?)").bind(x.server_id,host,d.row.minute,t,d.row.status,d.row.positive,d.row.negative,d.row.uncertain));
+    // Ordinary verified online observations with two positive resolvers cannot
+    // confirm an outage or contribute to the required three-resolver recovery streak.
+    // Keep every raw observation in dns_samples, and keep all failure/recovery evidence.
+    const redundantHealthy=x.source_status==="online"&&d.row.status==="ok"&&d.row.positive===2&&d.forward==="ok";
+    if(host&&!redundantHealthy&&d.reason!=="duplicate_or_delayed")stmts.push(env.DNS_DB.prepare("INSERT OR IGNORE INTO dns_evidence_v2(server_id,host,minute,checked_at_ms,status,positive,negative,uncertain) VALUES(?,?,?,?,?,?,?,?)").bind(x.server_id,host,d.row.minute,t,d.row.status,d.row.positive,d.row.negative,d.row.uncertain));
     stmts.push(env.DNS_DB.prepare("INSERT INTO dns_guard_v2_current(server_id,host,checked_at_ms,raw_status,forward_status,reason,positive,negative,uncertain,healthy_minutes,healthy_span_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(server_id) DO UPDATE SET host=excluded.host,checked_at_ms=excluded.checked_at_ms,raw_status=excluded.raw_status,forward_status=excluded.forward_status,reason=excluded.reason,positive=excluded.positive,negative=excluded.negative,uncertain=excluded.uncertain,healthy_minutes=excluded.healthy_minutes,healthy_span_ms=excluded.healthy_span_ms WHERE excluded.checked_at_ms>dns_guard_v2_current.checked_at_ms").bind(x.server_id,host,t,d.row.status,d.forward,d.reason,d.row.positive,d.row.negative,d.row.uncertain,d.healthy_minutes,d.healthy_span_ms));
     const success=x.resolvers.filter(z=>z.ok).length;
     const times=x.resolvers.map(z=>z.response_ms).filter(v=>typeof v==="number");
@@ -546,6 +560,7 @@ async function flushReports(env){
     const {results:pending}=await env.DNS_DB.prepare("SELECT id,payload,created_at_ms FROM dns_pending_reports ORDER BY created_at_ms DESC,id LIMIT 180").all();
     const {results:eligible}=await env.DNS_DB.prepare("SELECT t.server_id,t.source_status,t.updated_at_ms,a.checked_at_ms AS acknowledged_at,a.status AS acknowledged_status FROM dns_targets t LEFT JOIN monitor_forward_ack a ON a.server_id=t.server_id WHERE t.active=1").all();
     const byId=new Map(eligible.map(t=>[t.server_id,t]));
+    const inventoryFreshAt=Number(await readMeta(env,"last_inventory_success")||0);
     const latest=new Map(), decoded=[];
     for(const item of pending??[]){
       if(started-Number(item.created_at_ms)>210000){
@@ -563,7 +578,8 @@ async function flushReports(env){
     const ranked=[];
     for(const [id,row] of latest){
       const t=byId.get(id), previous=Number(t.acknowledged_at||0);
-      if(started-Number(t.updated_at_ms)>90000||row.at<=previous)continue;
+      // The signed inventory is checked every cycle; unchanged per-target rows are refreshed less often.
+      if(started-inventoryFreshAt>90000||started-Number(t.updated_at_ms)>180000||row.at<=previous)continue;
       const source=t.source_status==="online"?"ok":t.source_status==="offline"?"down":t.source_status==="unstable"?"degraded":null;
       const changed=row.check.status!=="unknown"&&source!==null&&source!==row.check.status;
       const recovering=t.acknowledged_status==="down"&&row.check.status==="ok";
