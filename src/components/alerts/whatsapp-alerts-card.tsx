@@ -15,7 +15,11 @@ type ArtTheme = "blue" | "purple" | "red" | "cards-red" | "cards-blue" | "cards-
 type Settings = {
   phone: string; enabled: boolean; alerts: boolean; reminders: boolean; activations: boolean;
   artFootball: boolean; artBasketball: boolean; artUfc: boolean; artTheme: ArtTheme;
+  /** null = never asked; banners are only sent after an explicit yes. */
+  artConsent?: boolean | null;
 };
+/** Without consent the banners are not sent, so the switches show as off. */
+const effective = (s: Settings): Settings => s.artConsent === true ? s : { ...s, artFootball: false, artBasketball: false, artUfc: false };
 const THEMES: { id: ArtTheme; label: string; swatch: string }[] = [
   { id: "purple", label: "Arena Roxa", swatch: "linear-gradient(135deg,#3b0764,#d65bff)" },
   { id: "blue", label: "Arena Azul", swatch: "linear-gradient(135deg,#0b1f4d,#146df2)" },
@@ -58,13 +62,15 @@ export function WhatsAppAlertsCard() {
     staleTime: 30_000,
   });
   const [form, setForm] = useState<Settings>({ phone: "", enabled: true, alerts: true, reminders: true, activations: true,
-    artFootball: true, artBasketball: false, artUfc: false, artTheme: "purple" });
+    artFootball: false, artBasketball: false, artUfc: false, artTheme: "purple" });
   useEffect(() => {
-    if (q.data?.settings) setForm({ ...q.data.settings, phone: pretty(q.data.settings.phone) });
+    if (q.data?.settings) setForm({ ...effective(q.data.settings), phone: pretty(q.data.settings.phone) });
   }, [q.data?.settings]);
 
   const save = useMutation({
-    mutationFn: (next: Settings) => call<{ ok: boolean }>("/v1/settings", { method: "POST", body: next }),
+    // Turning a banner switch on here is the customer's own authorization.
+    mutationFn: (next: Settings) => call<{ ok: boolean }>("/v1/settings", { method: "POST",
+      body: { ...next, artConsent: next.artFootball || next.artBasketball || next.artUfc ? true : next.artConsent } }),
     onSuccess: (_r, next) => {
       void qc.invalidateQueries({ queryKey: ["whatsapp-alerts"] });
       toast.success(next.enabled ? "WhatsApp salvo! Você vai receber uma mensagem de confirmação." : "Avisos no WhatsApp desligados.");
@@ -77,7 +83,7 @@ export function WhatsAppAlertsCard() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const saved = q.data?.settings;
+  const saved = q.data?.settings ? effective(q.data.settings) : undefined;
   const dirty = !saved || digits(saved.phone) !== digits(form.phone).replace(/^(?=\d{10,11}$)/, "55") ||
     saved.enabled !== form.enabled || saved.alerts !== form.alerts || saved.reminders !== form.reminders || saved.activations !== form.activations ||
     saved.artFootball !== form.artFootball || saved.artBasketball !== form.artBasketball || saved.artUfc !== form.artUfc || saved.artTheme !== form.artTheme;
@@ -127,7 +133,7 @@ export function WhatsAppAlertsCard() {
               <ImageIcon className="mt-0.5 h-5 w-5 text-violet-400" />
               <div>
                 <p className="font-semibold">Artes do dia no WhatsApp</p>
-                <p className="text-xs text-muted-foreground">Todo dia, a partir das 7h, a arte dos jogos chega pronta com a sua logo e o seu WhatsApp (cadastre em Minha conta → Minha logo e WhatsApp). Só chega quando houver jogos.</p>
+                <p className="text-xs text-muted-foreground">Todo dia, a partir das 7h, a arte dos jogos chega pronta com a sua logo e o seu WhatsApp (cadastre em Minha conta → Minha logo e WhatsApp). Só chega quando houver jogos e só se você ligar abaixo e salvar.</p>
               </div>
             </div>
             <div className="grid gap-2 sm:grid-cols-3">

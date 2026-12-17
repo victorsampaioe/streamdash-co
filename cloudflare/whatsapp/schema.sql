@@ -68,3 +68,6 @@ CREATE TABLE IF NOT EXISTS wa_ai_tickets(id TEXT PRIMARY KEY, wa_id TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS wa_ai_events(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, detail TEXT, created_ms INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS wa_ai_usage(day TEXT PRIMARY KEY, ai_calls INTEGER NOT NULL DEFAULT 0, ai_tokens INTEGER NOT NULL DEFAULT 0, msgs_in INTEGER NOT NULL DEFAULT 0, msgs_out INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS wa_ai_orders(id TEXT PRIMARY KEY, wa_id TEXT NOT NULL, owner_id TEXT NOT NULL, kind TEXT NOT NULL, method TEXT, ref_id TEXT, app_name TEXT, amount_cents INTEGER, status TEXT, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);
+-- Automatic banners only after the customer agrees in the panel (NULL = not asked yet).
+ALTER TABLE wa_settings ADD COLUMN art_consent INTEGER;
+ALTER TABLE wa_settings ADD COLUMN art_consent_ms INTEGER;

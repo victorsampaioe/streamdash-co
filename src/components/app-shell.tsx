@@ -6,6 +6,7 @@ import { TelegramBanner } from "@/components/telegram-banner";
 import { UnpaidPreview } from "@/components/subscription/unpaid-preview";
 import { WelcomeOffer } from "@/components/subscription/welcome-offer";
 import { WhatsAppConversion } from "@/components/subscription/whatsapp-conversion";
+import { WhatsAppArtConsent } from "@/components/alerts/whatsapp-art-consent";
 import { isNewSignup } from "@/lib/first-month-offer";
 import { useServerFn } from "@tanstack/react-start";
 import { getFirstMonthOffer } from "@/lib/mercadopago.functions";
@@ -77,7 +78,7 @@ function ShellBanners(){
   const {data}=useSubscription();
   const welcome=!!data&&data.isActive!==true&&!data.profile?.is_reseller&&isNewSignup(data.profile?.created_at);
   if(welcome)return null;
-  return <><SubscriptionBanner /><TelegramBanner /><ConversionReminders /></>;
+  return <><SubscriptionBanner /><TelegramBanner /><ConversionReminders /><WhatsAppArtConsent /></>;
 }
 
 function GatedOutlet() {

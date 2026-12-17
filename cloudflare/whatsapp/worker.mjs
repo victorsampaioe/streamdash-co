@@ -337,7 +337,7 @@ async function conversionAdmin(db){
 /* ---------------- collect events ---------------- */
 async function collect(env) {
   const db = env.WA_DB, now = Date.now();
-  const subs = (await db.prepare("SELECT owner_id,phone,alerts,reminders,activations,art_football,art_basketball,art_ufc FROM wa_settings WHERE enabled=1").all()).results || [];
+  const subs = (await db.prepare("SELECT owner_id,phone,alerts,reminders,activations,art_football,art_basketball,art_ufc,art_consent FROM wa_settings WHERE enabled=1").all()).results || [];
   const adminPhone = normalizePhone(await getState(db, "admin_phone"));
   const admin = adminPhone ? await collectAdminPurchases(env, adminPhone, now) : 0;
   if (!subs.length && !adminPhone) return { owners: 0 };
@@ -346,7 +346,8 @@ async function collect(env) {
   // 1) Server incidents + subscription reminders (from the site, signed).
   const alertOwners = subs.filter((s) => s.alerts).map((s) => s.owner_id);
   const reminderOwners = subs.filter((s) => s.reminders).map((s) => s.owner_id);
-  const artOwners = subs.filter((s) => s.art_football || s.art_basketball || s.art_ufc).map((s) => s.owner_id);
+  // Banners only for owners who explicitly agreed to receive them (art_consent=1).
+  const artOwners = subs.filter((s) => s.art_consent === 1 && (s.art_football || s.art_basketball || s.art_ufc)).map((s) => s.owner_id);
   let feedInfo = "skipped";
   if (alertOwners.length || reminderOwners.length || artOwners.length || adminPhone) {
     const cursor = Number(await getState(db, "feed_since_ms")) || now - 120_000;
@@ -526,6 +527,9 @@ async function dispatch(env) {
   await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='welcome_expired' WHERE status='queued' AND kind='conversion_welcome' AND NOT EXISTS(SELECT 1 FROM wa_conversion c WHERE c.owner_id=wa_outbox.owner_id AND c.phone=wa_outbox.phone AND c.verified_ms IS NULL AND c.challenge_hash='reply:v2' AND c.expires_ms>?)").bind(now).run();
   // Respect sport opt-out and never send the UFC card after Saturday.
   await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='ufc_opted_out_or_expired' WHERE status='queued' AND kind='art' AND dedupe_key LIKE 'art:%:ufc:%' AND (substr(dedupe_key,instr(dedupe_key,':ufc:')+5,10)<? OR NOT EXISTS(SELECT 1 FROM wa_settings s WHERE s.owner_id=wa_outbox.owner_id AND s.enabled=1 AND s.art_ufc=1))").bind(brDay(now)).run();
+
+  // Automatic banners only for customers who agreed in the panel (tests the customer asked for are kept).
+  await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='art_no_consent' WHERE status='queued' AND kind='art' AND dedupe_key NOT LIKE '%:t%' AND NOT EXISTS(SELECT 1 FROM wa_settings s WHERE s.owner_id=wa_outbox.owner_id AND s.art_consent=1)").run();
 
   // Admin receipts only go to the current admin number.
   await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='admin_changed' WHERE status='queued' AND kind='admin' AND phone IS NOT (SELECT value FROM wa_state WHERE key='admin_phone')").run();
@@ -729,7 +733,7 @@ async function seedArtJobs(env, now) {
   const ufcWindow = !!eventDay && h >= LIMITS.artFromHour && h < 21;
   if (!dailyWindow && !ufcWindow) return 0;
   const active = new Set(JSON.parse((await getState(db, "art_active_owners")) || "[]"));
-  const rows = (await db.prepare("SELECT owner_id,art_football,art_basketball,art_ufc FROM wa_settings WHERE enabled=1 AND (art_football=1 OR art_basketball=1 OR art_ufc=1)").all()).results || [];
+  const rows = (await db.prepare("SELECT owner_id,art_football,art_basketball,art_ufc FROM wa_settings WHERE enabled=1 AND art_consent=1 AND (art_football=1 OR art_basketball=1 OR art_ufc=1)").all()).results || [];
   let n = 0;
   for (const r of rows) {
     if (!active.has(r.owner_id)) continue;
@@ -898,9 +902,10 @@ async function handleApi(request, env, origin, url) {
     return respond(await conversionAdmin(db),200,origin);
   }
   if (request.method === "GET" && url.pathname === "/v1/settings") {
-    const row = await db.prepare("SELECT phone,enabled,alerts,reminders,activations,art_football,art_basketball,art_ufc,art_theme FROM wa_settings WHERE owner_id=?").bind(owner).first();
+    const row = await db.prepare("SELECT phone,enabled,alerts,reminders,activations,art_football,art_basketball,art_ufc,art_theme,art_consent FROM wa_settings WHERE owner_id=?").bind(owner).first();
     return respond({ settings: row ? { phone: row.phone, enabled: !!row.enabled, alerts: !!row.alerts, reminders: !!row.reminders, activations: !!row.activations,
-      artFootball: !!row.art_football, artBasketball: !!row.art_basketball, artUfc: !!row.art_ufc, artTheme: THEMES.includes(row.art_theme) ? row.art_theme : "purple" } : null,
+      artFootball: !!row.art_football, artBasketball: !!row.art_basketball, artUfc: !!row.art_ufc, artTheme: THEMES.includes(row.art_theme) ? row.art_theme : "purple",
+      artConsent: row.art_consent === null || row.art_consent === undefined ? null : row.art_consent === 1 } : null,
       serviceReady: !!env.WHAPI_TOKEN }, 200, origin);
   }
   if (request.method === "POST" && url.pathname === "/v1/settings") {
@@ -925,9 +930,31 @@ async function handleApi(request, env, origin, url) {
     ).bind(owner, finalPhone, enabled, bool(input?.alerts, 1), bool(input?.reminders, 1), bool(input?.activations, 1),
       bool(input?.artFootball, 0), bool(input?.artBasketball, 0), bool(input?.artUfc, 0),
       THEMES.includes(input?.artTheme) ? input.artTheme : "purple", now, now).run();
+    // Turning a banner on in the settings screen is an explicit opt-in; turning all off is an opt-out.
+    const anyArt = bool(input?.artFootball, 0) || bool(input?.artBasketball, 0) || bool(input?.artUfc, 0);
+    if (anyArt && input?.artConsent === true)
+      await db.prepare("UPDATE wa_settings SET art_consent=1,art_consent_ms=? WHERE owner_id=?").bind(now, owner).run();
+    else if (!anyArt)
+      await db.prepare("UPDATE wa_settings SET art_consent=0,art_consent_ms=? WHERE owner_id=? AND art_consent=1").bind(now, owner).run();
     if (enabled && (!prev || !prev.enabled || prev.phone !== finalPhone))
       await enqueue(db, { owner, phone: finalPhone, kind: "welcome", key: `welcome:${owner}:${finalPhone}:${brDate(now)}`, text: msg.welcome() });
     return respond({ ok: true, phone: finalPhone }, 200, origin);
+  }
+  // Panel prompt: the customer decides whether automatic banners may be sent to their WhatsApp.
+  if (request.method === "POST" && url.pathname === "/v1/art-consent") {
+    const input = await request.json().catch(() => null);
+    if (typeof input?.accept !== "boolean") return respond({ error: "Resposta inválida." }, 400, origin);
+    const row = await db.prepare("SELECT art_football,art_basketball,art_ufc FROM wa_settings WHERE owner_id=?").bind(owner).first();
+    if (!row) return respond({ error: "Cadastre seu WhatsApp primeiro em Avisos no WhatsApp." }, 404, origin);
+    const now = Date.now();
+    if (input.accept) {
+      const none = !row.art_football && !row.art_basketball && !row.art_ufc;
+      await db.prepare(`UPDATE wa_settings SET art_consent=1,art_consent_ms=?${none ? ",art_football=1" : ""},updated_ms=? WHERE owner_id=?`).bind(now, now, owner).run();
+    } else {
+      await db.prepare("UPDATE wa_settings SET art_consent=0,art_consent_ms=?,updated_ms=? WHERE owner_id=?").bind(now, now, owner).run();
+      await db.prepare("UPDATE wa_outbox SET status='skipped',last_error='art_consent_declined' WHERE owner_id=? AND kind='art' AND status='queued'").bind(owner).run();
+    }
+    return respond({ ok: true, artConsent: input.accept }, 200, origin);
   }
   if (request.method === "POST" && url.pathname === "/v1/test") {
     const row = await db.prepare("SELECT phone,enabled FROM wa_settings WHERE owner_id=?").bind(owner).first();
