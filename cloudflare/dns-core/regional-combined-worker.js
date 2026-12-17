@@ -372,9 +372,10 @@ async function inventory(env){
   const targets=[...dedup.values()].sort((a,b)=>a.server_id.localeCompare(b.server_id));
   const digest=await sha256(targets.map(t=>[t.server_id,t.host,t.status].join("|")).join("\n"));
   const ms=Date.now();
-  // One atomic replacement of eligibility flags; preserve all historical rows.
+  // Preserve eligibility checks every cycle; refresh unchanged rows at most every 90s.
+  // The evidence readers require inventory freshness within 180s. Changes and reactivation remain immediate.
   await env.DNS_DB.batch([
-    env.DNS_DB.prepare("INSERT INTO dns_targets(server_id,host,source_status,updated_at_ms,active) SELECT json_extract(value,'$.server_id'),json_extract(value,'$.host'),json_extract(value,'$.status'),?,1 FROM json_each(?) WHERE true ON CONFLICT(server_id) DO UPDATE SET host=excluded.host,source_status=excluded.source_status,updated_at_ms=excluded.updated_at_ms,active=1").bind(ms,JSON.stringify(targets)),
+    env.DNS_DB.prepare("INSERT INTO dns_targets(server_id,host,source_status,updated_at_ms,active) SELECT json_extract(value,'$.server_id'),json_extract(value,'$.host'),json_extract(value,'$.status'),?,1 FROM json_each(?) WHERE true ON CONFLICT(server_id) DO UPDATE SET host=excluded.host,source_status=excluded.source_status,updated_at_ms=excluded.updated_at_ms,active=1 WHERE dns_targets.host IS NOT excluded.host OR dns_targets.source_status IS NOT excluded.source_status OR dns_targets.active IS NOT 1 OR dns_targets.updated_at_ms IS NULL OR dns_targets.updated_at_ms<=excluded.updated_at_ms-90000").bind(ms,JSON.stringify(targets)),
     env.DNS_DB.prepare("UPDATE dns_targets SET active=0 WHERE active=1 AND server_id NOT IN (SELECT json_extract(value,'$.server_id') FROM json_each(?))").bind(JSON.stringify(targets))
   ]);
   await putMeta(env,"inventory_hash",digest);
