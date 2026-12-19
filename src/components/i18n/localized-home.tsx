@@ -31,7 +31,7 @@ export const FEATURED_APPS = [
   },
   {
     name: "SMARTONE IPTV",
-    price: "R$ 12,99",
+    price: "R$ 17,90",
     featured: false,
     logo: "https://6a9bd0424edabae5e843df4b48b6f4c6.cdn.bubble.io/f1721052735413x517835630117172740/SMARTONE%20IPTV.png",
   },
