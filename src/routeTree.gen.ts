@@ -40,6 +40,8 @@ import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as Char91DotmcpChar93ListToolsRouteImport } from './routes/[.mcp]/list-tools'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
 import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated/app'
+import { Route as AuthenticatedDestaquesDaSemanaRouteImport } from './routes/_authenticated/destaques-da-semana'
+import { Route as AuthenticatedPromocaoNatalRouteImport } from './routes/_authenticated/promocao-natal'
 import { Route as AuthenticatedVitrineAiRouteImport } from './routes/_authenticated/vitrine-ai'
 import { Route as AuthenticatedVitrineBannerRouteImport } from './routes/_authenticated/vitrine-banner'
 import { Route as AuthenticatedVitrineBasqueteRouteImport } from './routes/_authenticated/vitrine-basquete'
@@ -49,8 +51,6 @@ import { Route as AuthenticatedVitrinePrecosRouteImport } from './routes/_authen
 import { Route as AuthenticatedVitrineUfcRouteImport } from './routes/_authenticated/vitrine-ufc'
 import { Route as AuthenticatedVitrineVideoRouteImport } from './routes/_authenticated/vitrine-video'
 import { Route as AuthenticatedVitrineVideoModelosRouteImport } from './routes/_authenticated/vitrine-video-modelos'
-import { Route as AuthenticatedPromocaoNatalRouteImport } from './routes/_authenticated/promocao-natal'
-import { Route as AuthenticatedDestaquesDaSemanaRouteImport } from './routes/_authenticated/destaques-da-semana'
 import { Route as AjudaSlugRouteImport } from './routes/ajuda.$slug'
 import { Route as ApiOpenapiDotjsonRouteImport } from './routes/api/openapi[.]json'
 import { Route as ApiOpenapiDotyamlRouteImport } from './routes/api/openapi[.]yaml'
@@ -344,6 +344,18 @@ const AuthenticatedAppRoute = AuthenticatedAppRouteImport.update({
   path: '/app',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedDestaquesDaSemanaRoute =
+  AuthenticatedDestaquesDaSemanaRouteImport.update({
+    id: '/destaques-da-semana',
+    path: '/destaques-da-semana',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedPromocaoNatalRoute =
+  AuthenticatedPromocaoNatalRouteImport.update({
+    id: '/promocao-natal',
+    path: '/promocao-natal',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedVitrineAiRoute = AuthenticatedVitrineAiRouteImport.update({
   id: '/vitrine-ai',
   path: '/vitrine-ai',
@@ -394,18 +406,6 @@ const AuthenticatedVitrineVideoModelosRoute =
   AuthenticatedVitrineVideoModelosRouteImport.update({
     id: '/vitrine-video-modelos',
     path: '/vitrine-video-modelos',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedPromocaoNatalRoute =
-  AuthenticatedPromocaoNatalRouteImport.update({
-    id: '/promocao-natal',
-    path: '/promocao-natal',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedDestaquesDaSemanaRoute =
-  AuthenticatedDestaquesDaSemanaRouteImport.update({
-    id: '/destaques-da-semana',
-    path: '/destaques-da-semana',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AjudaSlugRoute = AjudaSlugRouteImport.update({
@@ -1184,6 +1184,8 @@ export interface FileRoutesByFullPath {
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/app': typeof AuthenticatedAppRouteWithChildren
+  '/destaques-da-semana': typeof AuthenticatedDestaquesDaSemanaRoute
+  '/promocao-natal': typeof AuthenticatedPromocaoNatalRoute
   '/vitrine-ai': typeof AuthenticatedVitrineAiRoute
   '/vitrine-banner': typeof AuthenticatedVitrineBannerRoute
   '/vitrine-basquete': typeof AuthenticatedVitrineBasqueteRoute
@@ -1193,8 +1195,6 @@ export interface FileRoutesByFullPath {
   '/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/vitrine-video': typeof AuthenticatedVitrineVideoRoute
   '/vitrine-video-modelos': typeof AuthenticatedVitrineVideoModelosRoute
-  '/promocao-natal': typeof AuthenticatedPromocaoNatalRoute
-  '/destaques-da-semana': typeof AuthenticatedDestaquesDaSemanaRoute
   '/ajuda/$slug': typeof AjudaSlugRoute
   '/api/openapi.json': typeof ApiOpenapiDotjsonRoute
   '/api/openapi.yaml': typeof ApiOpenapiDotyamlRoute
@@ -1361,6 +1361,8 @@ export interface FileRoutesByTo {
   '/verify-email': typeof VerifyEmailRoute
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  '/destaques-da-semana': typeof AuthenticatedDestaquesDaSemanaRoute
+  '/promocao-natal': typeof AuthenticatedPromocaoNatalRoute
   '/vitrine-ai': typeof AuthenticatedVitrineAiRoute
   '/vitrine-banner': typeof AuthenticatedVitrineBannerRoute
   '/vitrine-basquete': typeof AuthenticatedVitrineBasqueteRoute
@@ -1370,8 +1372,6 @@ export interface FileRoutesByTo {
   '/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/vitrine-video': typeof AuthenticatedVitrineVideoRoute
   '/vitrine-video-modelos': typeof AuthenticatedVitrineVideoModelosRoute
-  '/promocao-natal': typeof AuthenticatedPromocaoNatalRoute
-  '/destaques-da-semana': typeof AuthenticatedDestaquesDaSemanaRoute
   '/ajuda/$slug': typeof AjudaSlugRoute
   '/api/openapi.json': typeof ApiOpenapiDotjsonRoute
   '/api/openapi.yaml': typeof ApiOpenapiDotyamlRoute
@@ -1541,6 +1541,8 @@ export interface FileRoutesById {
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/_authenticated/app': typeof AuthenticatedAppRouteWithChildren
+  '/_authenticated/destaques-da-semana': typeof AuthenticatedDestaquesDaSemanaRoute
+  '/_authenticated/promocao-natal': typeof AuthenticatedPromocaoNatalRoute
   '/_authenticated/vitrine-ai': typeof AuthenticatedVitrineAiRoute
   '/_authenticated/vitrine-banner': typeof AuthenticatedVitrineBannerRoute
   '/_authenticated/vitrine-basquete': typeof AuthenticatedVitrineBasqueteRoute
@@ -1550,8 +1552,6 @@ export interface FileRoutesById {
   '/_authenticated/vitrine-ufc': typeof AuthenticatedVitrineUfcRoute
   '/_authenticated/vitrine-video': typeof AuthenticatedVitrineVideoRoute
   '/_authenticated/vitrine-video-modelos': typeof AuthenticatedVitrineVideoModelosRoute
-  '/_authenticated/promocao-natal': typeof AuthenticatedPromocaoNatalRoute
-  '/_authenticated/destaques-da-semana': typeof AuthenticatedDestaquesDaSemanaRoute
   '/ajuda/$slug': typeof AjudaSlugRoute
   '/api/openapi.json': typeof ApiOpenapiDotjsonRoute
   '/api/openapi.yaml': typeof ApiOpenapiDotyamlRoute
@@ -1721,6 +1721,8 @@ export interface FileRouteTypes {
     | '/.mcp/list-tools'
     | '/.well-known/oauth-protected-resource'
     | '/app'
+    | '/destaques-da-semana'
+    | '/promocao-natal'
     | '/vitrine-ai'
     | '/vitrine-banner'
     | '/vitrine-basquete'
@@ -1730,8 +1732,6 @@ export interface FileRouteTypes {
     | '/vitrine-ufc'
     | '/vitrine-video'
     | '/vitrine-video-modelos'
-    | '/promocao-natal'
-    | '/destaques-da-semana'
     | '/ajuda/$slug'
     | '/api/openapi.json'
     | '/api/openapi.yaml'
@@ -1898,6 +1898,8 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/.mcp/list-tools'
     | '/.well-known/oauth-protected-resource'
+    | '/destaques-da-semana'
+    | '/promocao-natal'
     | '/vitrine-ai'
     | '/vitrine-banner'
     | '/vitrine-basquete'
@@ -1907,8 +1909,6 @@ export interface FileRouteTypes {
     | '/vitrine-ufc'
     | '/vitrine-video'
     | '/vitrine-video-modelos'
-    | '/promocao-natal'
-    | '/destaques-da-semana'
     | '/ajuda/$slug'
     | '/api/openapi.json'
     | '/api/openapi.yaml'
@@ -2077,6 +2077,8 @@ export interface FileRouteTypes {
     | '/.mcp/list-tools'
     | '/.well-known/oauth-protected-resource'
     | '/_authenticated/app'
+    | '/_authenticated/destaques-da-semana'
+    | '/_authenticated/promocao-natal'
     | '/_authenticated/vitrine-ai'
     | '/_authenticated/vitrine-banner'
     | '/_authenticated/vitrine-basquete'
@@ -2086,8 +2088,6 @@ export interface FileRouteTypes {
     | '/_authenticated/vitrine-ufc'
     | '/_authenticated/vitrine-video'
     | '/_authenticated/vitrine-video-modelos'
-    | '/_authenticated/promocao-natal'
-    | '/_authenticated/destaques-da-semana'
     | '/ajuda/$slug'
     | '/api/openapi.json'
     | '/api/openapi.yaml'
@@ -2555,6 +2555,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/destaques-da-semana': {
+      id: '/_authenticated/destaques-da-semana'
+      path: '/destaques-da-semana'
+      fullPath: '/destaques-da-semana'
+      preLoaderRoute: typeof AuthenticatedDestaquesDaSemanaRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/promocao-natal': {
+      id: '/_authenticated/promocao-natal'
+      path: '/promocao-natal'
+      fullPath: '/promocao-natal'
+      preLoaderRoute: typeof AuthenticatedPromocaoNatalRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/vitrine-ai': {
       id: '/_authenticated/vitrine-ai'
       path: '/vitrine-ai'
@@ -2616,20 +2630,6 @@ declare module '@tanstack/react-router' {
       path: '/vitrine-video-modelos'
       fullPath: '/vitrine-video-modelos'
       preLoaderRoute: typeof AuthenticatedVitrineVideoModelosRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/promocao-natal': {
-      id: '/_authenticated/promocao-natal'
-      path: '/promocao-natal'
-      fullPath: '/promocao-natal'
-      preLoaderRoute: typeof AuthenticatedPromocaoNatalRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/destaques-da-semana': {
-      id: '/_authenticated/destaques-da-semana'
-      path: '/destaques-da-semana'
-      fullPath: '/destaques-da-semana'
-      preLoaderRoute: typeof AuthenticatedDestaquesDaSemanaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/ajuda/$slug': {
@@ -3717,6 +3717,8 @@ const AuthenticatedAppRouteWithChildren =
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAppRoute: typeof AuthenticatedAppRouteWithChildren
+  AuthenticatedDestaquesDaSemanaRoute: typeof AuthenticatedDestaquesDaSemanaRoute
+  AuthenticatedPromocaoNatalRoute: typeof AuthenticatedPromocaoNatalRoute
   AuthenticatedVitrineAiRoute: typeof AuthenticatedVitrineAiRoute
   AuthenticatedVitrineBannerRoute: typeof AuthenticatedVitrineBannerRoute
   AuthenticatedVitrineBasqueteRoute: typeof AuthenticatedVitrineBasqueteRoute
@@ -3726,12 +3728,12 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedVitrineUfcRoute: typeof AuthenticatedVitrineUfcRoute
   AuthenticatedVitrineVideoRoute: typeof AuthenticatedVitrineVideoRoute
   AuthenticatedVitrineVideoModelosRoute: typeof AuthenticatedVitrineVideoModelosRoute
-  AuthenticatedPromocaoNatalRoute: typeof AuthenticatedPromocaoNatalRoute
-  AuthenticatedDestaquesDaSemanaRoute: typeof AuthenticatedDestaquesDaSemanaRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAppRoute: AuthenticatedAppRouteWithChildren,
+  AuthenticatedDestaquesDaSemanaRoute: AuthenticatedDestaquesDaSemanaRoute,
+  AuthenticatedPromocaoNatalRoute: AuthenticatedPromocaoNatalRoute,
   AuthenticatedVitrineAiRoute: AuthenticatedVitrineAiRoute,
   AuthenticatedVitrineBannerRoute: AuthenticatedVitrineBannerRoute,
   AuthenticatedVitrineBasqueteRoute: AuthenticatedVitrineBasqueteRoute,
@@ -3741,8 +3743,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedVitrineUfcRoute: AuthenticatedVitrineUfcRoute,
   AuthenticatedVitrineVideoRoute: AuthenticatedVitrineVideoRoute,
   AuthenticatedVitrineVideoModelosRoute: AuthenticatedVitrineVideoModelosRoute,
-  AuthenticatedPromocaoNatalRoute: AuthenticatedPromocaoNatalRoute,
-  AuthenticatedDestaquesDaSemanaRoute: AuthenticatedDestaquesDaSemanaRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
