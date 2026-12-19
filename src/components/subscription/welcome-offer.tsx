@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useServerFn } from "@tanstack/react-start";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   Activity,
@@ -32,7 +32,8 @@ import {
 import { createCardCheckout, createPixPayment } from "@/lib/mercadopago.functions";
 import { FIRST_MONTH_OFFER } from "@/lib/first-month-offer";
 import { formatBRL } from "@/lib/payments";
-import { FEATURED_APPS } from "@/components/i18n/localized-home";
+import { ActivationSavings } from "@/components/subscription/activation-savings";
+import { loadCatalog } from "@/components/public-activation-catalog";
 
 const ART_EXAMPLES = [
   { title: "Futebol · Jogos do dia", category: "Futebol", src: "/home-media/football-blue.webp", accent: "border-sky-400/35", description: "Programação, horários e confrontos." },
@@ -106,6 +107,7 @@ const TOOLS = [
  */
 export function WelcomeOffer() {
   const queryClient = useQueryClient();
+  const catalog = useQuery({queryKey:["public-activation-catalog"],queryFn:loadCatalog,enabled:typeof window!=="undefined",staleTime:30000,retry:1});
   const createPix = useServerFn(createPixPayment);
   const startCard = useServerFn(createCardCheckout);
   const [openPlan, setOpenPlan] = useState<string | null>(null);
@@ -178,7 +180,7 @@ export function WelcomeOffer() {
               <Sparkles className="h-4 w-4" /> Bem-vindo! Sua conta foi criada
             </span>
             <h1 className="text-3xl font-black leading-[1.08] tracking-tight sm:text-5xl">
-              Conheça nossas ferramentas
+              Economize nas ativações da sua revenda
               <span className="mt-1 block bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">
                 no primeiro mês por {price}.
               </span>
@@ -190,12 +192,11 @@ export function WelcomeOffer() {
               className="inline-flex min-h-14 w-full items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-emerald-500 px-5 text-base font-extrabold sm:text-lg text-emerald-950 shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-400 disabled:opacity-60 sm:w-auto"
             >
               {loading === "pix" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}
-              Assinar agora por R$ 15
+              Assinar agora por {price}
             </button>
-            <p className="-mt-2 text-xs text-slate-400">Pix na hora ou cartão de crédito, você escolhe na próxima tela.</p>
+            <p className="-mt-2 text-xs text-slate-400">Oferta para novos elegíveis. Depois, {regular}/mês. Licenças pagas à parte.</p>
             <p className="max-w-xl text-base leading-7 text-slate-300">
-              Tudo o que você precisa para cuidar dos seus servidores e da sua revenda em um só painel. Pagou, liberou: o acesso
-              completo abre na hora.
+              Consulte os preços de revenda, compare com seu fornecedor e veja quanto pode economizar. Além das ativações, sua assinatura libera artes, vitrines e monitoramento.
             </p>
             <ul className="grid gap-2 text-sm text-slate-200 sm:grid-cols-2">
               {["Acesso completo por 30 dias", "Liberação automática após o pagamento", "Pix ou cartão de crédito", "Sem renovação automática"].map(
@@ -244,6 +245,7 @@ export function WelcomeOffer() {
         </div>
       </section>
 
+      <ActivationSavings apps={catalog.data??[]} onSubscribe={payWithPix} busy={loading!==null} />
       {/* App activation savings */}
       <section
         aria-labelledby="welcome-activations"
@@ -253,7 +255,7 @@ export function WelcomeOffer() {
           <div>
             <p className="text-xs font-extrabold uppercase tracking-[.16em] text-emerald-300">Economia nas ativações</p>
             <h2 id="welcome-activations" className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">
-              Ative aplicativos IPTV a partir de <span className="text-emerald-300">R$ 8,90</span>
+              Confira os preços de <span className="text-emerald-300">revenda</span>
             </h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
               Assinantes ativam IBO Player, BOB Player, SmartOne e mais de 200 aplicativos pelo painel, Telegram ou WhatsApp com nossa inteligência artificial.
@@ -279,16 +281,17 @@ export function WelcomeOffer() {
           <p className="mt-3 text-xs leading-5 text-slate-400">Um diferencial do Stream Monitor para tornar suas ativações mais práticas. O painel continua disponível e as condições de assinatura e de pagamento das licenças permanecem as mesmas.</p>
         </div>
         <div className="mt-5 grid grid-cols-3 gap-2.5 sm:grid-cols-5 sm:gap-3">
-          {FEATURED_APPS.map((app) => (
-            <div key={app.name} className="flex flex-col items-center rounded-2xl border border-white/10 bg-white/[.05] p-3 text-center">
+          {(catalog.data??[]).filter(a=>/smartone|ibo player|bob player|9xtream|fun play/i.test(a.name)).slice(0,10).map((app,i) => (
+            <div key={app.name+i} className="flex flex-col items-center rounded-2xl border border-white/10 bg-white/[.05] p-3 text-center">
               <span className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5">
-                <img src={app.logo} alt={app.name} width={48} height={48} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-contain" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                <img src={app.logoUrl??undefined} alt={app.name} width={48} height={48} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-contain" onError={(e) => { e.currentTarget.style.display = "none"; }} />
               </span>
               <p className="mt-2 text-[11px] font-bold leading-tight sm:text-xs">{app.name}</p>
-              <p className="mt-1 text-base font-black tabular-nums text-emerald-300 sm:text-lg">{app.price}</p>
+              <p className="mt-1 text-base font-black tabular-nums text-emerald-300 sm:text-lg">{formatBRL(app.priceCents)}</p>
             </div>
           ))}
         </div>
+        <a href="/ativacao-de-aplicativos" className="mt-4 inline-block font-bold text-emerald-300 underline">Ver catálogo completo e preços atuais</a>
         <p className="mt-4 text-xs leading-5 text-slate-400">
           Ativação liberada para assinantes. A licença de cada aplicativo é paga à parte, pelo Pix, e não inclui canais, filmes ou séries.
         </p>

@@ -399,7 +399,7 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
   if (needOwner && ident.ambiguous) return reply(env, chat, "⚠️ Este número está ligado a mais de uma conta. Para sua segurança, deixe-o cadastrado em apenas uma conta em " + LINK.whatsapp + " e me chame de novo.", intent);
   if (needOwner && !owner) return reply(env, chat, NEED_LINK, intent);
 
-  if(owner&&["activate","wallet","topup","dns","raffles"].includes(intent)){
+  if(owner&&["wallet","topup","dns","raffles"].includes(intent)){
     const acc=await getAccount();
     if(acc?.operationalAccess!==true){
       await setPending(db,chat.wa_id,null);
@@ -407,7 +407,7 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
     }
   }
   switch (intent) {
-    case "prices": return intentPrices(env, cfg, chat, app);
+    case "prices": return intentPrices(env, cfg, chat, app, owner ? await getAccount() : null);
     case "activate": return intentActivate(env, deps, cfg, chat, ident, app, getAccount, leftSearch);
     case "wallet": return intentWallet(env, chat, owner);
     case "topup": return intentTopup(env, deps, chat, owner);
@@ -427,12 +427,18 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
   }
 }
 
-async function intentPrices(env, cfg, chat, query) {
+async function intentPrices(env, cfg, chat, query, account) {
   const apps = await catalog(env);
   const found = query ? findApps(apps, query) : [];
   if (found.length && found[0].s >= 60) {
     const best = found.filter((a) => a.s >= found[0].s - 5).slice(0, 4);
     const lines = best.map((a) => `📱 *${clean(a.name, 60)}* — ${brl(a.cents)}`).join("\n");
+    if(account?.found && account.operationalAccess===false){
+      await setPending(env.WA_DB,chat.wa_id,best.length===1?{type:"sales_compare",appId:best[0].id}:null);
+      const monthly=account.plans?.find(p=>p.id==="monthly");
+      const offer=monthly ? "Assinatura mensal: *"+brl(monthly.priceCents)+"*"+(monthly.regularCents>monthly.priceCents?" no primeiro mês; depois "+brl(monthly.regularCents)+"/mês.":".") : "Consulte o valor da assinatura no painel.";
+      return reply(env,chat,lines+"\n\n"+offer+" Licenças pagas separadamente. "+(best.length===1?"Quanto você paga hoje por licença e quantas ativações faz por mês? Ex.: *ECONOMIA 25,00 10*.":"Informe o nome exato do aplicativo para simular.")+"\n\nDigite *ASSINAR* para ver os planos ou consulte "+SITE+"/ativacao-de-aplicativos.","prices");
+    }
     await setPending(env.WA_DB, chat.wa_id, { type: "activate_choose", options: best.map((a) => a.id) });
     return reply(env, chat, `${lines}\n\nQuer ativar? Responda ${best.length > 1 ? "com o *número* do aplicativo (1" + (best.length > 1 ? "-" + best.length : "") + ")" : "*SIM*"}.\nOu ative pelo site: ${LINK.activation}`, "prices");
   }
@@ -442,7 +448,7 @@ async function intentPrices(env, cfg, chat, query) {
     popular = top.map((r) => apps.find((a) => a.id === r.app_id)).filter(Boolean);
   } catch { /* fall back below */ }
   if (popular.length < 6) popular = [...popular, ...apps.filter((a) => !popular.includes(a))].slice(0, 10);
-  return reply(env, chat, `📲 *Ativação de aplicativos IPTV*\n\nTemos *${apps.length} aplicativos* disponíveis. Os mais pedidos:\n\n${popular.map((a) => `• ${clean(a.name, 50)} — *${brl(a.cents)}*`).join("\n")}\n\n🔎 Escreva o *nome do aplicativo* para ver o preço dele.\n🗓️ *Ativação anual:* 16 reprodutores com o mesmo código — veja em ${LINK.annual}\n\n👉 Ativar agora: ${LINK.activation}`, "prices");
+  return reply(env, chat, `📲 *Ativação de aplicativos IPTV*\n\nTemos *${apps.length} aplicativos* disponíveis. Os mais pedidos:\n\n${popular.map((a) => `• ${clean(a.name, 50)} — *${brl(a.cents)}*`).join("\n")}\n\n🔎 Escreva o *nome do aplicativo* para ver o preço dele. Licenças pagas separadamente; veja os planos digitando *ASSINAR*.\n🗓️ *Ativação anual:* 16 reprodutores com o mesmo código — veja em ${LINK.annual}\n\n👉 Ativar agora: ${LINK.activation}`, "prices");
 }
 
 async function intentActivate(env, deps, cfg, chat, ident, query, getAccount, noAsk = false) {
@@ -473,7 +479,7 @@ async function startActivation(env, deps, chat, owner, ident, app) {
   let access = null;
   try { access = await site(env, deps, { action: "activation_access", owner }); } catch { /* below */ }
   if (!access) { await setPending(env.WA_DB, chat.wa_id, null); return reply(env, chat, "Não consegui verificar sua assinatura agora. Nenhuma cobrança foi criada. Tente de novo em alguns minutos.", "activate"); }
-  if (!access.allowed) { await setPending(env.WA_DB, chat.wa_id, null); return reply(env, chat, `A ativação de aplicativos é exclusiva para *assinantes ativos* e *revendas com créditos*.\n\nRenove sua assinatura respondendo *4* ou em ${LINK.subscription}`, "activate"); }
+  if (!access.allowed) { await setPending(env.WA_DB,chat.wa_id,null); const account=await site(env,deps,{action:"account",owner}).catch(()=>null); const monthly=account?.plans?.find(p=>p.id==="monthly"); return reply(env,chat,"📱 *"+clean(app.name,60)+"* — "+brl(app.cents)+" por licença.\n\nPara continuar, assine ou utilize créditos de revenda elegíveis. "+(monthly?"Plano mensal: "+brl(monthly.priceCents)+(monthly.regularCents>monthly.priceCents?" no primeiro mês; depois "+brl(monthly.regularCents)+"/mês.":"."):"Consulte os planos.")+" Licença paga à parte. Digite *ASSINAR* para ver os planos.","activate"); }
   await setPending(env.WA_DB, chat.wa_id, { type: "activate_confirm_app", appId: app.id });
   const caption = `Encontrei o *${clean(app.name, 60)}* (${brl(app.cents)}).\n\nÉ este o aplicativo instalado na sua TV? Responda *SIM* ou *NÃO*.`;
   if (app.logo && await replyImage(env, chat, app.logo, caption)) {
@@ -512,6 +518,18 @@ async function continueFlow(env, deps, cfg, chat, owner, p, text, t, getAccount)
     await setPending(db, chat.wa_id, null);
     if (!owner) return false;
     return intentTopup(env, deps, chat, owner, pendingApp ? { resume: pendingApp.name, needCents: pendingApp.cents } : {});
+  }
+  if(p.type==="sales_compare"){
+    await setPending(db,chat.wa_id,null);
+    const match=/^economia\s+(\d{1,6}(?:[,.]\d{1,2})?)\s+(\d{1,4})$/i.exec(text.trim());
+    if(!match)return false;
+    const cents=Math.round(Number(match[1].replace(",","."))*100),qty=Number(match[2]);
+    const app=(await apps()).find(a=>a.id===p.appId);
+    const acc=owner?await getAccount():null,monthly=acc?.plans?.find(x=>x.id==="monthly");
+    if(!app||!monthly||!Number.isSafeInteger(cents)||cents<=0||qty<1||qty>1000){await reply(env,chat,"Não consegui calcular com esses dados. Consulte "+SITE+"/ativacao-de-aplicativos ou digite PREÇOS.","prices");return true;}
+    const original=cents*qty,first=original-app.cents*qty-monthly.priceCents,regular=original-app.cents*qty-(monthly.regularCents??monthly.priceCents);
+    const describe=n=>brl(Math.abs(n))+(n>=0?" de economia":" a mais");
+    await reply(env,chat,"📊 *Simulação para "+clean(app.name,60)+"*\n\n"+qty+" ativações: hoje "+brl(original)+". Com Stream Monitor e a assinatura: "+brl(original-first)+".\nPrimeiro mês: "+describe(first)+". Nos meses seguintes: "+describe(regular)+".\n\nSimulação com o preço que você informou e licenças cobradas à parte. Digite *ASSINAR* para consultar os planos.","prices");return true;
   }
   if (p.type === "activate_search") {
     await setPending(db, chat.wa_id, null);
@@ -848,7 +866,7 @@ async function intentRenew(env, deps, chat, owner, a) {
   }
   if (!options.length) return reply(env, chat, `Renove em ${LINK.subscription}`, "renew");
   await setPending(env.WA_DB, chat.wa_id, { type: "renew_choose", options });
-  return reply(env, chat, "🔁 *Renovação pelo Pix*\n\nEscolha uma opção:\n\n" + options.map((o, i) =>
+  return reply(env, chat, (a.firstMonthEligible?"💠 *Assinatura pelo Pix*":"🔁 *Assinatura ou renovação pelo Pix*")+"\n\nEscolha uma opção:\n\n" + options.map((o, i) =>
     `${i + 1}️⃣ ${o.label} — *${brl(o.cents)}*${o.regular && o.regular > o.cents ? ` ~${brl(o.regular)}~ 🔥` : ""}${o.plan && o.plan === a.subscription?.plan ? " _(seu plano)_" : ""}`).join("\n") +
     "\n\nResponda com o *número ou nome do plano* para gerar o Pix na hora. Ex.: *Mensal*. Digite *menu* para sair.", "renew");
 }
@@ -868,7 +886,7 @@ async function createRenewPix(env, deps, chat, owner, opt) {
   await db.prepare("UPDATE wa_conversion SET pix_ms=COALESCE(pix_ms,?) WHERE owner_id=? AND verified_ms IS NOT NULL").bind(now,owner).run().catch(()=>{});
   await db.prepare("INSERT OR IGNORE INTO wa_ai_orders(id,wa_id,owner_id,kind,method,ref_id,app_name,amount_cents,status,created_ms,updated_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
     .bind(renewId, chat.wa_id, owner, "renewal", "pix", String(r.expiresAt || ""), clean(r.planName, 60), Number(r.amountCents) || 0, "pix_issued", now, now).run().catch(() => {});
-  await reply(env, chat, `💠 *Pix Stream Monitor — ${clean(r.planName, 40)}*\n\n💰 Valor: *${brl(r.amountCents)}*${r.discountCents ? `\n🎁 Indicações: -${brl(r.discountCents)}` : ""}\n⏱️ Válido até: ${brDateTime(Date.parse(r.expiresAt))}\n\nCopie o código da próxima mensagem e pague no app do seu banco. ✅ A renovação é confirmada automaticamente. Não envie comprovante.\n\n🔒 Assim que o pagamento for confirmado, o código Pix é apagado desta conversa.`, "renew");
+  await reply(env, chat, `💠 *Pix Stream Monitor — ${clean(r.planName, 40)}*\n\n💰 Valor: *${brl(r.amountCents)}*${r.discountCents ? `\n🎁 Indicações: -${brl(r.discountCents)}` : ""}\n⏱️ Válido até: ${brDateTime(Date.parse(r.expiresAt))}\n\nCopie o código da próxima mensagem e pague no app do seu banco. ✅ O pagamento é confirmado automaticamente e o acesso é atualizado. Não envie comprovante.\n\n🔒 Assim que o pagamento for confirmado, o código Pix é apagado desta conversa.`, "renew");
   const ids = [];
   const codeDelivered=await reply(env, chat, r.code, "renew_pix"); if(codeDelivered&&chat.lastSentId)ids.push(chat.lastSentId);
   if (typeof r.qrBase64 === "string") { await replyImage(env, chat, "data:image/png;base64," + r.qrBase64, "QR Code do Pix"); ids.push(chat.lastSentId); }
