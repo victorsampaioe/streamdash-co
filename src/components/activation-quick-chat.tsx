@@ -19,7 +19,10 @@ export function ActivationQuickChat({apps,read,onReview,enabled}:{apps:App[];rea
  const [open,setOpen]=useState(false),[text,setText]=useState(""),[mac,setMac]=useState(""),[app,setApp]=useState<App|null>(null),[choices,setChoices]=useState<App[]>([]),[log,setLog]=useState<{who:"you"|"bot";text:string}[]>([]);
  const add=(who:"you"|"bot",text:string)=>setLog(prev=>[...prev,{who,text}].slice(-20));
  const eligible=apps.filter(a=>(a.priceCents??0)>0&&activationIdentifierKind(a.id)!=="email");
+ const clouddy=apps.find(a=>(a.priceCents??0)>0&&activationIdentifierKind(a.id)==="email");
+ function openClouddy(){if(!clouddy)return;setText("");setLog([]);setOpen(false);onReview(clouddy,"");}
  function send(){
+  if(clouddy&&/\bclouddy\b/i.test(text)){openClouddy();return;}
   const v=text.trim();if(!v)return;setText("");add("you",v);
   const ids=extractChatMac(v);if(ids.length>1){setMac("");add("bot","Encontrei mais de um MAC. Envie somente o MAC correto.");return;}
   if(ids.length===1)setMac(ids[0]);
@@ -33,7 +36,7 @@ export function ActivationQuickChat({apps,read,onReview,enabled}:{apps:App[];rea
  }
  return <section className="rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-[#112641] to-[#071322] p-4 text-slate-100">
  <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="flex items-center gap-2 text-lg font-bold"><MessageCircle className="text-cyan-400" size={21}/> Chat de ativação</h2><p className="text-xs text-slate-300">Peça uma ativação por mensagem ou envie a foto do MAC.</p></div><Button type="button" disabled={!enabled} onClick={()=>setOpen(v=>!v)}>{open?<><X size={16}/> Fechar chat</>:"Abrir chat"}</Button></div>
- {open&&enabled&&<div className="mt-4 space-y-3"><div className="max-h-56 space-y-2 overflow-auto rounded-xl bg-black/25 p-3" aria-live="polite"><p className="rounded-lg bg-slate-800 p-2 text-sm">Olá! Qual aplicativo deseja ativar? Você pode enviar o nome, o MAC ou uma foto da TV. Nenhum pagamento será realizado sem sua confirmação.</p>{log.map((m,i)=><p key={i} className={"w-fit max-w-[90%] break-words rounded-lg p-2 text-sm "+(m.who==="you"?"ml-auto bg-blue-700":"bg-slate-800")}>{m.text}</p>)}</div>
+ {open&&enabled&&<div className="mt-4 space-y-3">{clouddy&&<div className="space-y-2"><p className="text-xs text-slate-300">Para Clouddy, use o formulário seguro. Não envie senhas pelo chat.</p><Button type="button" variant="outline" onClick={openClouddy}>Ativar Clouddy no formulário seguro</Button></div>}<div className="max-h-56 space-y-2 overflow-auto rounded-xl bg-black/25 p-3" aria-live="polite"><p className="rounded-lg bg-slate-800 p-2 text-sm">Olá! Qual aplicativo deseja ativar? Você pode enviar o nome, o MAC ou uma foto da TV. Nenhum pagamento será realizado sem sua confirmação.</p>{log.map((m,i)=><p key={i} className={"w-fit max-w-[90%] break-words rounded-lg p-2 text-sm "+(m.who==="you"?"ml-auto bg-blue-700":"bg-slate-800")}>{m.text}</p>)}</div>
  <form className="flex gap-2" onSubmit={e=>{e.preventDefault();send();}}><Input maxLength={160} autoComplete="off" value={text} onChange={e=>setText(e.target.value)} placeholder="Ex.: ativar SmartOne AA:BB:CC:DD:EE:FF"/><Button type="submit" aria-label="Enviar mensagem" disabled={!text.trim()}><Send size={16}/></Button></form>
  <MacPhotoButton read={read} onMac={v=>{setMac(v);add("bot","MAC lido na foto: "+v+". Confira todos os caracteres.");}}/>
  {choices.length>0&&<div className="grid gap-2 sm:grid-cols-2">{choices.map(a=><Button type="button" variant={app?.id===a.id?"default":"outline"} key={a.id} className="h-auto min-h-10 justify-start whitespace-normal text-left" onClick={()=>{setApp(a);setChoices([]);add("bot",a.name+" — "+brl(a.priceCents)+". Confira o aplicativo e o MAC.");}}>{a.logoUrl&&<img src={a.logoUrl} alt="" className="mr-2 h-7 w-7 object-contain"/>}{a.name} · {brl(a.priceCents)}</Button>)}</div>}
