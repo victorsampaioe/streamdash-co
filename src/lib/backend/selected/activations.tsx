@@ -168,6 +168,10 @@ export default function AppActivationPage() {
   const [ack, setAck] = useState(false);
   const [sending, setSending] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const activationIdentifierRef = useRef<HTMLInputElement>(null);
+  const activationPasswordRef = useRef<HTMLInputElement>(null);
+  const reviewFooterRef = useRef<HTMLDivElement>(null);
   const [purchaseId,setPurchaseId]=useState("");
   const [pixOrder,setPixOrder]=useState<PixOrder|null>(null);
   const [cancelMessage,setCancelMessage]=useState("");
@@ -176,9 +180,13 @@ export default function AppActivationPage() {
   useEffect(() => {
     setAppPassword("");
     setShowPassword(false);
+    setReviewError("");
   }, [selected?.id, orderId]);
+  useEffect(() => {
+    if (reviewing && !pixOrder) reviewFooterRef.current?.scrollIntoView({block:"end", behavior:"smooth"});
+  }, [reviewing, orderId]);
   function closeActivation() {
-    setAppPassword("");setShowPassword(false);setSelected(null);setReviewing(false);
+    setAppPassword("");setShowPassword(false);setSelected(null);setReviewing(false);setReviewError("");setAck(false);
   }
   const {data: livePixStatus, isFetching: checkingPix, isError: pixPollingError, refetch: refetchPixStatus} = useQuery({
     queryKey: ["activation-pix-auto-status", orderId],
@@ -294,8 +302,33 @@ export default function AppActivationPage() {
   const emailApp = activationIdentifierKind(selected?.id) === "email";
   const passwordOk = !emailApp || activationAppPasswordSchema.safeParse(appPassword).success;
   const validId = validActivationAccountFields(selected?.id, mac, appPassword);
-  const ready = canActivate && !!selected && validId && ack && live &&
+  const ready = canActivate && !!selected && reviewing && validId && ack && live &&
     Number(selected.priceCents) > 0;
+  function reviewActivationData() {
+    if (!selected || sending || pixOrder) return;
+    // Browser autofill may populate the input without updating React state yet.
+    const identifier = normalizeActivationIdentifier(selected.id, activationIdentifierRef.current?.value ?? mac);
+    const password = emailApp ? (activationPasswordRef.current?.value ?? appPassword) : "";
+    if (!identifier) {
+      setReviewError(emailApp ? "Informe um e-mail válido cadastrado no Clouddy." : "Informe o MAC válido exibido no aplicativo.");
+      activationIdentifierRef.current?.focus();
+      return;
+    }
+    if (emailApp && !activationAppPasswordSchema.safeParse(password).success) {
+      setReviewError("Informe a senha da conta Clouddy: de 1 a 64 caracteres, sem caracteres de controle.");
+      activationPasswordRef.current?.focus();
+      return;
+    }
+    if (!validActivationAccountFields(selected.id, identifier, password)) {
+      setReviewError("Confira os dados do aplicativo antes de continuar.");
+      return;
+    }
+    setMac(identifier);
+    setAppPassword(password);
+    setAck(false);
+    setReviewError("");
+    setReviewing(true);
+  }
   async function submit(method:"pix"|"wallet"="pix") {
     if (!ready || sending || !selected || !canActivate || checkoutInFlight.current) return;
     if(paymentAttempt.current&&paymentAttempt.current!==method){toast.warning("Confira o pedido anterior antes de trocar a forma de pagamento.");return}
@@ -324,7 +357,7 @@ export default function AppActivationPage() {
     if(!pixOrder.cancelPending&&!window.confirm("Cancelar este Pix? Só poderá pagar com saldo após confirmar que o Pix não foi pago. Nenhuma cobrança será feita agora."))return;
     checkoutInFlight.current=true;setSending(true);
     try{const result=await edge<{cancelled:boolean;checking?:boolean;retryAfterSeconds?:number}>("/v1/pix/cancel-unpaid",{method:"POST",body:JSON.stringify({orderId:pixOrder.orderId,confirmed:true})},PAYMENTS_API);
-      if(result.cancelled){setPixOrder(null);setPurchaseId("");paymentAttempt.current=null;setCancelMessage("");setReviewing(true);toast.success("Pix cancelado. Confira os dados e escolha pagar com saldo.");}
+      if(result.cancelled){setPixOrder(null);setPurchaseId("");paymentAttempt.current=null;setCancelMessage("");setReviewing(!emailApp);if(emailApp)setAck(false);toast.success(emailApp?"Pix cancelado. Informe novamente a senha da conta Clouddy para escolher outro pagamento.":"Pix cancelado. Confira os dados e escolha pagar com saldo.");}
       else {setPixOrder(current=>current?{...current,cancelPending:true,pix:null,qrImage:null}:current);setCancelMessage("Pix desativado; conferência financeira em andamento. Confira novamente em "+Math.max(1,Math.ceil((result.retryAfterSeconds??120)/60))+" min.");}
     }catch(e){toast.error(e instanceof Error?e.message:"Não foi possível confirmar o cancelamento.");void refetchPixStatus();}
     finally{checkoutInFlight.current=false;setSending(false);void cache.invalidateQueries({queryKey:["activation-pix-orders"]});void cache.invalidateQueries({queryKey:["activation-wallet",user.id]});}
@@ -478,10 +511,10 @@ export default function AppActivationPage() {
         <div className="mt-5 space-y-2">
           {emailApp ? <>
             <label htmlFor="activation-mac" className="text-xs font-bold uppercase tracking-wider">E-mail cadastrado no Clouddy</label>
-            <Input id="activation-mac" type="email" inputMode="email" placeholder="E-mail da conta Clouddy" required={!pixOrder} aria-required={!pixOrder} autoComplete="off" autoCapitalize="none" spellCheck={false} className="h-12 text-base" value={mac} disabled={!!pixOrder} onChange={e => { setMac(e.target.value.trim().toLowerCase().slice(0,254)); setReviewing(false); }}/>
+            <Input ref={activationIdentifierRef} id="activation-mac" type="email" inputMode="email" placeholder="E-mail da conta Clouddy" required={!pixOrder} aria-required={!pixOrder} autoComplete="off" autoCapitalize="none" spellCheck={false} className="h-12 text-base" value={mac} disabled={!!pixOrder} onChange={e => { setMac(e.target.value.trim().toLowerCase().slice(0,254)); setReviewing(false); setAck(false); setReviewError(""); }}/>
             <label htmlFor="activation-app-password" className="block pt-3 text-xs font-bold uppercase tracking-wider">Senha da conta Clouddy</label>
             <div className="flex gap-2">
-              <Input id="activation-app-password" type={showPassword ? "text" : "password"} placeholder="Senha da conta Clouddy" required={!pixOrder} aria-required={!pixOrder} aria-describedby="clouddy-password-help clouddy-password-status" aria-invalid={!pixOrder && !passwordOk} autoComplete="off" autoCapitalize="none" spellCheck={false} className="h-12 min-w-0 flex-1 text-base" value={appPassword} disabled={!!pixOrder} onChange={e => { setAppPassword(e.target.value); setReviewing(false); }}/>
+              <Input ref={activationPasswordRef} id="activation-app-password" type={showPassword ? "text" : "password"} placeholder="Senha da conta Clouddy" required={!pixOrder} aria-required={!pixOrder} aria-describedby="clouddy-password-help clouddy-password-status" aria-invalid={!pixOrder && !passwordOk} autoComplete="off" autoCapitalize="none" spellCheck={false} className="h-12 min-w-0 flex-1 text-base" value={appPassword} disabled={!!pixOrder} onChange={e => { setAppPassword(e.target.value); setReviewing(false); setAck(false); setReviewError(""); }}/>
               <Button type="button" variant="outline" className="h-12 shrink-0" disabled={!!pixOrder} aria-controls="activation-app-password" aria-label={showPassword ? "Ocultar senha da conta Clouddy" : "Mostrar senha da conta Clouddy"} onClick={() => setShowPassword(v => !v)}>{showPassword ? "Ocultar" : "Mostrar"}</Button>
             </div>
             <p id="clouddy-password-help" className="text-xs font-semibold text-amber-500">Não use a senha da sua conta Google/Gmail; informe a senha da conta do aplicativo Clouddy.</p>
@@ -490,8 +523,8 @@ export default function AppActivationPage() {
             <p id="clouddy-password-status" role="status" className="text-xs text-amber-500">{pixOrder ? "Pedido existente: não é necessário informar a senha novamente para acompanhar o Pix." : !passwordOk ? (appPassword.length === 0 ? "Informe também a senha da conta Clouddy para revisar os dados e escolher o pagamento." : "Informe uma senha válida de 1 a 64 caracteres, sem caracteres de controle.") : ""}</p>
           </> : <>
             <label htmlFor="activation-mac" className="text-xs font-bold uppercase tracking-wider">MAC do dispositivo</label>
-            <Input id="activation-mac" placeholder={selected.id===IBO_PLAYER_APP_ID?"gz:a5:uz:jo:4r:6k":"AA:BB:CC:DD:EE:FF"} autoComplete="off" autoCapitalize="none" spellCheck={false} className="h-12 font-mono text-base tracking-wider" value={mac} disabled={!!pixOrder} onChange={e => { setMac(macFormat(e.target.value,selected.id)); setReviewing(false); }}/>
-            {!pixOrder&&<MacPhotoButton key={selected.id} read={readMacPhoto} disabled={sending} onMac={value=>{const normalized=normalizeActivationIdentifier(selected.id,value);if(!normalized){toast.error("O identificador não é válido para o aplicativo selecionado.");return;}setMac(normalized);setAck(false);setReviewing(false);}}/>}
+            <Input ref={activationIdentifierRef} id="activation-mac" placeholder={selected.id===IBO_PLAYER_APP_ID?"gz:a5:uz:jo:4r:6k":"AA:BB:CC:DD:EE:FF"} autoComplete="off" autoCapitalize="none" spellCheck={false} className="h-12 font-mono text-base tracking-wider" value={mac} disabled={!!pixOrder} onChange={e => { setMac(macFormat(e.target.value,selected.id)); setReviewing(false); setAck(false); setReviewError(""); }}/>
+            {!pixOrder&&<MacPhotoButton key={selected.id} read={readMacPhoto} disabled={sending} onMac={value=>{const normalized=normalizeActivationIdentifier(selected.id,value);if(!normalized){toast.error("O identificador não é válido para o aplicativo selecionado.");return;}setMac(normalized);setAck(false);setReviewing(false);setReviewError("");}}/>}
             <p className="text-xs text-muted-foreground">Informe somente o MAC exibido no aplicativo. Não é necessária Device KEY.</p>
           </>}
         </div>
@@ -499,10 +532,7 @@ export default function AppActivationPage() {
           <p className="flex items-center gap-2 font-bold text-amber-500"><AlertTriangle size={17}/> Atenção: confira os dados</p>
           <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">Confira cuidadosamente o aplicativo e cada caractere do {emailApp ? "e-mail cadastrado no Clouddy" : "MAC"}. Não envie informações incorretas.</p>
         </div>
-        <label className="mt-5 flex cursor-pointer items-start gap-3 text-sm">
-          <input type="checkbox" checked={ack} disabled={!!pixOrder} onChange={e => setAck(e.target.checked)} className="mt-1 h-4 w-4 accent-blue-500"/>
-          <span>Conferi o {emailApp ? "e-mail e a senha da conta Clouddy" : "MAC"} e o aplicativo e estou ciente de que <strong>o saldo é devolvido uma única vez por pedido pago com carteira se o fornecedor confirmar dados incorretos</strong>. Pagamentos via Pix direto não têm devolução automática.</span>
-        </label>
+
         {pixOrder && <div className="mt-5 space-y-3 rounded-2xl border border-blue-400/25 bg-blue-500/5 p-4">
           <p className="text-sm font-bold">Seu pedido — {statusLabel(pixOrder.status)}</p>
           <PixLiveProgress order={pixOrder} refreshing={checkingPix} hasError={pixPollingError}/>
@@ -530,9 +560,17 @@ export default function AppActivationPage() {
           <p className="font-bold">Última conferência</p><p className="mt-1">App: {selected.name}</p><p>{emailApp ? "E-mail cadastrado no Clouddy" : "MAC"}: <span className="font-mono font-bold">{mac}</span></p><p>Preço: {money(selected.priceCents)}</p>
           {!live && <p className="mt-2 font-semibold text-amber-500">Somente conferência: nenhum Pix será gerado e nenhuma ativação será enviada.</p>}
         </div>}
-        <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+        {reviewing && !pixOrder && <div className="mt-4 rounded-xl border border-blue-400/30 p-3">
+          <label className="flex cursor-pointer items-start gap-3 text-sm">
+            <input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-blue-500"/>
+            <span>Conferi o {emailApp ? "e-mail e a senha da conta Clouddy" : "MAC"} e o aplicativo e estou ciente de que <strong>o saldo é devolvido uma única vez por pedido pago com carteira se o fornecedor confirmar dados incorretos</strong>. Pagamentos via Pix direto não têm devolução automática.</span>
+          </label>
+          {!ack && <p className="mt-2 text-xs font-semibold text-amber-500">Marque a confirmação acima para liberar o pagamento.</p>}
+        </div>}
+        {reviewError && !pixOrder && <p role="alert" className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm font-medium text-amber-500">{reviewError}</p>}
+        <div ref={reviewFooterRef} className="mt-6 flex flex-col gap-2 sm:flex-row">
           <Button variant="outline" onClick={closeActivation} disabled={sending} className="rounded-xl sm:flex-1">{pixOrder?"Fechar":"Cancelar"}</Button>
-          {pixOrder?null:!reviewing ? <Button disabled={!validId || !ack} className="gap-2 rounded-xl sm:flex-1" onClick={() => setReviewing(true)}><ShieldCheck size={16}/> Revisar dados</Button> :
+          {pixOrder?null:!reviewing ? <Button type="button" disabled={sending} className="gap-2 rounded-xl sm:flex-1" onClick={reviewActivationData}><ShieldCheck size={16}/> Revisar dados</Button> :
           <div className="flex flex-1 flex-col gap-2">{wallet?.enabled&&access?.kind==="paid"&&!walletQuery.isError&&<><div className="rounded-lg border p-2 text-xs">Saldo disponível: <strong>{walletMoney(wallet.balanceCents)}</strong></div>{!wallet.held&&wallet.balanceCents>=Number(selected.priceCents)?<Button disabled={!ready||sending||paymentAttempt.current==="pix"} onClick={()=>void submit("wallet")} className="gap-2 rounded-xl"><CreditCard size={16}/> Pagar com saldo</Button>:<Button variant="outline" disabled={sending||wallet.held||!!paymentAttempt.current} onClick={()=>{closeActivation();setWalletOpen(true)}}>Adicionar saldo</Button>}</>}<Button variant={wallet?.enabled?"outline":"default"} disabled={!ready||sending||paymentAttempt.current==="wallet"} onClick={()=>void submit("pix")} className="gap-2 rounded-xl"><CreditCard size={16}/>{!live?"Pix ainda indisponível":sending?"Processando...":"Pagar via Pix"}</Button></div>}
         </div>
       </Card>
