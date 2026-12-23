@@ -402,17 +402,25 @@ async function publicCommerceReady(env) {
   if(!env.APP_DB||!env.PAYMENTS_DB||!env.ATIVEAPP_API_KEY)return false;
   const site=await getConfig(env.APP_DB);
   if(!site.live_activations_enabled||!site.sale_prices_approved)return false;
+  return activationPaymentsReady(env);
+}
+// Match the activation-only MP override. A stale probe must not open checkout.
+async function activationPaymentsReady(env) {
+  if(!env.PAYMENTS_DB)return false;
   const r=await env.PAYMENTS_DB.prepare(
-    "SELECT key,value FROM merchant_config WHERE key IN ("+
+    "SELECT key,value,updated_at_ms FROM merchant_config WHERE key IN ("+
     "'merchant_authorized','merchant_verified','payment_creation_enabled',"+
     "'activation_auto_delivery_enabled','environment','provider_key_env_detected',"+
-    "'provider_account_http_status','provider_webhook_enabled')"
+    "'merchant_fingerprint','activation_mp_health')"
   ).all();
-  const m=Object.fromEntries((r.results||[]).map(x=>[x.key,x.value]));
+  const rows=r.results||[];
+  const m=Object.fromEntries(rows.map(x=>[x.key,x.value]));
+  const health=rows.find(x=>x.key==="activation_mp_health");
   return m.merchant_authorized==="true"&&m.merchant_verified==="true"&&
     m.payment_creation_enabled==="true"&&m.activation_auto_delivery_enabled==="true"&&
-    m.environment===m.provider_key_env_detected&&
-    m.provider_account_http_status==="200"&&m.provider_webhook_enabled==="true";
+    m.environment==="production"&&m.environment===m.provider_key_env_detected&&
+    /^[0-9a-f]{24}$/.test(m.merchant_fingerprint||"")&&
+    health?.value==="ok"&&Date.now()-Number(health.updated_at_ms)<=360000;
 }
 async function verifyAdminRole(request, userId) {
   const bearer = request.headers.get("authorization") || "";
@@ -604,21 +612,7 @@ export default {
         return respond({error:"not_found"},404,origin);
       }
       const settings = await getConfig(env.APP_DB);
-      let financialEnabled=false;
-      if(env.PAYMENTS_DB){
-        const financial=await env.PAYMENTS_DB.prepare(
-          "SELECT key,value FROM merchant_config WHERE key IN ("+
-          "'merchant_authorized','merchant_verified','payment_creation_enabled',"+
-          "'activation_auto_delivery_enabled','environment','provider_key_env_detected',"+
-          "'provider_account_http_status','provider_webhook_enabled','pix_canary_enabled',"+
-          "'merchant_fingerprint')"
-        ).all();
-        const cfg=Object.fromEntries((financial.results||[]).map(x=>[x.key,x.value]));
-        financialEnabled=cfg.merchant_authorized==="true"&&cfg.merchant_verified==="true"&&
-          cfg.payment_creation_enabled==="true"&&cfg.activation_auto_delivery_enabled==="true"&&
-          cfg.environment===cfg.provider_key_env_detected&&
-          cfg.provider_account_http_status==="200"&&cfg.provider_webhook_enabled==="true";
-      }
+      const financialEnabled=await activationPaymentsReady(env);
       const liveForEveryone=settings.live_activations_enabled === true &&
         settings.sale_prices_approved === true && !!env.ATIVEAPP_API_KEY && financialEnabled;
       let canaryReady=false;
