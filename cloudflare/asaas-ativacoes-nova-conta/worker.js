@@ -389,17 +389,7 @@ async function activationsPaused(env){
   const r=await env.APP_DB?.prepare("SELECT value FROM activation_config WHERE key='live_activations_enabled'").first().catch(()=>null);
   return r?.value!=="true";
 }
-// Temporary override for direct app activation Pix only. Other products keep activeProvider.
-const ACTIVATION_MP_ONLY=true;
-async function probeActivationMp(env){
-  if(!ACTIVATION_MP_ONLY)return;
-  const now=Date.now();
-  const cached=await env.NEW_ASAAS_DB.prepare("SELECT value,updated_at_ms FROM merchant_config WHERE key='activation_mp_health'").first();
-  if(cached?.value==="ok" && now-Number(cached.updated_at_ms)<240000)return;
-  const ok=await mpPing(env);
-  await env.NEW_ASAAS_DB.prepare("INSERT INTO merchant_config(key,value,updated_at_ms) VALUES('activation_mp_health',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at_ms=excluded.updated_at_ms").bind(ok?"ok":"unreachable",now).run();
-}
-async function merchantReady(env,adminCanary=false,activationMp=false){
+async function merchantReady(env,adminCanary=false){
   if(!env.NEW_ASAAS_DB||!env.APP_DB||!env.ASAAS_ATIVACOES_NOVA_API_KEY||
      !env.ACTIVATION_SERVICE)return false;
   const r=await env.NEW_ASAAS_DB.prepare(
@@ -413,14 +403,7 @@ async function merchantReady(env,adminCanary=false,activationMp=false){
     flags.provider_account_http_status==="200"&&flags.provider_webhook_url_present==="true"&&
     flags.provider_webhook_enabled==="true"&&
     !!flags.merchant_fingerprint&&flags.merchant_fingerprint!=="unverified";
-  if(activationMp){
-    if(flags.environment!=="production"||flags.provider_key_env_detected!==flags.environment||
-       !/^[0-9a-f]{24}$/.test(flags.merchant_fingerprint||""))return false;
-    const cached=await env.NEW_ASAAS_DB.prepare("SELECT value,updated_at_ms FROM merchant_config WHERE key='activation_mp_health'").first();
-    if(cached?.value!=="ok"||Date.now()-Number(cached.updated_at_ms)>360000){
-      if(!await mpPing(env))return false;
-    }
-  }else if(!gatewayHealthy)return false;
+  if(!gatewayHealthy)return false;
   // The admin-only canary permits testing the new Pix flow before activating
   // paid checkout for all customers. It still uses a REAL production merchant:
   // the admin must enter their own valid payment details.
@@ -437,7 +420,7 @@ function dueDate(){
   return part("year")+"-"+part("month")+"-"+part("day");
 }
 async function createCheckout(env,userId,input,adminCanary=false,trial=null,giftExpiresAt=0){
-  if(!await merchantReady(env,adminCanary,ACTIVATION_MP_ONLY))return{status:503,body:{error:"checkout_indisponivel",charged:false}};
+  if(!await merchantReady(env,adminCanary))return{status:503,body:{error:"checkout_indisponivel",charged:false}};
   if(!adminCanary&&await activationsPaused(env))return{status:503,body:{error:ACTIVATION_MAINTENANCE,charged:false}};
   const appId=typeof input?.appId==="string"&&/^[A-Za-z0-9_-]{5,90}$/.test(input.appId)?
     input.appId:null;
@@ -484,7 +467,7 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null,gift
   // Only use a registered ACTIVE key belonging to this authenticated merchant.
   let activePixKey;
   try{
-    const keys=await (ACTIVATION_MP_ONLY?mpPaymentCall:paymentCall)(env,"/pix/addressKeys?status=ACTIVE&limit=100");
+    const keys=await paymentCall(env,"/pix/addressKeys?status=ACTIVE&limit=100");
     const items=Array.isArray(keys?.data)?keys.data:[];
     const selected=items.find(x=>x?.status==="ACTIVE"&&typeof(x.key||x.addressKey)==="string"&&String(x.key||x.addressKey).length>=5);
     activePixKey=selected?.key||selected?.addressKey;
@@ -521,7 +504,7 @@ async function createCheckout(env,userId,input,adminCanary=false,trial=null,gift
   try{
     await db.prepare("UPDATE pix_orders SET status='creating_payment',updated_at_ms=? WHERE order_id=? AND status='prepared'")
       .bind(Date.now(),orderId).run();
-    const qr=await (ACTIVATION_MP_ONLY?mpPaymentCall:paymentCall)(env,"/pix/qrCodes/static",{method:"POST",body:{
+    const qr=await paymentCall(env,"/pix/qrCodes/static",{method:"POST",body:{
       addressKey:activePixKey,description:"Ativação",
       value:app.cents/100,format:"ALL",expirationSeconds:1800,allowsMultiplePayments:false,
       externalReference:orderId
@@ -703,7 +686,6 @@ export default {
       ctx.waitUntil(resumeVerifiedPendingActivations(env).catch(()=>{}));
       ctx.waitUntil(annualScheduled(env,ctx,annualDependencies(env)).catch(()=>{}));
       ctx.waitUntil(walletScheduled(env,ctx,walletDependencies(env)).catch(()=>{}));
-      ctx.waitUntil(probeActivationMp(env).catch(()=>{}));
       ctx.waitUntil(reconcileMpActivations(env).catch(()=>{}));
     }
     else ctx.waitUntil(probeProviderReadOnly(env).catch(()=>{}));
@@ -853,11 +835,11 @@ export default {
       }
       if(request.method==="GET"&&url.pathname==="/v1/pix/ready"){
         const admin=await isAuthorizedAdmin(request,userId);
-        return checkoutReply({ready:await merchantReady(env,admin,ACTIVATION_MP_ONLY),canary:admin},200,origin);
+        return checkoutReply({ready:await merchantReady(env,admin),canary:admin},200,origin);
       }
       if(request.method==="POST"&&url.pathname==="/v1/pix/cancel-unpaid"){
         const data=await request.json().catch(()=>null);
-        const result=await cancelStaticPix(env,userId,data,{uuid,merchantReady:()=>merchantReady(env,false,ACTIVATION_MP_ONLY),environment:()=>asaasHost(env)?.includes("sandbox")?"sandbox":"production",paymentCall:(path,options)=>paymentCall(env,path,options)});
+        const result=await cancelStaticPix(env,userId,data,{uuid,merchantReady:()=>merchantReady(env,false),environment:()=>asaasHost(env)?.includes("sandbox")?"sandbox":"production",paymentCall:(path,options)=>paymentCall(env,path,options)});
         return checkoutReply(result.body,result.status,origin);
       }
       if(request.method==="POST"&&url.pathname==="/v1/pix/create"){
