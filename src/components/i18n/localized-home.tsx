@@ -338,7 +338,7 @@ export function LocalizedHome({ locale }: { locale: "es" | "en" }) {
           </p>
           <div className="mt-4 flex items-end gap-2">
             <span className="text-xl font-semibold">R$</span>
-            <span className="text-6xl font-black tabular-nums tracking-tight sm:text-7xl">25</span>
+            <span className="text-6xl font-black tabular-nums tracking-tight sm:text-7xl">15</span>
             <span className="mb-2 text-2xl font-bold">,00</span>
             <span className="mb-2 text-sm font-semibold text-slate-300">{t.pricingPeriod}</span>
           </div>

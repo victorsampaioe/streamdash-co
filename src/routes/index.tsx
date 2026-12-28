@@ -167,8 +167,8 @@ function Landing() {
         <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 sm:px-6 lg:grid-cols-[1fr_0.9fr]">
           <div>
             <span className="inline-flex rounded-full border border-cyan-400/30 bg-cyan-500/10 px-4 py-1.5 text-xs font-black uppercase tracking-wider text-cyan-200">Plano mensal Stream Monitor</span>
-            <h2 id="plano-mensal-title" className="mt-5 text-3xl font-black tracking-tight sm:text-4xl">Seu primeiro mês por apenas R$ 15,00.</h2>
-            <p className="mt-4 max-w-xl text-base leading-7 text-slate-300">Faça seu primeiro cadastro e aproveite a oferta de boas-vindas no plano mensal. Ativações de aplicativos, vitrines e monitoramento em uma única plataforma.</p>
+            <h2 id="plano-mensal-title" className="mt-5 text-3xl font-black tracking-tight sm:text-4xl">Sua assinatura por apenas R$ 15,00 por mês.</h2>
+            <p className="mt-4 max-w-xl text-base leading-7 text-slate-300">O novo preço fixo vale para todos os clientes, inclusive nas renovações. Ativações de aplicativos, vitrines e monitoramento em uma única plataforma.</p>
             <div className="mt-6 grid gap-3 text-sm text-slate-200 sm:grid-cols-2">
               {["Monitoramento DNS e disponibilidade","Alertas automáticos no Telegram","Histórico de incidentes e diagnósticos","Painel leve para revendedores"].map(item=>
                 <p key={item} className="flex items-center gap-2"><CheckCircle2 size={17} className="shrink-0 text-cyan-400"/>{item}</p>
@@ -176,21 +176,20 @@ function Landing() {
             </div>
           </div>
           <div className="rounded-[28px] border border-blue-400/40 bg-[#061225] p-6 shadow-[0_22px_65px_rgba(25,90,220,.26)] sm:p-8">
-            <p className="text-xs font-bold uppercase tracking-[.18em] text-blue-200">Oferta de boas-vindas · primeiro mês</p>
-            <div className="mt-4 flex flex-wrap items-center gap-3"><span className="text-lg font-semibold text-slate-400 line-through">R$ 25,00</span><span className="rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-black text-emerald-300">40% OFF</span></div>
+            <p className="text-xs font-bold uppercase tracking-[.18em] text-blue-200">Mensalidade com preço fixo</p>
             <div className="mt-2 flex items-end gap-2">
               <span className="text-xl font-semibold text-white">R$</span>
               <span className="text-6xl font-black tabular-nums tracking-tight text-white sm:text-7xl">{FIRST_MONTH_OFFER.priceCents / 100}</span>
               <span className="mb-2 text-2xl font-bold text-white">,00</span>
-              <span className="mb-2 text-sm font-semibold text-slate-300">no primeiro mês</span>
+              <span className="mb-2 text-sm font-semibold text-slate-300">por mês</span>
             </div>
-            <p className="mt-3 text-sm text-slate-300">Primeiros 30 dias por R$ 15,00. Depois, R$ 25,00/mês. Oferta para novos cadastros elegíveis, sem assinatura paga anterior.</p>
+            <p className="mt-3 text-sm text-slate-300">R$ 15,00 a cada 30 dias, tanto na primeira assinatura quanto nas renovações.</p>
             <Link to="/auth" search={{tab:"signup"}} className="mt-7 block">
               <Button size="lg" className="min-h-14 w-full rounded-2xl bg-blue-500 px-4 text-sm font-extrabold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-400 sm:text-lg">
-                Cadastre-se · primeiro mês R$ 15 <ArrowRight size={20} className="ml-2"/>
+                Cadastre-se · R$ 15/mês <ArrowRight size={20} className="ml-2"/>
               </Button>
             </Link>
-            <p className="mt-3 text-center text-xs leading-5 text-slate-400">A elegibilidade e o valor final são confirmados no painel antes do pagamento.</p>
+            <p className="mt-3 text-center text-xs leading-5 text-slate-400">Confira o valor no painel antes do pagamento.</p>
           </div>
         </div>
       </section>
@@ -259,7 +258,7 @@ function Landing() {
               <span className="mt-2 block bg-gradient-to-r from-blue-400 via-blue-500 to-cyan-300 bg-clip-text text-transparent">Descubra antes que seus clientes reclamem.</span>
             </h2>
             <p className="mt-6 max-w-xl text-[15px] leading-7 text-muted-foreground sm:text-lg sm:leading-8">
-              Monitore DNS, disponibilidade e latência dos seus servidores. Receba alertas no Telegram quando uma falha for confirmada — tudo em um painel criado para revendedores, com primeiro mês por R$ 15 para novos assinantes elegíveis e R$ 25/mês nas renovações.
+              Monitore DNS, disponibilidade e latência dos seus servidores. Receba alertas no Telegram quando uma falha for confirmada — tudo em um painel criado para revendedores, por R$ 15/mês para clientes novos e antigos.
             </p>
             <div className="sm-hero-actions mt-8 grid gap-3 sm:flex sm:flex-wrap">
               <Link to="/auth" search={{tab:"signup"}} className="block">
@@ -363,8 +362,8 @@ function Landing() {
           <FaqItem question="Como funciona o monitoramento IPTV?" answer="O sistema verifica a disponibilidade da API, status de fluxos e gera um Health Score exclusivo de 0 a 100%, alertando sobre qualquer instabilidade detectada." />
           <FaqItem question="Recebo alertas no Telegram?" answer="Sim! O Stream Monitor envia notificações em tempo real no Telegram, ajudando você a identificar problemas e organizar a resposta da sua operação." />
           <FaqItem question="Posso usar para revenda?" answer="Sim, oferecemos um sistema completo para revendedores gerenciarem suas próprias redes de monitoramento com autonomia e lucratividade." />
-          <FaqItem question="Quanto custa o plano mensal?" answer="O primeiro mês custa R$ 15 para novos cadastros elegíveis sem assinatura paga anterior. Depois, o plano mensal custa R$ 25 por 30 dias. Consulte sua elegibilidade no painel." />
-          <FaqItem question="Como contratar?" answer="Crie sua conta gratuitamente, acesse Minha Assinatura e escolha o plano mensal ou outra opção disponível no painel. A oferta do primeiro mês aparece para contas elegíveis." />
+          <FaqItem question="Quanto custa o plano mensal?" answer="O plano mensal custa R$ 15,00 por 30 dias, para novos clientes e renovações." />
+          <FaqItem question="Como contratar?" answer="Crie sua conta gratuitamente, acesse Minha Assinatura e escolha o plano mensal ou outra opção disponível no painel." />
         </div>
       </section>
 

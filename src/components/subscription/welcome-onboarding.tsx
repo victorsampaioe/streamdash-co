@@ -67,7 +67,7 @@ export function WelcomeOnboarding() {
           <div className="text-xs font-bold uppercase tracking-wide text-indigo-400">Mais uma forma de começar</div>
           <h2 className="mt-2 text-lg font-black">Prefere revender Stream Monitor?</h2>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            Além do plano de R$ 25 por mês, você pode começar sua revenda com
+            Além do plano de R$ 15 por mês, você pode começar sua revenda com
             <strong className="text-foreground"> 10 créditos por R$ 60</strong>.
             Cada crédito libera um mês de acesso para um cliente.
             Você define o preço dos planos que vende.

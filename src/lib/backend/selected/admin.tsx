@@ -1098,7 +1098,7 @@ function TelegramBroadcastCard() {
   const [galleryNames,setGalleryNames]=useState<string[]>([]);
   const [galleryError,setGalleryError]=useState("");
   const [galleryLoading,setGalleryLoading]=useState(false);
-  const PROMO_MSG = "🔥 <b>UMA HOJE PROMOÇÃO PARA HOJE MEUS REVENDA ADMIN</b>\n\nValor de <b>R$ 35,00</b> por apenas <b>R$ 25,00</b> válido só hoje!\n\n👉 Assine agora pelo PIX: https://streammonitor.site/app/subscription";
+  const PROMO_MSG = "🚀 <b>NOVIDADE — STREAM MONITOR</b>\n\nPreço fixo da assinatura mensal: <b>R$ 15,00</b> para todos, inclusive renovações.\n\n👉 Assine agora pelo PIX: https://streammonitor.site/app/subscription";
   const send = useServerFn(broadcastTelegram);
   const sendFootballLaunch=useServerFn(broadcastVitrineFootballLaunch);
   const mut = useMutation({
@@ -1143,7 +1143,7 @@ function TelegramBroadcastCard() {
       <Textarea rows={4} value={message} onChange={(e) => setMessage(e.target.value)} />
       <div className="flex justify-end gap-2 flex-wrap">
         <Button variant="outline" onClick={() => setMessage(PROMO_MSG)}>
-          🔥 Mensagem Promoção Mensal R$25
+          📢 Mensagem novo preço mensal R$15
         </Button>
         <Button onClick={() => mut.mutate(message)} disabled={mut.isPending || !message.trim()}>
           <Send className="h-4 w-4 mr-2" />

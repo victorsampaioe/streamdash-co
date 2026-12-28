@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { PLANS, effectivePriceCents } from "./payments";
 import { FIRST_MONTH_OFFER, isFirstMonthEligibleFromPayments, isNewSignup, parseDbTimestamp } from "./first-month-offer";
 
 describe("first month offer", () => {
-  it("costs R$ 15 and returns to R$ 25", () => {
+  it("costs R$ 15 for new and returning customers", () => {
     expect(FIRST_MONTH_OFFER.priceCents).toBe(1500);
-    expect(FIRST_MONTH_OFFER.regularCents).toBe(2500);
+    expect(FIRST_MONTH_OFFER.regularCents).toBe(1500);
+    const monthly = PLANS.find(p => p.id === "monthly")!;
+    expect(effectivePriceCents(monthly)).toBe(1500);
+    expect(effectivePriceCents(monthly, Date.parse("2027-06-01"))).toBe(1500);
   });
 
   it("only counts accounts created since the launch", () => {

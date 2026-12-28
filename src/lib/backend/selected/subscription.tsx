@@ -137,7 +137,7 @@ export default function SubscriptionPage() {
             <div>
               <div className="mb-2 text-xs font-bold uppercase tracking-wider text-blue-400">Quero monitorar meus servidores</div>
               <h2 className="text-xl font-extrabold">Plano mensal</h2>
-              <p className="mt-2 text-3xl font-black">{formatBRL(2500)} <span className="text-sm font-normal text-muted-foreground">/ 30 dias</span></p>
+              <p className="mt-2 text-3xl font-black">{formatBRL(PLANS.find(p => p.id === "monthly")!.priceCents)} <span className="text-sm font-normal text-muted-foreground">/ 30 dias</span></p>
               <p className="mt-3 text-sm leading-6 text-muted-foreground">DNS, HTTP, SSL, histórico de incidentes, alertas pelo Telegram e acesso às ferramentas disponíveis no plano.</p>
             </div>
             <Button className="mt-5 w-full" onClick={()=>handleRenew("monthly")} disabled={loading}>
@@ -229,7 +229,7 @@ export default function SubscriptionPage() {
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {useAdminPix ? PLANS.map((plan) => {
-            const firstMonth = plan.id === "monthly" && firstMonthOffer?.eligible === true;
+            const firstMonth = plan.id === "monthly" && firstMonthOffer?.eligible === true && firstMonthOffer.priceCents < plan.priceCents;
             const isPromo = firstMonth || (plan.id === "monthly" ? isMonthlyPromoActive() : plan.id === "yearly" ? !!annualPromo : plan.id === "quarterly" ? isChristmasQuarterlyPromoActive() : false);
             const promoLabel = firstMonth ? "🎁 Primeiro mês" : plan.id === "quarterly" ? "🎄 Natal até 15/12" : plan.id === "yearly" ? "🎄 Oferta de Natal" : "🔥 Só hoje";
             const price = firstMonth ? firstMonthOffer!.priceCents : plan.id === "yearly" && annualPromo ? annualPromo.priceCents : effectivePriceCents(plan);
@@ -252,7 +252,7 @@ export default function SubscriptionPage() {
                 )}
                 <ul className="space-y-1.5 text-sm text-muted-foreground">
                   {plan.perks.map((p) => (
-                    <li key={p} className="flex items-center gap-2"><CheckCircle2 className="h-3.5 w-3.5 text-success" />{plan.id === "quarterly" && isPromo && p.startsWith("Economia") ? "Economia de R$ 25 em relação a três mensalidades" : p}</li>
+                    <li key={p} className="flex items-center gap-2"><CheckCircle2 className="h-3.5 w-3.5 text-success" />{p}</li>
                   ))}
                 </ul>
                 <Button className="w-full" onClick={() => handleRenew(plan.id)}>

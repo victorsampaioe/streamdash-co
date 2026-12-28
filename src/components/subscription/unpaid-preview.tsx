@@ -40,7 +40,7 @@ export function UnpaidPreview(){
     <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-300"><Eye size={16}/> Modo demonstração</p>
     <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">Conheça o Stream Monitor na prática</h1>
     <p className="max-w-xl text-sm text-blue-100 sm:text-base">Ative aplicativos, crie artes para seus clientes e acompanhe seus servidores em um só lugar.</p>
-    <div className="flex flex-wrap gap-3 pt-2"><a href="#ativacao-demo" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-300"><Smartphone size={17}/> Testar ativação</a><Subscribe label="Já quero assinar · R$ 25/mês"/></div>
+    <div className="flex flex-wrap gap-3 pt-2"><a href="#ativacao-demo" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-300"><Smartphone size={17}/> Testar ativação</a><Subscribe label="Já quero assinar · R$ 15/mês"/></div>
    </div>
   </header>
   <section id="ativacao-demo" className="scroll-mt-8 space-y-4 rounded-2xl border border-sky-500/25 bg-card/60 p-4 sm:p-6">
@@ -61,7 +61,7 @@ export function UnpaidPreview(){
    <p className="text-xs text-muted-foreground">Assinantes ativos podem cadastrar seus próprios DNS e acompanhar as verificações automáticas minuto a minuto.</p>
   </section>
   <footer className="rounded-2xl border border-sky-400/30 bg-gradient-to-br from-blue-500/15 to-card p-6 text-center sm:p-9">
-   <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-400"/><h2 className="mt-2 text-2xl font-black">Comece agora</h2><p className="mt-2 text-sm text-muted-foreground">Ative todas as ferramentas do Stream Monitor.</p><p className="my-4 text-4xl font-black">R$ 25<span className="text-sm font-medium text-muted-foreground"> / mês</span></p><Subscribe label="Assinar e pagar por Pix"/>
+   <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-400"/><h2 className="mt-2 text-2xl font-black">Comece agora</h2><p className="mt-2 text-sm text-muted-foreground">Ative todas as ferramentas do Stream Monitor.</p><p className="my-4 text-4xl font-black">R$ 15<span className="text-sm font-medium text-muted-foreground"> / mês</span></p><Subscribe label="Assinar e pagar por Pix"/>
   </footer>
  </div>;
 }

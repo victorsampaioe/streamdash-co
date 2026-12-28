@@ -1,13 +1,15 @@
+import { MONTHLY_PRICE_CENTS } from "./payments";
+
 /**
- * Welcome offer: the first month of the monthly plan costs R$ 15 for accounts
- * created since the launch date that never paid a subscription. Every later month uses the regular price.
+ * Monthly plan costs R$ 15 for every customer, including renewals.
+ * Signup eligibility is retained only for the welcome/onboarding flow.
  * The server decides eligibility (first-month-offer.server.ts); these numbers
  * are only for display and for the server price resolver.
  */
 export const FIRST_MONTH_OFFER = {
-  priceCents: 1500,
-  regularCents: 2500,
-  /** Only accounts created from this moment on (07/12/2026, 00:00 Brasília) get the offer. */
+  priceCents: MONTHLY_PRICE_CENTS,
+  regularCents: MONTHLY_PRICE_CENTS,
+  /** Only accounts created from this moment on (07/12/2026, 00:00 Brasília) enter this welcome flow. */
   signupsFrom: "2026-12-07T03:00:00.000Z",
 } as const;
 

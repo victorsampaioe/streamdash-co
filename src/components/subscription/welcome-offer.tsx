@@ -100,7 +100,7 @@ const TOOLS = [
 
 /**
  * First screen for accounts that never paid: presents the tools and the
- * R$ 15 first month with Pix or card. The price shown here is display only;
+ * R$ 15 monthly plan with Pix or card. The price shown here is display only;
  * the server applies it (first-month-offer.server.ts). Once the payment is
  * approved the subscription becomes active and the whole panel unlocks.
  */
@@ -156,7 +156,6 @@ export function WelcomeOffer() {
   }
 
   const price = formatBRL(FIRST_MONTH_OFFER.priceCents);
-  const regular = formatBRL(FIRST_MONTH_OFFER.regularCents);
 
   return (
     <div className="mx-auto max-w-6xl space-y-10 pb-14 text-foreground" data-testid="welcome-offer">
@@ -180,7 +179,7 @@ export function WelcomeOffer() {
             <h1 className="text-3xl font-black leading-[1.08] tracking-tight sm:text-5xl">
               Conheça nossas ferramentas
               <span className="mt-1 block bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">
-                no primeiro mês por {price}.
+                por apenas {price}/mês.
               </span>
             </h1>
             <button
@@ -209,13 +208,13 @@ export function WelcomeOffer() {
           </div>
 
           <div className="rounded-3xl border border-white/15 bg-white/[.06] p-6 backdrop-blur-sm sm:p-7">
-            <p className="text-xs font-bold uppercase tracking-[.18em] text-cyan-200">Oferta de boas-vindas</p>
-            <p className="mt-3 text-sm text-slate-300">Primeiro mês</p>
+            <p className="text-xs font-bold uppercase tracking-[.18em] text-cyan-200">Plano mensal</p>
+            <p className="mt-3 text-sm text-slate-300">Preço fixo por mês</p>
             <div className="flex items-end gap-2">
               <span className="text-6xl font-black tabular-nums tracking-tight sm:text-7xl">{price}</span>
             </div>
             <p className="mt-2 text-sm text-slate-300">
-              Depois, <strong className="text-white">{regular}/mês</strong>. Você só renova se quiser.
+              O mesmo preço vale nas renovações. Você só renova se quiser.
             </p>
             <div className="mt-6 grid gap-3">
               <button
@@ -238,7 +237,7 @@ export function WelcomeOffer() {
               </button>
             </div>
             <p className="mt-4 text-center text-xs leading-5 text-slate-400">
-              Pagamento processado pelo Mercado Pago. Oferta válida no primeiro mês para quem ainda não assinou.
+              Pagamento processado pelo Mercado Pago. Preço fixo para novas assinaturas e renovações.
             </p>
           </div>
         </div>
@@ -299,7 +298,7 @@ export function WelcomeOffer() {
       {/* Tools */}
       <section aria-labelledby="welcome-tools" className="space-y-5">
         <div className="text-center">
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Tudo isso liberado no seu primeiro mês</p>
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Tudo isso liberado com sua assinatura</p>
           <h2 id="welcome-tools" className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">
             O que você ganha com o Stream Monitor
           </h2>

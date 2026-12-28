@@ -13,11 +13,13 @@ export type PlanDefinition = {
   perks: string[];
 };
 
+export const MONTHLY_PRICE_CENTS = 1500;
+
 export const PLANS: PlanDefinition[] = [
   {
     id: "monthly",
     name: "Mensal",
-    priceCents: 2500,
+    priceCents: MONTHLY_PRICE_CENTS,
     durationDays: 30,
     perks: ["Monitoramento ilimitado", "Alertas em tempo real", "Suporte por e-mail"],
   },
@@ -26,15 +28,14 @@ export const PLANS: PlanDefinition[] = [
     name: "Trimestral",
     priceCents: 6500,
     durationDays: 92,
-    perks: ["Tudo do Mensal", "Economia de ~14%", "Suporte por e-mail"],
+    perks: ["Tudo do Mensal", "Pagamento por 92 dias", "Suporte por e-mail"],
   },
   {
     id: "yearly",
     name: "Anual",
     priceCents: 22000,
     durationDays: 365,
-    highlight: true,
-    perks: ["Tudo do Mensal", "Economia de ~29%", "Suporte prioritário"],
+    perks: ["Tudo do Mensal", "Pagamento por 365 dias", "Suporte prioritário"],
   },
 ];
 
@@ -86,7 +87,7 @@ export const CREDIT_PACKS: PlanDefinition[] = [
 
 // Promoção relâmpago do plano Mensal (válida só hoje, até 23:59 no horário de Brasília).
 export const MONTHLY_PROMO = {
-  priceCents: 2500,
+  priceCents: 1500,
   endsAt: "2026-08-09T02:59:59.000Z", // 08/08/2026 23:59:59 BRT
   label: "Só hoje",
 };

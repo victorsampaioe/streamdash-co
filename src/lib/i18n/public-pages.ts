@@ -219,7 +219,7 @@ export const HOME: Record<"es" | "en", HomeCopy> = {
     heroTitle: "¿Se cayó tu servidor?",
     heroHighlight: "Entérate antes de que tus clientes reclamen.",
     heroText:
-      "Monitorea el DNS, la disponibilidad y la latencia de tus servidores. Recibe alertas en Telegram cuando se confirma una falla, todo en un panel creado para revendedores, por R$ 25 al mes.",
+      "Monitorea el DNS, la disponibilidad y la latencia de tus servidores. Recibe alertas en Telegram cuando se confirma una falla, todo en un panel creado para revendedores, por R$ 15 al mes.",
     heroCta: "Crear mi cuenta",
     heroSecondary: "Soluciones para revendedores",
     capabilities: [
@@ -277,7 +277,7 @@ export const HOME: Record<"es" | "en", HomeCopy> = {
     pricingLabel: "Acceso a la plataforma · mensual",
     pricingPeriod: "/mes",
     pricingText: "Plan mensual de 30 días. Contratación y pago desde el panel de la cuenta.",
-    pricingCta: "Regístrate por R$ 25/mes",
+    pricingCta: "Regístrate por R$ 15/mes",
     pricingNote:
       "Crea tu cuenta gratis y elige el plan mensual dentro del panel. No es una prueba gratuita automática.",
     solutionsEyebrow: "Monitoreo para tu operación",
@@ -347,7 +347,7 @@ export const HOME: Record<"es" | "en", HomeCopy> = {
       ],
       [
         "¿Cuánto cuesta el plan mensual?",
-        "El plan mensual cuesta R$ 25 por 30 días, pagado con Pix en reales. Los planes y créditos de reventa pueden tener otros precios.",
+        "El plan mensual cuesta R$ 15 por 30 días, pagado con Pix en reales. Los planes y créditos de reventa pueden tener otros precios.",
       ],
       [
         "¿Puedo contratar desde fuera de Brasil?",
@@ -369,7 +369,7 @@ export const HOME: Record<"es" | "en", HomeCopy> = {
     heroTitle: "Is your server down?",
     heroHighlight: "Find out before your customers complain.",
     heroText:
-      "Monitor the DNS, availability and latency of your servers. Get Telegram alerts when a failure is confirmed, all in a dashboard built for resellers, for R$ 25 a month.",
+      "Monitor the DNS, availability and latency of your servers. Get Telegram alerts when a failure is confirmed, all in a dashboard built for resellers, for R$ 15 a month.",
     heroCta: "Create my account",
     heroSecondary: "Solutions for resellers",
     capabilities: [
@@ -426,7 +426,7 @@ export const HOME: Record<"es" | "en", HomeCopy> = {
     pricingLabel: "Platform access · monthly",
     pricingPeriod: "/month",
     pricingText: "30-day monthly plan. Sign up and pay from your account dashboard.",
-    pricingCta: "Sign up for R$ 25/month",
+    pricingCta: "Sign up for R$ 15/month",
     pricingNote:
       "Create your account for free and choose the monthly plan inside the dashboard. This is not an automatic free trial.",
     solutionsEyebrow: "Monitoring for your operation",
@@ -496,7 +496,7 @@ export const HOME: Record<"es" | "en", HomeCopy> = {
       ],
       [
         "How much is the monthly plan?",
-        "The monthly plan costs R$ 25 for 30 days, paid with Pix in Brazilian reais. Reseller plans and credits may have different prices.",
+        "The monthly plan costs R$ 15 for 30 days, paid with Pix in Brazilian reais. Reseller plans and credits may have different prices.",
       ],
       [
         "Can I sign up from outside Brazil?",

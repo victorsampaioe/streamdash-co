@@ -8,8 +8,8 @@ export const CONVERSION_REMINDER_HOUR_MS=60*60*1000;
 export const CONVERSION_REMINDER_MESSAGES=[
   {
     title:"Sua conta está pronta para começar",
-    message:"Por R$ 25/mês, monitore DNS, HTTP e SSL dos seus servidores em um único painel. Ative por Pix quando decidir.",
-    cta:"Conhecer plano de R$ 25",
+    message:"Por R$ 15/mês, monitore DNS, HTTP e SSL dos seus servidores em um único painel. Ative por Pix quando decidir.",
+    cta:"Conhecer plano de R$ 15",
   },
   {
     title:"Descubra o problema antes dos clientes",
@@ -28,7 +28,7 @@ export const CONVERSION_REMINDER_MESSAGES=[
   },
   {
     title:"Escolha como usar o Stream Monitor",
-    message:"Você pode assinar por R$ 25/mês para monitorar seus servidores ou adquirir créditos para criar e atender seus próprios clientes. Sem promessas de lucro: o resultado depende das suas vendas.",
+    message:"Você pode assinar por R$ 15/mês para monitorar seus servidores ou adquirir créditos para criar e atender seus próprios clientes. Sem promessas de lucro: o resultado depende das suas vendas.",
     cta:"Comparar as opções",
   },
 ] as const;
