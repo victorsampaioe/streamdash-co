@@ -41,8 +41,8 @@ export function NewUserTelegramSupport({compact=false}:{compact?:boolean}){
         <p className="text-sm font-bold text-foreground">Entre na comunidade oficial do Telegram</p>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">
          Entre na comunidade oficial do Stream Monitor para receber notícias, atualizações
-         e novidades sobre monitoramento, parceiros e ferramentas.
-         A participação é opcional e não substitui os alertas individuais do seu painel.
+         e novidades sobre ativação de aplicativos, vitrines de banners e parceiros.
+         A participação é opcional e não substitui os notificações individuais do seu painel.
         </p>
        </div>
       </div>
