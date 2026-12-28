@@ -18,7 +18,7 @@ export const Route = createFileRoute("/api/public/cron/monitor")({
         }
         try {
           const { withCycleLock } = await import("@/lib/job-lock.server");
-          const result={checked:0,ok:0,errors:0,queued:0,skipped:true,monitoringRetired:true};
+          const result={checked:0,errors:0,queued:0,skipped:true,monitoringRetired:true};
           // Partner status checks run independently of DNS. No mass alert is
           // sent unless the official API contract has been validated and two
           // consecutive provider-reported state changes are confirmed.
