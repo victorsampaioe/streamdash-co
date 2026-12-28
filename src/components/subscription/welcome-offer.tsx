@@ -88,14 +88,14 @@ function WelcomeArtDemo({ onSubscribe, busy }: { onSubscribe: () => void; busy: 
 }
 
 const TOOLS = [
-  { icon: Activity, title: "Monitoramento 24 horas", text: "DNS, disponibilidade e latência dos seus servidores, verificados sem parar." },
-  { icon: Bell, title: "Alertas no Telegram", text: "Saiba que caiu antes do cliente reclamar, com aviso de volta ao normal." },
-  { icon: Radar, title: "Radar de falhas e DNS", text: "Veja quedas e bloqueios de DNS no Brasil em tempo real." },
-  { icon: ShieldCheck, title: "Diagnóstico inteligente", text: "Descubra se o problema é o servidor, o DNS ou a internet do cliente." },
+  { icon: Activity, title: "Ativação de aplicativos", text: "Consulte os aplicativos disponíveis e faça seus pedidos." },
+  { icon: Bell, title: "Telegram", text: "Receba lembretes e novidades." },
+  { icon: Radar, title: "Carteira de saldo", text: "Adicione saldo e agilize suas ativações." },
+  { icon: ShieldCheck, title: "Vitrines de banners", text: "Crie artes personalizadas para divulgar sua revenda." },
   { icon: Smartphone, title: "Ativação de aplicativos", text: "Ative IBO Player, BOB Player, SmartOne e outros direto pelo painel." },
   { icon: Palette, title: "Artes e vitrines", text: "Artes prontas de futebol, UFC, banners de filmes e artes com IA." },
   { icon: Store, title: "Sua página de revenda", text: "Página própria com sua marca para divulgar planos e status." },
-  { icon: BarChart3, title: "Ranking e performance", text: "Compare a estabilidade dos servidores e acompanhe o histórico." },
+  { icon: BarChart3, title: "Histórico de pedidos", text: "Acompanhe o andamento de suas ativações." },
 ];
 
 /**
@@ -193,7 +193,7 @@ export function WelcomeOffer() {
             </button>
             <p className="-mt-2 text-xs text-slate-400">Pix na hora ou cartão de crédito, você escolhe na próxima tela.</p>
             <p className="max-w-xl text-base leading-7 text-slate-300">
-              Tudo o que você precisa para cuidar dos seus servidores e da sua revenda em um só painel. Pagou, liberou: o acesso
+              Tudo o que você precisa para organizar as ativações e divulgar sua revenda em um só painel. Pagou, liberou: o acesso
               completo abre na hora.
             </p>
             <ul className="grid gap-2 text-sm text-slate-200 sm:grid-cols-2">
@@ -321,7 +321,7 @@ export function WelcomeOffer() {
         <Globe className="mx-auto h-8 w-8 text-primary" />
         <h2 className="mt-3 text-xl font-black sm:text-2xl">Comece hoje por {price}</h2>
         <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">
-          Assim que o pagamento for aprovado, todas as ferramentas aparecem no menu e você já pode cadastrar seus servidores.
+          Assim que o pagamento for aprovado, todas as ferramentas aparecem no menu e você já pode ativar aplicativos e criar artes.
         </p>
         <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">
           <button

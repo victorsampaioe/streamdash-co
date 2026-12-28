@@ -18,17 +18,7 @@ export const Route = createFileRoute("/api/public/cron/monitor")({
         }
         try {
           const { withCycleLock } = await import("@/lib/job-lock.server");
-          const { isCloudflareHttpPrimary } = await import("@/lib/cloudflare-http-mode.server");
-          // Cloudflare regional-edge + DB reconcile now own uptime. Never
-          // send scheduled probes to the retired AWS Core.
-          const cloudflarePrimary = await isCloudflareHttpPrimary();
-          const result = cloudflarePrimary
-            ? { checked: 0, ok: 0, errors: 0, queued: 0, skipped: true,
-                provider: "cloudflare-regional-edge" }
-            : await withCycleLock("cron-monitor", 120, async () => {
-                const { runDueChecks } = await import("@/lib/monitoring.server");
-                return runDueChecks(5);
-              });
+          const result={checked:0,ok:0,errors:0,queued:0,skipped:true,monitoringRetired:true};
           // Partner status checks run independently of DNS. No mass alert is
           // sent unless the official API contract has been validated and two
           // consecutive provider-reported state changes are confirmed.
@@ -40,16 +30,6 @@ export const Route = createFileRoute("/api/public/cron/monitor")({
           }catch(e){
             console.error("[cron/monitor] app partners",e instanceof Error?e.name:"unknown");
           }
-          // Independent Globalping DNS corroboration runs in shadow mode:
-          // never changes live uptime or emits alerts without further validation.
-          let globalpingAuto: unknown = null;
-          try {
-            const { runAutomaticGlobalpingConfirmation } = await import("@/lib/globalping-auto-sweep.server");
-            globalpingAuto = await withCycleLock("globalping-auto-confirm", 90,
-              () => runAutomaticGlobalpingConfirmation(1));
-          } catch (e) {
-            console.error("[cron/monitor] globalping auto", e instanceof Error ? e.name : "unknown");
-          }
           let telegramOutbox: unknown = null;
           try {
             const { processTelegramOutbox } = await import("@/lib/telegram-outbox.server");
@@ -57,7 +37,7 @@ export const Route = createFileRoute("/api/public/cron/monitor")({
           } catch (e) {
             console.error("[cron/monitor] telegram outbox", e instanceof Error ? e.message : "unknown");
           }
-          return Response.json({ ok: true, ...result, applicationPartners, globalpingAuto, telegramOutbox }, { headers: { "Cache-Control": "no-store" } });
+          return Response.json({ ok: true, ...result, applicationPartners, telegramOutbox }, { headers: { "Cache-Control": "no-store" } });
         } catch (error) {
           console.error("[cron/monitor] failed", error instanceof Error ? error.name : "unknown");
           return Response.json({ ok: false, error: "monitor_cycle_failed" }, { status: 503 });

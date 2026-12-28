@@ -11,7 +11,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { toast } from "sonner";
 import { PremiumGate } from "@/components/subscription/premium-gate";
 import { useServerFn } from "@tanstack/react-start";
-import { sendMyDigestNow } from "@/lib/digest.functions";
 import { testTelegramChat } from "@/lib/telegram-verify.functions";
 import { Link } from "@tanstack/react-router";
 
@@ -99,7 +98,7 @@ export default function AlertsPage() {
       <div data-section="Comunicação" className="sm-section-hero">
         <h1 className="text-3xl font-bold tracking-tight">Alertas: Telegram e WhatsApp</h1>
         <p className="text-sm text-muted-foreground">
-          Conecte seu Telegram e o seu WhatsApp para receber alertas de queda, normalização e novidades dos seus servidores.
+          Conecte seu Telegram e o seu WhatsApp para receber lembretes, confirmações de ativações e novidades da plataforma.
         </p>
       </div>
 
@@ -111,7 +110,7 @@ export default function AlertsPage() {
               {channels.length > 0 ? "Seu Telegram está incorreto ou desativado" : "Você ainda não cadastrou o Telegram"}
             </p>
             <p className="text-muted-foreground">
-              Sem um chat_id válido você não recebe alertas de queda nem o resumo diário. Siga o passo a passo abaixo — leva menos de 1 minuto.
+              Sem um chat_id válido você não recebe os avisos da sua conta. Siga o passo a passo abaixo — leva menos de 1 minuto.
             </p>
           </div>
         </div>
@@ -120,7 +119,7 @@ export default function AlertsPage() {
       <Link to="/app/whatsapp" className="flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 hover:bg-emerald-500/15">
         <span className="text-2xl">📲</span>
         <span className="flex-1 text-sm"><span className="font-semibold">Novo: avisos e artes no WhatsApp</span>
-          <span className="block text-muted-foreground">Quedas, lembretes, ativações e a arte dos jogos do dia com a sua marca.</span></span>
+          <span className="block text-muted-foreground">Lembretes, ativações e a arte dos jogos do dia com a sua marca.</span></span>
         <span className="text-sm font-semibold text-emerald-500">Configurar →</span>
       </Link>
 
@@ -203,49 +202,11 @@ export default function AlertsPage() {
         )}
       </Card>
 
-      <DigestCard />
-      <div className="grid md:grid-cols-2 gap-4">
-        <Card className="p-5 space-y-4">
-          <div className="flex items-center gap-2 font-semibold"><Bell className="h-5 w-5 text-primary"/> Atualizações de conteúdo</div>
-          <p className="text-sm text-muted-foreground">Todos os novos conteúdos detectados nos seus servidores são incluídos nos alertas. As novidades são agrupadas para evitar excesso de mensagens.</p>
-          {["Novos filmes","Novas séries","Novos canais"].map(label=><div key={label} className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4 text-emerald-500"/>{label}</div>)}
-        </Card>
-        <Card className="p-5 space-y-4">
-          <div className="flex items-center gap-2 font-semibold"><Bell className="h-5 w-5 text-primary"/> Monitoramento dos servidores</div>
-          <p className="text-sm text-muted-foreground">Os alertas do monitoramento não dependem de escolher um tipo de conteúdo.</p>
-          {["Quedas e indisponibilidade","Instabilidade e incidentes detectados","Normalização dos servidores"].map(label=><div key={label} className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4 text-emerald-500"/>{label}</div>)}
-        </Card>
-      </div>
       <Card className="p-4 border-primary/30">
         <p className="font-semibold text-sm">Recebimento pelo Telegram</p>
-        <p className="mt-1 text-sm text-muted-foreground">{hasValid?"Seu canal está habilitado. Use Testar para confirmar que o bot consegue entregar mensagens.":"Conecte seu Telegram, envie /start ao bot oficial e teste o recebimento."} Os alertas são destinados aos servidores da sua conta, enquanto seu acesso estiver ativo. Você pode desativar seu canal quando desejar.</p>
+        <p className="mt-1 text-sm text-muted-foreground">{hasValid?"Seu canal está habilitado. Use Testar para confirmar que o bot consegue entregar mensagens.":"Conecte seu Telegram, envie /start ao bot oficial e teste o recebimento."} As notificações são destinadas à sua conta. Você pode desativar seu canal quando desejar.</p>
       </Card>
     </div>
-  );
-}
-
-function DigestCard() {
-  const send = useServerFn(sendMyDigestNow);
-  const m = useMutation({
-    mutationFn: async () => await send({}),
-    onSuccess: (r: { ok: boolean; reason?: string }) =>
-      r.ok ? toast.success("Resumo enviado no seu Telegram") : toast.error(r.reason ?? "Não foi possível enviar"),
-    onError: (e: Error) => toast.error(e.message),
-  });
-  return (
-    <Card className="p-4 space-y-3">
-      <div className="flex items-center gap-2 text-sm font-medium">
-        <Send className="h-4 w-4" /> Resumo inteligente no Telegram
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Todo dia às <strong>08:00</strong> e às <strong>20:00</strong> você recebe um resumo com o status dos seus
-        servidores, novidades de catálogo (filmes, séries e canais), saúde média, incidentes, alertas, mudanças de IP,
-        SSL/domínio a vencer — e um texto pronto para divulgar aos seus clientes.
-      </p>
-      <Button size="sm" onClick={() => m.mutate()} disabled={m.isPending}>
-        {m.isPending ? "Enviando..." : "Enviar resumo agora (teste)"}
-      </Button>
-    </Card>
   );
 }
 

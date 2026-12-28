@@ -1,6 +1,4 @@
-import {createFileRoute} from "@tanstack/react-router";
-import ServersList from "@/lib/backend/selected/servers";
-
+import { createFileRoute, redirect } from "@tanstack/react-router";
 export const Route = createFileRoute("/_authenticated/app/servers/")({
-  component: ServersList,
+  beforeLoad: () => { throw redirect({ to: "/app", replace: true }); },
 });

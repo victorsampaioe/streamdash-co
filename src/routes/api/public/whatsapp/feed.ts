@@ -23,29 +23,6 @@ export const Route = createFileRoute("/api/public/whatsapp/feed")({
         const db = supabaseAdmin as any;
 
         const incidents: unknown[] = [];
-        if (req.alertOwners.length) {
-          const { getActiveOwnerIds } = await import("@/lib/service-status.server");
-          const active = await getActiveOwnerIds(req.alertOwners);
-          const { data: rows, error } = await db.from("incidents")
-            .select("id,server_id,started_at,ended_at")
-            .eq("incident_type", "server")
-            .or(`started_at.gt.${req.since},ended_at.gt.${req.since}`)
-            .order("started_at", { ascending: true }).limit(500);
-          if (error) return new Response("DB error", { status: 500 });
-          const ids = [...new Set((rows ?? []).map((r: any) => r.server_id))];
-          if (ids.length) {
-            const { data: servers } = await db.from("servers")
-              .select("id,name,host,owner_id,monitoring_paused").in("id", ids);
-            const map = new Map((servers ?? []).map((s: any) => [s.id, s]));
-            for (const r of rows ?? []) {
-              const s: any = map.get(r.server_id);
-              if (!s || s.monitoring_paused || !active.has(s.owner_id)) continue;
-              incidents.push({ id: r.id, owner_id: s.owner_id, server_name: s.name, host: s.host,
-                started_at: r.started_at, ended_at: r.ended_at });
-            }
-          }
-        }
-
         let expiring: unknown[] = [];
         if (req.reminderOwners.length) {
           const subs: any[] = [];

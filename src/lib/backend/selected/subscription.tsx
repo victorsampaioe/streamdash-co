@@ -135,13 +135,13 @@ export default function SubscriptionPage() {
         <section className="grid gap-4 lg:grid-cols-2" aria-label="Como começar no Stream Monitor">
           <Card className="flex flex-col justify-between rounded-2xl border-blue-500/40 bg-gradient-to-br from-blue-500/15 to-transparent p-5 sm:p-6">
             <div>
-              <div className="mb-2 text-xs font-bold uppercase tracking-wider text-blue-400">Quero monitorar meus servidores</div>
+              <div className="mb-2 text-xs font-bold uppercase tracking-wider text-blue-400">Quero ativar aplicativos e criar artes</div>
               <h2 className="text-xl font-extrabold">Plano mensal</h2>
               <p className="mt-2 text-3xl font-black">{formatBRL(PLANS.find(p => p.id === "monthly")!.priceCents)} <span className="text-sm font-normal text-muted-foreground">/ 30 dias</span></p>
-              <p className="mt-3 text-sm leading-6 text-muted-foreground">DNS, HTTP, SSL, histórico de incidentes, alertas pelo Telegram e acesso às ferramentas disponíveis no plano.</p>
+              <p className="mt-3 text-sm leading-6 text-muted-foreground">Central de ativação de aplicativos, carteira, vitrines de banners e outras ferramentas disponíveis no plano. Licenças são adquiridas separadamente.</p>
             </div>
             <Button className="mt-5 w-full" onClick={()=>handleRenew("monthly")} disabled={loading}>
-              <CreditCard className="mr-2 h-4 w-4"/> Ativar meu monitoramento por Pix
+              <CreditCard className="mr-2 h-4 w-4"/> Ativar minha assinatura por Pix
             </Button>
           </Card>
           <Card className="flex flex-col justify-between rounded-2xl border-indigo-500/40 bg-gradient-to-br from-indigo-500/15 to-transparent p-5 sm:p-6">

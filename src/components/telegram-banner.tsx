@@ -45,7 +45,7 @@ export function TelegramBanner() {
           <p className="text-muted-foreground text-xs sm:text-sm">
             {hasInvalid
               ? "Confira se o canal está habilitado, se o ID está correto e se o bot não está bloqueado."
-              : "Conecte o Telegram e envie /start ao bot oficial para receber alertas de queda, normalização e novidades de conteúdo."}
+              : "Conecte o Telegram e envie /start ao bot oficial para receber lembretes, confirmações de pedidos e novidades."}
           </p>
         </div>
       </div>

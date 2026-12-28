@@ -109,7 +109,7 @@ export const CHROME: Record<"es" | "en", ChromeCopy> = {
     navApps: "Activación de aplicaciones",
     navResellers: "Para revendedores",
     footerTagline:
-      "Tecnología para monitorear servidores, DNS e infraestructura en una sola plataforma.",
+      "Activación de aplicaciones, saldo y banners personalizados.",
     footerPlatform: "Plataforma",
     footerLinks: "Enlaces útiles",
     footerTelegram: "Canal de Telegram",
@@ -129,7 +129,7 @@ export const CHROME: Record<"es" | "en", ChromeCopy> = {
     navDns: "DNS monitoring",
     navApps: "App activation",
     navResellers: "For resellers",
-    footerTagline: "Technology to monitor servers, DNS and infrastructure in a single platform.",
+    footerTagline: "App activation, wallet and custom banners.",
     footerPlatform: "Platform",
     footerLinks: "Useful links",
     footerTelegram: "Telegram channel",
@@ -212,9 +212,9 @@ export type HomeCopy = {
 
 export const HOME: Record<"es" | "en", HomeCopy> = {
   es: {
-    title: "Monitoreo de servidores IPTV y DNS con alertas en Telegram | Stream Monitor",
+    title: "Activación de aplicaciones y banners | Stream Monitor",
     description:
-      "Monitoreo IPTV para revendedores: DNS, disponibilidad, latencia y alertas en Telegram cuando se confirma una falla. Activación de aplicaciones IBO Player, BOB Player y SmartOne.",
+      "Activación de aplicaciones, saldo y banners personalizados para revendedores.",
     heroBadge: "Inteligencia para tu operación",
     heroTitle: "¿Se cayó tu servidor?",
     heroHighlight: "Entérate antes de que tus clientes reclamen.",
@@ -362,9 +362,9 @@ export const HOME: Record<"es" | "en", HomeCopy> = {
     ctaSecondary: "Canal de novedades",
   },
   en: {
-    title: "IPTV server and DNS monitoring with Telegram alerts | Stream Monitor",
+    title: "App activation and custom banners | Stream Monitor",
     description:
-      "IPTV monitoring for resellers: DNS, availability, latency and Telegram alerts when a failure is confirmed. App activation for IBO Player, BOB Player and SmartOne.",
+      "App activation, wallet and custom banners for resellers.",
     heroBadge: "Intelligence for your operation",
     heroTitle: "Is your server down?",
     heroHighlight: "Find out before your customers complain.",

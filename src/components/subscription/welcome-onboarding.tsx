@@ -18,7 +18,7 @@ export function WelcomeOnboarding() {
         </div>
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">🎉 Bem-vindo ao Stream Monitor</h1>
         <p className="text-sm text-muted-foreground">
-          Sua conta foi criada com sucesso. Para começar a monitorar seus servidores e utilizar todas as ferramentas, escolha um plano abaixo.
+          Sua conta foi criada com sucesso. Para começar a ativar aplicativos e utilizar as vitrines, escolha um plano abaixo.
         </p>
       </div>
 
@@ -39,9 +39,9 @@ export function WelcomeOnboarding() {
           
           <ul className="space-y-3 text-sm text-muted-foreground">
             {[
-              "Monitoramento profissional em tempo real",
-              "DNS, SSL e IPTV Intelligence",
-              "Alertas automáticos via Telegram",
+              "Central de ativação de aplicativos",
+              "Carteira e vitrines de banners",
+              "Lembretes e novidades via Telegram",
               "Relatórios de instabilidade e Uptime",
               "Painel Administrativo para Revendedores"
             ].map((p) => (

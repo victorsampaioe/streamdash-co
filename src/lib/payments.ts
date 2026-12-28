@@ -21,7 +21,7 @@ export const PLANS: PlanDefinition[] = [
     name: "Mensal",
     priceCents: MONTHLY_PRICE_CENTS,
     durationDays: 30,
-    perks: ["Monitoramento ilimitado", "Alertas em tempo real", "Suporte por e-mail"],
+    perks: ["Central de ativação de aplicativos", "Vitrines de banners e artes", "Suporte por e-mail"],
   },
   {
     id: "quarterly",

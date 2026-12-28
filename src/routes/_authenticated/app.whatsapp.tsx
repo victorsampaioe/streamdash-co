@@ -19,7 +19,7 @@ function WhatsAppPage() {
       <div data-section="Comunicação" className="sm-section-hero">
         <h1 className="text-3xl font-bold tracking-tight">WhatsApp Automático</h1>
         <p className="text-sm text-muted-foreground">
-          Configure seu número e escolha quais artes automáticas, temas, alertas de servidores, lembretes e atualizações de ativações você deseja receber. Salve as alterações para receber os avisos direto no seu WhatsApp.
+          Configure seu número e escolha quais artes automáticas, temas, lembretes e atualizações de ativações você deseja receber. Salve as alterações para receber os avisos direto no seu WhatsApp.
         </p>
       </div>
       <PremiumGate title="WhatsApp é exclusivo para assinantes">

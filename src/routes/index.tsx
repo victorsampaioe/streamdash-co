@@ -1,9 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useRef } from "react";
 import { Activity, ArrowRight, ServerIcon, Bell, Globe, Zap, ShieldCheck, LineChart, Send, BookOpen, UserCheck, TrendingUp, Search, Film, Tv, CheckCircle2, Cpu, PlayCircle, Play, Pause, Volume2, VolumeX, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isChristmasQuarterlyPromoActive } from "@/lib/payments";
-import {RxPurplePartnership} from "@/components/landing/rx-purple-partnership";
 import {SportsVitrineUpdates} from "@/components/landing/sports-vitrine-updates";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { hreflangLinks } from "@/lib/i18n/public-pages";
@@ -14,17 +12,15 @@ import { FIRST_MONTH_OFFER } from "@/lib/first-month-offer";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Ativação de Aplicativos e Monitoramento IPTV | Stream Monitor" },
-      { name: "description", content: "Ativação de aplicativos IPTV via Pix para revendedores: consulte licenças de IBO Player, BOB Player e SmartOne. Monitoramento DNS e alertas no Telegram." },
-      { property: "og:title", content: "Stream Monitor | Monitoramento de Servidores IPTV" },
-      { property: "og:description", content: "Monitoramento IPTV para revendedores: servidores, DNS, latência e alertas no Telegram. Conheça a plataforma." },
+      { title: "Ativação de Aplicativos e Vitrines de Banners | Stream Monitor" },
+      { name: "description", content: "Ativação de aplicativos via Pix, carteira de saldo e vitrines de banners personalizados para revendedores." },
+      { property: "og:title", content: "Stream Monitor | Aplicativos e Vitrines" },
+      { property: "og:description", content: "Ative aplicativos, crie banners e gerencie suas compras por uma assinatura de R$ 15,00 por mês." },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://streammonitor.site" },
-      { property: "og:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/zowG5KmEoBQiJwfUQDz2ZUEdQ2a2/social-images/social-1783131758542-ChatGPT_Image_3_de_jul._de_2026,_23_22_19.webp" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "Stream Monitor | Monitoramento Profissional" },
-      { name: "twitter:description", content: "Evite quedas no seu servidor IPTV com nosso monitoramento inteligente." },
-      { name: "twitter:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/zowG5KmEoBQiJwfUQDz2ZUEdQ2a2/social-images/social-1783131758542-ChatGPT_Image_3_de_jul._de_2026,_23_22_19.webp" },
+      { name: "twitter:title", content: "Stream Monitor | Aplicativos e Artes" },
+      { name: "twitter:description", content: "Ative aplicativos e crie artes profissionais com sua marca." },
     ],
     links: [{ rel: "canonical", href: "https://streammonitor.site/" }, ...hreflangLinks("home")],
   }),
@@ -43,11 +39,6 @@ function Landing() {
           </div>
           <div className="flex items-center gap-2">
             <LanguageSwitcher page="home" current="pt" />
-            <Link to="/blog" className="hidden sm:inline-flex">
-              <Button variant="ghost" size="sm" className="gap-2">
-                <BookOpen className="h-4 w-4" />Blog
-              </Button>
-            </Link>
             <a href="https://t.me/+RId642Ac4AFkOWFh" target="_blank" rel="noopener noreferrer">
               <Button variant="ghost" size="sm" className="hidden sm:inline-flex gap-2">
                 <Send className="h-4 w-4" />Telegram
@@ -66,12 +57,12 @@ function Landing() {
           <div className="sm-next-copy">
             <div className="sm-next-kicker"><span/> STREAM MONITOR · PLATAFORMA PARA REVENDAS</div>
             <h2 id="sm-next-title">Sua revenda.<br/> <span>Em outro nível.</span></h2>
-            <p>Ative aplicativos, crie artes profissionais e acompanhe seus servidores. Tudo em uma única plataforma, com a praticidade do WhatsApp e Telegram.</p>
+            <p>Ative aplicativos, gerencie seu saldo e crie artes profissionais para seus clientes. Tudo em uma única plataforma, com a praticidade do WhatsApp e Telegram.</p>
             <div className="sm-next-actions">
               <Link to="/auth" search={{tab:"signup"}} className="sm-next-primary">Criar minha conta <ArrowRight size={19}/></Link>
               <Link to="/ativacao-de-aplicativos" className="sm-next-secondary">Explorar aplicativos</Link>
             </div>
-            <div className="sm-next-trust"><span><CheckCircle2 size={15}/> Pagamentos via Pix</span><span><CheckCircle2 size={15}/> Alertas automáticos</span></div>
+            <div className="sm-next-trust"><span><CheckCircle2 size={15}/> Pagamentos via Pix</span><span><CheckCircle2 size={15}/> Artes personalizadas</span></div>
           </div>
           <div className="sm-next-console">
             <div className="sm-next-console-top"><span><Activity size={20}/> <strong>stream<span>monitor</span></strong></span><small>SEU ESPAÇO DE TRABALHO</small></div>
@@ -79,9 +70,9 @@ function Landing() {
               <div className="sm-next-console-head"><p>Central de soluções</p><span>01 — EXPLORE</span></div>
               <div className="sm-next-modules">
                 <Link to="/ativacao-de-aplicativos" className="sm-next-module sm-next-module-main"><span className="sm-next-icon"><Tv size={25}/></span><span><strong>Ativação de aplicativos</strong><small>Licenças · Pix · Carteira</small></span><ArrowRight size={18}/></Link>
-                <Link to="/app/whatsapp" className="sm-next-module sm-next-green"><span className="sm-next-icon"><MessageCircle size={23}/></span><span><strong>WhatsApp</strong><small>Alertas e artes</small></span><ArrowRight size={16}/></Link>
+                <Link to="/app/whatsapp" className="sm-next-module sm-next-green"><span className="sm-next-icon"><MessageCircle size={23}/></span><span><strong>WhatsApp</strong><small>Atendimento e artes</small></span><ArrowRight size={16}/></Link>
                 <Link to="/vitrine-banner" className="sm-next-module sm-next-violet"><span className="sm-next-icon"><Film size={23}/></span><span><strong>Vitrines</strong><small>Artes com sua marca</small></span><ArrowRight size={16}/></Link>
-                <Link to="/monitoramento-dns" className="sm-next-module"><span className="sm-next-icon"><Globe size={23}/></span><span><strong>DNS Radar</strong><small>Diagnóstico e alertas</small></span><ArrowRight size={16}/></Link>
+                <Link to="/vitrine-precos" className="sm-next-module"><span className="sm-next-icon"><Zap size={23}/></span><span><strong>Tabela de preços</strong><small>Divulgue suas ofertas</small></span><ArrowRight size={16}/></Link>
                 <Link to="/app/tvplus-express" className="sm-next-module sm-next-gold"><span className="sm-next-icon"><Zap size={23}/></span><span><strong>TV+ Express</strong><small>Central de códigos</small></span><ArrowRight size={16}/></Link>
               </div>
               <div className="sm-next-console-foot"><ShieldCheck size={17}/> Recursos integrados para sua operação <span>SM / 2.0</span></div>
@@ -90,7 +81,7 @@ function Landing() {
         </div>
       </section>
       <nav className="sm-next-jump" aria-label="Conheça os recursos">
-        <a href="#novidade-ativacao-aplicativos"><Tv size={18}/> Aplicativos</a><a href="#novidade-whatsapp"><MessageCircle size={18}/> WhatsApp</a><a href="#novidades-vitrines"><Film size={18}/> Vitrines</a><a href="#recursos"><Activity size={18}/> Monitoramento</a><a href="#precos"><Zap size={18}/> Planos</a>
+        <a href="#novidade-ativacao-aplicativos"><Tv size={18}/> Aplicativos</a><a href="#novidade-whatsapp"><MessageCircle size={18}/> WhatsApp</a><a href="#novidades-vitrines"><Film size={18}/> Vitrines</a><a href="#recursos"><Activity size={18}/> Benefícios</a><a href="#precos"><Zap size={18}/> Planos</a>
       </nav>
 
       {/* Novidade: avisos e artes do dia no WhatsApp. */}
@@ -102,7 +93,7 @@ function Landing() {
             <div>
               <p className="text-xs font-extrabold uppercase tracking-widest text-emerald-300">📲 Novidade · Agora no WhatsApp</p>
               <h2 id="novidade-whatsapp-titulo" className="mt-1 text-2xl font-black leading-tight sm:text-3xl">Avisos e artes do dia direto no seu WhatsApp</h2>
-              <p className="mt-2 max-w-2xl text-sm text-slate-200">🔴 Servidor caiu e 🟢 voltou · ⏰ lembrete da assinatura · ✅ ativação de aplicativos · ⚽ jogos do dia e 🔥 <b>Destaque da Rodada</b> com a sua logo e o seu número. Você escolhe o que receber e o tema da arte.</p>
+              <p className="mt-2 max-w-2xl text-sm text-slate-200">⏰ Lembrete da assinatura · ✅ ativação de aplicativos · ⚽ jogos do dia e 🔥 <b>Destaque da Rodada</b> com a sua logo e o seu número. Você escolhe o que receber e o tema da arte.</p>
             </div>
           </div>
           <Link to="/app/whatsapp" className="shrink-0 rounded-xl bg-[#25d366] px-6 py-3 font-extrabold text-slate-950 hover:bg-emerald-400">Ativar no WhatsApp</Link>
@@ -168,9 +159,9 @@ function Landing() {
           <div>
             <span className="inline-flex rounded-full border border-cyan-400/30 bg-cyan-500/10 px-4 py-1.5 text-xs font-black uppercase tracking-wider text-cyan-200">Plano mensal Stream Monitor</span>
             <h2 id="plano-mensal-title" className="mt-5 text-3xl font-black tracking-tight sm:text-4xl">Sua assinatura por apenas R$ 15,00 por mês.</h2>
-            <p className="mt-4 max-w-xl text-base leading-7 text-slate-300">O novo preço fixo vale para todos os clientes, inclusive nas renovações. Ativações de aplicativos, vitrines e monitoramento em uma única plataforma.</p>
+            <p className="mt-4 max-w-xl text-base leading-7 text-slate-300">O novo preço fixo vale para todos os clientes, inclusive nas renovações. Ativação de aplicativos, carteira de saldo e vitrines de banners em uma única plataforma.</p>
             <div className="mt-6 grid gap-3 text-sm text-slate-200 sm:grid-cols-2">
-              {["Monitoramento DNS e disponibilidade","Alertas automáticos no Telegram","Histórico de incidentes e diagnósticos","Painel leve para revendedores"].map(item=>
+              {["Central de ativação de aplicativos","Vitrines de banners e artes","Carteira de saldo e pedidos","Atendimento via WhatsApp e Telegram"].map(item=>
                 <p key={item} className="flex items-center gap-2"><CheckCircle2 size={17} className="shrink-0 text-cyan-400"/>{item}</p>
               )}
             </div>
@@ -245,102 +236,15 @@ function Landing() {
         </div>
       </section>
 
-      <section className="sm-hero sm-landing-hero relative isolate overflow-hidden border-b border-blue-400/10">
-        <div aria-hidden="true" className="sm-hero-grid pointer-events-none absolute inset-0" />
-        <div aria-hidden="true" className="sm-home-glow pointer-events-none absolute -right-32 -top-28 h-[500px] w-[500px] rounded-full bg-blue-500/15 blur-[110px]" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-9 px-4 pb-14 pt-12 sm:gap-12 sm:px-8 sm:pb-20 sm:pt-20 lg:grid-cols-[1fr_1fr] lg:gap-14 lg:py-24">
-          <div className="sm-hero-copy min-w-0">
-            <div className="sm-hero-badge mb-6 inline-flex max-w-full items-center gap-2 rounded-full border border-blue-400/25 bg-blue-500/10 px-3.5 py-2 text-[10px] font-bold uppercase tracking-[.12em] text-blue-300 sm:text-xs">
-              <Activity className="h-4 w-4 shrink-0" /> <span>Inteligência para sua operação</span>
-            </div>
-            <h2 className="sm-hero-heading max-w-[730px] text-[clamp(2.65rem,7.8vw,5rem)] font-black leading-[1.045] tracking-[-.065em] text-foreground">
-              Seu servidor caiu?
-              <span className="mt-2 block bg-gradient-to-r from-blue-400 via-blue-500 to-cyan-300 bg-clip-text text-transparent">Descubra antes que seus clientes reclamem.</span>
-            </h2>
-            <p className="mt-6 max-w-xl text-[15px] leading-7 text-muted-foreground sm:text-lg sm:leading-8">
-              Monitore DNS, disponibilidade e latência dos seus servidores. Receba alertas no Telegram quando uma falha for confirmada — tudo em um painel criado para revendedores, por R$ 15/mês para clientes novos e antigos.
-            </p>
-            <div className="sm-hero-actions mt-8 grid gap-3 sm:flex sm:flex-wrap">
-              <Link to="/auth" search={{tab:"signup"}} className="block">
-                <Button size="lg" className="sm-primary-cta h-13 w-full rounded-xl bg-blue-600 px-7 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-500 sm:w-auto sm:text-base">
-                  Criar minha conta <ArrowRight className="ml-1 h-4 w-4" />
-                </Button>
-              </Link>
-              <Link to="/revendedor-stream-monitor" className="block">
-                <Button variant="outline" size="lg" className="h-13 w-full rounded-xl border-blue-300/20 bg-white/[.035] px-6 text-sm font-semibold hover:bg-blue-500/10 sm:w-auto sm:text-base">
-                  Soluções para revendedores
-                </Button>
-              </Link>
-            </div>
-            <div className="sm-hero-capabilities mt-8 grid grid-cols-3 gap-2 border-t border-blue-400/15 pt-6 sm:gap-4">
-              {[
-                { icon: <Globe className="h-4 w-4" />, label: "DNS", detail: "Disponibilidade" },
-                { icon: <Zap className="h-4 w-4" />, label: "HTTP", detail: "Latência" },
-                { icon: <Activity className="h-4 w-4" />, label: "IPTV", detail: "Diagnóstico" },
-              ].map((item) => (
-                <div key={item.label} className="min-w-0 rounded-xl border border-blue-400/10 bg-blue-500/[.035] p-3 sm:p-4">
-                  <div className="mb-2 flex items-center gap-1.5 text-blue-400">{item.icon}<span className="text-sm font-bold text-foreground">{item.label}</span></div>
-                  <p className="text-[11px] leading-snug text-muted-foreground sm:text-xs">{item.detail}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="sm-hero-preview min-w-0">
-            <div className="mb-3 flex items-center justify-between gap-3 px-1">
-              <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.13em] text-blue-300"><span className="h-2 w-2 rounded-full bg-blue-400" /> Conheça a plataforma</span>
-              <span className="text-[11px] text-muted-foreground">Vídeo demonstrativo</span>
-            </div>
-            <PresentationVideo />
-          </div>
-        </div>
-      </section>
-
-      <section aria-labelledby="solucoes-monitoramento" className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
-        <div className="mb-7">
-          <p className="mb-2 text-xs font-bold uppercase tracking-widest text-primary">Monitoramento para sua operação</p>
-          <h2 id="solucoes-monitoramento" className="text-3xl font-bold">Descubra o que está causando instabilidade nos seus servidores</h2>
-          <p className="mt-3 max-w-3xl text-muted-foreground">Cada problema exige um diagnóstico diferente. Monitore a resolução de nomes, a disponibilidade da aplicação e as notificações para agir com informações verificáveis.</p>
-        </div>
-        <div className="grid gap-4 md:grid-cols-3">
-          <Link to="/monitoramento-iptv" className="rounded-2xl border border-border/70 bg-card/50 p-6 transition-colors hover:border-primary/60">
-            <h3 className="mb-2 text-xl font-bold">Monitoramento de servidores IPTV</h3>
-            <p className="mb-4 text-sm leading-relaxed text-muted-foreground">Verifique o estado do servidor, latência e comportamento de endpoints autorizados. Diferencie queda geral de instabilidade da API.</p>
-            <span className="font-medium text-primary">Entenda o monitoramento IPTV →</span>
-          </Link>
-          <Link to="/monitoramento-dns" className="rounded-2xl border border-border/70 bg-card/50 p-6 transition-colors hover:border-primary/60">
-            <h3 className="mb-2 text-xl font-bold">Monitoramento DNS</h3>
-            <p className="mb-4 text-sm leading-relaxed text-muted-foreground">Acompanhe resolução DNS, mudanças de IP e propagação para identificar falhas de domínio antes de confundi-las com queda de servidor.</p>
-            <span className="font-medium text-primary">Verificar recursos DNS →</span>
-          </Link>
-          <Link to="/revendedor-stream-monitor" className="rounded-2xl border border-border/70 bg-card/50 p-6 transition-colors hover:border-primary/60">
-            <h3 className="mb-2 text-xl font-bold">Sistema para revendedores IPTV</h3>
-            <p className="mb-4 text-sm leading-relaxed text-muted-foreground">Organize servidores, recebimento de alertas e acompanhamento de infraestrutura em um painel pensado para revendas.</p>
-            <span className="font-medium text-primary">Conhecer solução para revenda →</span>
-          </Link>
-        </div>
-        <p className="mt-6 text-sm text-muted-foreground">Precisa investigar uma falha? Leia também <Link to="/blog/como-saber-se-servidor-iptv-caiu" className="text-primary underline">como descobrir se um servidor IPTV caiu</Link>.</p>
-      </section>
-
       <section id="recursos" className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
         <h2 className="text-3xl font-bold text-center mb-12">Por que usar o Stream Monitor?</h2>
         <div className="grid md:grid-cols-3 gap-6">
-          <Feature icon={<Zap className="h-5 w-5" />} title="✅ Monitoramento 24 horas" desc="DNS, HTTP, latência e certificado SSL conferidos sem parar, de várias regiões." />
-          <Feature icon={<ShieldCheck className="h-5 w-5" />} title="✅ Inteligência de diagnóstico" desc="Sistema anti-falso positivo com burst de confirmação e análise detalhada de falhas." />
-          <Feature icon={<Bell className="h-5 w-5" />} title="✅ Alertas Telegram" desc="Receba notificações no Telegram após a confirmação de falhas, com histórico para investigar incidentes." />
-          <Feature icon={<Activity className="h-5 w-5" />} title="✅ Monitoramento IPTV real" desc="Monitoramento dedicado de painéis IPTV com Health Score exclusivo e verificação de fluxo." />
-          <Feature icon={<LineChart className="h-5 w-5" />} title="✅ Sistema para revendedores" desc="Estrutura completa para gerenciar sub-revendas com sistema de créditos independente." />
-          <Feature icon={<PlayCircle className="h-5 w-5" />} title="Monitoramento e Diagnóstico" desc="Painel para acompanhamento da disponibilidade, latência e desempenho dos serviços monitorados." />
-        </div>
-      </section>
-
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
-        <h2 className="text-3xl font-bold text-center mb-4">Mais controle para sua operação</h2>
-        <p className="mx-auto mb-12 max-w-2xl text-center text-muted-foreground">Recursos que ajudam revendedores a acompanhar seus serviços e investigar instabilidades.</p>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-5xl mx-auto">
-          <Stat label="Disponibilidade" value="DNS e HTTP" />
-          <Stat label="Alertas" value="Telegram" />
-          <Stat label="Histórico" value="Incidentes" />
-          <Stat label="Diagnóstico" value="IPTV" />
+          <Feature icon={<Tv className="h-5 w-5" />} title="Ativação de aplicativos" desc="Consulte licenças e faça pedidos de ativação com pagamento via Pix." />
+          <Feature icon={<Zap className="h-5 w-5" />} title="Carteira de saldo" desc="Adicione saldo e agilize novos pedidos de ativação." />
+          <Feature icon={<Film className="h-5 w-5" />} title="Vitrine de banners" desc="Crie artes de filmes, séries e novidades com a sua identidade visual." />
+          <Feature icon={<Activity className="h-5 w-5" />} title="Artes esportivas" desc="Personalize conteúdos de futebol, basquete e UFC." />
+          <Feature icon={<MessageCircle className="h-5 w-5" />} title="WhatsApp e Telegram" desc="Receba lembretes, acompanhe pedidos e configure o envio de artes." />
+          <Feature icon={<ShieldCheck className="h-5 w-5" />} title="Tudo em um painel" desc="Organize sua operação e use os recursos disponíveis para sua revenda." />
         </div>
       </section>
 
@@ -353,15 +257,14 @@ function Landing() {
         </section>
       )}
 
-      <RxPurplePartnership />
 
       <section className="max-w-4xl mx-auto px-4 sm:px-6 py-16 sm:py-20 border-t border-border/60" itemScope itemType="https://schema.org/FAQPage">
         <h2 className="text-3xl font-bold text-center mb-12 text-primary">Perguntas Frequentes (FAQ)</h2>
         <div className="space-y-6">
-          <FaqItem question="O que é o Stream Monitor?" answer="O Stream Monitor é uma plataforma profissional de monitoramento 24h para servidores IPTV, DNS e infraestrutura, com foco em diagnóstico de falhas e alertas após a confirmação." />
-          <FaqItem question="Como funciona o monitoramento IPTV?" answer="O sistema verifica a disponibilidade da API, status de fluxos e gera um Health Score exclusivo de 0 a 100%, alertando sobre qualquer instabilidade detectada." />
-          <FaqItem question="Recebo alertas no Telegram?" answer="Sim! O Stream Monitor envia notificações em tempo real no Telegram, ajudando você a identificar problemas e organizar a resposta da sua operação." />
-          <FaqItem question="Posso usar para revenda?" answer="Sim, oferecemos um sistema completo para revendedores gerenciarem suas próprias redes de monitoramento com autonomia e lucratividade." />
+          <FaqItem question="O que é o Stream Monitor?" answer="Uma plataforma para ativação de aplicativos, carteira de saldo e criação de artes personalizadas para revendedores." />
+          <FaqItem question="Como ativar aplicativos?" answer="Acesse a central de ativação, escolha o aplicativo e preencha os dados solicitados. Pague via Pix ou com o saldo disponível na carteira." />
+          <FaqItem question="Posso criar banners com minha marca?" answer="Sim. Use as vitrines de filmes, séries, esportes e tabelas de preços para personalizar suas artes." />
+          <FaqItem question="Posso receber novidades no WhatsApp e Telegram?" answer="Sim! Configure os canais disponíveis no seu painel para receber lembretes, confirmações de pedidos e artes." />
           <FaqItem question="Quanto custa o plano mensal?" answer="O plano mensal custa R$ 15,00 por 30 dias, para novos clientes e renovações." />
           <FaqItem question="Como contratar?" answer="Crie sua conta gratuitamente, acesse Minha Assinatura e escolha o plano mensal ou outra opção disponível no painel." />
         </div>
@@ -378,7 +281,7 @@ function Landing() {
             Pronto para profissionalizar <span className="text-blue-400">sua operação?</span>
           </h2>
           <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
-            Centralize o monitoramento, acompanhe seus servidores e tenha mais controle sobre a sua infraestrutura.
+            Centralize suas ativações, organize suas compras e divulgue sua revenda com artes profissionais.
           </p>
           <div className="mx-auto mt-9 flex w-full max-w-md flex-col justify-center gap-3 sm:max-w-none sm:flex-row">
             <Link to="/auth" search={{tab:"signup"}} className="w-full sm:w-auto">
@@ -402,22 +305,20 @@ function Landing() {
               <Activity className="h-7 w-7 text-blue-400" />
               <span className="text-xl font-extrabold tracking-tight">stream<span className="text-blue-400">monitor</span></span>
             </div>
-            <p className="max-w-xs text-sm leading-relaxed text-slate-400">Tecnologia para monitorar servidores, DNS e infraestrutura em uma única plataforma.</p>
+            <p className="max-w-xs text-sm leading-relaxed text-slate-400">Ativação de aplicativos, carteira de saldo e criação de artes em uma única plataforma.</p>
           </div>
           <div>
             <h3 className="mb-4 text-xs font-bold uppercase tracking-[.16em] text-white">Plataforma</h3>
             <nav aria-label="Links da plataforma" className="grid gap-3 text-sm">
-              <Link to="/monitoramento-iptv" className="w-fit hover:text-blue-400">Monitoramento IPTV</Link>
-              <Link to="/monitoramento-dns" className="w-fit hover:text-blue-400">Monitoramento DNS</Link>
-              <Link to="/alertas-telegram" className="w-fit hover:text-blue-400">Alertas</Link>
+              <Link to="/vitrine-banner" className="w-fit hover:text-blue-400">Vitrine de banners</Link>
+              <Link to="/vitrine-futebol" className="w-fit hover:text-blue-400">Artes esportivas</Link>
+              <Link to="/app/whatsapp" className="w-fit hover:text-blue-400">WhatsApp automático</Link>
               <Link to="/ativacao-de-aplicativos" className="w-fit hover:text-blue-400">Ativação de aplicativos</Link><a href="/ativar-smartone" className="w-fit hover:text-blue-400">Ativar SmartOne IPTV</a><a href="/ativar-bob-player" className="w-fit hover:text-blue-400">Ativar BOB Player</a><a href="/ativar-9xtream" className="w-fit hover:text-blue-400">Ativar 9Xtream</a>
             </nav>
           </div>
           <div>
             <h3 className="mb-4 text-xs font-bold uppercase tracking-[.16em] text-white">Links úteis</h3>
             <nav aria-label="Links úteis" className="grid gap-3 text-sm">
-              <Link to="/revendedor-stream-monitor" className="w-fit hover:text-blue-400">Seja revendedor</Link>
-              <Link to="/blog" className="w-fit hover:text-blue-400">Blog</Link>
               <Link to="/auth" className="w-fit hover:text-blue-400">Entrar na plataforma</Link>
               <a href="https://t.me/+RId642Ac4AFkOWFh" target="_blank" rel="noopener noreferrer" className="w-fit hover:text-blue-400">Telegram</a>
               <Link to="/privacidade" className="w-fit hover:text-blue-400">Privacidade e anúncios</Link>
@@ -474,111 +375,4 @@ function Feature({ icon, title, desc }: { icon: React.ReactNode; title: string; 
   );
 }
 
-
-/** The existing 16MB presentation video is the primary conversion asset.
- * It does not autoplay/download on page load, protecting mobile performance.
- */
-function PresentationVideo() {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [started, setStarted] = useState(false);
-  const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [error, setError] = useState(false);
-
-  const playVideo = async () => {
-    const player = videoRef.current;
-    if (!player) return;
-    // Attach the media URL only in the direct user gesture; no early media requests.
-    if (!player.getAttribute("src")) player.src = "/home-media/presentation-v3.mp4";
-    try {
-      player.muted = false;
-      await player.play();
-      setStarted(true);
-      setPlaying(true);
-      setError(false);
-    } catch {
-      // Some devices need muted playback before the user can enable sound.
-      try {
-        player.muted = true;
-        await player.play();
-        setMuted(true);
-        setStarted(true);
-        setPlaying(true);
-        setError(false);
-      } catch {
-        setError(true);
-        setPlaying(false);
-      }
-    }
-  };
-
-  return (
-    <div className="relative min-w-0" aria-label="Vídeo de apresentação do Stream Monitor">
-      <div className="sm-home-glow pointer-events-none absolute -inset-8 rounded-full bg-blue-600/15 blur-[70px]" />
-      <div className="sm-preview-window relative overflow-hidden rounded-[1.35rem] border border-blue-400/25 bg-[#081223] shadow-2xl shadow-blue-600/10">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-3 sm:px-5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-blue-500/20 text-blue-400"><Play className="h-4 w-4" /></span>
-            Stream Monitor em ação
-          </div>
-          <span className="rounded-full border border-blue-400/30 bg-blue-500/10 px-2 py-1 text-[10px] font-bold text-blue-300">ASSISTA AO VÍDEO</span>
-        </div>
-        <div className="relative mx-auto flex min-h-[255px] items-center justify-center bg-gradient-to-br from-[#0b1c3b] via-[#060e1c] to-[#020711] py-5 sm:min-h-[360px]">
-          <div className="pointer-events-none absolute inset-0 opacity-70">
-            <div className="sm-home-glow absolute left-[12%] top-[15%] h-36 w-36 rounded-full bg-blue-600/20 blur-[70px]" />
-            <div className="sm-home-glow absolute bottom-[10%] right-[12%] h-44 w-44 rounded-full bg-cyan-500/15 blur-[70px]" />
-          </div>
-          <div className="relative w-[min(75%,240px)] sm:w-[min(70%,280px)] overflow-hidden rounded-[1.5rem] border-[5px] border-slate-700/75 bg-slate-950 shadow-[0_15px_60px_rgba(0,0,0,0.7)]" style={{ aspectRatio: "9 / 16" }}>
-            <video
-              ref={videoRef}
-              preload="none"
-              playsInline
-              controls={started}
-              onPlay={() => setPlaying(true)}
-              onPause={() => setPlaying(false)}
-              onEnded={() => setPlaying(false)}
-              onError={() => setError(true)}
-              aria-label="Demonstração em vídeo do Stream Monitor"
-              className="h-full w-full object-contain"
-            />
-            {!started && (
-              <button
-                type="button"
-                onClick={playVideo}
-                className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-[#102448] via-[#0a1630] to-[#030711] p-4 text-center text-white transition-colors hover:from-[#163360] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400"
-                aria-label="Reproduzir vídeo de apresentação do Stream Monitor"
-              >
-                <Activity className="h-10 w-10 text-blue-400" aria-hidden="true" />
-                <span className="text-base font-black tracking-tight sm:text-lg">Veja como funciona</span>
-                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-600 shadow-lg shadow-blue-600/35">
-                  <Play className="ml-1 h-8 w-8 fill-white" />
-                </span>
-                <span className="text-xs text-slate-300">Toque para assistir com som</span>
-              </button>
-            )}
-          </div>
-          {started && !playing && !error && (
-            <button type="button" onClick={playVideo} className="absolute bottom-5 left-5 rounded-full bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-xl">
-              <Play className="mr-1 inline h-4 w-4" /> Continuar vídeo
-            </button>
-          )}
-          {error && (
-            <p role="alert" className="absolute bottom-3 left-3 right-3 rounded-lg border border-amber-500/30 bg-black/80 p-2 text-center text-xs text-amber-200">
-              Não foi possível reproduzir o vídeo agora. Você pode conhecer os planos abaixo.
-            </p>
-          )}
-        </div>
-        <div className="space-y-3 border-t border-white/10 bg-[#0a1426] p-4 sm:p-5">
-          <p className="text-center text-sm font-medium text-slate-200">Conheça a plataforma antes de escolher seu plano.</p>
-          <Link to="/auth" search={{tab:"signup"}} className="block">
-            <Button className="h-12 w-full rounded-xl bg-blue-600 text-base font-bold text-white hover:bg-blue-500">
-              Criar minha conta e assinar <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
-          </Link>
-          <p className="text-center text-xs text-slate-400">Cadastro simples · Planos disponíveis dentro do painel</p>
-        </div>
-      </div>
-    </div>
-  );
-}
 

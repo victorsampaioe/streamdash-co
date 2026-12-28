@@ -1,10 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { LocalizedInfoPage } from "@/components/i18n/localized-info-page";
-import { INFO_PAGES, localizedHead } from "@/lib/i18n/public-pages";
-
-const copy = INFO_PAGES.dns.en;
-
+import { createFileRoute, redirect } from "@tanstack/react-router";
 export const Route = createFileRoute("/en/dns-monitoring")({
-  head: () => localizedHead("dns", "en", copy.title, copy.description),
-  component: () => <LocalizedInfoPage page="dns" locale="en" />,
+  beforeLoad: () => { throw redirect({ to: "/ativacao-de-aplicativos", replace: true }); },
 });

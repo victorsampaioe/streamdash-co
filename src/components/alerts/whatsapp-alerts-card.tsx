@@ -61,16 +61,16 @@ export function WhatsAppAlertsCard() {
     queryFn: () => call<{ settings: Settings | null; serviceReady: boolean }>("/v1/settings"),
     staleTime: 30_000,
   });
-  const [form, setForm] = useState<Settings>({ phone: "", enabled: true, alerts: true, reminders: true, activations: true,
+  const [form, setForm] = useState<Settings>({ phone: "", enabled: true, alerts: false, reminders: true, activations: true,
     artFootball: false, artBasketball: false, artUfc: false, artTheme: "purple" });
   useEffect(() => {
-    if (q.data?.settings) setForm({ ...effective(q.data.settings), phone: pretty(q.data.settings.phone) });
+    if (q.data?.settings) setForm({ ...effective(q.data.settings), alerts: false, phone: pretty(q.data.settings.phone) });
   }, [q.data?.settings]);
 
   const save = useMutation({
     // Turning a banner switch on here is the customer's own authorization.
     mutationFn: (next: Settings) => call<{ ok: boolean }>("/v1/settings", { method: "POST",
-      body: { ...next, artConsent: next.artFootball || next.artBasketball || next.artUfc ? true : next.artConsent } }),
+      body: { ...next, alerts: false, artConsent: next.artFootball || next.artBasketball || next.artUfc ? true : next.artConsent } }),
     onSuccess: (_r, next) => {
       void qc.invalidateQueries({ queryKey: ["whatsapp-alerts"] });
       toast.success(next.enabled ? "WhatsApp salvo! Você vai receber uma mensagem de confirmação." : "Avisos no WhatsApp desligados.");
@@ -95,7 +95,7 @@ export function WhatsAppAlertsCard() {
         <div className="rounded-xl bg-emerald-500/15 p-2.5"><MessageCircle className="h-6 w-6 text-emerald-500" /></div>
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold">Configure seu WhatsApp <span className="ml-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-500">Automático</span></h2>
-          <p className="text-sm text-muted-foreground">Receba as quedas dos seus servidores, os lembretes da assinatura e o andamento das ativações direto no WhatsApp. Você liga e desliga quando quiser.</p>
+          <p className="text-sm text-muted-foreground">Receba os lembretes da assinatura e o andamento das ativações direto no WhatsApp. Você liga e desliga quando quiser.</p>
         </div>
       </div>
 
@@ -117,7 +117,6 @@ export function WhatsAppAlertsCard() {
 
           <div className="grid gap-2 sm:grid-cols-3">
             {([
-              ["alerts", "Quedas e retornos", "Servidor caiu ou voltou"],
               ["reminders", "Lembretes da assinatura", "3 dias, 1 dia e no vencimento"],
               ["activations", "Ativações de apps", "Enviada, ativada ou com erro"],
             ] as const).map(([k, title, hint]) => (

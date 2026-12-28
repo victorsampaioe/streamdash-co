@@ -1,6 +1,4 @@
-import {createFileRoute} from "@tanstack/react-router";
-import HistoricalFailures from "@/lib/backend/selected/failures";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 export const Route = createFileRoute("/_authenticated/app/falhas")({
-  component: HistoricalFailures,
-  head: () => ({ meta: [{ title: "Radar Histórico de Falhas | Stream Monitor" }] }),
+  beforeLoad: () => { throw redirect({ to: "/app", replace: true }); },
 });

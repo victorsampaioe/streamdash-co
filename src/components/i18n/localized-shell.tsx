@@ -85,17 +85,8 @@ export function LocalizedFooter({ locale }: { locale: Lang }) {
             {t.footerPlatform}
           </h2>
           <nav aria-label={t.footerPlatform} className="grid gap-3 text-sm">
-            <a href={p.iptv[locale]} className="w-fit hover:text-blue-400">
-              {t.navIptv}
-            </a>
-            <a href={p.dns[locale]} className="w-fit hover:text-blue-400">
-              {t.navDns}
-            </a>
             <a href={p.apps[locale]} className="w-fit hover:text-blue-400">
               {t.navApps}
-            </a>
-            <a href={p.resellers[locale]} className="w-fit hover:text-blue-400">
-              {t.navResellers}
             </a>
           </nav>
         </div>

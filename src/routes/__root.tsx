@@ -86,22 +86,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { name: "theme-color", content: "#0A0A0A" },
-      { title: "Stream Monitor | Monitoramento IPTV para Revendedores" },
-      { name: "description", content: "Plataforma de monitoramento IPTV para revendedores. Acompanhe servidores, DNS e latência e receba alertas pelo Telegram. Conheça o Stream Monitor." },
+      { title: "Stream Monitor | Ativação de Aplicativos e Vitrines" },
+      { name: "description", content: "Ativação de aplicativos, carteira de saldo e vitrines de banners para revendedores." },
       { property: "og:site_name", content: "Stream Monitor" },
-      { property: "og:title", content: "Stream Monitor | Monitoramento IPTV, DNS e Servidores em Tempo Real" },
-      { property: "og:description", content: "Monitore servidores IPTV, DNS e infraestrutura 24 horas. Receba alertas inteligentes no Telegram e descubra problemas antes dos seus clientes." },
+      { property: "og:title", content: "Stream Monitor | Ativação de Aplicativos e Banners" },
+      { property: "og:description", content: "Ative aplicativos, gerencie seu saldo e personalize artes para sua revenda." },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://streammonitor.site" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "Stream Monitor | Monitoramento IPTV, DNS e Servidores em Tempo Real" },
-      { name: "twitter:description", content: "Monitore servidores IPTV, DNS e infraestrutura 24 horas. Receba alertas inteligentes no Telegram e descubra problemas antes dos seus clientes." },
-      { property: "og:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/zowG5KmEoBQiJwfUQDz2ZUEdQ2a2/social-images/social-1783131758542-ChatGPT_Image_3_de_jul._de_2026,_23_22_19.webp" },
-      { name: "twitter:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/zowG5KmEoBQiJwfUQDz2ZUEdQ2a2/social-images/social-1783131758542-ChatGPT_Image_3_de_jul._de_2026,_23_22_19.webp" },
+      { name: "twitter:title", content: "Stream Monitor | Ativação de Aplicativos e Banners" },
+      { name: "twitter:description", content: "Ative aplicativos, gerencie seu saldo e personalize artes para sua revenda." },
     ],
     links: [
       { rel: "manifest", href: "/manifest.json" },
-      { rel: "apple-touch-icon", href: "https://storage.googleapis.com/gpt-engineer-file-uploads/zowG5KmEoBQiJwfUQDz2ZUEdQ2a2/social-images/social-1783131758542-ChatGPT_Image_3_de_jul._de_2026,_23_22_19.webp" },
       { rel: "stylesheet", href: appCss },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -125,7 +122,7 @@ function RootShell({ children }: { children: ReactNode }) {
       "name": "Stream Monitor",
       "url": "https://streammonitor.site",
       "logo": "https://streammonitor.site/favicon.ico",
-      "description": "Plataforma de monitoramento profissional para IPTV, DNS e infraestrutura."
+      "description": "Plataforma de ativação de aplicativos e criação de artes para revendedores."
     },
     {
       "@context": "https://schema.org",
@@ -139,8 +136,8 @@ function RootShell({ children }: { children: ReactNode }) {
       "@type": "SoftwareApplication",
       "name": "Stream Monitor",
       "operatingSystem": "Web",
-      "applicationCategory": "InfrastructureMonitoring",
-      "description": "Monitoramento de disponibilidade de servidores IPTV, DNS e infraestrutura com alertas pelo Telegram.",
+      "applicationCategory": "BusinessApplication",
+      "description": "Ativação de aplicativos, carteira de saldo e vitrines de banners.",
       "url": "https://streammonitor.site"
     }
   ];
@@ -241,10 +238,10 @@ function RootComponent() {
     void trackMetaPageView(pathname);
   }, [pathname]);
   useEffect(() => {
-    if (pathname === "/" || pathname === "/revendedor-stream-monitor" || pathname === "/monitoramento-dns")
+    if (pathname === "/")
       void trackAcquisitionPage("landing");
     return onConsentChange(() => {
-      if (pathname === "/" || pathname === "/revendedor-stream-monitor" || pathname === "/monitoramento-dns")
+      if (pathname === "/")
         void trackAcquisitionPage("landing");
     });
   }, [pathname]);
