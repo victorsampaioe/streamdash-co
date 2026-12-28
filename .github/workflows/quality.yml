@@ -64,6 +64,12 @@ jobs:
             tail -50 /tmp/vite-football.log || true
             exit 1
           fi
+          node scripts/verify-priority-dashboard.mjs
+      - name: Upload dashboard screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: priority-dashboard-preview
+          path: artifacts/priority-dashboard/*.jpg
       - name: Verify published blog article routes
         run: |
           grep -Fq "BlogComoEvitarQuedaIptvRouteImport" src/routeTree.gen.ts
