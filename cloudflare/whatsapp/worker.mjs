@@ -120,7 +120,7 @@ export async function enqueue(db, { owner, phone, kind, text, key, notBefore }) 
 /* ---------------- messages ---------------- */
 export const msg = {
   welcome: () =>
-    "✅ *Avisos do Stream Monitor ativados!*\n\nEste número vai receber:\n• quedas e retornos dos seus servidores\n• lembretes da sua assinatura\n• o andamento das ativações de aplicativos\n\nSalve este número nos seus contatos para receber tudo certinho. 💙\n\n_Para parar de receber, responda *PARAR* a qualquer momento._",
+    "✅ *Avisos do Stream Monitor ativados!*\n\nEste número vai receber:\n• lembretes da sua assinatura\n• o andamento das ativações de aplicativos\n\nSalve este número nos seus contatos para receber tudo certinho. 💙\n\n_Para parar de receber, responda *PARAR* a qualquer momento._",
   test: () => "🔔 *Teste do Stream Monitor*\n\nTudo certo! Os avisos do painel vão chegar neste número.",
   down: (i) => `🔴 *Servidor fora do ar*\n\n*${esc(i.server_name)}* (${esc(i.host)})\nParou de responder às ${brTime(i.startedMs)}.\n\nVocê recebe outro aviso quando ele voltar.`,
   up: (i) => `🟢 *Servidor voltou*\n\n*${esc(i.server_name)}* (${esc(i.host)})\nNormalizou às ${brTime(i.endedMs)} — ficou fora por ${duration(i.endedMs - i.startedMs)}.`,
@@ -298,7 +298,7 @@ async function conversionApi(request,env,owner,origin){
   if(await conflictingPhone(db,owner,prior.phone,prior.wa_id))return respond({error:"Este WhatsApp já está vinculado."},409,origin);
   await db.batch([
    db.prepare("UPDATE wa_conversion SET verified_ms=?,challenge_hash=NULL,checked_ms=? WHERE owner_id=? AND verified_ms IS NULL AND challenge_hash=? AND expires_ms>? AND attempts<5").bind(now,now,owner,hash,now),
-   db.prepare("INSERT INTO wa_settings(owner_id,phone,enabled,alerts,reminders,activations,art_football,art_basketball,art_ufc,art_theme,created_ms,updated_ms) SELECT owner_id,phone,1,1,1,1,1,0,0,'purple',?,? FROM wa_conversion WHERE owner_id=? AND verified_ms=? ON CONFLICT(owner_id) DO UPDATE SET phone=excluded.phone,enabled=1,updated_ms=excluded.updated_ms").bind(now,now,owner,now),
+   db.prepare("INSERT INTO wa_settings(owner_id,phone,enabled,alerts,reminders,activations,art_football,art_basketball,art_ufc,art_theme,created_ms,updated_ms) SELECT owner_id,phone,1,0,1,1,1,0,0,'purple',?,? FROM wa_conversion WHERE owner_id=? AND verified_ms=? ON CONFLICT(owner_id) DO UPDATE SET phone=excluded.phone,enabled=1,updated_ms=excluded.updated_ms").bind(now,now,owner,now),
    db.prepare("UPDATE wa_outbox SET status='skipped',last_error='verified' WHERE owner_id=? AND kind='conversion_verify' AND status='queued'").bind(owner)
   ]);
   const v=await db.prepare("SELECT * FROM wa_conversion WHERE owner_id=? AND verified_ms IS NOT NULL").bind(owner).first();
@@ -321,7 +321,7 @@ async function confirmConversionReply(env,waId){
  if(existing&&existing.phone!==lead.phone)return null;
  const result=await db.batch([
   db.prepare("UPDATE wa_conversion SET verified_ms=?,challenge_hash=NULL,checked_ms=? WHERE owner_id=? AND wa_id=? AND verified_ms IS NULL AND challenge_hash='reply:v2' AND expires_ms>?").bind(now,now,lead.owner_id,waId,now),
-  db.prepare("INSERT INTO wa_settings(owner_id,phone,enabled,alerts,reminders,activations,art_football,art_basketball,art_ufc,art_theme,created_ms,updated_ms) SELECT owner_id,phone,1,1,1,1,1,0,0,'purple',?,? FROM wa_conversion WHERE owner_id=? AND verified_ms=? ON CONFLICT(owner_id) DO UPDATE SET enabled=1,updated_ms=excluded.updated_ms WHERE wa_settings.phone=excluded.phone").bind(now,now,lead.owner_id,now),
+  db.prepare("INSERT INTO wa_settings(owner_id,phone,enabled,alerts,reminders,activations,art_football,art_basketball,art_ufc,art_theme,created_ms,updated_ms) SELECT owner_id,phone,1,0,1,1,1,0,0,'purple',?,? FROM wa_conversion WHERE owner_id=? AND verified_ms=? ON CONFLICT(owner_id) DO UPDATE SET enabled=1,updated_ms=excluded.updated_ms WHERE wa_settings.phone=excluded.phone").bind(now,now,lead.owner_id,now),
   db.prepare("UPDATE wa_outbox SET status='skipped',last_error='verified' WHERE owner_id=? AND kind IN('conversion_verify','conversion_welcome') AND status='queued'").bind(lead.owner_id)
  ]);
  if(!result[0]?.meta?.changes)return null;
@@ -344,7 +344,7 @@ async function collect(env) {
   const byOwner = new Map(subs.map((s) => [s.owner_id, s]));
 
   // 1) Server incidents + subscription reminders (from the site, signed).
-  const alertOwners = subs.filter((s) => s.alerts).map((s) => s.owner_id);
+  const alertOwners = [];
   const reminderOwners = subs.filter((s) => s.reminders).map((s) => s.owner_id);
   // Banners only for owners who explicitly agreed to receive them (art_consent=1).
   const artOwners = subs.filter((s) => s.art_consent === 1 && (s.art_football || s.art_basketball || s.art_ufc)).map((s) => s.owner_id);
@@ -365,16 +365,6 @@ async function collect(env) {
         }
       }
       if (Array.isArray(feed.activeArtOwners)) await setState(db, "art_active_owners", JSON.stringify(feed.activeArtOwners));
-      for (const i of feed.incidents || []) {
-        const s = byOwner.get(i.owner_id);
-        if (!s?.alerts) continue;
-        const startedMs = Date.parse(i.started_at), endedMs = i.ended_at ? Date.parse(i.ended_at) : null;
-        const ev = { ...i, startedMs, endedMs };
-        if (!endedMs && now - startedMs < LIMITS.staleAlertMs)
-          await enqueue(db, { owner: i.owner_id, phone: s.phone, kind: "alert", key: `inc:${i.id}:down`, text: msg.down(ev) });
-        if (endedMs && now - endedMs < LIMITS.staleAlertMs)
-          await enqueue(db, { owner: i.owner_id, phone: s.phone, kind: "alert", key: `inc:${i.id}:up`, text: msg.up(ev) });
-      }
       for (const e of feed.expiring || []) {
         const s = byOwner.get(e.owner_id);
         if (!s?.reminders || ![3, 1, 0, -1].includes(e.days)) continue;
@@ -927,7 +917,7 @@ async function handleApi(request, env, origin, url) {
       "INSERT INTO wa_settings(owner_id,phone,enabled,alerts,reminders,activations,art_football,art_basketball,art_ufc,art_theme,created_ms,updated_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) " +
       "ON CONFLICT(owner_id) DO UPDATE SET phone=excluded.phone,enabled=excluded.enabled,alerts=excluded.alerts,reminders=excluded.reminders,activations=excluded.activations," +
       "art_football=excluded.art_football,art_basketball=excluded.art_basketball,art_ufc=excluded.art_ufc,art_theme=excluded.art_theme,updated_ms=excluded.updated_ms"
-    ).bind(owner, finalPhone, enabled, bool(input?.alerts, 1), bool(input?.reminders, 1), bool(input?.activations, 1),
+    ).bind(owner, finalPhone, enabled, 0, bool(input?.reminders, 1), bool(input?.activations, 1),
       bool(input?.artFootball, 0), bool(input?.artBasketball, 0), bool(input?.artUfc, 0),
       THEMES.includes(input?.artTheme) ? input.artTheme : "purple", now, now).run();
     // Turning a banner on in the settings screen is an explicit opt-in; turning all off is an opt-out.

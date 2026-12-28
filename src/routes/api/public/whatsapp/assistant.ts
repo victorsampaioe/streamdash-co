@@ -17,7 +17,7 @@ export const Route = createFileRoute("/api/public/whatsapp/assistant")({
         const { checkWhatsappBridgeSignature } = await import("@/lib/whatsapp-bridge-auth.server");
         const auth = await checkWhatsappBridgeSignature(raw, request.headers.get("x-wa-signature"));
         if (auth !== "ok") return new Response("wa_assistant_forbidden:" + auth, { status: 403 });
-        const { parseAssistantRequest, dnsView, raffleEligible } = await import("@/lib/whatsapp-assistant");
+        const { parseAssistantRequest, raffleEligible } = await import("@/lib/whatsapp-assistant");
         const req = parseAssistantRequest(raw);
         if (!req) return new Response("Invalid payload", { status: 400 });
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -69,14 +69,7 @@ export const Route = createFileRoute("/api/public/whatsapp/assistant")({
           });
         }
 
-        if (req.action === "dns") {
-          const { data, error } = await db.from("servers")
-            .select("name,host,current_status,dns_status,last_checked_at,last_latency_ms,interval_seconds,monitoring_paused,consecutive_failures")
-            .eq("owner_id", req.owner).is("auto_excluded_at", null).order("name", { ascending: true }).limit(60);
-          if (error) return new Response("DB error", { status: 500 });
-          const now = Date.now();
-          return json({ servers: (data ?? []).map((s: any) => dnsView(s, now)), at: new Date(now).toISOString() });
-        }
+        if (req.action === "dns") return json({servers:[],retired:true});
 
         if (req.action === "raffle_eligible") {
           const [{ data: subs }, { data: profile }, { data: wallet }, { data: roles }] = await Promise.all([

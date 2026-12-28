@@ -221,8 +221,6 @@ function useNavItems() {
 
   if (isResellerOrAdmin) {
     items.push({ to: "/app/reseller", label: "Painel Revendedor", icon: ShoppingBag });
-    items.push({ to: "/app/pagina", label: "Minha Página", icon: Globe });
-    items.push({ to: "/app/central-clientes", label: "Ajuda para Clientes", icon: BookOpen });
     // Compra de créditos permanece acessível dentro do fluxo de assinatura,
     // mas não aparece como atalho público no menu.
   } else {
@@ -232,8 +230,6 @@ function useNavItems() {
   // Unpaid accounts may browse the MARKETING PREVIEW of reseller features
   // without mounting any premium route data or generation forms.
   if (isUnpaidPreview) {
-    items.push({ to: "/app/pagina", label: "Minha Página · demonstração", icon: Globe });
-    items.push({ to: "/app/central-clientes", label: "Ajuda para Clientes · demonstração", icon: BookOpen });
   }
 
   // Todos podem conhecer as vitrines na demonstração; ações de criação e
@@ -270,12 +266,12 @@ const MAIN_NAV=[
 const NAV_GROUPS=[
  {name:"Artes e vitrines",icon:Sparkles,routes:["/vitrine-futebol","/vitrine-basquete","/vitrine-ufc","/vitrine-precos","/vitrine-banner","/vitrine-noticias","/vitrine-ai","/vitrine-video-modelos"]},
  {name:"Gerador de promoções",icon:Film,routes:["/promocao-natal","/destaques-da-semana"]},
- {name:"Minha revenda",icon:ShoppingBag,routes:["/app/reseller","/app/pagina","/app/central-clientes","/app/indique","/app/achievements","/app/parceiro-aplicativo","/aplicativos"]},
+ {name:"Minha revenda",icon:ShoppingBag,routes:["/app/reseller","/app/indique","/app/achievements","/app/parceiro-aplicativo","/aplicativos"]},
  {name:"Minha conta",icon:Settings2,routes:["/app/subscription","/app/configuracoes#identidade-visual","/app/ajuda"]},
 ] as const;
 const SHORT_LABELS:Record<string,string>={
  "/vitrine-futebol":"Futebol","/vitrine-basquete":"Basquete","/vitrine-ufc":"UFC","/vitrine-precos":"Tabela de preços","/vitrine-banner":"Banners de filmes e séries","/vitrine-noticias":"Notícias","/vitrine-ai":"Artes com IA","/vitrine-video-modelos":"Vídeos personalizados",
- "/app/sorteios":"Sorteios","/app/configuracoes#identidade-visual":"Minha logo e WhatsApp","/app/ajuda":"Ajuda e suporte","/app/subscription":"Minha assinatura","/app/reseller":"Painel de revenda","/app/pagina":"Minha página",
+ "/app/sorteios":"Sorteios","/app/configuracoes#identidade-visual":"Minha logo e WhatsApp","/app/ajuda":"Ajuda e suporte","/app/subscription":"Minha assinatura","/app/reseller":"Painel de revenda",
 };
 function NavList({onNavigate}:{onNavigate?:()=>void}){
  const pathname=useRouterState({select:r=>r.location.pathname});

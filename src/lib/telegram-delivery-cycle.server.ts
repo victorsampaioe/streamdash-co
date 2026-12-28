@@ -1,6 +1,4 @@
 import {withCycleLock} from "@/lib/job-lock.server";
-import {retryConfirmedDnsAlerts,retryRecoveredDnsAlerts} from "@/lib/dns-alert-retry.server";
-import {retryServerIncidentAlerts} from "@/lib/server-alert-retry.server";
 import {processTelegramOutbox} from "@/lib/telegram-outbox.server";
 
 export type TelegramDispatchResult={
@@ -52,12 +50,7 @@ export async function runTelegramDeliveryCycle():Promise<TelegramDispatchResult|
     }).catch(e => {
       console.error("[telegram-core] whatsapp ai segmented announcement", e instanceof Error ? e.name : "error");
     });
-    const offline=await Promise.resolve().then(()=>retryConfirmedDnsAlerts(5))
-      .catch(e=>{console.error("[telegram-core] dns_offline",e instanceof Error?e.name:"error");return {attempted:0,failed:1};});
-    const online=await Promise.resolve().then(()=>retryRecoveredDnsAlerts(5))
-      .catch(e=>{console.error("[telegram-core] dns_recovery",e instanceof Error?e.name:"error");return {attempted:0,failed:1};});
-    const service=await Promise.resolve().then(()=>retryServerIncidentAlerts(4))
-      .catch(e=>{console.error("[telegram-core] server_alert",e instanceof Error?e.name:"error");return {attempted:0,failed:1};});
+    const offline={attempted:0,failed:0},online={attempted:0,failed:0},service={attempted:0,failed:0};
     // Recover any post-rollout approved payments whose original queue write
     // was interrupted. Queue keys are unique by payment + admin destination,
     // so concurrent Cloudflare and panel cycles cannot duplicate the receipt.
@@ -79,7 +72,6 @@ export async function runTelegramDeliveryCycle():Promise<TelegramDispatchResult|
       const {reconcileAdminWalletReceipts}=await import("./admin-payment-telegram.server");
       return reconcileAdminWalletReceipts();
     }).catch(e=>{console.error("[telegram-core] wallet receipts",e instanceof Error?e.name:"error");});
-    await Promise.resolve().then(async()=>{const {enqueueRadarNetworkAlerts}=await import("./radar-network-alerts.server");return enqueueRadarNetworkAlerts();}).catch(e=>console.error("[telegram-core] radar network alerts",e instanceof Error?e.name:"error"));
     const outbox=await Promise.resolve().then(()=>processTelegramOutbox(8))
       .catch(e=>{console.error("[telegram-core] outbox",e instanceof Error?e.name:"error");return {picked:0,sent:0,failed:1,dead:0};});
     const deliveryErrors=Number(offline.failed||0)+Number(online.failed||0)+Number(service.failed||0)+Number(outbox.failed||0);

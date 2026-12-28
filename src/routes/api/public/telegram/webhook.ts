@@ -20,7 +20,7 @@ function safeEqual(a: string, b: string) {
 const billingKeyboard = {
   inline_keyboard: [
     [{text:"🧾 Minha fatura",callback_data:"billing:invoice"},{text:"💠 Gerar PIX",callback_data:"billing:pix"}],
-    [{text:"🔎 Buscar conteúdo do servidor",callback_data:"catalog:start"}],
+    [{text:"🎬 Vitrine de banners",url:"https://streammonitor.site/vitrine-banner"}],
     [{text:"🔒 Pagar pelo site",url:"https://streammonitor.site/app/subscription"}],
   ],
 };
@@ -226,33 +226,8 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
             }
             return Response.json({ok:true});
           }
-          if(callback.data==="catalog:start"){
-            if(isPrivate && String(callback.from?.id)===String(callbackChat)){
-              try{
-                const {beginCatalogBotSearch}=await import("@/lib/telegram-catalog-search.server");
-                const reply=await beginCatalogBotSearch(callbackChat,"");
-                await send(token,callbackChat,reply.text,false,reply.keyboard);
-              }catch{
-                await send(token,callbackChat,"⚠️ Pesquisa indisponível. Envie /conteudo para tentar novamente.");
-              }
-            }
-            return Response.json({ok:true});
-          }
-          if(/^c(?:[sp]:[0-9a-f-]{36}:\d{1,3}|e:[0-9a-f-]{36}:\d{1,3}:\d{1,15})$/.test(String(callback.data||""))){
-            // Telegram callback buttons carry only session IDs and array indices.
-            // Always verify private-chat identity AND current server ownership.
-            if(isPrivate && String(callback.from?.id)===String(callbackChat)){
-              try{
-                const {handleCatalogBotCallback,handleCatalogSeriesBotCallback}=await import("@/lib/telegram-catalog-search.server");
-                const result=String(callback.data).startsWith("ce:")
-                  ? await handleCatalogSeriesBotCallback(callbackChat,String(callback.data))
-                  : await handleCatalogBotCallback(callbackChat,String(callback.data));
-                await send(token,callbackChat,result.text,false,result.keyboard);
-              }catch(e){
-                console.error("[telegram-catalog] callback failed",e instanceof Error?e.name:"unknown");
-                await send(token,callbackChat,"⚠️ Pesquisa indisponível. Tente /conteudo novamente.");
-              }
-            }
+          if(callback.data==="catalog:start" || /^c(?:[sp]:|e:)/.test(String(callback.data||""))){
+            if(isPrivate && String(callback.from?.id)===String(callbackChat)) await send(token,callbackChat,"Esse recurso foi descontinuado. Confira as vitrines: https://streammonitor.site/vitrine-banner");
             return Response.json({ok:true});
           }
           if(isPrivate && command && String(callback.from?.id)===String(callbackChat) && String(callback.message?.from?.id)===token.split(":")[0]){
@@ -323,7 +298,7 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
               `1️⃣ Toque no número acima para copiar.\n` +
               `2️⃣ Acesse <b>streammonitor.site → Alertas</b>.\n` +
               `3️⃣ Cole o código e clique em <b>Conectar Telegram</b>.\n\n` +
-              `Depois disso você recebe aqui os alertas, o resumo diário — e pode usar os comandos abaixo. ✅\n\n` +
+              `Depois disso você recebe aqui lembretes, novidades e confirmações de ativação — e pode usar os comandos abaixo. ✅\n\n` +
               COMMAND_HELP,
             true,
           );
@@ -362,38 +337,14 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
             return Response.json({ok:true});
           }
         }
-        // Interactive catalog search: /conteudo Título, /conteudo (prompt), then
-        // private free-text reply, followed by validated per-owner server buttons.
         if(msg?.chat?.type==="private" && /^\/(?:conteudo|pesquisar)(?:@\w+)?(?:\s|$)/i.test(originalText)){
-          try{
-            const {beginCatalogBotSearch}=await import("@/lib/telegram-catalog-search.server");
-            const title=originalText.replace(/^\/(?:conteudo|pesquisar)(?:@\w+)?\s*/i,"");
-            const result=await beginCatalogBotSearch(chatId,title);
-            await send(token,chatId,result.text,false,result.keyboard);
-          }catch(e){
-            console.error("[telegram-catalog] search start failed",e instanceof Error?e.name:"unknown");
-            await send(token,chatId,"⚠️ Não foi possível iniciar a pesquisa agora. Tente novamente em instantes.");
-          }
+          await send(token,chatId,"Esse recurso foi descontinuado. Confira as vitrines: https://streammonitor.site/vitrine-banner");
           return Response.json({ok:true});
         }
         if(msg?.chat?.type==="private" && originalText && !originalText.startsWith("/")){
           const act=await import("@/lib/telegram-activations.server");
           if(act.looksLikeMacAttempt(originalText)){
             await send(token,chatId,act.activationLooseTextReply(originalText).text);
-            return Response.json({ok:true});
-          }
-        }
-        if(msg?.chat?.type==="private" && originalText && !originalText.startsWith("/")){
-          try{
-            const {finishPendingCatalogBotSearch}=await import("@/lib/telegram-catalog-search.server");
-            const pending=await finishPendingCatalogBotSearch(chatId,originalText);
-            if(pending){
-              await send(token,chatId,pending.text,false,pending.keyboard);
-              return Response.json({ok:true});
-            }
-          }catch(e){
-            console.error("[telegram-catalog] pending query failed",e instanceof Error?e.name:"unknown");
-            await send(token,chatId,"⚠️ Falha na pesquisa. Envie /conteudo novamente.");
             return Response.json({ok:true});
           }
         }

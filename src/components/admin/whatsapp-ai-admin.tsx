@@ -30,7 +30,7 @@ type Order = { id: string; wa_id: string; kind: string; method: string | null; a
 
 const FEATURE_LABEL: Record<string, string> = {
   prices: "Preços dos aplicativos", activate: "Ativar aplicativo (Pix/saldo)", wallet: "Carteira e recarga", subscription: "Consultar assinatura",
-  renew: "Renovar assinatura (Pix)", activations: "Minhas ativações", raffles: "Sorteios", dns: "Monitoramento DNS",
+  renew: "Renovar assinatura (Pix)", activations: "Minhas ativações", raffles: "Sorteios", banners: "Vitrine de banners",
   human: "Atendimento humano", faq: "Dúvidas gerais (IA)",
 };
 const KIND_LABEL: Record<string, string> = { activation: "Ativação", topup: "Recarga", renewal: "Renovação" };

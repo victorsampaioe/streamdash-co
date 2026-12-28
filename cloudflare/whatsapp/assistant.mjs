@@ -12,10 +12,10 @@ const LINK = {
   subscription: SITE + "/app/subscription",
   whatsapp: SITE + "/app/whatsapp",
   raffles: SITE + "/app/sorteios",
-  dns: SITE + "/app",
+  banners: SITE + "/vitrine-banner",
   annual: SITE + "/app/ativacao-anual",
 };
-const FEATURES = ["prices", "activate", "wallet", "subscription", "renew", "activations", "raffles", "dns", "human", "faq"];
+const FEATURES = ["prices", "activate", "wallet", "subscription", "renew", "activations", "raffles", "banners", "human", "faq"];
 export const AI_DEFAULTS = {
   enabled: false,
   testNumbers: [],
@@ -33,12 +33,12 @@ const MENU = [
   "4️⃣ Renovar assinatura",
   "5️⃣ Minhas ativações",
   "6️⃣ Sorteios disponíveis",
-  "7️⃣ Monitoramento DNS",
+  "7️⃣ Vitrine de banners",
   "8️⃣ Falar com atendimento",
   "9️⃣ Ativar um aplicativo",
 ];
-const MENU_INTENTS = { 1: "prices", 2: "wallet", 3: "subscription", 4: "renew", 5: "activations", 6: "raffles", 7: "dns", 8: "human", 9: "activate" };
-const INTENTS = ["menu", "prices", "activate", "wallet", "topup", "subscription", "renew", "activations", "raffles", "dns", "human", "faq", "thanks"];
+const MENU_INTENTS = { 1: "prices", 2: "wallet", 3: "subscription", 4: "renew", 5: "activations", 6: "raffles", 7: "banners", 8: "human", 9: "activate" };
+const INTENTS = ["menu", "prices", "activate", "wallet", "topup", "subscription", "renew", "activations", "raffles", "banners", "dns", "human", "faq", "thanks"];
 const PENDING_MS = 15 * 60_000;
 // Anti-spam: the assistant only answers people who wrote first, and still keeps a global pace.
 const REPLY_PER_MINUTE = 25;
@@ -47,8 +47,7 @@ const STOP = /^(parar|pare|stop|sair da lista|descadastrar|nao quero (mais )?rec
 const RESUME = /^(ativar avisos|voltar avisos|quero receber|receber avisos)[!.]*$/;
 const EMAIL_ID_APPS = new Set(["1704893723251x643314035887587760"]); // CLOUDDY (Gmail)
 
-const FAQ = `Stream Monitor (streammonitor.site) é uma plataforma brasileira para revendedores e donos de servidores IPTV.
-- Monitora DNS/servidores IPTV 24h e avisa quando caem e voltam, por Telegram e WhatsApp.
+const FAQ = `Stream Monitor (streammonitor.site) é uma plataforma brasileira para revendedores, com ativação de aplicativos e criação de artes.
 - Planos: Mensal, Trimestral e Anual (valores atuais: consulte a opção Renovar). Revendas usam créditos.
 - Ativação de aplicativos IPTV (licenças por MAC; o CLOUDDY usa Gmail) paga por Pix ou saldo da carteira, pelo site, Telegram ou WhatsApp. A ativação só é confirmada depois do retorno do fornecedor.
 - Carteira de ativações: o cliente adiciona saldo por Pix e usa nas ativações.
@@ -117,6 +116,7 @@ export function ruleIntent(text) {
   if (/(carteira|meu saldo|saldo)/.test(t)) return "wallet";
   if (/(assinatura|vencimento|vence quando|quando vence|meu plano|validade)/.test(t)) return "subscription";
   if (/(sorteio|sorteios|concorrer|premio)/.test(t)) return "raffles";
+  if (/(banner|vitrine|artes|criar arte)/.test(t)) return "banners";
   if (/(dns|servidor|servidores|caiu|fora do ar|offline|monitoramento)/.test(t)) return "dns";
   if (/(preco|precos|valor|valores|quanto (custa|fica|e|sai)|tabela|aplicativos disponiveis|quais apps|quais aplicativos)/.test(t)) return "prices";
   return null;
@@ -238,7 +238,7 @@ async function aiCall(env, cfg, messages, maxTokens = 200) {
 }
 async function aiClassify(env, cfg, text) {
   const out = await aiCall(env, cfg, [
-    { role: "system", content: "Você classifica mensagens de clientes do Stream Monitor (monitoramento de DNS IPTV, ativação de aplicativos IPTV, carteira, assinatura). Responda SOMENTE um JSON {\"intent\":..., \"app\":...}. intent é um de: " + INTENTS.join(", ") + ". Use activate quando o cliente quer ativar/comprar licença de um aplicativo; prices para perguntar preço; topup para adicionar saldo; faq para dúvidas gerais sobre o serviço; human para falar com pessoa. app é o nome do aplicativo citado ou null." },
+    { role: "system", content: "Você classifica mensagens de clientes do Stream Monitor (ativação de aplicativos IPTV, carteira, assinatura e vitrines de banners). Responda SOMENTE um JSON {\"intent\":..., \"app\":...}. intent é um de: " + INTENTS.join(", ") + ". Use activate quando o cliente quer ativar/comprar licença de um aplicativo; prices para perguntar preço; topup para adicionar saldo; faq para dúvidas gerais sobre o serviço; human para falar com pessoa. app é o nome do aplicativo citado ou null." },
     { role: "user", content: String(text).slice(0, 600) },
   ], 60);
   if (!out) return { intent: "faq", app: null };
@@ -395,11 +395,12 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
   if (intent !== "human" && intent !== "faq" && f[intent === "topup" ? "wallet" : intent] === false)
     return reply(env, chat, "Essa opção está indisponível no momento pelo WhatsApp. Você pode usar o painel: " + SITE + "/app\n\nDigite *8* para falar com o atendimento.", intent);
 
-  const needOwner = ["wallet", "topup", "subscription", "renew", "activations", "dns"].includes(intent);
+  if(intent==="dns") return reply(env,chat,"Esse recurso foi descontinuado. Agora o Stream Monitor é focado em ativação de aplicativos, carteira e vitrines de banners. Acesse "+SITE+"/app.","faq");
+  const needOwner = ["wallet", "topup", "subscription", "renew", "activations"].includes(intent);
   if (needOwner && ident.ambiguous) return reply(env, chat, "⚠️ Este número está ligado a mais de uma conta. Para sua segurança, deixe-o cadastrado em apenas uma conta em " + LINK.whatsapp + " e me chame de novo.", intent);
   if (needOwner && !owner) return reply(env, chat, NEED_LINK, intent);
 
-  if(owner&&["activate","wallet","topup","dns","raffles"].includes(intent)){
+  if(owner&&["activate","wallet","topup","raffles"].includes(intent)){
     const acc=await getAccount();
     if(acc?.operationalAccess!==true){
       await setPending(db,chat.wa_id,null);
@@ -415,7 +416,7 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
     case "renew": return intentRenew(env, deps, chat, owner, await getAccount());
     case "activations": return intentActivations(env, chat, owner, /mac|[0-9a-f]{2}[:-]/i.test(text) ? text : null);
     case "raffles": return intentRaffles(env, deps, chat, owner);
-    case "dns": return intentDns(env, deps, chat, owner, text);
+    case "banners": return reply(env,chat,"🎬 Crie banners de filmes e séries com sua logo e WhatsApp: "+LINK.banners,"banners");
     case "human": return intentHuman(env, deps, cfg, chat, owner, "Pedido do cliente", await getAccount());
     default: {
       if (f.faq !== false) {
@@ -948,21 +949,6 @@ function raffleName(name, id) {
   if (!v || /@|\d{4,}|https?:|[<>]/i.test(v)) return "Participante " + id.slice(0, 8);
   const p = v.split(" ");
   return (p[0] + (p.length > 1 ? " " + p[p.length - 1][0] + "." : "")).slice(0, 100);
-}
-
-async function intentDns(env, deps, chat, owner, text) {
-  let r = null;
-  try { r = await site(env, deps, { action: "dns", owner }); } catch (e) { await logEvent(env.WA_DB, "site_error", String(e?.message || e)); }
-  if (!r) return reply(env, chat, "Não consegui consultar o monitoramento agora. Tente de novo em instantes.", "dns");
-  let list = r.servers || [];
-  if (!list.length) return reply(env, chat, `Você ainda não tem DNS cadastradas. Cadastre em ${LINK.dns}`, "dns");
-  const q = norm(text).replace(/\b(dns|servidor|servidores|status|do|da|de|o|a|meu|minha|meus|minhas|esta|ta|caiu|online|offline|como)\b/g, "").trim();
-  if (q.length >= 3) { const f = list.filter((s) => norm(s.name).includes(q) || norm(s.host).includes(q)); if (f.length) list = f; }
-  const icon = { online: "🟢 Online", offline: "🔴 Offline", instavel: "🟡 Instável", pausado: "⏸️ Pausado", sem_dados: "⚪ Sem verificação recente" };
-  const counts = list.reduce((m, s) => (m[s.status] = (m[s.status] || 0) + 1, m), {});
-  const shown = list.slice(0, 15).map((s) => `${icon[s.status] || "⚪"} *${clean(s.name, 40)}*${s.latencyMs != null && !s.stale && s.status !== "offline" ? ` — ${s.latencyMs} ms` : ""}${s.lastCheckedAt ? `\n   última verificação: ${brDateTime(Date.parse(s.lastCheckedAt))}` : ""}`).join("\n");
-  const head = `📡 *Monitoramento DNS* (${list.length})\n🟢 ${counts.online || 0} online · 🔴 ${counts.offline || 0} offline · 🟡 ${counts.instavel || 0} instáveis${counts.sem_dados ? ` · ⚪ ${counts.sem_dados} sem dados recentes` : ""}\n\n`;
-  return reply(env, chat, head + shown + (list.length > 15 ? `\n\n…e mais ${list.length - 15}. Veja todas em ${LINK.dns}` : "") + "\n\n🔎 Para ver uma DNS específica, escreva o nome dela.", "dns");
 }
 
 async function intentHuman(env, deps, cfg, chat, owner, subject, account) {

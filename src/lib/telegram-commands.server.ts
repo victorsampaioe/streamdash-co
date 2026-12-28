@@ -44,20 +44,10 @@ function noServers() {
 
 export const COMMAND_HELP =
   `🤖 <b>Comandos disponíveis</b>\n\n` +
-  `/status — status de todos os seus servidores\n` +
-  `/offline — apenas os que estão fora do ar ou instáveis\n` +
-  `/health — saúde (health score) de cada servidor\n` +
-  `/novidades — o que entrou no catálogo nas últimas 24h\n` +
-  `/filmes — últimos filmes adicionados\n` +
-  `/series — últimas séries adicionadas\n` +
-  `/canais — últimos canais adicionados\n` +
-  `/conteudo Nome — buscar filme, série ou canal em um dos seus servidores\n` +
-  `/ranking — sua posição no ranking IPTV\n` +
-  `/resumo — enviar agora o relatório inteligente completo\n` +
-  `/ativacaoAplicativo — abrir central de ativação de apps (somente MAC)\n` +
+  `/ativacaoAplicativo — abrir central de ativação de apps\n` +
+  `/banners — criar artes e banners personalizados\n` +
   `/fatura — consultar vencimento, status e valores\n` +
   `/pix — gerar PIX ou escolher pacotes para revenda\n` +
-  `/pix anual — promoção anual R$ 150, somente em 19/11\n` +
   `/avisos_off — parar lembretes de cobrança\n` +
   `/avisos_on — reativar os lembretes\n` +
   `/id — mostrar seu código de vinculação\n` +
@@ -211,6 +201,8 @@ export async function handleTelegramCommand(
   if (cmd === "/id") return `Seu código de vinculação é:\n\n<code>${chatId}</code>`;
   if (cmd === "/ajuda" || cmd === "/help" || cmd === "/comandos") return COMMAND_HELP;
 
+  if (["/status","/offline","/health","/saude","/novidades","/filmes","/series","/canais","/ranking","/resumo","/conteudo","/pesquisar"].includes(cmd)) return "Esse recurso foi descontinuado. Acesse a central de aplicativos e vitrines: "+PANEL;
+  if(cmd==="/banners") return "🎬 <b>Vitrine de banners</b>\n\nhttps://streammonitor.site/vitrine-banner";
   const known = ["/status", "/offline", "/health", "/saude", "/novidades", "/filmes", "/series", "/canais", "/ranking", "/resumo", "/fatura", "/pix", "/ativacaoaplicativo", "/ativacao_app", "/avisos_off", "/avisos_on"];
   if (!known.includes(cmd)) return null;
 
@@ -275,20 +267,6 @@ export async function handleTelegramCommand(
       return enabled
         ? "✅ Avisos de vencimento e renovação reativados. Consulte /fatura quando quiser."
         : "🔕 Avisos automáticos de cobrança desativados. Comandos /fatura e /pix continuam disponíveis.";
-    }
-    case "/status": return await cmdStatus(userId);
-    case "/offline": return await cmdOffline(userId);
-    case "/health":
-    case "/saude": return await cmdHealth(userId);
-    case "/novidades": return await cmdNovidades(userId);
-    case "/filmes": return await cmdKind(userId, "vod");
-    case "/series": return await cmdKind(userId, "series");
-    case "/canais": return await cmdKind(userId, "live");
-    case "/ranking": return await cmdRanking(userId);
-    case "/resumo": {
-      const { sendDigestToUser } = await import("./digest.server");
-      const r = await sendDigestToUser(userId, "daily", true);
-      return r.ok ? "📲 Resumo enviado!" : `Não foi possível enviar o resumo: ${esc(r.reason ?? "erro")}`;
     }
     default: return null;
   }

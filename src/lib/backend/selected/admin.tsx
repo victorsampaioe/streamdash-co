@@ -408,30 +408,9 @@ export default function AdminPage() {
         <Kpi icon={Wallet} label="Créditos disponíveis" value="∞" tone="primary" sub="Créditos ilimitados" />
         <Kpi icon={CircleDollarSign} label="Receita 30 dias" value={s ? formatBRL(s.revenue_cents_30d) : undefined} tone="success" sub={s ? `${formatBRL(s.revenue_cents_7d)} nos últimos 7d` : undefined} />
         <Kpi icon={TrendingUp} label="Receita total" value={s ? formatBRL(s.revenue_cents_total) : undefined} tone="primary" sub={s ? `${s.payments_approved_total} pagamentos` : undefined} />
-        <Kpi icon={ServerCog} label="✅ Monitorando agora" value={s ? (s.servers_online + s.servers_warning + s.servers_offline) : undefined} tone="success" sub="Com verificação HTTP nos últimos 15 minutos" />
       </div>
 
       <MonthlyReceipts />
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Kpi icon={ServerCog} label="🟢 Online" value={s?.servers_online} tone="success" />
-        <Kpi icon={ServerCog} label="🟡 Atenção" value={s?.servers_warning} tone="warning" />
-        <Kpi icon={ServerCog} label="🔴 Offline" value={s?.servers_offline} tone="destructive" />
-        <Kpi icon={AlertCircle} label="⚪ Sem verificação HTTP recente" value={s?.servers_unverified} tone="warning" sub="Última checagem há mais de 15 minutos · não contabilizados como online" />
-        <Kpi
-          icon={ServerCog}
-          label="⚪ DNS Pausados"
-          value={s?.servers_paused}
-          sub="Servidores pausados manualmente"
-        />
-        <Kpi
-          icon={XCircle}
-          label="🔴 Contas expiradas"
-          value={s?.paused_owners}
-          tone="destructive"
-          sub="Sem créditos ou assinatura"
-        />
-      </div>
 
       <div id="admin-news-anchor"/>
       <Tabs value={adminTab} onValueChange={setAdminTab} className="sm-admin-tabs sm-admin-control-tabs space-y-6">
@@ -439,11 +418,8 @@ export default function AdminPage() {
           <TabsList className="flex flex-wrap w-full justify-start">
             <TabsTrigger value="overview" className="px-4">Usuários</TabsTrigger>
             <TabsTrigger value="resellers" className="px-4">Revendedores</TabsTrigger>
-            <TabsTrigger value="radar" className="px-4">Radar Inteligente</TabsTrigger>
             <TabsTrigger value="reactivation" className="px-4">Reativação</TabsTrigger>
             <TabsTrigger value="conversion" className="px-4">Conversão de cadastros</TabsTrigger>
-            <TabsTrigger value="diagnostics" className="px-4">Servidores</TabsTrigger>
-            <TabsTrigger value="paused" className="px-4">DNS Pausados</TabsTrigger>
             <TabsTrigger value="storage" className="px-4">Armazenamento</TabsTrigger>
             <TabsTrigger value="acquisition" className="px-4">Aquisição de Clientes</TabsTrigger>
             <TabsTrigger value="signup-security" className="px-4">Segurança de Cadastro</TabsTrigger>
@@ -475,23 +451,12 @@ export default function AdminPage() {
 
 
 
-        <TabsContent value="paused" className="space-y-6">
-          <PausedServersPanel />
-        </TabsContent>
 
 
 
 
-        <TabsContent value="diagnostics" className="space-y-6">
-          <MonitorHealthPanel />
-          <CircuitBreakerPanel />
-        </TabsContent>
 
 
-        <TabsContent value="radar" className="space-y-6">
-          <RadarAdminPanel />
-          <RadarClustersPanel />
-        </TabsContent>
 
         <TabsContent value="conversion" className="space-y-6"><ConversionAdmin/></TabsContent>
         <TabsContent value="reactivation" className="space-y-6">
