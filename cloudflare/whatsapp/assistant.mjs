@@ -403,7 +403,7 @@ async function handle(env, deps, cfg, chat, ident, text, raw) {
     const acc=await getAccount();
     if(acc?.operationalAccess!==true){
       await setPending(db,chat.wa_id,null);
-      return reply(env,chat,acc?.operationalAccess===false?"🔒 Recurso exclusivo de assinantes ativos."+(acc.firstMonthEligible?" Primeiro mês por *R$ 15*.":"")+" Digite *ASSINAR* para gerar seu Pix.":"Não consegui verificar sua assinatura. Tente novamente.","subscription_required");
+      return reply(env,chat,acc?.operationalAccess===false?"🔒 Recurso exclusivo de assinantes ativos."+" Assinatura por *R$ 15/mês*."+" Digite *ASSINAR* para gerar seu Pix.":"Não consegui verificar sua assinatura. Tente novamente.","subscription_required");
     }
   }
   switch (intent) {
