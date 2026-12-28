@@ -115,6 +115,7 @@ export function WelcomeOffer() {
   }
 
   async function payWithPix() {
+    if (loading !== null) return;
     setLoading("pix");
     setOpenPlan("monthly");
     setPix(null);
@@ -152,7 +153,7 @@ export function WelcomeOffer() {
     <div className="mx-auto max-w-6xl space-y-5 pb-14 text-foreground sm:space-y-8" data-testid="welcome-offer">
       <CardReturnWatcher onPaid={unlock} />
 
-      <WelcomeDemoIntro newAccount activationHref="#welcome-activation-demo" bannersHref="#welcome-art-demo" subscriptionHref="#welcome-subscription"/>
+      <WelcomeDemoIntro newAccount activationHref="#welcome-activation-demo" bannersHref="#welcome-art-demo" subscriptionHref="#welcome-subscription" onPayPix={payWithPix} pixBusy={loading!==null}/>
       <WelcomeOptionalWhatsApp renderConnection={close=><WhatsAppConversion embedded onSkip={close}/>}/>
 
       <section id="welcome-activation-demo" aria-labelledby="welcome-activations" className="scroll-mt-4 space-y-4 rounded-3xl border border-sky-400/30 bg-card/70 p-4 sm:p-6">

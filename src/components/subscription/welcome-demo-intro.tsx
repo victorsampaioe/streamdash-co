@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ArrowRight, CheckCircle2, Film, MessageCircle, Smartphone } from "lucide-react";
+import { ArrowRight, CheckCircle2, Film, MessageCircle, QrCode, Smartphone } from "lucide-react";
 import { formatBRL, MONTHLY_PRICE_CENTS } from "@/lib/payments";
 import "./welcome-demo-intro.css";
 
@@ -10,28 +10,33 @@ const apps = [
   {name:"9Xtream 4K",short:"9X",logo:"https://d690eca1cc598e984c14889e63f8a117.cdn.bubble.io/f1747326312055x149432657602591700/logo%209xtream%204k%20player.png"},
 ];
 
-export function WelcomeDemoIntro({activationHref, bannersHref, subscriptionHref, newAccount=false, showPlan=true}:{
-  activationHref:string; bannersHref:string; subscriptionHref:string; newAccount?:boolean; showPlan?:boolean;
+export function WelcomeDemoIntro({activationHref, bannersHref, subscriptionHref, newAccount=false, showPlan=true, onPayPix, pixBusy=false}:{
+  activationHref:string; bannersHref:string; subscriptionHref:string; newAccount?:boolean; showPlan?:boolean; onPayPix?:()=>void; pixBusy?:boolean;
 }) {
   return <header className="sm-welcome-demo" data-testid="welcome-demo-intro">
     <div className="smwd-heading">
       <p className="smwd-status"><CheckCircle2 size={17}/> {newAccount?"Sua conta está pronta!":"Modo demonstração"}</p>
       <h1>{newAccount?"Bem-vindo ao":"Conheça o"} <span>Stream Monitor.</span></h1>
-      <p>Explore os recursos da sua revenda antes de assinar. Consulte os preços dos apps e veja as artes que você pode criar.</p>
+      <p>Consulte preços de apps e veja exemplos de banners antes de assinar.</p>
     </div>
+    {showPlan&&<div className="smwd-plan" data-testid="welcome-pix-card">
+      <div className="smwd-plan-copy"><p>Assinatura mensal</p><strong>{formatBRL(MONTHLY_PRICE_CENTS)}<small>/mês</small></strong></div>
+      {onPayPix?<button type="button" className="smwd-pix-button" data-testid="welcome-pix-cta" onClick={onPayPix} disabled={pixBusy} aria-busy={pixBusy}><QrCode size={19}/>{pixBusy?"Gerando…":"Pagar com Pix"}</button>:<a className="smwd-pix-button" href={subscriptionHref} data-testid="welcome-pix-cta"><QrCode size={19}/> Assinar com Pix</a>}
+      <p className="smwd-plan-note">Acesso por 30 dias. Liberação após o pagamento.</p>
+    </div>}
     <div className="smwd-features">
       <a className="smwd-feature smwd-apps" href={activationHref} data-testid="welcome-demo-activation">
-        <div className="smwd-feature-copy"><span className="smwd-icon"><Smartphone size={20}/></span><h2>Ative aplicativos</h2><p>Consulte o catálogo de licenças e os preços atualizados.</p><span className="smwd-action">Ver aplicativos <ArrowRight size={16}/></span></div>
+        <div className="smwd-feature-copy"><span className="smwd-icon"><Smartphone size={20}/></span><h2>Ative aplicativos</h2><p>Veja licenças e preços atualizados.</p><span className="smwd-action">Ver aplicativos <ArrowRight size={16}/></span></div>
         <div className="smwd-app-grid" aria-hidden="true">
           {apps.map(app=><div key={app.name} className="smwd-app-logo" title={app.name}><span>{app.short}</span><img src={app.logo} alt="" width={72} height={72} referrerPolicy="no-referrer" onError={e=>{e.currentTarget.style.display="none"}}/></div>)}
         </div>
       </a>
       <a className="smwd-feature smwd-banners" href={bannersHref} data-testid="welcome-demo-banners">
-        <div className="smwd-feature-copy"><span className="smwd-icon"><Film size={20}/></span><h2>Vitrine de banners</h2><p>Artes de filmes, séries, futebol, basquete e UFC.</p><span className="smwd-action">Ver demonstração <ArrowRight size={16}/></span></div>
+        <div className="smwd-feature-copy"><span className="smwd-icon"><Film size={20}/></span><h2>Vitrine de banners</h2><p>Artes de filmes, séries e esportes.</p><span className="smwd-action">Ver demonstração <ArrowRight size={16}/></span></div>
         <div className="smwd-posters" aria-hidden="true"><img src="/examples/demo-jogos-do-dia.jpg" alt="" className="smwd-poster-back" width={168} height={210}/><img src="/examples/vitrine-banner-lancamento-20261115.jpg" alt="" className="smwd-poster-front" width={168} height={210}/></div>
       </a>
     </div>
-    {showPlan&&<div className="smwd-plan"><div><strong>{formatBRL(MONTHLY_PRICE_CENTS)}<small> / mês</small></strong><p>Assine quando quiser. Consulte gratuitamente.</p></div><a href={subscriptionHref}>Liberar painel <ArrowRight size={16}/></a></div>}
+    
   </header>;
 }
 

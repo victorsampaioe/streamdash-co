@@ -25,12 +25,17 @@
 .smwd-posters img{position:absolute;display:block;width:69%;height:auto;aspect-ratio:4/5;object-fit:cover;object-position:center 28%;border-radius:10px;border:1px solid #d2c6ff6b;box-shadow:0 8px 24px #0007;top:50%;max-width:120px}
 .smwd-poster-back{left:2%;transform:translateY(-50%) rotate(-12deg)}
 .smwd-poster-front{right:1%;transform:translateY(-50%) rotate(8deg)}
-.smwd-plan{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:13px 16px;border:1px solid var(--smwd-line);border-radius:16px;background:#102138}
-.smwd-plan strong{font-size:24px;letter-spacing:-.03em;color:#fff;line-height:1.1}
-.smwd-plan small{font-size:12px;font-weight:600;color:#bfd0e3}
-.smwd-plan p{margin:4px 0 0;font-size:11px;color:#afc1da}
-.smwd-plan a,.smwd-wa-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;color:#052132;background:#54d6f3;border:0;border-radius:11px;padding:11px 13px;min-height:43px;font-weight:800;font-size:13px;white-space:nowrap;cursor:pointer}
-.smwd-plan a:hover{background:#8de9ff}
+.smwd-plan{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 12px;margin:0 0 14px;padding:13px 16px;border:1px solid #278d66;border-radius:17px;background:linear-gradient(105deg,#103a2e,#0e2634);box-shadow:0 5px 22px #0a7f4b15}
+.smwd-plan-copy{min-width:0}
+.smwd-plan-copy>p{font-size:11px;font-weight:750;color:#a3e9c9;margin:0 0 4px}
+.smwd-plan-note{grid-column:1/-1;margin:0;font-size:11px;color:#b5d9cd;line-height:1.35}
+.smwd-plan .smwd-pix-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;color:#062d20;background:#43e6a4;border:0;border-radius:11px;padding:12px 14px;min-height:48px;font-family:inherit;font-weight:850;font-size:14px;white-space:nowrap;cursor:pointer;box-shadow:0 4px 18px #27b98025}
+.smwd-plan .smwd-pix-button:hover{background:#81f4c0}
+.smwd-plan .smwd-pix-button:disabled{opacity:.65;cursor:wait}
+.smwd-plan .smwd-pix-button svg{flex-shrink:0}
+.smwd-plan strong{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px;font-size:24px;letter-spacing:-.03em;color:#fff;line-height:1.1}
+.smwd-plan small{font-size:11px;font-weight:600;letter-spacing:0;color:#bfded4}
+.smwd-wa-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;color:#052132;background:#54d6f3;border:0;border-radius:11px;padding:11px 13px;min-height:43px;font-weight:800;font-size:13px;white-space:nowrap;cursor:pointer}
 .smwd-whatsapp{padding:15px;border-radius:18px;border:1px solid #277254;background:linear-gradient(115deg,#0f382c,#102a35)}
 .smwd-wa-row{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:start;gap:10px}
 .smwd-wa-icon{display:grid;place-items:center;color:#73edb8;background:#41dca827;border-radius:12px;width:40px;height:40px}
@@ -40,7 +45,8 @@
 .smwd-wa-button:hover{background:#86f5bf}
 .smwd-whatsapp [hidden]{display:none!important}
 @media(min-width:700px){.smwd-features{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.smwd-feature{min-height:220px;padding:22px}.smwd-wa-row{grid-template-columns:48px minmax(0,1fr) auto;align-items:center}.smwd-wa-icon{height:48px;width:48px}.smwd-wa-button{grid-column:auto}.smwd-plan{padding:14px 20px}}
-@media(max-width:380px){.smwd-feature{padding:13px;gap:8px;min-height:168px}.smwd-feature h2{font-size:19px}.smwd-feature p,.smwd-action{font-size:12px}.smwd-app-grid{gap:5px}.smwd-plan{padding:11px;gap:7px}.smwd-plan strong{font-size:21px}.smwd-plan a{font-size:12px;padding:10px 8px}.smwd-posters{height:120px}}
+@media(max-width:699px){.smwd-heading{padding-bottom:12px}.smwd-feature{min-height:156px;padding:14px;gap:11px}.smwd-posters{height:126px}.smwd-app-grid{max-width:130px}.smwd-feature h2{margin-top:6px}.smwd-icon{padding:6px}.smwd-action{padding-top:8px}}
+@media(max-width:380px){.smwd-feature{padding:12px;gap:8px;min-height:143px}.smwd-feature h2{font-size:18px}.smwd-feature p,.smwd-action{font-size:12px}.smwd-app-grid{gap:5px}.smwd-plan{padding:11px;gap:5px 8px}.smwd-plan strong{font-size:21px}.smwd-plan .smwd-pix-button{font-size:12px;padding:10px 9px;min-height:44px}.smwd-posters{height:113px}}
 /* Use theme text for the introductory copy; the actual visual cards preserve their dark palette. */
 .sm-welcome-demo .smwd-heading h1{color:var(--foreground,#f4f8ff)}
 .sm-welcome-demo .smwd-heading>p:last-child{color:var(--muted-foreground,#b5c8df)}

@@ -17,7 +17,7 @@ try{
   const shell=readFileSync("src/components/app-shell.tsx","utf8");
   if(!shell.includes("if(offer?.eligible===true)return <WelcomeOffer/>")||shell.includes("WelcomeSignupStep"))throw Error("WhatsApp must never gate the demo");
   const offer=readFileSync("src/components/subscription/welcome-offer.tsx","utf8");
-  if(!offer.includes("<WelcomeOptionalWhatsApp")||!offer.includes("<PublicActivationCatalog demo compact/>")||!offer.includes("<WelcomeArtDemo"))throw Error("Welcome offer missing full demo");
+  if(!offer.includes("onPayPix={payWithPix}")||!offer.includes("<WelcomeOptionalWhatsApp")||!offer.includes("<PublicActivationCatalog demo compact/>")||!offer.includes("<WelcomeArtDemo"))throw Error("Welcome offer missing full demo");
   await call("Runtime.enable");await call("Page.enable");mkdirSync("artifacts/welcome-demo",{recursive:true});
   for(const [label,width,height] of [["mobile-small",320,700],["mobile",390,844],["desktop",1440,900]]){
     await call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
@@ -25,14 +25,16 @@ try{
     let result;
     for(let i=0;i<80;i++){
       await sleep(120);
-      result=await evaluate(`(()=>{const a=document.querySelector('[data-testid="welcome-demo-activation"]'),b=document.querySelector('[data-testid="welcome-demo-banners"]'),w=document.querySelector('[data-testid="welcome-optional-whatsapp"]'),button=w?.querySelector('button');if(!a||!b||!w||!button)return null;return {width:innerWidth,scrollWidth:document.documentElement.scrollWidth,a:a.getAttribute("href"),b:b.getAttribute("href"),aTop:a.getBoundingClientRect().top,aBottom:a.getBoundingClientRect().bottom,bTop:b.getBoundingClientRect().top,bBottom:b.getBoundingClientRect().bottom,wTop:w.getBoundingClientRect().top,optional:w.textContent.includes("É opcional"),expanded:button.getAttribute("aria-expanded"),form:!!document.querySelector('[data-testid="connection-fixture"]'),posters:[...b.querySelectorAll("img")].every(i=>i.naturalWidth>0)}})()`);
+      result=await evaluate(`(()=>{const a=document.querySelector('[data-testid="welcome-demo-activation"]'),b=document.querySelector('[data-testid="welcome-demo-banners"]'),w=document.querySelector('[data-testid="welcome-optional-whatsapp"]'),button=w?.querySelector('button'),pix=document.querySelector('[data-testid="welcome-pix-cta"]');if(!a||!b||!w||!button||!pix)return null;return {pixTop:pix.getBoundingClientRect().top,pixBottom:pix.getBoundingClientRect().bottom,pixText:pix.textContent,pixBefore:pix.compareDocumentPosition(a)&Node.DOCUMENT_POSITION_FOLLOWING,width:innerWidth,scrollWidth:document.documentElement.scrollWidth,a:a.getAttribute("href"),b:b.getAttribute("href"),aTop:a.getBoundingClientRect().top,aBottom:a.getBoundingClientRect().bottom,bTop:b.getBoundingClientRect().top,bBottom:b.getBoundingClientRect().bottom,wTop:w.getBoundingClientRect().top,optional:w.textContent.includes("É opcional"),expanded:button.getAttribute("aria-expanded"),form:!!document.querySelector('[data-testid="connection-fixture"]'),posters:[...b.querySelectorAll("img")].every(i=>i.naturalWidth>0)}})()`);
       if(result?.posters)break;
     }
-    if(!result||result.scrollWidth>width||result.a!=="#ativacao"||result.b!=="#vitrines"||result.bBottom>height||!result.optional||result.expanded!=="false"||result.form||!result.posters)throw Error(label+": "+JSON.stringify(result));
+    if(!result||result.scrollWidth>width||result.a!=="#ativacao"||result.b!=="#vitrines"||result.pixBottom>height||result.pixBottom>result.aTop||!result.pixBefore||!result.pixText.includes("Pagar com Pix")||!result.optional||result.expanded!=="false"||result.form||!result.posters)throw Error(label+": "+JSON.stringify(result));
     if(width<700&&result.bTop<result.aBottom-1)throw Error("Mobile demo cards must stack");
     if(width>=700&&Math.abs(result.aTop-result.bTop)>1)throw Error("Desktop demo cards must align");
     const shot=await call("Page.captureScreenshot",{format:"jpeg",quality:82,captureBeyondViewport:false});
     writeFileSync("artifacts/welcome-demo/"+label+".jpg",Buffer.from(shot.data,"base64"));
+    await evaluate(`document.querySelector('[data-testid="welcome-pix-cta"]').click()`);
+    if(!await evaluate(`document.getElementById("fixture-pix-status").textContent.includes("Pix solicitado")`))throw Error("The first-screen Pix button does not invoke checkout");
     await evaluate(`document.querySelector('[data-testid="welcome-optional-whatsapp"] button').click()`);
     await sleep(100);
     if(!await evaluate(`!!document.querySelector('[data-testid="connection-fixture"]')&&document.querySelector('[data-testid="welcome-optional-whatsapp"] button').getAttribute("aria-expanded")==="true"`))throw Error("Optional WhatsApp cannot be opened");
