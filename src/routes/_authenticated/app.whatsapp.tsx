@@ -13,7 +13,7 @@ function WhatsAppPage() {
   const {data,isLoading,isError}=useSubscription();
   const navigate=useNavigate();
   if(isLoading)return <p>Carregando...</p>;
-  if(!isError&&data?.isActive===false)return <WhatsAppConversion onSkip={()=>{try{sessionStorage.setItem("sm:skip-whatsapp:"+String(data.profile?.id||""),"1");}catch{/* optional */}void navigate({to:"/app",replace:true});}}/>;
+  if(!isError&&data?.isActive===false)return <WhatsAppConversion onSkip={()=>{void navigate({to:"/app",replace:true});}}/>;
   return (
     <div className="space-y-6 sm:space-y-8 max-w-5xl w-full">
       <div data-section="Comunicação" className="sm-section-hero">

@@ -1,0 +1,46 @@
+.sm-welcome-demo{--smwd-ink:#f4f8ff;--smwd-soft:#b5c8df;--smwd-line:#233c5c;color:var(--smwd-ink);font-family:inherit;min-width:0}
+.sm-welcome-demo *{box-sizing:border-box}
+.sm-welcome-demo a{text-decoration:none}
+.sm-welcome-demo :is(a,button):focus-visible{outline:3px solid #5fe0fb;outline-offset:3px}
+.smwd-heading{padding:4px 0 15px}
+.smwd-status{display:flex;align-items:center;gap:7px;color:#51e4b3;font-size:13px;font-weight:800;margin:0 0 8px}
+.smwd-heading h1{font-size:clamp(25px,4vw,43px);line-height:1.15;letter-spacing:-.04em;font-weight:850;color:inherit;margin:0 0 7px}
+.smwd-heading h1 span{color:#32d5f3}
+.smwd-heading>p:last-child{color:var(--smwd-soft);font-size:14px;line-height:1.5;max-width:650px;margin:0}
+.smwd-features{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.smwd-feature{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:center;position:relative;isolation:isolate;overflow:hidden;min-height:180px;padding:18px;border-radius:22px;border:1px solid #27597c;background:linear-gradient(125deg,#10304b,#0a1d32);color:#f5f9ff;transition:border-color .2s,transform .2s}
+.smwd-feature:hover{border-color:#49c7ea;transform:translateY(-2px)}
+.smwd-feature.smwd-banners{border-color:#4d487d;background:linear-gradient(125deg,#292344,#151d3a)}
+.smwd-feature.smwd-banners:hover{border-color:#bdabff}
+.smwd-icon{display:inline-flex;padding:8px;background:#22bbdc20;border:1px solid #46cdea46;color:#5de5ff;border-radius:11px}
+.smwd-banners .smwd-icon{color:#cab9ff;background:#a594ff20;border-color:#ab9df24d}
+.smwd-feature h2{font-weight:850;letter-spacing:-.028em;font-size:clamp(19px,2.5vw,27px);line-height:1.15;margin:8px 0 5px}
+.smwd-feature p{font-size:13px;line-height:1.4;margin:0;color:#bccbdf}
+.smwd-action{display:inline-flex;align-items:center;gap:6px;padding-top:12px;color:#66e4fa;font-size:13px;font-weight:800}
+.smwd-banners .smwd-action{color:#c4b6ff}
+.smwd-app-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:166px;width:100%;justify-self:center;transform:rotate(-5deg)}
+.smwd-app-logo{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;background:#edf3ff;border:1px solid #fff5;color:#14395b;font-size:15px;font-weight:850;border-radius:15px;overflow:hidden;box-shadow:0 10px 22px #0005}
+.smwd-app-logo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:3px}
+.smwd-posters{height:144px;position:relative;min-width:0}
+.smwd-posters img{position:absolute;display:block;width:69%;height:auto;aspect-ratio:4/5;object-fit:cover;object-position:center 28%;border-radius:10px;border:1px solid #d2c6ff6b;box-shadow:0 8px 24px #0007;top:50%;max-width:120px}
+.smwd-poster-back{left:2%;transform:translateY(-50%) rotate(-12deg)}
+.smwd-poster-front{right:1%;transform:translateY(-50%) rotate(8deg)}
+.smwd-plan{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:13px 16px;border:1px solid var(--smwd-line);border-radius:16px;background:#102138}
+.smwd-plan strong{font-size:24px;letter-spacing:-.03em;color:#fff;line-height:1.1}
+.smwd-plan small{font-size:12px;font-weight:600;color:#bfd0e3}
+.smwd-plan p{margin:4px 0 0;font-size:11px;color:#afc1da}
+.smwd-plan a,.smwd-wa-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;color:#052132;background:#54d6f3;border:0;border-radius:11px;padding:11px 13px;min-height:43px;font-weight:800;font-size:13px;white-space:nowrap;cursor:pointer}
+.smwd-plan a:hover{background:#8de9ff}
+.smwd-whatsapp{padding:15px;border-radius:18px;border:1px solid #277254;background:linear-gradient(115deg,#0f382c,#102a35)}
+.smwd-wa-row{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:start;gap:10px}
+.smwd-wa-icon{display:grid;place-items:center;color:#73edb8;background:#41dca827;border-radius:12px;width:40px;height:40px}
+.smwd-wa-copy h2{font-size:17px;line-height:1.2;letter-spacing:-.02em;font-weight:800;color:#f3fff8;margin:0 0 5px}
+.smwd-wa-copy p{font-size:12.5px;line-height:1.45;color:#c0d9cf;margin:0}
+.smwd-wa-button{grid-column:2;justify-self:start;background:#4ee6a6;color:#053221;white-space:normal}
+.smwd-wa-button:hover{background:#86f5bf}
+.smwd-whatsapp [hidden]{display:none!important}
+@media(min-width:700px){.smwd-features{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.smwd-feature{min-height:220px;padding:22px}.smwd-wa-row{grid-template-columns:48px minmax(0,1fr) auto;align-items:center}.smwd-wa-icon{height:48px;width:48px}.smwd-wa-button{grid-column:auto}.smwd-plan{padding:14px 20px}}
+@media(max-width:380px){.smwd-feature{padding:13px;gap:8px;min-height:168px}.smwd-feature h2{font-size:19px}.smwd-feature p,.smwd-action{font-size:12px}.smwd-app-grid{gap:5px}.smwd-plan{padding:11px;gap:7px}.smwd-plan strong{font-size:21px}.smwd-plan a{font-size:12px;padding:10px 8px}.smwd-posters{height:120px}}
+/* Use theme text for the introductory copy; the actual visual cards preserve their dark palette. */
+.sm-welcome-demo .smwd-heading h1{color:var(--foreground,#f4f8ff)}
+.sm-welcome-demo .smwd-heading>p:last-child{color:var(--muted-foreground,#b5c8df)}

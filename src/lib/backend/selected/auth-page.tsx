@@ -186,7 +186,7 @@ export default function AuthPage() {
         setPassword("");
         setConfirmPassword("");
         toast.success("Sua conta foi criada com sucesso!");
-        navigate({ to: "/app/whatsapp", replace: true });
+        navigate({ to: "/app", replace: true });
       } catch {
         setIdentity(emailCheck.value);
         setTab("signin");
@@ -244,7 +244,7 @@ export default function AuthPage() {
         <Button type="submit" disabled={loading} className="w-full">{loading ? "Entrando..." : "Entrar"}</Button>
       </form></TabsContent>
       <TabsContent value="signup"><form onSubmit={handleSignUp} onFocusCapture={markSignupStarted} className="space-y-4">
-        <div><h1 className="text-xl font-bold">Criar sua conta</h1><p className="mt-1 text-sm text-muted-foreground">{monthInvite ? "Seu convite libera uma demonstração do painel. Assinatura mensal por R$ 15,00." : ref ? "Seu convite libera 2 dias de teste grátis." : "Crie sua conta grátis e conheça o painel e os recursos antes de assinar."}</p>{ref && <p className="mt-2 rounded-lg border border-blue-500/25 bg-blue-500/10 p-3 text-xs text-blue-500">🎁 Convite <strong>{ref.toUpperCase()}</strong> aplicado! {monthInvite ? <>Conheça o painel em modo demonstração, sem teste gratuito. Confira as regras da recompensa de indicação no painel.</> : <>Ganhe <strong>2 dias de teste grátis</strong> ao criar sua conta. Quem te indicou ganha 30% em créditos nas suas renovações pagas.</>}</p>}</div>
+        <div><h1 className="text-xl font-bold">Criar sua conta</h1><p className="mt-1 text-sm text-muted-foreground">{monthInvite ? "Seu convite libera uma demonstração do painel. Assinatura mensal por R$ 15,00." : ref ? "Seu convite libera 2 dias de teste grátis." : "Crie sua conta grátis. Depois, explore a demonstração de ativações e banners. Adicionar WhatsApp é opcional."}</p>{ref && <p className="mt-2 rounded-lg border border-blue-500/25 bg-blue-500/10 p-3 text-xs text-blue-500">🎁 Convite <strong>{ref.toUpperCase()}</strong> aplicado! {monthInvite ? <>Conheça o painel em modo demonstração, sem teste gratuito. Confira as regras da recompensa de indicação no painel.</> : <>Ganhe <strong>2 dias de teste grátis</strong> ao criar sua conta. Quem te indicou ganha 30% em créditos nas suas renovações pagas.</>}</p>}</div>
         <Field label="Usuário"><Input required autoComplete="username" maxLength={24} value={username} onChange={(event) => setUsername(normalizeUsername(event.target.value))} placeholder="como quer ser chamado" /><AvailabilityLine state={availability} /></Field>
         <Field label="E-mail"><Input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="voce@empresa.com" />{emailExists && <div className="mt-2 text-xs text-destructive">Já encontramos uma conta com esse e-mail. <button type="button" className="underline" onClick={() => { setIdentity(email); setTab("signin"); }}>Entrar</button> ou <button type="button" className="underline" onClick={() => { setIdentity(email); handleReset(email); }}>recuperar senha</button>.</div>}</Field>
         <PasswordField value={password} setValue={setPassword} show={showPassword} setShow={setShowPassword} newAccount />

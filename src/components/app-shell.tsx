@@ -5,7 +5,6 @@ import { ConversionReminders } from "@/components/subscription/conversion-remind
 import { TelegramBanner } from "@/components/telegram-banner";
 import { UnpaidPreview } from "@/components/subscription/unpaid-preview";
 import { WelcomeOffer } from "@/components/subscription/welcome-offer";
-import { WhatsAppConversion } from "@/components/subscription/whatsapp-conversion";
 import { WhatsAppArtConsent } from "@/components/alerts/whatsapp-art-consent";
 import { isNewSignup } from "@/lib/first-month-offer";
 import { useServerFn } from "@tanstack/react-start";
@@ -73,7 +72,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 
-/** The welcome offer is the only thing a brand-new unpaid signup sees, so the usual banners stay hidden then. */
+/** Keep the first demo focused on activation, banners and optional contact. */
 function ShellBanners(){
   const {data}=useSubscription();
   const welcome=!!data&&data.isActive!==true&&!data.profile?.is_reseller&&isNewSignup(data.profile?.created_at);
@@ -125,17 +124,9 @@ function UnpaidGate({isReseller}:{isReseller:boolean;newSignupWithoutPlan:boolea
   const {data:subscriptionData}=useSubscription();
   const {data:offer,isLoading}=useQuery({queryKey:["first-month-offer",subscriptionData?.profile?.id],queryFn:()=>readOffer(),enabled:!isReseller&&!!subscriptionData?.profile?.id,staleTime:60_000,retry:2});
   if(isReseller)return <UnpaidPreview/>;
-  if(offer?.eligible===true)return <WelcomeSignupStep/>;
+  if(offer?.eligible===true)return <WelcomeOffer/>;
   if(isLoading)return <div className="py-12 text-center text-sm text-muted-foreground">Carregando...</div>;
   return <UnpaidPreview/>;
-}
-function WelcomeSignupStep(){
- const {data}=useSubscription();
- const key="sm:skip-whatsapp:"+String(data?.profile?.id||"");
- const [skipped,setSkipped]=useState(false);
- useEffect(()=>{try{setSkipped(sessionStorage.getItem(key)==="1");}catch{/* optional */}},[key]);
- if(skipped)return <WelcomeOffer/>;
- return <WhatsAppConversion onSkip={()=>{try{sessionStorage.setItem(key,"1");}catch{/* optional */}setSkipped(true);}}/>;
 }
 export function AppOutletShell() {
   return <AppShell><GatedOutlet /></AppShell>;

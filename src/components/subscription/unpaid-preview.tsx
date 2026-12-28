@@ -1,8 +1,10 @@
 import {Link} from "@tanstack/react-router";
 import {useState} from "react";
-import {ArrowRight,CheckCircle2,Eye,Smartphone,Sparkles} from "lucide-react";
+import {ArrowRight,CheckCircle2,Smartphone,Sparkles} from "lucide-react";
+import {WelcomeDemoIntro,WelcomeOptionalWhatsApp} from "./welcome-demo-intro";
+import {WhatsAppConversion} from "./whatsapp-conversion";
 import {PublicActivationCatalog} from "@/components/public-activation-catalog";
-import {FootballModelGallery,OfficialBrandMark,type FootballModel} from "@/components/vitrine/football-model-gallery";
+import {FootballModelGallery,type FootballModel} from "@/components/vitrine/football-model-gallery";
 import {Dialog,DialogContent,DialogHeader,DialogTitle} from "@/components/ui/dialog";
 
 function Subscribe({label="Assinar agora",outline=false}:{label?:string;outline?:boolean}){
@@ -31,21 +33,13 @@ function ExampleGallery(){
  </div>
 }
 export function UnpaidPreview(){
- return <div className="mx-auto max-w-6xl space-y-8 pb-12 text-foreground" data-testid="unpaid-readonly-preview">
-  <header className="relative overflow-hidden rounded-3xl border border-sky-400/30 bg-gradient-to-br from-[#102b50] via-[#0b1b34] to-[#071120] p-6 sm:p-9">
-   <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-blue-500/15 blur-3xl"/>
-   <div className="relative space-y-3">
-    <div className="flex items-center gap-3"><OfficialBrandMark className="h-14 w-14 shrink-0"/><span className="text-xl font-extrabold tracking-tight text-white">Stream<span className="text-cyan-400">Monitor</span></span></div>
-    <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cyan-300"><Eye size={16}/> Modo demonstração</p>
-    <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">Conheça o Stream Monitor na prática</h1>
-    <p className="max-w-xl text-sm text-blue-100 sm:text-base">Ative aplicativos, gerencie seu saldo e crie artes para seus clientes em um só lugar.</p>
-    <div className="flex flex-wrap gap-3 pt-2"><a href="#ativacao-demo" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-300"><Smartphone size={17}/> Testar ativação</a><Subscribe label="Já quero assinar · R$ 15/mês"/></div>
-   </div>
-  </header>
+ return <div className="mx-auto max-w-6xl space-y-5 pb-12 sm:space-y-8 text-foreground" data-testid="unpaid-readonly-preview">
+  <WelcomeDemoIntro activationHref="#ativacao-demo" bannersHref="#vitrines-demo" subscriptionHref="/app/subscription"/>
+  <WelcomeOptionalWhatsApp renderConnection={close=><WhatsAppConversion embedded onSkip={close}/>}/>
   <section id="ativacao-demo" className="scroll-mt-8 space-y-4 rounded-2xl border border-sky-500/25 bg-card/60 p-4 sm:p-6">
    <div className="flex items-center gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400"><Smartphone size={22}/></span><div><p className="text-xs font-bold uppercase tracking-wider text-sky-400">01 · Experimente</p><h2 className="text-xl font-black sm:text-2xl">Ativação de aplicativos</h2></div></div>
-   <p className="text-sm text-muted-foreground">Escolha seu aplicativo e experimente uma ativação. Na próxima compra, assine para continuar. A licença é paga normalmente pelo Pix.</p>
-   <PublicActivationCatalog demo/>
+   <p className="text-sm text-muted-foreground">Consulte os preços reais das licenças e veja as opções de ativação. A licença do aplicativo é paga à parte.</p>
+   <PublicActivationCatalog demo compact/>
   </section>
   <section id="vitrines-demo" className="scroll-mt-8 space-y-4 rounded-2xl border border-violet-500/25 bg-card/60 p-4 sm:p-6">
    <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-400"><Sparkles size={22}/></span><div><p className="text-xs font-bold uppercase tracking-wider text-violet-400">02 · Divulgue sua revenda</p><h2 className="text-xl font-black sm:text-2xl">Vitrines e artes</h2></div></div><Subscribe outline label="Liberar vitrines"/></div>

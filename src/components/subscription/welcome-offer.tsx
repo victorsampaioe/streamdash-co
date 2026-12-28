@@ -4,27 +4,22 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  Activity,
-  BarChart3,
-  Bell,
   CheckCircle2,
   CreditCard,
   Globe,
-  Loader2,
   MessageCircle,
   Palette,
   QrCode,
-  Radar,
   Send,
-  ShieldCheck,
   Smartphone,
   Sparkles,
-  Store,
   Users,
 } from "lucide-react";
 import { PixDialog } from "@/components/payments/pix-dialog";
 import { CardReturnWatcher } from "@/components/payments/card-return-watcher";
-import { OfficialBrandMark } from "@/components/vitrine/football-model-gallery";
+import { PublicActivationCatalog } from "@/components/public-activation-catalog";
+import { WelcomeDemoIntro, WelcomeOptionalWhatsApp } from "./welcome-demo-intro";
+import { WhatsAppConversion } from "./whatsapp-conversion";
 import {
   STREAM_MONITOR_COMMUNITY_TELEGRAM,
   STREAM_MONITOR_SUPPORT_TELEGRAM,
@@ -32,7 +27,7 @@ import {
 import { createCardCheckout, createPixPayment } from "@/lib/mercadopago.functions";
 import { FIRST_MONTH_OFFER } from "@/lib/first-month-offer";
 import { formatBRL } from "@/lib/payments";
-import { FEATURED_APPS } from "@/components/i18n/localized-home";
+
 
 const ART_EXAMPLES = [
   { title: "Futebol · Jogos do dia", category: "Futebol", src: "/home-media/football-blue.webp", accent: "border-sky-400/35", description: "Programação, horários e confrontos." },
@@ -46,7 +41,7 @@ const ART_EXAMPLES = [
 function WelcomeArtDemo({ onSubscribe, busy }: { onSubscribe: () => void; busy: boolean }) {
   const [expanded, setExpanded] = useState<(typeof ART_EXAMPLES)[number] | null>(null);
   return (
-    <section id="welcome-art-demo" aria-labelledby="welcome-art-title" className="relative isolate overflow-hidden rounded-[28px] border border-sky-400/30 bg-gradient-to-br from-[#102849] via-[#0b1930] to-[#071120] p-4 text-white shadow-xl sm:p-8">
+    <section id="welcome-art-demo" aria-labelledby="welcome-art-title" className="scroll-mt-4 relative isolate overflow-hidden rounded-[28px] border border-sky-400/30 bg-gradient-to-br from-[#102849] via-[#0b1930] to-[#071120] p-4 text-white shadow-xl sm:p-8">
       <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-violet-500/15 blur-3xl" />
       <div className="relative">
         <div className="mx-auto max-w-2xl text-center">
@@ -88,14 +83,10 @@ function WelcomeArtDemo({ onSubscribe, busy }: { onSubscribe: () => void; busy: 
 }
 
 const TOOLS = [
-  { icon: Activity, title: "Ativação de aplicativos", text: "Consulte os aplicativos disponíveis e faça seus pedidos." },
-  { icon: Bell, title: "Telegram", text: "Receba lembretes e novidades." },
-  { icon: Radar, title: "Carteira de saldo", text: "Adicione saldo e agilize suas ativações." },
-  { icon: ShieldCheck, title: "Vitrines de banners", text: "Crie artes personalizadas para divulgar sua revenda." },
-  { icon: Smartphone, title: "Ativação de aplicativos", text: "Ative IBO Player, BOB Player, SmartOne e outros direto pelo painel." },
-  { icon: Palette, title: "Artes e vitrines", text: "Artes prontas de futebol, UFC, banners de filmes e artes com IA." },
-  { icon: Store, title: "Sua página de revenda", text: "Página própria com sua marca para divulgar planos e status." },
-  { icon: BarChart3, title: "Histórico de pedidos", text: "Acompanhe o andamento de suas ativações." },
+  { icon: Smartphone, title: "Ativação de aplicativos", text: "Consulte licenças e acompanhe os pedidos." },
+  { icon: Palette, title: "Vitrines de banners", text: "Crie artes e divulgue sua marca." },
+  { icon: CreditCard, title: "Carteira de saldo", text: "Use saldo para agilizar suas ativações." },
+  { icon: MessageCircle, title: "Ativações pelo WhatsApp", text: "Consulte preços e solicite pedidos em uma conversa." },
 ];
 
 /**
@@ -158,141 +149,17 @@ export function WelcomeOffer() {
   const price = formatBRL(FIRST_MONTH_OFFER.priceCents);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-10 pb-14 text-foreground" data-testid="welcome-offer">
+    <div className="mx-auto max-w-6xl space-y-5 pb-14 text-foreground sm:space-y-8" data-testid="welcome-offer">
       <CardReturnWatcher onPaid={unlock} />
 
-      {/* Hero + offer */}
-      <section className="relative isolate overflow-hidden rounded-[28px] border border-sky-400/30 bg-gradient-to-br from-[#0f2c55] via-[#0a1a33] to-[#050d1c] p-6 text-white shadow-[0_30px_80px_rgba(14,60,150,.35)] sm:p-10">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-28 -top-28 h-80 w-80 rounded-full bg-cyan-400/20 blur-3xl" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-blue-600/25 blur-3xl" />
-        <div className="relative grid items-center gap-8 lg:grid-cols-[1.25fr_1fr]">
-          <div className="space-y-5">
-            <div className="flex items-center gap-3">
-              <OfficialBrandMark className="h-12 w-12 shrink-0" />
-              <span className="text-xl font-extrabold tracking-tight">
-                Stream<span className="text-cyan-400">Monitor</span>
-              </span>
-            </div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-cyan-300/30 bg-cyan-300/10 px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-[.14em] text-cyan-200">
-              <Sparkles className="h-4 w-4" /> Bem-vindo! Sua conta foi criada
-            </span>
-            <h1 className="text-3xl font-black leading-[1.08] tracking-tight sm:text-5xl">
-              Conheça nossas ferramentas
-              <span className="mt-1 block bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">
-                por apenas {price}/mês.
-              </span>
-            </h1>
-            <button
-              type="button"
-              onClick={payWithPix}
-              disabled={loading !== null}
-              className="inline-flex min-h-14 w-full items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-emerald-500 px-5 text-base font-extrabold sm:text-lg text-emerald-950 shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-400 disabled:opacity-60 sm:w-auto"
-            >
-              {loading === "pix" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}
-              Assinar agora por R$ 15
-            </button>
-            <p className="-mt-2 text-xs text-slate-400">Pix na hora ou cartão de crédito, você escolhe na próxima tela.</p>
-            <p className="max-w-xl text-base leading-7 text-slate-300">
-              Tudo o que você precisa para organizar as ativações e divulgar sua revenda em um só painel. Pagou, liberou: o acesso
-              completo abre na hora.
-            </p>
-            <ul className="grid gap-2 text-sm text-slate-200 sm:grid-cols-2">
-              {["Acesso completo por 30 dias", "Liberação automática após o pagamento", "Pix ou cartão de crédito", "Sem renovação automática"].map(
-                (item) => (
-                  <li key={item} className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" /> {item}
-                  </li>
-                ),
-              )}
-            </ul>
-          </div>
+      <WelcomeDemoIntro newAccount activationHref="#welcome-activation-demo" bannersHref="#welcome-art-demo" subscriptionHref="#welcome-subscription"/>
+      <WelcomeOptionalWhatsApp renderConnection={close=><WhatsAppConversion embedded onSkip={close}/>}/>
 
-          <div className="rounded-3xl border border-white/15 bg-white/[.06] p-6 backdrop-blur-sm sm:p-7">
-            <p className="text-xs font-bold uppercase tracking-[.18em] text-cyan-200">Plano mensal</p>
-            <p className="mt-3 text-sm text-slate-300">Preço fixo por mês</p>
-            <div className="flex items-end gap-2">
-              <span className="text-6xl font-black tabular-nums tracking-tight sm:text-7xl">{price}</span>
-            </div>
-            <p className="mt-2 text-sm text-slate-300">
-              O mesmo preço vale nas renovações. Você só renova se quiser.
-            </p>
-            <div className="mt-6 grid gap-3">
-              <button
-                type="button"
-                onClick={payWithPix}
-                disabled={loading !== null}
-                className="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-5 text-base font-extrabold text-emerald-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 disabled:opacity-60"
-              >
-                {loading === "pix" ? <Loader2 className="h-5 w-5 animate-spin" /> : <QrCode className="h-5 w-5" />}
-                Pagar {price} com Pix
-              </button>
-              <button
-                type="button"
-                onClick={payWithCard}
-                disabled={loading !== null}
-                className="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border border-white/25 bg-white/10 px-5 text-base font-bold text-white transition hover:bg-white/20 disabled:opacity-60"
-              >
-                {loading === "card" ? <Loader2 className="h-5 w-5 animate-spin" /> : <CreditCard className="h-5 w-5" />}
-                Pagar com cartão de crédito
-              </button>
-            </div>
-            <p className="mt-4 text-center text-xs leading-5 text-slate-400">
-              Pagamento processado pelo Mercado Pago. Preço fixo para novas assinaturas e renovações.
-            </p>
-          </div>
-        </div>
+      <section id="welcome-activation-demo" aria-labelledby="welcome-activations" className="scroll-mt-4 space-y-4 rounded-3xl border border-sky-400/30 bg-card/70 p-4 sm:p-6">
+        <div className="flex items-start gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-400/15 text-sky-400"><Smartphone className="h-6 w-6"/></span><div><h2 id="welcome-activations" className="text-xl font-black tracking-tight sm:text-2xl">Demonstração · Ativação de aplicativos</h2><p className="mt-1 text-sm text-muted-foreground">Pesquise o aplicativo e consulte o preço real da licença. Veja as opções de ativação pelo painel, Pix e carteira. Você não precisa assinar para conhecer o catálogo.</p></div></div>
+        <PublicActivationCatalog demo compact/>
       </section>
-
-      {/* App activation savings */}
-      <section
-        aria-labelledby="welcome-activations"
-        className="rounded-3xl border border-emerald-400/30 bg-gradient-to-br from-[#06261f] via-[#0a1f2b] to-[#071426] p-6 text-white sm:p-8"
-      >
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-[.16em] text-emerald-300">Economia nas ativações</p>
-            <h2 id="welcome-activations" className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">
-              Ative aplicativos IPTV a partir de <span className="text-emerald-300">R$ 8,90</span>
-            </h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
-              Assinantes ativam IBO Player, BOB Player, SmartOne e mais de 200 aplicativos pelo painel, Telegram ou WhatsApp com nossa inteligência artificial.
-              Pagamento em reais, no Pix, sem cartão internacional e sem pagar em euro.
-            </p>
-          </div>
-        </div>
-        <div id="welcome-activation-channels" className="mt-6 rounded-2xl border border-emerald-400/25 bg-slate-950/40 p-3 sm:p-5">
-          <p className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-emerald-300"><Sparkles className="h-4 w-4 shrink-0" /> Tecnologia Stream Monitor</p>
-          <h3 className="mt-2 text-xl font-black leading-tight sm:text-2xl">Ative seus apps de duas maneiras, direto na conversa.</h3>
-          <p className="mt-2 text-sm leading-6 text-slate-300">Escolha Telegram ou WhatsApp. Nossa inteligência artificial facilita a consulta de preços, a geração do Pix e o acompanhamento das ativações, sem precisar abrir o painel a cada pedido.</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <article className="rounded-xl border border-sky-400/35 bg-sky-500/10 p-4">
-              <div className="flex items-center gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-400/15 text-sky-300"><Send className="h-5 w-5" /></span><div><p className="text-xs font-bold uppercase tracking-wider text-sky-300">Opção 01</p><h4 className="text-lg font-black">Telegram</h4></div></div>
-              <p className="mt-3 text-sm leading-6 text-slate-200">Consulte aplicativos, solicite ativações e acompanhe seus pedidos pelo Telegram.</p>
-            </article>
-            <article className="relative overflow-hidden rounded-xl border border-emerald-400/50 bg-gradient-to-br from-emerald-500/15 to-emerald-950/30 p-4 shadow-[0_0_24px_rgba(16,185,129,.10)]">
-              <div className="flex items-center gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-400/20 text-emerald-300"><MessageCircle className="h-6 w-6" /></span><div><p className="text-xs font-bold uppercase tracking-wider text-emerald-300">Opção 02 · Diferencial</p><h4 className="text-lg font-black">WhatsApp com IA</h4></div></div>
-              <p className="mt-3 text-sm leading-6 text-slate-200">Converse com nossa assistente 24 horas, consulte preços, solicite a ativação e pague pelo Pix direto no WhatsApp.</p>
-              <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-300/30 bg-emerald-400/10 px-2.5 py-1 text-xs font-bold text-emerald-200"><Sparkles className="h-3.5 w-3.5" /> Inteligência artificial integrada</span>
-            </article>
-          </div>
-          <p className="mt-3 text-xs leading-5 text-slate-400">Um diferencial do Stream Monitor para tornar suas ativações mais práticas. O painel continua disponível e as condições de assinatura e de pagamento das licenças permanecem as mesmas.</p>
-        </div>
-        <div className="mt-5 grid grid-cols-3 gap-2.5 sm:grid-cols-5 sm:gap-3">
-          {FEATURED_APPS.map((app) => (
-            <div key={app.name} className="flex flex-col items-center rounded-2xl border border-white/10 bg-white/[.05] p-3 text-center">
-              <span className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5">
-                <img src={app.logo} alt={app.name} width={48} height={48} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-contain" onError={(e) => { e.currentTarget.style.display = "none"; }} />
-              </span>
-              <p className="mt-2 text-[11px] font-bold leading-tight sm:text-xs">{app.name}</p>
-              <p className="mt-1 text-base font-black tabular-nums text-emerald-300 sm:text-lg">{app.price}</p>
-            </div>
-          ))}
-        </div>
-        <p className="mt-4 text-xs leading-5 text-slate-400">
-          Ativação liberada para assinantes. A licença de cada aplicativo é paga à parte, pelo Pix, e não inclui canais, filmes ou séries.
-        </p>
-      </section>
-
+      
       <WelcomeArtDemo onSubscribe={payWithPix} busy={loading !== null} />
 
       {/* Tools */}
@@ -317,11 +184,11 @@ export function WelcomeOffer() {
       </section>
 
       {/* Closing CTA */}
-      <section className="rounded-3xl border border-primary/25 bg-primary/10 p-6 text-center sm:p-8">
+      <section id="welcome-subscription" className="scroll-mt-4 rounded-3xl border border-primary/25 bg-primary/10 p-6 text-center sm:p-8">
         <Globe className="mx-auto h-8 w-8 text-primary" />
-        <h2 className="mt-3 text-xl font-black sm:text-2xl">Comece hoje por {price}</h2>
+        <h2 className="mt-3 text-xl font-black sm:text-2xl">Libere o painel por {price}/mês</h2>
         <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">
-          Assim que o pagamento for aprovado, todas as ferramentas aparecem no menu e você já pode ativar aplicativos e criar artes.
+          Ative a assinatura por 30 dias. As ferramentas são liberadas após a confirmação do pagamento. A licença dos aplicativos é paga à parte.
         </p>
         <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">
           <button
