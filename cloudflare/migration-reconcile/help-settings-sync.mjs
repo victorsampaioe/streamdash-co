@@ -16,10 +16,15 @@ export async function refreshHelpSettings(env,fetchImpl=fetch){
  const raw=await response.text();if(raw.length>1600000)throw Error("help_export_oversize");
  const d=JSON.parse(raw),rows=validateHelpExport(d),at=d.source_time_ms;
  const guard="NOT EXISTS(SELECT 1 FROM migration_help_settings_manifest WHERE id=1 AND source_time_ms>=?)";
- const statements=[db.prepare("DELETE FROM migration_help_settings_private WHERE "+guard).bind(at)];
+ // Keep unchanged snapshots intact. The timestamp guard is checked in the same atomic batch.
+ const owners=JSON.stringify(rows.map(r=>r.owner_id));
+ const incremental=new TextEncoder().encode(owners).length<=90000;
+ const statements=[incremental
+  ? db.prepare("DELETE FROM migration_help_settings_private WHERE "+guard+" AND owner_id NOT IN (SELECT value FROM json_each(?))").bind(at,owners)
+  : db.prepare("DELETE FROM migration_help_settings_private WHERE "+guard).bind(at)];
  for(let i=0;i<rows.length;i+=20){
   const chunk=JSON.stringify(rows.slice(i,i+20));if(new TextEncoder().encode(chunk).length>90000)throw Error("help_chunk_oversize");
-  statements.push(db.prepare("INSERT INTO migration_help_settings_private(owner_id,payload_json) SELECT json_extract(value,'$.owner_id'),json_extract(value,'$.payload_json') FROM json_each(?) WHERE "+guard).bind(chunk,at));
+  statements.push(db.prepare("INSERT INTO migration_help_settings_private(owner_id,payload_json) SELECT json_extract(value,'$.owner_id'),json_extract(value,'$.payload_json') FROM json_each(?) WHERE "+guard+" ON CONFLICT(owner_id) DO UPDATE SET payload_json=excluded.payload_json WHERE migration_help_settings_private.payload_json IS NOT excluded.payload_json").bind(chunk,at));
  }
  statements.push(db.prepare("INSERT INTO migration_help_settings_manifest(id,source_time_ms,owner_count) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET source_time_ms=excluded.source_time_ms,owner_count=excluded.owner_count WHERE excluded.source_time_ms>migration_help_settings_manifest.source_time_ms").bind(at,rows.length));
  const result=await db.batch(statements);if(!result.every(x=>x.success===true))throw Error("help_sync_failed");
